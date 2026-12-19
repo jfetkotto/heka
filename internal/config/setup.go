@@ -14,10 +14,21 @@ import (
 //go:embed default.toml
 var defaultFile []byte
 
-// Setup writes a config.toml with the default settings in dir, and returns
-// its path. It never replaces one that is there.
-func Setup(dir string) (path string, err error) {
-	path = filepath.Join(dir, "config.toml")
+// Files are the names of the files with settings.
+var Files = []string{"config.toml", "languages.toml"}
+
+// defaults returns what Setup puts in a file.
+func defaults(file string) []byte {
+	if file == "languages.toml" {
+		return languagesFile
+	}
+	return defaultFile
+}
+
+// Setup writes one of Files with the default settings in dir, and returns its
+// path. It never replaces one that is there.
+func Setup(dir, file string) (path string, err error) {
+	path = filepath.Join(dir, file)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return path, err
 	}
@@ -28,7 +39,7 @@ func Setup(dir string) (path string, err error) {
 	if err != nil {
 		return path, err
 	}
-	_, err = f.Write(defaultFile)
+	_, err = f.Write(defaults(file))
 	if e := f.Close(); err == nil {
 		err = e
 	}
@@ -45,7 +56,7 @@ func SetTheme(dir, name string) error {
 	path := filepath.Join(dir, "config.toml")
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		if _, err := Setup(dir); err != nil {
+		if _, err := Setup(dir, "config.toml"); err != nil {
 			return err
 		}
 		data, err = os.ReadFile(path)

@@ -26,9 +26,12 @@ const (
 // Run edits the files until the user quits.
 func Run(paths []string) (err error) {
 	dir, cfgErr := config.Dir()
-	cfg := config.Default()
+	cfg, langs := config.Default(), config.DefaultLanguages()
 	if cfgErr == nil {
+		var err error
 		cfg, cfgErr = config.Load(dir)
+		langs, err = config.LoadLanguages(dir)
+		cfgErr = errors.Join(cfgErr, err)
 	}
 	themes := &themes{dir: dir, editor: cfg.Editor}
 	if err := themes.Use(cfg.Theme); err != nil {
@@ -43,6 +46,15 @@ func Run(paths []string) (err error) {
 		defer store.Close()
 	}
 
+	// After the terminal is as it was, so that nobody looks at a screen that does
+	// nothing while a server takes its time.
+	var ed *editor.Editor
+	defer func() {
+		if ed != nil {
+			ed.StopServers()
+		}
+	}()
+
 	t, err := term.Open()
 	if err != nil {
 		return err
@@ -54,7 +66,7 @@ func Run(paths []string) (err error) {
 		}
 	}()
 
-	ed := editor.New(t.Clipboard(), store, settings{themes}.options(cfg.Editor))
+	ed = editor.New(t.Clipboard(), store, settings{themes}.options(cfg.Editor, langs))
 	// Whatever else ends this, a panic included, must not lose changes.
 	defer func() {
 		if ed.Quit() {

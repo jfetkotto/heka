@@ -1,0 +1,451 @@
+// Package lsp talks to language servers.
+package lsp
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/sourcegraph/jsonrpc2"
+
+	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/text"
+	"github.com/jfetkotto/heka/internal/version"
+)
+
+// Server is how to run a language server, and what for.
+type Server struct {
+	Name      string
+	Command   []string // the program and its arguments
+	Languages []string // as the editor calls them
+	// Roots are the names of files that the top directory of a project has. The
+	// first that is found in or above the directory of a file decides.
+	Roots []string
+	// Settings are the server's own.
+	Settings map[string]any
+}
+
+// Root returns the directory that a server is to work in for a file: the
+// nearest with one of its markers, or else the one that the file is in.
+func (s Server) Root(file string) string {
+	for _, name := range s.Roots {
+		for dir := filepath.Dir(file); ; dir = filepath.Dir(dir) {
+			if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+				return dir
+			}
+			if dir == filepath.Dir(dir) {
+				break
+			}
+		}
+	}
+	return filepath.Dir(file)
+}
+
+// Events are called when something happens, on other goroutines. None is called
+// after Stop has been, other than one that is running already.
+type Events struct {
+	// Ready is called when documents can be opened.
+	Ready func()
+	// Exited is called when the server has ended without being asked to.
+	Exited func(error)
+	// Notified is called with what the server sends of its own accord, in order.
+	Notified func(method string, params json.RawMessage)
+}
+
+// Client is a running server. Its methods do not wait for the server, however
+// busy it is: what it is sent goes in a queue.
+type Client struct {
+	server Server
+	root   string
+	log    *Log
+	events Events
+
+	cmd      *exec.Cmd
+	conn     *jsonrpc2.Conn
+	caps     capabilities // not to be used before Ready is called
+	stopping chan struct{}
+	stopOnce sync.Once
+	done     chan struct{} // closed when the process has ended
+
+	mu     sync.Mutex
+	wake   *sync.Cond
+	queue  []message
+	closed bool // nothing more goes in the queue
+}
+
+// message is something to send.
+type message struct {
+	send func(context.Context) error
+	// full is the document that this is the whole text of, or "".
+	full string
+}
+
+// Start runs a server in a directory.
+func Start(s Server, root string, log *Log, events Events) (*Client, error) {
+	if len(s.Command) == 0 {
+		return nil, errors.New("there is no command to run it")
+	}
+	c := &Client{server: s, root: root, log: log, events: events, stopping: make(chan struct{}), done: make(chan struct{})}
+	c.wake = sync.NewCond(&c.mu)
+	c.cmd = exec.Command(s.Command[0], s.Command[1:]...)
+	c.cmd.Dir = root
+	// In a group of its own it does not get the signals of the terminal, and can
+	// be ended along with what it has started.
+	c.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	// Something it has started can hold on to this after it is gone.
+	c.cmd.WaitDelay = time.Second
+	stderr := &lineWriter{log: log, server: s.Name}
+	c.cmd.Stderr = stderr
+	stdin, err := c.cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	stdout, err := c.cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err := c.cmd.Start(); err != nil {
+		return nil, err
+	}
+	log.Add(s.Name, "started in %s: %s", root, strings.Join(s.Command, " "))
+	stream := jsonrpc2.NewBufferedStream(pipes{stdout, stdin}, jsonrpc2.VSCodeObjectCodec{})
+	c.conn = jsonrpc2.NewConn(context.Background(), stream, handler{c}, jsonrpc2.SetLogger(logger{c}))
+	go c.write()
+	go c.wait(stderr)
+	c.initialize()
+	return c, nil
+}
+
+// pipes is both ways to a server as one. Closing it closes only its input, which
+// ends the server, and with it the output.
+type pipes struct {
+	io.Reader
+	io.WriteCloser
+}
+
+type logger struct{ c *Client }
+
+func (l logger) Printf(format string, args ...any) {
+	l.c.log.Add(l.c.server.Name, "%s", strings.TrimPrefix(fmt.Sprintf(format, args...), "jsonrpc2: "))
+}
+
+// write sends what is in the queue. It is the only one to, so a server that
+// does not read holds up nobody else.
+func (c *Client) write() {
+	ctx := context.Background()
+	for {
+		c.mu.Lock()
+		for len(c.queue) == 0 && !c.closed {
+			c.wake.Wait()
+		}
+		if len(c.queue) == 0 {
+			c.mu.Unlock()
+			return
+		}
+		m := c.queue[0]
+		c.queue[0] = message{}
+		c.queue = c.queue[1:]
+		c.mu.Unlock()
+		if err := m.send(ctx); err != nil && !errors.Is(err, jsonrpc2.ErrClosed) && !c.isStopping() {
+			c.log.Add(c.server.Name, "not sent: %v", err)
+		}
+	}
+}
+
+// put adds to the queue, and reports whether it will be sent.
+func (c *Client) put(m message) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		return false
+	}
+	// A whole text that still waits is of no use once there is a newer one.
+	if n := len(c.queue); m.full != "" && n > 0 && c.queue[n-1].full == m.full {
+		c.queue[n-1] = m
+		return true
+	}
+	c.queue = append(c.queue, m)
+	c.wake.Signal()
+	return true
+}
+
+func (c *Client) closeQueue() {
+	c.mu.Lock()
+	c.closed = true
+	c.wake.Signal()
+	c.mu.Unlock()
+}
+
+// wait waits for the process to end.
+func (c *Client) wait(stderr *lineWriter) {
+	<-c.conn.DisconnectNotify()
+	c.closeQueue()
+	// It may be there still, if it is what it said that made no sense.
+	kill := time.AfterFunc(time.Second, c.kill)
+	err := c.cmd.Wait()
+	kill.Stop()
+	stderr.flush()
+	if err == nil {
+		err = errors.New("it ended")
+	}
+	close(c.done)
+	if !c.isStopping() {
+		c.log.Add(c.server.Name, "ended without being asked to: %v", err)
+		c.events.Exited(err)
+	}
+}
+
+func (c *Client) kill() { _ = syscall.Kill(-c.cmd.Process.Pid, syscall.SIGKILL) }
+
+func (c *Client) isStopping() bool {
+	select {
+	case <-c.stopping:
+		return true
+	default:
+		return false
+	}
+}
+
+// Stop ends the server, and waits until it has. It is killed if it takes longer
+// than the time given.
+func (c *Client) Stop(limit time.Duration) {
+	c.stopOnce.Do(func() {
+		close(c.stopping)
+		ctx, cancel := context.WithTimeout(context.Background(), limit)
+		defer cancel()
+		kill := time.AfterFunc(limit, c.kill)
+		defer kill.Stop()
+		answered := make(chan struct{})
+		if c.call(ctx, "shutdown", nil, func(json.RawMessage, error) { close(answered) }) {
+			select {
+			case <-answered:
+			case <-c.done:
+			case <-ctx.Done():
+			}
+		}
+		c.Notify("exit", nil)
+		c.put(message{send: func(context.Context) error { return c.conn.Close() }})
+		c.closeQueue()
+		select {
+		case <-c.done:
+		case <-ctx.Done():
+			c.kill()
+			_ = c.conn.Close()
+			<-c.done
+		}
+		c.log.Add(c.server.Name, "stopped")
+	})
+	<-c.done
+}
+
+// Notify sends something that has no reply.
+func (c *Client) Notify(method string, params any) {
+	c.put(message{send: func(ctx context.Context) error { return c.conn.Notify(ctx, method, params) }})
+}
+
+// Call sends a request. reply is called on another goroutine.
+func (c *Client) Call(ctx context.Context, method string, params any, reply func(json.RawMessage, error)) {
+	if !c.call(ctx, method, params, reply) {
+		go reply(nil, jsonrpc2.ErrClosed)
+	}
+}
+
+func (c *Client) call(ctx context.Context, method string, params any, reply func(json.RawMessage, error)) bool {
+	return c.put(message{send: func(context.Context) error {
+		w, err := c.conn.DispatchCall(ctx, method, params)
+		if err != nil {
+			go reply(nil, err)
+			return err
+		}
+		go func() {
+			var result json.RawMessage
+			err := w.Wait(ctx, &result)
+			reply(result, err)
+		}()
+		return nil
+	}})
+}
+
+func (c *Client) initialize() {
+	uri := URI(c.root)
+	params := map[string]any{
+		"processId":        os.Getpid(),
+		"clientInfo":       map[string]any{"name": "heka", "version": version.String()},
+		"rootPath":         c.root,
+		"rootUri":          uri,
+		"workspaceFolders": c.folders(),
+		"capabilities": map[string]any{
+			"general": map[string]any{"positionEncodings": []string{"utf-8", "utf-16"}},
+			"textDocument": map[string]any{
+				"synchronization": map[string]any{"didSave": true},
+			},
+			"workspace": map[string]any{"configuration": true, "workspaceFolders": true},
+		},
+	}
+	if len(c.server.Settings) > 0 {
+		params["initializationOptions"] = c.server.Settings
+	}
+	c.Call(context.Background(), "initialize", params, func(result json.RawMessage, err error) {
+		if err == nil {
+			c.caps, err = parseCapabilities(result)
+		}
+		if err != nil {
+			if !errors.Is(err, jsonrpc2.ErrClosed) {
+				c.log.Add(c.server.Name, "initialize failed: %v", err)
+				_ = c.conn.Close()
+			}
+			return
+		}
+		c.Notify("initialized", struct{}{})
+		if !c.isStopping() {
+			c.events.Ready()
+		}
+	})
+}
+
+func (c *Client) folders() []folder {
+	return []folder{{URI(c.root), filepath.Base(c.root)}}
+}
+
+// Doc is a document as it is at some time.
+type Doc struct {
+	URI      string
+	Language string
+	Version  int
+	Text     text.Rope
+}
+
+// Open tells the server of a document, which is then no longer what the file
+// says but what the editor does.
+func (c *Client) Open(d Doc) {
+	if !c.caps.openClose {
+		return
+	}
+	c.put(message{send: func(ctx context.Context) error {
+		s := d.Text.String()
+		return c.conn.Notify(ctx, "textDocument/didOpen", didOpen{textDocument{d.URI, languageID(d.Language), &d.Version, &s}})
+	}})
+}
+
+// Change tells the server of a change that made d out of old.
+func (c *Client) Change(d Doc, old text.Rope, change edit.ChangeSet) {
+	doc := textDocument{URI: d.URI, Version: &d.Version}
+	switch c.caps.change {
+	case syncIncremental:
+		c.Notify("textDocument/didChange", didChange{doc, c.caps.encoding.changes(old, change)})
+	case syncFull:
+		c.put(message{full: d.URI, send: func(ctx context.Context) error {
+			return c.conn.Notify(ctx, "textDocument/didChange", didChange{doc, []ContentChange{{Text: d.Text.String()}}})
+		}})
+	}
+}
+
+// Save tells the server that a document was written.
+func (c *Client) Save(d Doc) {
+	if !c.caps.save {
+		return
+	}
+	c.put(message{send: func(ctx context.Context) error {
+		p := didSave{TextDocument: textDocument{URI: d.URI}}
+		if c.caps.saveText {
+			s := d.Text.String()
+			p.Text = &s
+		}
+		return c.conn.Notify(ctx, "textDocument/didSave", p)
+	}})
+}
+
+// Close tells the server that the file is what counts again.
+func (c *Client) Close(uri string) {
+	if c.caps.openClose {
+		c.Notify("textDocument/didClose", didClose{textDocument{URI: uri}})
+	}
+}
+
+// handler takes what the server sends. It is called for one message at a time,
+// so it must not wait for the server: replies go through the queue as well.
+type handler struct{ c *Client }
+
+func (h handler) Handle(_ context.Context, _ *jsonrpc2.Conn, r *jsonrpc2.Request) {
+	c := h.c
+	var params json.RawMessage
+	if r.Params != nil {
+		params = *r.Params
+	}
+	if r.Notif {
+		switch r.Method {
+		case "window/logMessage", "window/showMessage":
+			var m struct {
+				Message string `json:"message"`
+			}
+			if json.Unmarshal(params, &m) == nil {
+				c.log.Add(c.server.Name, "%s", m.Message)
+			}
+		}
+		if !c.isStopping() {
+			c.events.Notified(r.Method, params)
+		}
+		return
+	}
+	result, err := c.answer(r.Method, params)
+	c.put(message{send: func(ctx context.Context) error {
+		if err != nil {
+			return c.conn.ReplyWithError(ctx, r.ID, err)
+		}
+		return c.conn.Reply(ctx, r.ID, result)
+	}})
+}
+
+// answer returns the reply to a request of the server.
+func (c *Client) answer(method string, params json.RawMessage) (any, *jsonrpc2.Error) {
+	switch method {
+	case "workspace/configuration":
+		var p struct {
+			Items []struct {
+				Section string `json:"section"`
+			} `json:"items"`
+		}
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, &jsonrpc2.Error{Code: jsonrpc2.CodeInvalidParams, Message: err.Error()}
+		}
+		out := make([]any, len(p.Items))
+		for i, item := range p.Items {
+			out[i] = c.server.section(item.Section)
+		}
+		return out, nil
+	case "workspace/workspaceFolders":
+		return c.folders(), nil
+	case "client/registerCapability", "client/unregisterCapability", "window/workDoneProgress/create", "window/showMessageRequest":
+		return nil, nil // some ask without looking at what heka can do
+	}
+	return nil, &jsonrpc2.Error{Code: jsonrpc2.CodeMethodNotFound, Message: "heka has no " + method}
+}
+
+// section returns the settings with a name such as a.b, or nil. A server that
+// asks for those with its own name means all of them.
+func (s Server) section(name string) any {
+	if name == "" || name == s.Name {
+		if len(s.Settings) == 0 {
+			return nil
+		}
+		return s.Settings
+	}
+	var at any = s.Settings
+	for part := range strings.SplitSeq(name, ".") {
+		m, ok := at.(map[string]any)
+		if !ok {
+			return nil
+		}
+		at = m[part]
+	}
+	return at
+}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -90,8 +91,18 @@ func init() {
 			e.say("theme is %s, and saved", themes.Current())
 			return nil
 		}},
-		{[]string{"config-open"}, "Open the file with the settings", false, func(e *Editor, _ string, _ bool) error { return e.openConfig() }},
-		{[]string{"config-reload"}, "Use the settings as they are now in config.toml", false, func(e *Editor, _ string, _ bool) error { return e.reloadConfig() }},
+		{[]string{"config-open"}, "Open the file with the settings", false, func(e *Editor, _ string, _ bool) error { return e.openConfig("config") }},
+		{[]string{"languages-open"}, "Open the file with the settings of language servers", false, func(e *Editor, _ string, _ bool) error { return e.openConfig("languages") }},
+		{[]string{"config-reload"}, "Use the settings as they are now in config.toml and languages.toml", false, func(e *Editor, _ string, _ bool) error { return e.reloadConfig() }},
+		{[]string{"lsp-log"}, "Show what the language servers said", false, func(e *Editor, _ string, _ bool) error { return e.showLog() }},
+		{[]string{"lsp-restart"}, "Start the language servers again", false, func(e *Editor, _ string, _ bool) error { return e.restartServers() }},
+		{[]string{"lsp-stop"}, "Stop the language servers", false, func(e *Editor, _ string, _ bool) error {
+			if e.stopServers(func(*server) bool { return true }) == 0 {
+				return errors.New("no language server is running")
+			}
+			e.say("language servers stopped: :lsp-restart starts them again")
+			return nil
+		}},
 		{[]string{"recover"}, "Go to the changes that were not written when heka last ended", false, func(e *Editor, _ string, _ bool) error { return e.recover() }},
 		{[]string{"buffer-next", "bn"}, "Go to the next buffer", false, func(e *Editor, _ string, _ bool) error { e.cycle(1); return nil }},
 		{[]string{"buffer-previous", "bp"}, "Go to the previous buffer", false, func(e *Editor, _ string, _ bool) error { e.cycle(-1); return nil }},
@@ -107,12 +118,12 @@ func init() {
 
 var errNoSettings = errors.New("there are no settings")
 
-func (e *Editor) openConfig() error {
+func (e *Editor) openConfig(part string) error {
 	s := e.options.Settings
 	if s == nil {
 		return errNoSettings
 	}
-	path, err := s.File()
+	path, err := s.File(part)
 	if err != nil {
 		return err
 	}
@@ -124,18 +135,24 @@ func (e *Editor) reloadConfig() error {
 	if s == nil {
 		return errNoSettings
 	}
-	path, err := s.File()
-	if err != nil {
-		return err
-	}
-	if d, _ := e.docOrPath(path); d != nil && d.Modified() {
-		return errors.New("config.toml has changes that are not written: use :w there first")
+	for _, part := range []string{"config", "languages"} {
+		path, err := s.File(part)
+		if err != nil {
+			return err
+		}
+		if d, _ := e.docOrPath(path); d != nil && d.Modified() {
+			return fmt.Errorf("%s has changes that are not written: use :w there first", d.Name())
+		}
 	}
 	options, err := s.Reload()
 	if err != nil {
 		return fmt.Errorf("the settings stay as they were: %w", err)
 	}
+	servers := e.options.Servers
 	e.options = options
+	if !reflect.DeepEqual(servers, options.Servers) {
+		_ = e.restartServers() // that there is none for what is open is no error here
+	}
 	e.say("settings read again")
 	return nil
 }
@@ -274,8 +291,10 @@ func (e *Editor) write(arg string, force bool) error {
 				d.path, d.disk = was, disk
 				return err
 			}
+			e.detach(d)
 			d.detectLanguage()
 			e.parse(d)
+			e.attach(d)
 			return nil
 		}
 	}
@@ -291,6 +310,7 @@ func (e *Editor) save(d *Document, force bool) error {
 	if err != nil {
 		return err
 	}
+	d.tellSaved()
 	e.keep(d)
 	e.say("%s written, %d lines", d.Name(), lastLine(d.text)+1)
 	return nil
@@ -374,6 +394,7 @@ func (e *Editor) closeBuffer(force bool) error {
 		}
 	}
 	e.leavePlaces(d)
+	e.detach(d)
 	e.docs = slices.Delete(e.docs, i, i+1)
 	e.last = nil
 	return nil

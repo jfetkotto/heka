@@ -11,7 +11,7 @@ import (
 
 func TestSetup(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "new", "heka")
-	path, err := Setup(dir)
+	path, err := Setup(dir, "config.toml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -21,7 +21,7 @@ func TestSetup(t *testing.T) {
 	if err := os.WriteFile(path, []byte("theme = 'mine'\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Setup(dir); err == nil {
+	if _, err := Setup(dir, "config.toml"); err == nil {
 		t.Error("no error though the file exists")
 	}
 	if data, _ := os.ReadFile(path); string(data) != "theme = 'mine'\n" {

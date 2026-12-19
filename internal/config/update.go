@@ -53,15 +53,15 @@ type table struct {
 	entries []entry
 }
 
-// Update adds the settings that config.toml in dir does not have, with their
+// Update adds the settings that one of Files in dir does not have, with their
 // defaults and comments. All that is in the file stays as it is, also what
 // heka does not know. If there is an error the file was not changed.
-func Update(dir string) (Updated, error) {
-	u := Updated{Path: filepath.Join(dir, "config.toml")}
+func Update(dir, file string) (Updated, error) {
+	u := Updated{Path: filepath.Join(dir, file)}
 	data, err := os.ReadFile(u.Path)
 	if errors.Is(err, fs.ErrNotExist) {
 		u.Created = true
-		_, err := Setup(dir)
+		_, err := Setup(dir, file)
 		return u, err
 	}
 	if err != nil {
@@ -69,11 +69,11 @@ func Update(dir string) (Updated, error) {
 	}
 	was, err := values(data)
 	if err != nil {
-		return u, fmt.Errorf("config.toml:%w", err)
+		return u, fmt.Errorf("%s:%w", file, err)
 	}
 
 	text := string(data)
-	for _, t := range defaultTables() {
+	for _, t := range tablesOf(defaults(file)) {
 		has, isThere := was, true
 		if t.name != "" {
 			has, isThere = find(was, t.name)
@@ -119,16 +119,20 @@ func Update(dir string) (Updated, error) {
 			return u, err
 		}
 	}
-	u.look([]byte(text))
+	u.look(file, []byte(text))
 	return u, nil
 }
 
 // look finds what is out of date or wrong in the file.
-func (u *Updated) look(data []byte) {
-	c := Default()
+func (u *Updated) look(file string, data []byte) {
+	c, l := Default(), Languages{}
+	var into any = &c
+	if file == "languages.toml" {
+		into = &l
+	}
 	d := toml.NewDecoder(strings.NewReader(string(data)))
 	d.DisallowUnknownFields()
-	err := d.Decode(&c)
+	err := d.Decode(into)
 	var unknown *toml.StrictMissingError
 	if errors.As(err, &unknown) {
 		for _, e := range unknown.Errors {
@@ -138,7 +142,13 @@ func (u *Updated) look(data []byte) {
 		err = nil // the rest can still be used to see whether its values are right
 	}
 	if err != nil {
-		u.Invalid = decode(data, new(Config))
+		u.Invalid = decode(data, into)
+		return
+	}
+	if file == "languages.toml" {
+		if len(u.Unknown) == 0 {
+			_, u.Invalid = parseLanguages(data)
+		}
 		return
 	}
 	u.Invalid = c.Editor.check()
@@ -185,11 +195,11 @@ func keeps(now, was map[string]any) bool {
 	return true
 }
 
-// defaultTables returns what is in the default file.
-func defaultTables() []table {
+// tablesOf returns what is in a default file.
+func tablesOf(data []byte) []table {
 	out := []table{{}}
 	var above []string // the comment so far
-	for _, line := range strings.Split(strings.TrimSpace(string(defaultFile)), "\n") {
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
 		t := &out[len(out)-1]
 		if m := header.FindStringSubmatch(line); m != nil {
 			out = append(out, table{name: m[1], lines: append(above, line)})

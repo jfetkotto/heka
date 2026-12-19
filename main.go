@@ -2,6 +2,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -13,8 +14,8 @@ import (
 )
 
 const usage = `usage: heka [file ...]
-       heka setup           write a config file with the default settings
-       heka setup update    add the settings that the config file does not have
+       heka setup           write the config files with the default settings
+       heka setup update    add the settings that the config files do not have
        heka version
        heka help
 
@@ -74,21 +75,37 @@ func setup() error {
 	if err != nil {
 		return err
 	}
-	path, err := config.Setup(dir)
-	if err == nil {
+	var old []error
+	for _, file := range config.Files {
+		path, err := config.Setup(dir, file)
+		if err != nil {
+			old = append(old, err)
+			continue
+		}
 		fmt.Println("wrote", path)
 	}
-	return err
+	if len(old) == len(config.Files) {
+		return errors.Join(old...)
+	}
+	return nil
 }
 
-// update adds what is missing to the config file, and says what is out of date
-// in it.
+// update adds what is missing to the files with settings, and says what is out
+// of date in them.
 func update(w io.Writer) error {
 	dir, err := config.Dir()
 	if err != nil {
 		return err
 	}
-	u, err := config.Update(dir)
+	var errs []error
+	for _, file := range config.Files {
+		errs = append(errs, updateFile(w, dir, file))
+	}
+	return errors.Join(errs...)
+}
+
+func updateFile(w io.Writer, dir, file string) error {
+	u, err := config.Update(dir, file)
 	if err != nil {
 		return err
 	}
@@ -112,10 +129,10 @@ func update(w io.Writer) error {
 	}
 	list("out of date or misspelt, and left as they are:", unknown)
 	if u.Invalid != nil {
-		fmt.Fprintf(w, "not right:\n  config.toml:%v\n", u.Invalid)
+		fmt.Fprintf(w, "not right:\n  %s:%v\n", file, u.Invalid)
 	}
 	if len(u.Unknown) > 0 || u.Invalid != nil {
-		fmt.Fprintln(w, "heka uses the defaults for everything until this is put right")
+		fmt.Fprintln(w, "heka uses the defaults for everything in", file, "until this is put right")
 	}
 	return nil
 }

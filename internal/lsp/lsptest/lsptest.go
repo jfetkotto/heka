@@ -1,0 +1,179 @@
+// Package lsptest is a language server for tests. It knows no language, but
+// keeps the documents as it is told to, so that a test can compare them.
+package lsptest
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/sourcegraph/jsonrpc2"
+
+	"github.com/jfetkotto/heka/internal/lsp"
+	"github.com/jfetkotto/heka/internal/text"
+)
+
+const arg = "run-as-language-server"
+
+// Command returns what runs the server from a test whose TestMain calls Main.
+// The modes are utf8, full (whole texts only), crash (at once), deaf (never
+// reads or answers after the start) and stubborn (does not end when asked to).
+func Command(modes ...string) []string {
+	return append([]string{os.Args[0], arg}, modes...)
+}
+
+// Main is the server, if the process is to be one. Else it returns.
+func Main() {
+	if len(os.Args) < 2 || os.Args[1] != arg {
+		return
+	}
+	s := &server{docs: map[string]*doc{}, modes: map[string]bool{}}
+	for _, m := range os.Args[2:] {
+		s.modes[m] = true
+	}
+	fmt.Fprintln(os.Stderr, "this is the test server")
+	if s.modes["crash"] {
+		os.Exit(3)
+	}
+	conn := jsonrpc2.NewConn(context.Background(), jsonrpc2.NewBufferedStream(stdio{}, jsonrpc2.VSCodeObjectCodec{}),
+		jsonrpc2.HandlerWithError(s.handle))
+	<-conn.DisconnectNotify()
+	if s.modes["stubborn"] {
+		time.Sleep(time.Hour)
+	}
+	os.Exit(0)
+}
+
+type stdio struct{}
+
+func (stdio) Read(p []byte) (int, error)  { return os.Stdin.Read(p) }
+func (stdio) Write(p []byte) (int, error) { return os.Stdout.Write(p) }
+func (stdio) Close() error                { return nil }
+
+var _ io.ReadWriteCloser = stdio{}
+
+// Doc is what the server has of a document, as test/doc gives it.
+type Doc struct {
+	Open     bool
+	Language string
+	Version  int
+	Text     string
+	Changes  int // messages about changes
+	Saved    int
+}
+
+type doc struct {
+	Doc
+	text text.Rope
+}
+
+type server struct {
+	docs  map[string]*doc
+	modes map[string]bool
+}
+
+func (s *server) encoding() lsp.Encoding {
+	if s.modes["utf8"] {
+		return lsp.UTF8
+	}
+	return lsp.UTF16
+}
+
+func (s *server) handle(ctx context.Context, conn *jsonrpc2.Conn, r *jsonrpc2.Request) (any, error) {
+	var p struct {
+		TextDocument struct {
+			URI, LanguageID, Text string
+			Version               int
+		}
+		ContentChanges []lsp.ContentChange
+	}
+	if r.Params != nil {
+		_ = json.Unmarshal(*r.Params, &p)
+	}
+	uri := p.TextDocument.URI
+	d := s.docs[uri]
+	if d == nil {
+		d = &doc{}
+		s.docs[uri] = d
+	}
+	switch r.Method {
+	case "initialize":
+		sync := map[string]any{"openClose": true, "change": 2, "save": map[string]any{"includeText": true}}
+		if s.modes["full"] {
+			sync["change"] = 1
+		}
+		caps := map[string]any{"textDocumentSync": sync}
+		if s.modes["utf8"] {
+			caps["positionEncoding"] = "utf-8"
+		}
+		return map[string]any{"capabilities": caps}, nil
+	case "initialized":
+		if s.modes["deaf"] {
+			time.Sleep(time.Hour)
+		}
+	case "shutdown":
+		if s.modes["stubborn"] {
+			time.Sleep(time.Hour)
+		}
+	case "exit":
+		os.Exit(0)
+	case "textDocument/didOpen":
+		if d.Open {
+			return nil, s.wrong("%s is open already", uri)
+		}
+		*d = doc{Doc{Open: true, Language: p.TextDocument.LanguageID, Version: p.TextDocument.Version}, text.New(p.TextDocument.Text)}
+	case "textDocument/didChange":
+		if !d.Open || p.TextDocument.Version <= d.Version {
+			return nil, s.wrong("change %d to %s, which has %d", p.TextDocument.Version, uri, d.Version)
+		}
+		d.Version = p.TextDocument.Version
+		d.Changes++
+		for _, c := range p.ContentChanges {
+			if c.Range == nil {
+				d.text = text.New(c.Text)
+				continue
+			}
+			from, to := s.encoding().Offset(d.text, c.Range.Start), s.encoding().Offset(d.text, c.Range.End)
+			d.text = d.text.Replace(from, to, c.Text)
+		}
+	case "textDocument/didSave":
+		d.Saved++
+	case "textDocument/didClose":
+		if !d.Open {
+			return nil, s.wrong("%s is not open", uri)
+		}
+		d.Open = false
+	case "test/doc":
+		out := d.Doc
+		out.Text = d.text.String()
+		return out, nil
+	case "test/ask": // the client, and return its answer
+		var ask struct {
+			Method string
+			Params any
+		}
+		if err := json.Unmarshal(*r.Params, &ask); err != nil {
+			return nil, err
+		}
+		go func() { // what reads its answer is what called this
+			var answer json.RawMessage
+			err := conn.Call(ctx, ask.Method, ask.Params, &answer)
+			_ = conn.Notify(ctx, "test/answer", []any{answer, fmt.Sprint(err)})
+		}()
+	case "test/crash":
+		os.Exit(3)
+	}
+	return nil, nil
+}
+
+// wrong ends the server, as a client that gets this wrong should not pass.
+func (s *server) wrong(format string, args ...any) error {
+	fmt.Fprintln(os.Stderr, strings.ToUpper("wrong: ")+fmt.Sprintf(format, args...))
+	os.Exit(4)
+	return errors.New("not reached")
+}
