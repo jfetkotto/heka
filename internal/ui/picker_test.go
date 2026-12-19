@@ -124,23 +124,9 @@ func TestDrawUndoTree(t *testing.T) {
 
 func TestBorderColour(t *testing.T) {
 	for _, name := range config.Themes("") {
-		l := lookOf("", name)
-		if name == "default" {
-			if l.border.Fg != term.Palette(4) {
-				t.Errorf("the default border is %x", l.border.Fg)
-			}
-			continue
+		if l := lookOf("", name); l.border != l.text {
+			t.Errorf("%s has a border of %+v, and text of %+v", name, l.border, l.text)
 		}
-		if c := contrast(l.border.Fg, l.text.Bg); c < 1.9 || l.border.Bg != l.text.Bg {
-			t.Errorf("%s has a border of %x on %x, contrast %.1f", name, l.border.Fg, l.border.Bg, c)
-		}
-	}
-	if got := lookOf("", "zenbones").border.Fg; got != term.RGB(0x60, 0x99, 0xc0) {
-		t.Errorf("zenbones has a border of %x, not the colour of normal mode", got)
-	}
-	// The name of the mode has the colour here, on a faint background.
-	if got := lookOf("", "rose_pine").border.Fg; got != term.RGB(0xeb, 0xbc, 0xba) {
-		t.Errorf("rose_pine has a border of %x", got)
 	}
 	own := statusLook(t, statusTheme+"\"ui.picker.border\" = \"#123456\"\n", func(*config.Statusline) {})
 	if own.border.Fg != term.RGB(0x12, 0x34, 0x56) || own.separator.Fg == own.border.Fg {

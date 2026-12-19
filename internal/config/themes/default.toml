@@ -12,7 +12,6 @@
 "ui.statusline.select" = { modifiers = ["bold"] }
 "ui.window" = "gray"
 "ui.prompt" = "blue"
-"ui.picker.border" = "blue"
 "ui.virtual.jump-label" = { fg = "red", modifiers = ["bold"] }
 "ui.menu" = { modifiers = ["reversed"] }
 "ui.menu.selected" = { modifiers = ["bold"] }

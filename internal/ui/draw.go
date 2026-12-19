@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"math"
 	"strconv"
 	"strings"
 
@@ -107,8 +106,7 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 		}
 		return otherwise
 	}
-	l.border = term.Style{Fg: l.accent()}.Over(l.text)
-	l.border = own("ui.picker.border", l.border)
+	l.border = own("ui.picker.border", l.text)
 	// Labels are read amid text of every colour, so they need one that hardly
 	// any of it has.
 	l.label = term.Style{Fg: l.err.Fg, Attrs: term.Bold}.Over(l.text)
@@ -138,35 +136,6 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 	}
 	l.added, l.removed = l.added.Over(l.text), l.removed.Over(l.text)
 	return l
-}
-
-// accent returns the colour that the theme is known by, as far as it can be
-// told: that of normal mode. Some themes have it behind the name of the mode
-// and others as the name's own colour, and it has to show on the background.
-func (l *look) accent() term.Color {
-	mode := l.modes[editor.Normal].outer
-	for _, c := range []term.Color{mode.Bg, mode.Fg, l.match.Fg} {
-		if contrast(c, l.text.Bg) >= 1.9 {
-			return c
-		}
-	}
-	return l.separator.Fg
-}
-
-// contrast returns how well two colours can be told apart, from 1 to 21, as
-// WCAG defines it. It is 0 if one is up to the terminal.
-func contrast(a, b term.Color) float64 {
-	light := func(c term.Color) (float64, bool) {
-		r, g, b, ok := c.RGB()
-		part := func(v uint8) float64 { return math.Pow(float64(v)/255, 2.2) }
-		return 0.2126*part(r) + 0.7152*part(g) + 0.0722*part(b) + 0.05, ok
-	}
-	x, ok := light(a)
-	y, ok2 := light(b)
-	if !ok || !ok2 {
-		return 0
-	}
-	return max(x, y) / min(x, y)
 }
 
 // styles returns the style of each byte in a part of a document.
