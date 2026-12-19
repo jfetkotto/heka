@@ -22,7 +22,8 @@ const arg = "run-as-language-server"
 
 // Command returns what runs the server from a test whose TestMain calls Main.
 // The modes are utf8, full (whole texts only), crash (at once), deaf (never
-// reads or answers after the start) and stubborn (does not end when asked to).
+// reads or answers after the start) and stubborn (does not end when asked to). hover= is followed by what it says to
+// that, as test/answers could set it.
 func Command(modes ...string) []string {
 	return append([]string{os.Args[0], arg}, modes...)
 }
@@ -32,9 +33,12 @@ func Main() {
 	if len(os.Args) < 2 || os.Args[1] != arg {
 		return
 	}
-	s := &server{docs: map[string]*doc{}, modes: map[string]bool{}}
+	s := &server{docs: map[string]*doc{}, modes: map[string]bool{}, answers: map[string]json.RawMessage{}, asked: map[string]json.RawMessage{}}
 	for _, m := range os.Args[2:] {
 		s.modes[m] = true
+		if said, ok := strings.CutPrefix(m, "hover="); ok {
+			s.answers["textDocument/hover"] = json.RawMessage(said)
+		}
 	}
 	fmt.Fprintln(os.Stderr, "this is the test server")
 	if s.modes["crash"] {
@@ -73,8 +77,11 @@ type doc struct {
 }
 
 type server struct {
-	docs  map[string]*doc
-	modes map[string]bool
+	docs      map[string]*doc
+	modes     map[string]bool
+	answers   map[string]json.RawMessage // by method, as test/answers has set them
+	asked     map[string]json.RawMessage // the last parameters, by method
+	cancelled int
 }
 
 func (s *server) encoding() lsp.Encoding {
@@ -108,6 +115,10 @@ func (s *server) handle(ctx context.Context, conn *jsonrpc2.Conn, r *jsonrpc2.Re
 			sync["change"] = 1
 		}
 		caps := map[string]any{"textDocumentSync": sync}
+		for _, name := range []string{"definition", "references", "hover", "documentSymbol", "workspaceSymbol"} {
+			caps[name+"Provider"] = true
+		}
+		caps["implementationProvider"] = false
 		if s.modes["utf8"] {
 			caps["positionEncoding"] = "utf-8"
 		}
@@ -165,8 +176,27 @@ func (s *server) handle(ctx context.Context, conn *jsonrpc2.Conn, r *jsonrpc2.Re
 			err := conn.Call(ctx, ask.Method, ask.Params, &answer)
 			_ = conn.Notify(ctx, "test/answer", []any{answer, fmt.Sprint(err)})
 		}()
+	case "test/answers":
+		_ = json.Unmarshal(*r.Params, &s.answers)
+	case "test/asked":
+		return s.asked, nil
+	case "test/slow":
+		time.Sleep(100 * time.Millisecond)
+	case "$/cancelRequest":
+		s.cancelled++
+	case "test/cancelled":
+		return s.cancelled, nil
 	case "test/crash":
 		os.Exit(3)
+	default:
+		if r.Params != nil {
+			s.asked[r.Method] = *r.Params
+		}
+		if a := s.answers[r.Method]; strings.HasPrefix(string(a), `"error`) {
+			return nil, errors.New("something is wrong")
+		} else if a != nil {
+			return a, nil
+		}
 	}
 	return nil, nil
 }

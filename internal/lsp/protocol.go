@@ -77,6 +77,7 @@ type capabilities struct {
 	change    syncKind
 	save      bool
 	saveText  bool // with the text
+	provides  map[string]bool
 }
 
 // parseCapabilities reads the reply to initialize.
@@ -90,7 +91,16 @@ func parseCapabilities(data json.RawMessage) (capabilities, error) {
 	if err := json.Unmarshal(data, &reply); err != nil {
 		return capabilities{}, err
 	}
-	c := capabilities{encoding: UTF16}
+	c := capabilities{encoding: UTF16, provides: map[string]bool{}}
+	var all struct {
+		Capabilities map[string]json.RawMessage `json:"capabilities"`
+	}
+	if err := json.Unmarshal(data, &all); err != nil {
+		return capabilities{}, err
+	}
+	for name, v := range all.Capabilities {
+		c.provides[name] = string(v) != "false" && string(v) != "null" // or else options
+	}
 	if reply.Capabilities.PositionEncoding == "utf-8" {
 		c.encoding = UTF8
 	}

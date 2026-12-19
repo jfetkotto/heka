@@ -257,6 +257,16 @@ func init() {
 		{"save_jump", "Add this place to the jumps", func(e *Editor) { e.view.jumps.push(e.here()); e.say("added to the jumps") }},
 		{"jump_picker", "Choose a jump to go back to", (*Editor).pickJump},
 		{"goto_word", "Go to a word in sight by typing the letters shown on it", (*Editor).gotoWord},
+		{"goto_definition", "Go to where this is defined", func(e *Editor) { e.gotoAnswer("definition", "definition", "Definitions", nil) }},
+		{"goto_declaration", "Go to where this is declared", func(e *Editor) { e.gotoAnswer("declaration", "declaration", "Declarations", nil) }},
+		{"goto_type_definition", "Go to where the type of this is defined", func(e *Editor) { e.gotoAnswer("typeDefinition", "type definition", "Type definitions", nil) }},
+		{"goto_implementation", "Go to what implements this", func(e *Editor) { e.gotoAnswer("implementation", "implementation", "Implementations", nil) }},
+		{"goto_references", "Choose from where this is used", func(e *Editor) {
+			e.gotoAnswer("references", "reference", "References", map[string]any{"context": map[string]any{"includeDeclaration": true}})
+		}},
+		{"hover", "Show what this is", (*Editor).showHover},
+		{"symbol_picker", "Choose a symbol of this file", (*Editor).pickSymbol},
+		{"workspace_symbol_picker", "Choose a symbol of the project", (*Editor).pickWorkspaceSymbol},
 		{"set_mark", "Mark this place with a character", func(e *Editor) { e.onChar = e.setMark }},
 		{"goto_mark", "Go to the place marked with a character", func(e *Editor) { e.onChar, e.charHints = e.goToMark, e.markHints() }},
 		{"remove_mark", "Remove the mark on this line, the last set if there are several", (*Editor).removeMarkHere},

@@ -104,7 +104,8 @@ func (p *Picker) Rows() (rows []Row, chosen int) {
 			r.Graph = p.graph[i]
 		}
 		if p.search != nil {
-			for at := p.search.hits[i].From; at < p.search.hits[i].To; at++ {
+			from, to := p.search.place(i)
+			for at := from; at < to; at++ {
 				r.Places = append(r.Places, at)
 			}
 		} else {

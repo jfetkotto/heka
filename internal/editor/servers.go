@@ -133,7 +133,7 @@ func (e *Editor) attach(d *Document) {
 		if !slices.Contains(conf.Languages, d.Language()) {
 			continue
 		}
-		key := serverKey{conf.Name, conf.Root(d.path)}
+		key := serverKey{conf.Name, e.rootFor(d, conf)}
 		s := e.servers.running[key]
 		if s == nil {
 			s = e.startServer(conf, key, nil)
