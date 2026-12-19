@@ -1,0 +1,153 @@
+# heka: roadmap to daily driver and beyond
+
+## Context
+
+`heka` is a new selection-first modal terminal editor in Go, inspired by Helix and Mitos but carrying only the features chosen below. This document sets the architecture and the order of work.
+
+**Daily driver means:** SystemVerilog through `sigils`, Go through `gopls`, basic git integration, and working over ssh inside old tmux (2.7 on RHEL 8).
+
+### Scope
+
+| In, by daily driver | In, after | Out |
+|---|---|---|
+| Motions, multiple selections, regex select/split, registers, undo, search, `:` commands | File explorer | DAP |
+| Syntax-node expand/shrink, textobjects, surround, auto-pairs | Quicklist, workspace replace | Plugins and scripting |
+| Macros, dot repeat, snippets | Git review UI | Client/server |
+| Splits, file/buffer/grep pickers, key hints, command palette | | Embedded RTL hierarchy |
+| Bufferline, indent guides, rulers, gutters, statusline | | Spell check, image preview, jj, Windows |
+
+No early seams are built for the "Out" column.
+
+## Decisions
+
+1. **No Bubble Tea: use `ultraviolet` directly.** It is the layer beneath Bubble Tea v2 and already provides input events, raw mode, alt screen, resize, mouse, paste, kitty keys, cursor shapes and a diffing renderer. Bubble Tea would add an Elm loop heka does not need, and a cells to string to cells round trip on every frame. Rune writes its own event loop, frame pacing, suspend/resume, panic recovery and clipboard.
+2. **Ultraviolet stays inside `internal/term`.** It has no tagged releases, so pin a commit and upgrade deliberately. Everything else sees heka's own event, cell and style types. Views paint straight into the cell grid, with no lipgloss. If ultraviolet proves unsuitable, `tcell` v3 is the fallback and only this package changes.
+3. **Persistent rope, byte offsets everywhere.** Immutable, so workers take snapshots without locks. Nodes carry byte, newline and UTF-16 counts. Convert to grapheme, display column or UTF-16 only at the edges. sigils does not negotiate an encoding, so UTF-16 is required.
+4. **All edits are transactions**: a `ChangeSet` (retain/delete/insert) plus the resulting selection. Undo, LSP sync, tree-sitter edits, diagnostics and snippet tabstops all map through it.
+5. **Two syntax backends behind `internal/syntax`.** SystemVerilog uses `svparse` (lexer and AST, full reparse on each change). Everything else uses gotreesitter, pinned (currently v1.0.0-rc.2), importing only the grammar packages needed so the GPL grammars in its default catalogue are never linked. M0 found the tree-sitter Verilog grammar unusable on real code, whichever runtime drives it.
+6. **One goroutine owns editor state.** Parsing, LSP, git, grep and file walks run on workers and return messages tagged with document ID and version. Stale results are dropped, or mapped through later changes.
+7. **Commands are named functions in one registry.** Keymap, `:` prompt, palette, hints, macros and dot repeat all use it.
+8. **Config:** heka's own `~/.config/heka/config.toml` and `languages.toml`, unknown keys rejected with a line number. Theme files use the Helix/Mitos TOML format, so `zenbones.toml` works unchanged. Default keymap is Helix-like.
+
+## Layout
+
+```
+main.go
+internal/text      rope, graphemes, display width, UTF-16 conversion
+internal/edit      Range, Selection, ChangeSet, Transaction, History
+internal/editor    Document, View, split tree, modes, registers, commands, keymap, macros
+internal/syntax    Parser interface, gotreesitter backend, queries, textobjects, indent
+internal/lsp       JSON-RPC client, protocol types in use, server lifecycle
+internal/git       HEAD blob, line diff, hunks, branch, status
+internal/picker    fuzzy match, sources (files, buffers, grep, symbols, diagnostics)
+internal/snippet   parser and tabstops, for both LSP and user files
+internal/config    config, languages, theme
+internal/term      ultraviolet wrapper: events, cells, lifecycle, clipboard, termcompat
+internal/ui        event loop, view painting, popups, prompt, pickers
+runtime/           embedded queries and default theme
+```
+
+### Reuse
+
+- `sprout/internal/tui/termcompat.go` and its test: rewrites HPA and SD for old tmux. Goes in `internal/term`; M0 checks that it can wrap the output of an ultraviolet `Console`.
+- `sprout/internal/tui/prompt.go` and `picker.go`: the starting point for prompt editing and picker behaviour. Their logic carries over, but their lipgloss drawing does not.
+- `sprout/.github/workflows/ci.yml`, `.goreleaser.yaml`, `AGENTS.md`, `LICENSE`: same CI, static builds, branch rules and UK spelling.
+- `github.com/sourcegraph/jsonrpc2`, already used by sigils. Write LSP types by hand: the glsp 3.16 package lacks inlay hints.
+- Helix `.scm` queries (MPL-2.0): keep in their own directory with their licence. Check node names, because gotreesitter's Verilog grammar may be a different revision from Helix's.
+
+## Roadmap
+
+Each milestone ends with something usable and tagged. Work is cut into one-change branches off `devel`.
+
+### M0: Spikes (done, 2026-12-19, Apple Silicon)
+
+**Parsing**, full parse and one-character edit, in ms:
+
+| File | Lines | gotreesitter full / edit | Tree | svparse lex + parse (full) |
+|---|---|---|---|---|
+| ibex_core.sv | 2,570 | 67 / 8.7 | one error over the whole file | 2.5 |
+| cva6.sv | 1,944 | 17 / 16 | 34% of bytes in errors | 2.1 |
+| riscv_asm_program_gen.sv | 1,645 | 47 / 42 | one error over the whole file | 1.8 |
+| UVM package | 46,971 | 875 / 899 | one error over the whole file | 43 |
+| Go net/http server.go | 4,319 | 5.0 / 0.13 | clean | n/a |
+| Go rewriteAMD64.go | 110,076 | 108 / 0.38 | clean | n/a |
+
+- The C runtime with the same Verilog grammar fails on the same files in the same way, so the cgo fallback is dropped.
+- svparse reports some parse errors on unpreprocessed text (macros), but recovers locally.
+- svparse AST nodes have a start position and no end. Expand/shrink selection and textobjects in M3 need ends, so that is work in svparse first, or derived from tokens.
+- Helix's Go queries need small edits: `method_spec` is not in this grammar revision, and `#not-kind-eq?` is unsupported.
+
+**Rendering**, 200x60, densely styled, in tmux 3.8: passes.
+
+- Use `uv.Terminal` for input and lifecycle, but drive `uv.TerminalRenderer` directly. `uv.TerminalScreen` never enables scroll optimisation: 44 KB and 130 ms p99 per one-line scroll, against 3.5 KB and 3 ms.
+- With frames paced at 8 ms, the worst key to frame time under a key flood was 13 ms.
+- Termcompat wraps the `Console` output with one extra method, `Name()`, and no HPA or SD reached the terminal.
+- Resize, suspend, resume and restore after a panic all work.
+- **Not checked:** real tmux 2.7 over ssh. Do this on a RHEL 8 host before M2 ends.
+
+### M1: Core library, no UI
+
+- `text` and `edit`: rope, selections (merge, normalise, primary), transactions (apply, invert, compose, map), history.
+- Fuzz the rope against a plain `[]byte`. Property tests: `invert(apply(x)) == x`, and compose equals applying in sequence.
+
+### M2: Usable editor
+
+- Open, edit, save (atomic write that keeps mode and symlinks; detect changes on disk), several buffers, normal/insert/select modes.
+- Word, line, find-char and paragraph motions; `x`, `%`, `s`, `S`, `C`, `,`, `;`; registers; undo; `/` search; `:` prompt.
+- View tree that allows splits from the start, even though split commands come in M4.
+- Line numbers, statusline, themes, cursor shapes, mouse, bracketed paste, termcompat.
+- Clipboard: pbcopy/wl-copy/xclip locally, OSC 52 over ssh. Paste over ssh falls back to the internal register, since many terminals refuse OSC 52 reads.
+- Recovery file on panic or SIGHUP, so a dropped ssh session loses nothing.
+- **Exit:** edit commit messages and notes in heka.
+
+### M3: Syntax and fluent editing
+
+- Background incremental parsing; highlighting limited to the visible range; indentation.
+- Languages: Go, SystemVerilog, TOML, YAML, Markdown, JSON, Tcl, Bash.
+- Expand/shrink selection, `mi`/`ma` textobjects, `]f`-style jumps. Write proper SystemVerilog textobjects (module, always block, function, parameter, port, instance): Helix has only function and comment.
+- Surround, auto-pairs, comment toggle, indent/dedent, join, case, increment.
+- Macros and dot repeat.
+- **Exit:** heka is developed in heka, with tests in another pane.
+
+### M4: Navigation and interface
+
+- File picker (respects `.gitignore`), buffer picker, live grep with preview (`rg` if present, a Go fallback if not).
+- Splits with `ctrl-w`, jumplist, key hints, command palette.
+- Bufferline, indent guides, rulers, tab rendering.
+- **Exit:** a multi-file refactor without leaving the editor.
+
+### M5: LSP, reaching daily driver
+
+1. Client lifecycle, root markers (`.sigils.yaml`, `go.mod`), incremental sync, crash restart, log view.
+2. Diagnostics: gutter, underline, statusline counts, picker, `]d`.
+3. Goto definition/declaration/references, hover, document and workspace symbols.
+4. Completion with the snippet engine, signature help. Loads user snippets in the existing `verilog.json` format.
+5. Rename and workspace edits, format on save, code actions (organise imports).
+6. Semantic tokens layered over tree-sitter. sigils already serves these.
+7. Inlay hints, for gopls. sigils does not serve them today, so SystemVerilog needs work there first.
+
+### M6: Git basics, release v0.1.0
+
+- Diff gutter against HEAD, branch in the statusline, `]g` hunk jumps, reset hunk, changed-file picker. Uses the `git` binary for repository data and an in-process line diff for the live gutter.
+- `heka --health`, `heka init`, README, tutorial file, release workflow.
+- **Exit, the daily driver gate:** two weeks of SystemVerilog and Go work without falling back to Helix or Mitos. Keep a list of each fallback; that list is the M7 backlog.
+
+### M7 and beyond
+
+In this order, adjusted by the fallback list:
+
+1. **Hardening:** large files (highlighting off above a size limit), long lines, soft wrap, odd encodings and line endings, slow network file systems.
+2. **Quicklist and workspace replace:** keep grep, reference or diagnostic results; replace with a preview; undo per file.
+3. **File explorer:** sidebar with create, rename and delete.
+4. **Git review UI:** diff view, stage hunks, inline blame, then conflict resolution.
+5. Reconsider scripting (perhaps `tickle`), RTL hierarchy and sessions once there is real use to judge by.
+
+## Verification
+
+- **Every change:** `go build ./... && go vet ./... && go mod tidy -diff && go test ./... -race`, gofmt, staticcheck and govulncheck, as in sprout's CI.
+- **Core:** fuzzing and property tests (M1).
+- **Commands:** table tests in a compact notation, such as `"foo #[b|]#ar"` + keys `wd` gives the expected text and selection. These run without a terminal.
+- **Screen:** golden tests on the cell grid, plus sprout's renderer-output compatibility test.
+- **LSP:** a scripted fake server for ordering, stale replies and crashes; integration tests against real `gopls` and `sigils`, skipped when not installed.
+- **End to end:** drive the real binary in tmux with `send-keys` and `capture-pane`, including tmux 2.7.
+- **Performance:** benchmarks for keystroke to frame, reparse and file open, recorded at each milestone.
