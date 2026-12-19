@@ -53,6 +53,20 @@ warning = "●"
 info = "●"
 hint = "●"
 
+# What the word being typed can become, from language servers and from your own
+# snippets. Those are files such as snippets/verilog.json beside this one, in the
+# format of VS Code.
+[editor.completion]
+# Show it without being asked, after this many characters of a word. Ctrl-x shows
+# it at any time.
+auto = true
+length = 2
+# Show what there is to say about the one that is chosen.
+documentation = true
+# Show the parameters of the function whose arguments are being typed.
+signature-help = true
+snippets = true
+
 # The shape of the cursor in each mode: block, bar or underline.
 [editor.cursor-shape]
 normal = "block"

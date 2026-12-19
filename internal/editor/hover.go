@@ -22,6 +22,8 @@ type Hover struct {
 
 	X, Y, W, H int // with its border
 	top        int
+	// Fixed is set for one that no key scrolls.
+	Fixed bool
 }
 
 // HoverLine is a line of it: code, or else some text, or a line across.
@@ -109,24 +111,11 @@ func (e *Editor) placeHover() {
 	if h == nil || e.w == 0 {
 		return
 	}
-	width := max(min(maxHoverWidth, e.w-4), 1)
-	if h.width != width {
-		h.width, h.lines = width, nil
-		for i, b := range h.blocks {
-			if i > 0 && !b.close && !b.rule && !h.blocks[i-1].rule {
-				h.lines = append(h.lines, HoverLine{})
-			}
-			h.lines = append(h.lines, b.layout(width)...)
-		}
-	}
-	widest := 1
-	for _, l := range h.lines {
-		widest = max(widest, l.width())
-	}
+	h.lay(max(min(maxHoverWidth, e.w-4), 1))
 	at := e.cursor(v)
 	row := v.Y + v.doc.text.Line(at) - v.top
 	above, below := row, e.h-row-1
-	h.W, h.H = min(widest+4, e.w), min(len(h.lines)+2, max(e.h/2, 5))
+	h.W, h.H = min(h.widest()+4, e.w), min(len(h.lines)+2, max(e.h/2, 5))
 	if h.H <= below || below >= above {
 		h.H = min(h.H, below)
 		h.Y = row + 1
@@ -136,6 +125,28 @@ func (e *Editor) placeHover() {
 	}
 	h.X = max(min(v.X+v.Gutter+Column(v.doc.text, at)-v.left, e.w-h.W), 0)
 	h.scroll(0)
+}
+
+// lay finds the lines that there are in a width.
+func (h *Hover) lay(width int) {
+	if h.width == width {
+		return
+	}
+	h.width, h.lines = width, nil
+	for i, b := range h.blocks {
+		if i > 0 && !b.close && !b.rule && !h.blocks[i-1].rule {
+			h.lines = append(h.lines, HoverLine{})
+		}
+		h.lines = append(h.lines, b.layout(width)...)
+	}
+}
+
+func (h *Hover) widest() int {
+	widest := 1
+	for _, l := range h.lines {
+		widest = max(widest, l.width())
+	}
+	return widest
 }
 
 func (l HoverLine) width() (n int) {

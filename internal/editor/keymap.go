@@ -109,7 +109,7 @@ var normalKeys = [][2]string{
 
 var insertKeys = [][2]string{
 	{"esc", "normal_mode"},
-	{"ret", "insert_newline"}, {"C-j", "insert_newline"}, {"tab", "insert_tab"},
+	{"ret", "insert_newline"}, {"C-j", "insert_newline"}, {"tab", "insert_tab"}, {"S-tab", "prev_snippet_stop"}, {"C-x", "completion"},
 	{"backspace", "delete_char_backward"}, {"C-h", "delete_char_backward"}, {"S-backspace", "delete_char_backward"},
 	{"del", "delete_char_forward"}, {"C-d", "delete_char_forward"},
 	{"C-w", "delete_word_backward"}, {"A-backspace", "delete_word_backward"}, {"A-d", "delete_word_forward"},

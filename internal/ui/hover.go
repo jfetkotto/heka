@@ -15,7 +15,7 @@ func drawHover(s *term.Screen, l *look, h *editor.Hover) {
 	}
 	s.Fill(h.X, h.Y, h.W, h.H, l.text)
 	drawBorder(s, l, h.X, h.Y, h.W, h.H, "")
-	if from, to, all := h.Place(); to-from+1 < all {
+	if from, to, all := h.Place(); to-from+1 < all && !h.Fixed {
 		more := fmt.Sprintf(" %d-%d of %d, C-d C-u ", from, to, all)
 		if x := h.X + h.W - 2 - text.Width(more); x > h.X {
 			s.Text(x, h.Y+h.H-1, h.X+h.W-1, more, l.border)
@@ -40,7 +40,9 @@ func drawHover(s *term.Screen, l *look, h *editor.Hover) {
 		default:
 			for _, span := range line.Spans {
 				style := l.text
-				if st, ok := l.scope(span.Scope); ok {
+				if span.Scope == editor.ActiveScope {
+					style = l.active
+				} else if st, ok := l.scope(span.Scope); ok {
 					style = st.Over(l.text)
 				}
 				x = s.Text(x, y, end, span.Text, style)

@@ -78,9 +78,16 @@ type capabilities struct {
 	save      bool
 	saveText  bool // with the text
 	provides  map[string]bool
+	options   map[string]featureOptions
 }
 
 // parseCapabilities reads the reply to initialize.
+// featureOptions is what a server says of something that it can do.
+type featureOptions struct {
+	Triggers []string `json:"triggerCharacters"`
+	Resolve  bool     `json:"resolveProvider"`
+}
+
 func parseCapabilities(data json.RawMessage) (capabilities, error) {
 	var reply struct {
 		Capabilities struct {
@@ -91,7 +98,7 @@ func parseCapabilities(data json.RawMessage) (capabilities, error) {
 	if err := json.Unmarshal(data, &reply); err != nil {
 		return capabilities{}, err
 	}
-	c := capabilities{encoding: UTF16, provides: map[string]bool{}}
+	c := capabilities{encoding: UTF16, provides: map[string]bool{}, options: map[string]featureOptions{}}
 	var all struct {
 		Capabilities map[string]json.RawMessage `json:"capabilities"`
 	}
@@ -99,7 +106,11 @@ func parseCapabilities(data json.RawMessage) (capabilities, error) {
 		return capabilities{}, err
 	}
 	for name, v := range all.Capabilities {
-		c.provides[name] = string(v) != "false" && string(v) != "null" // or else options
+		c.provides[name] = string(v) != "false" && string(v) != "null"
+		var o featureOptions
+		if json.Unmarshal(v, &o) == nil {
+			c.options[name] = o
+		}
 	}
 	if reply.Capabilities.PositionEncoding == "utf-8" {
 		c.encoding = UTF8

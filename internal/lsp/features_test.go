@@ -66,3 +66,43 @@ func TestParseDiagnostics(t *testing.T) {
 		t.Errorf("got %+v, %v", got, err)
 	}
 }
+
+func TestParseCompletions(t *testing.T) {
+	got, more, err := lsp.ParseCompletions(json.RawMessage(`{"isIncomplete":true,"items":[{"label":"a","kind":3,"documentation":{"kind":"markdown","value":"*x*"}},
+		{"label":"b","insertText":"c","filterText":"d","textEdit":{"newText":"e","insert":{"start":{"line":1}},"replace":{"start":{"line":2}}},"documentation":"y"}]}`))
+	if err != nil || !more || len(got) != 2 {
+		t.Fatalf("got %+v, %v, %v", got, more, err)
+	}
+	if a := got[0]; a.Text != "a" || a.Filter != "a" || a.Kind != "function" || a.Doc != (lsp.Hover{Text: "*x*"}) || a.Range != nil {
+		t.Errorf("the first is %+v", a)
+	}
+	if b := got[1]; b.Text != "e" || b.Filter != "d" || b.Doc != (lsp.Hover{Text: "y", Plain: true}) || b.Range == nil || b.Range.Start.Line != 1 {
+		t.Errorf("the second is %+v", b)
+	}
+	for _, none := range []string{"null", "[]", `{"items":[]}`} {
+		if got, _, err := lsp.ParseCompletions(json.RawMessage(none)); len(got) > 0 || err != nil {
+			t.Errorf("%s gives %v, %v", none, got, err)
+		}
+	}
+}
+
+func TestParseSignature(t *testing.T) {
+	for in, want := range map[string]string{
+		`null`:              "",
+		`{"signatures":[]}`: "",
+		`{"signatures":[{"label":"f(int a, int aa)","parameters":[{"label":"int a"},{"label":"int aa"}]}],"activeParameter":1}`:       "int aa",
+		`{"signatures":[{"label":"🙂(é, b)","parameters":[{"label":[3,4]},{"label":[6,7]}],"activeParameter":1}],"activeParameter":0}`: "b",
+		`{"signatures":[{"label":"f()"}]}`: "none",
+	} {
+		sig, err := lsp.ParseSignature(json.RawMessage(in))
+		got := ""
+		if sig != nil {
+			if got = sig.Label[sig.From:sig.To]; got == "" {
+				got = "none"
+			}
+		}
+		if err != nil || got != want {
+			t.Errorf("%s gives %q, %v, want %q", in, got, err, want)
+		}
+	}
+}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/lsp"
+	"github.com/jfetkotto/heka/internal/snippet"
 	"github.com/jfetkotto/heka/internal/state"
 	"github.com/jfetkotto/heka/internal/term"
 	"github.com/jfetkotto/heka/internal/text"
@@ -74,11 +75,14 @@ type Editor struct {
 	options  Options
 	storeBad bool // whether it was said that keeping state fails
 
-	servers  servers
-	asking   asking
-	hover    *Hover // or nil
-	home     string // the project that a file is opened from, or ""
-	messages chan Message
+	servers    servers
+	asking     asking
+	hover      *Hover      // or nil
+	completion *Completion // or nil
+	signature  signature
+	fill       *fill  // the snippet being filled in, or nil
+	home       string // the project that a file is opened from, or ""
+	messages   chan Message
 
 	now     func() time.Time
 	quit    bool
@@ -101,10 +105,26 @@ type Options struct {
 	Tabs ShowTabs
 	// Servers are the language servers there are.
 	Servers []lsp.Server
+	// Completion is when to help with what is being typed.
+	Completion CompletionOptions
+	// Snippets are the user's.
+	Snippets []snippet.Entry
 	// Themes is what :theme chooses from, or nil.
 	Themes Themes
 	// Settings is where all of these come from, or nil.
 	Settings Settings
+}
+
+// CompletionOptions is when to help with what is being typed.
+type CompletionOptions struct {
+	// Auto shows the menu without being asked, after Length characters of a word.
+	Auto   bool
+	Length int
+	// Documentation shows what there is to say about what is chosen.
+	Documentation bool
+	SignatureHelp bool
+	// Snippets has those of the user in the menu.
+	Snippets bool
 }
 
 // Settings are the user's, in files.
@@ -275,7 +295,7 @@ func (e *Editor) Resize(w, h int) {
 		v.follow(e.cursor(v))
 	}
 	e.settlePicker()
-	e.placeHover()
+	e.placeBoxes()
 }
 
 // setSelection changes the selection by anything but moving up and down.
@@ -353,6 +373,7 @@ func (e *Editor) key(k term.KeyEvent) {
 	switch {
 	case next == nil:
 		if e.mode == Insert && e.node == nil && k.Text != "" {
+			e.typeOver()
 			e.typeText(k.Text)
 		}
 	case next.next != nil:
@@ -362,6 +383,9 @@ func (e *Editor) key(k term.KeyEvent) {
 	default:
 		e.node = nil
 		e.pending = append(e.pending, k.Key) // shown if it wants a character
+		if e.mode == Insert && e.overtypes(next.command.Name) {
+			break
+		}
 		e.run(next.command)
 		if e.onChar != nil {
 			return
@@ -387,6 +411,7 @@ func (e *Editor) pasted(s string) {
 	s = e.withEOL(s)
 	e.typedWord = false
 	if e.mode == Insert {
+		e.typeOver()
 		e.insertText(s)
 	} else {
 		e.paste([]string{s}, pasteAfter)
@@ -414,7 +439,21 @@ func (e *Editor) settle() {
 		e.parse(d)
 	}
 	e.settlePicker()
+	e.placeBoxes()
+}
+
+// placeBoxes gives what is shown beside the cursor its place.
+func (e *Editor) placeBoxes() {
+	if f := e.fill; f != nil && (e.mode != Insert || f.view != e.view || f.doc != e.view.doc) {
+		e.fill = nil
+	}
 	e.placeHover()
+	if c := e.completion; c != nil && c.view == e.view && c.doc == e.view.doc {
+		e.placeCompletion()
+	}
+	if e.signature.doc == e.view.doc {
+		e.placeSignature()
+	}
 }
 
 // runs returns the count typed, or 1.
@@ -447,6 +486,7 @@ func (e *Editor) changeDoc(d *Document, c edit.ChangeSet) {
 	d.changeDiagnostics(old, c)
 	d.tellChange(old, c)
 	e.movePlaces(d, c)
+	e.changeAhead(d, c)
 	for _, v := range e.views {
 		if v.doc != d {
 			continue
