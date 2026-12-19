@@ -1,0 +1,20 @@
+# The settings of heka, with their default values. A setting that is left out
+# has its default.
+
+# A file in the themes directory beside this one, without its .toml. Themes
+# have the format of Helix. "default" uses the terminal's own colours.
+theme = "default"
+
+[editor]
+# Open a file where the cursor last was in it. If false, g ' still goes there.
+restore-position = true
+
+# Keep the undo history of files after they are closed. It is stored in
+# ~/.local/state/heka, and has text in it that was deleted from them.
+persistent-undo = true
+
+# The shape of the cursor in each mode: block, bar or underline.
+[editor.cursor-shape]
+normal = "block"
+select = "underline"
+insert = "bar"
