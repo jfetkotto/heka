@@ -83,6 +83,7 @@ where it was from to the jumps. Each split has its own.
 | `space j` | choose from the jumps, the latest first |
 | `M` and a character | mark this place with it |
 | `'` and a character | go to the mark |
+| `alt-m` | remove the mark on this line, the last set if there are several |
 | `space m` | choose from the marks |
 
 In both lists `ctrl-x` removes the chosen one. Marks are for all files: `'a`
