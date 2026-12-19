@@ -24,7 +24,7 @@ const (
 	Insert
 )
 
-func (m Mode) String() string { return [...]string{"NOR", "SEL", "INS"}[m] }
+func (m Mode) String() string { return [...]string{"NORMAL", "SELECT", "INSERT"}[m] }
 
 // Clipboard is the system's clipboard.
 type Clipboard interface {

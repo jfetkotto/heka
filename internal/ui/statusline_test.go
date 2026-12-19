@@ -57,7 +57,7 @@ func TestStatusSections(t *testing.T) {
 	s := term.NewScreen(60, 4)
 	draw(s, ed, l)
 	row := strings.Split(s.String(), "\n")[2]
-	if want := " NOR > go ) tabs > x.go                  lf < 2 lines < 1:1"; row != want {
+	if want := " NORMAL > go ) tabs > x.go               lf < 2 lines < 1:1"; row != want {
 		t.Fatalf("got\n%q, want\n%q", row, want)
 	}
 	black, green, gray := term.RGB(0, 0, 0), term.RGB(0, 255, 0), term.RGB(0x33, 0x33, 0x33)
@@ -65,9 +65,9 @@ func TestStatusSections(t *testing.T) {
 		x      int
 		fg, bg term.Color
 	}{
-		{5, green, gray},                           // from the mode to section b
-		{10, term.RGB(255, 255, 255), gray},        // within b
-		{17, gray, black},                          // from b to the line
+		{8, green, gray},                           // from the mode to section b
+		{13, term.RGB(255, 255, 255), gray},        // within b
+		{20, gray, black},                          // from b to the line
 		{strings.Index(row, "<"), gray, black},     // from the line to y
 		{strings.LastIndex(row, "<"), green, gray}, // from y to z
 	} {
@@ -88,7 +88,7 @@ func TestStatusSections(t *testing.T) {
 		}
 	}
 	rows := strings.Split(s.String(), "\n")
-	if want := "       go ) tabs   x.go                  lf   2 lines   1:1"; rows[y] != want {
+	if want := "          go ) tabs   x.go               lf   2 lines   1:1"; rows[y] != want {
 		t.Errorf("the other view has\n%q, want\n%q", rows[y], want)
 	}
 	for x := range 60 {
@@ -106,12 +106,12 @@ func TestStatusNarrow(t *testing.T) {
 		w    int
 		want string
 	}{
-		{45, " NOR > tabs > file   lf < 3 lines < 1:1 "},
-		{38, " NOR > tabs > file   < 3 lines < 1:1 "},
-		{32, " NOR > file < 3 lines < 1:1 "},
-		{20, " NOR > file < 1:1 "},
-		{14, " NOR > file "},
-		{9, " NOR > fi"},
+		{48, " NORMAL > tabs > file   lf < 3 lines < 1:1 "},
+		{41, " NORMAL > tabs > file   < 3 lines < 1:1 "},
+		{35, " NORMAL > file < 3 lines < 1:1 "},
+		{23, " NORMAL > file < 1:1 "},
+		{17, " NORMAL > file "},
+		{12, " NORMAL > fi"},
 	} {
 		s := term.NewScreen(c.w, 4)
 		draw(s, ed, l)
@@ -128,7 +128,7 @@ func TestStatusOnOwnBackground(t *testing.T) {
 	l := statusLook(t, "'ui.statusline.section' = { bg = 'red' }\n", arrows)
 	s := term.NewScreen(50, 4)
 	draw(s, ed, l)
-	if got := s.Cell(5, 2); got.Text != ">" || got.Style != (term.Style{Fg: term.Palette(1), Attrs: term.Reverse}) {
+	if got := s.Cell(8, 2); got.Text != ">" || got.Style != (term.Style{Fg: term.Palette(1), Attrs: term.Reverse}) {
 		t.Errorf("the separator is %+v", got)
 	}
 }
@@ -143,7 +143,7 @@ func TestStatusSectionsAlike(t *testing.T) {
 	})
 	s := term.NewScreen(50, 4)
 	draw(s, ed, l)
-	if got, want := strings.Join(strings.Fields(strings.Split(s.String(), "\n")[2]), " "), "NOR ) 2 lines tabs file lf 2 lines 1:1"; got != want {
+	if got, want := strings.Join(strings.Fields(strings.Split(s.String(), "\n")[2]), " "), "NORMAL ) 2 lines tabs file lf 2 lines 1:1"; got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
