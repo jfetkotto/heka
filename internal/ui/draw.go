@@ -13,6 +13,11 @@ import (
 
 // look is how things look: the styles of a theme, and the cursor's shapes.
 type look struct {
+	theme *config.Theme
+	// scopes has the styles that were asked for so far, as finding one means
+	// trying several names.
+	scopes map[string]scopeStyle
+
 	text                      term.Style // what all the others are drawn over
 	number, currentNumber     term.Style
 	selected, primarySelected term.Style
@@ -27,8 +32,13 @@ type look struct {
 	shapes                    map[editor.Mode]term.CursorShape
 }
 
+type scopeStyle struct {
+	style term.Style
+	ok    bool
+}
+
 func newLook(t *config.Theme, shape config.CursorShape) *look {
-	l := &look{shapes: map[editor.Mode]term.CursorShape{
+	l := &look{theme: t, scopes: map[string]scopeStyle{}, shapes: map[editor.Mode]term.CursorShape{
 		editor.Normal: term.CursorShape(shape.Normal),
 		editor.Select: term.CursorShape(shape.Select),
 		editor.Insert: term.CursorShape(shape.Insert),
@@ -61,6 +71,37 @@ func newLook(t *config.Theme, shape config.CursorShape) *look {
 		l.menuChosen.Attrs ^= term.Reverse // or it could not be told apart
 	}
 	return l
+}
+
+// styles returns the style of each byte in a part of a document.
+func (l *look) styles(d *editor.Document, from, to int) []term.Style {
+	out := make([]term.Style, to-from)
+	for i := range out {
+		out[i] = l.text
+	}
+	for _, s := range d.Highlights(from, to) {
+		style, ok := l.scope(s.Scope)
+		for i := s.From - from; ok && i < s.To-from; i++ {
+			if s.Scope == "none" {
+				out[i] = l.text // as outside what it is in
+			} else {
+				out[i] = style.Over(out[i])
+			}
+		}
+	}
+	return out
+}
+
+// scope returns the style that the theme has for a scope, and whether it has
+// one.
+func (l *look) scope(name string) (term.Style, bool) {
+	s, ok := l.scopes[name]
+	if !ok {
+		s.style, s.ok = l.theme.Find(name)
+		s.ok = s.ok || name == "none"
+		l.scopes[name] = s
+	}
+	return s.style, s.ok
 }
 
 // draw shows the editor on the screen.
@@ -137,6 +178,8 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		cursor, primary = -1, edit.Point(-1)
 	}
 	ranges := sel.Ranges()
+	from := t.LineStart(v.Top())
+	styles := l.styles(v.Doc(), from, t.LineStart(min(v.Top()+v.H-1, t.Lines())))
 
 	for row := range v.H - 1 {
 		line := v.Top() + row
@@ -152,7 +195,7 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		for len(ranges) > 0 && ranges[0].To() < start {
 			ranges = ranges[1:]
 		}
-		drawLine(s, l, lineView{t, start, end, v.Left(), v.X + v.Gutter, v.X + v.W, v.Y + row}, ranges, primary, cursor, mode)
+		drawLine(s, l, lineView{t, start, end, v.Left(), v.X + v.Gutter, v.X + v.W, v.Y + row, styles[start-from:]}, ranges, primary, cursor, mode)
 	}
 }
 
@@ -172,9 +215,10 @@ func drawNumber(s *term.Screen, l *look, x0, y, line, current int) {
 // lineView is a line of text and where on the screen it goes.
 type lineView struct {
 	t          text.Rope
-	start, end int // with its line ending
-	left       int // the first display column shown
-	x0, x1, y  int // the columns it has, up to x1, and the row
+	start, end int          // with its line ending
+	left       int          // the first display column shown
+	x0, x1, y  int          // the columns it has, up to x1, and the row
+	styles     []term.Style // of each byte
 }
 
 func drawLine(s *term.Screen, look *look, l lineView, ranges []edit.Range, primary edit.Range, cursor int, mode editor.Mode) {
@@ -186,6 +230,9 @@ func drawLine(s *term.Screen, look *look, l lineView, ranges []edit.Range, prima
 			return
 		}
 		style, over := look.text, term.Style{}
+		if at < l.end {
+			style = l.styles[at-l.start]
+		}
 		for len(ranges) > 0 && ranges[0].To() < at {
 			ranges = ranges[1:]
 		}
@@ -279,6 +326,9 @@ func drawStatus(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 	cursor := cursorOf(t, v.Selection().Primary(), mode == editor.Insert)
 	line := t.Line(cursor)
 	right := fmt.Sprintf("%d:%d  %d%% ", line+1, editor.Column(t, cursor)+1, 100*(line+1)/t.Lines())
+	if lang := d.Language(); lang != "" {
+		right = lang + "  " + right
+	}
 	if n := v.Selection().Len(); n > 1 {
 		right = fmt.Sprintf("%d/%d sels  %s", v.Selection().PrimaryIndex()+1, n, right)
 	}

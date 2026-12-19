@@ -12,6 +12,7 @@ import (
 
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/state"
+	"github.com/jfetkotto/heka/internal/syntax"
 	"github.com/jfetkotto/heka/internal/text"
 )
 
@@ -25,6 +26,7 @@ type Document struct {
 	eol     string // "\n" or "\r\n"
 	indent  string // one level of it
 	disk    diskState
+	syntax  structure
 
 	// Where a view of it was, for when one comes back to it.
 	sel edit.Selection
@@ -60,6 +62,7 @@ func newDocument() *Document {
 // change makes a change that is in the history already.
 func (d *Document) change(c edit.ChangeSet) {
 	d.text = c.Apply(d.text)
+	d.syntax.change(c)
 	d.last = d.last.Map(c)
 	d.version++
 }
@@ -76,6 +79,7 @@ func openDocument(path string) (*Document, error) {
 	if err := d.read(); err != nil {
 		return nil, err
 	}
+	d.detectLanguage()
 	return d, nil
 }
 
@@ -100,6 +104,13 @@ func (d *Document) read() error {
 	d.disk = stateOf(info)
 	d.detect()
 	return nil
+}
+
+// detectLanguage sets the language by the file's name and first line.
+func (d *Document) detectLanguage() {
+	const enough = 200
+	end := min(d.text.LineEnd(0), enough)
+	d.syntax = structure{lang: syntax.Detect(d.path, d.text.Text(0, end)), asked: -1}
 }
 
 func stateOf(info fs.FileInfo) diskState {

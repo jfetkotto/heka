@@ -62,6 +62,8 @@ type Editor struct {
 	options  Options
 	storeBad bool // whether it was said that keeping state fails
 
+	messages chan Message
+
 	now     func() time.Time
 	quit    bool
 	suspend bool
@@ -96,6 +98,7 @@ func New(clip Clipboard, store *state.Store, options Options) *Editor {
 		keymap:    defaultKeymap(),
 		registers: registers{values: map[rune][]string{}, clip: clip},
 		histories: map[string][]string{},
+		messages:  make(chan Message, 64),
 		now:       time.Now,
 	}
 	d := newDocument()
@@ -125,6 +128,7 @@ func (e *Editor) Open(path string) error {
 	e.docs = append(e.docs, d)
 	e.restore(d)
 	e.show(d)
+	e.parse(d)
 	switch {
 	case d.unsaved > 0 || d.found.Elsewhere:
 		e.sayFound(d)
@@ -179,6 +183,16 @@ func (e *Editor) Pending() string {
 
 // Quit reports whether to leave the editor.
 func (e *Editor) Quit() bool { return e.quit }
+
+// Message is what work done on another goroutine came to. It has to be given
+// to Handle.
+type Message interface{ apply(*Editor) }
+
+// Messages returns the channel that messages arrive on.
+func (e *Editor) Messages() <-chan Message { return e.messages }
+
+// Handle takes in a message.
+func (e *Editor) Handle(m Message) { m.apply(e) }
 
 // TakeSuspend reports, once, that the process is to be suspended.
 func (e *Editor) TakeSuspend() bool {
@@ -309,6 +323,9 @@ func (e *Editor) settle() {
 	}
 	e.layout()
 	v.follow(e.cursor(v))
+	for _, d := range e.docs {
+		e.parse(d)
+	}
 }
 
 // runs returns the count typed, or 1.

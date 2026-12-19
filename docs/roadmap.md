@@ -37,7 +37,7 @@ internal/text      rope, graphemes, display width, UTF-16 conversion
 internal/edit      Range, Selection, ChangeSet, Transaction, History
 internal/editor    Document, View, split tree, modes, registers, commands, keymap, macros
 internal/state     what is kept between sessions: position, undo tree, recovery
-internal/syntax    Parser interface, gotreesitter backend, queries, textobjects, indent
+internal/syntax    languages, trees, their queries, textobjects, indent
 internal/lsp       JSON-RPC client, protocol types in use, server lifecycle
 internal/git       HEAD blob, line diff, hunks, branch, status
 internal/picker    fuzzy match, sources (files, buffers, grep, symbols, diagnostics)
@@ -45,7 +45,6 @@ internal/snippet   parser and tabstops, for both LSP and user files
 internal/config    config, languages, theme
 internal/term      ultraviolet wrapper: events, cells, lifecycle, clipboard, termcompat
 internal/ui        event loop, view painting, popups, prompt, pickers
-runtime/           embedded queries and default theme
 ```
 
 ### Reuse
@@ -111,6 +110,8 @@ the check on tmux 2.7.
 - **Exit:** edit commit messages and notes in heka.
 
 ### M3: Syntax and fluent editing
+
+Done: background parsing and highlighting for all the languages below.
 
 - Background incremental parsing; highlighting limited to the visible range; indentation.
 - Languages: Go, SystemVerilog, TOML, YAML, Markdown, JSON, Tcl, Bash.
