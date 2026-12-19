@@ -88,9 +88,9 @@
 
 "ui.statusline" = { fg = "fg" }
 "ui.statusline.inactive" = { fg = "gray" }
-"ui.statusline.normal" = { fg = "fg", bg = "bg_sel", modifiers = ["bold"] }
-"ui.statusline.insert" = { fg = "fg", bg = "bg_sel", modifiers = ["bold"] }
-"ui.statusline.select" = { fg = "fg", bg = "bg_sel", modifiers = ["bold"] }
+"ui.statusline.normal" = { fg = "bg", bg = "water", modifiers = ["bold"] }
+"ui.statusline.insert" = { fg = "bg", bg = "leaf", modifiers = ["bold"] }
+"ui.statusline.select" = { fg = "bg", bg = "blossom", modifiers = ["bold"] }
 "ui.statusline.separator" = { fg = "bg_border" }
 
 "ui.bufferline" = { fg = "gray", bg = "bg_status" }
