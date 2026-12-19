@@ -78,6 +78,9 @@ var normalKeys = [][2]string{
 	{";", "collapse_selection"}, {"A-;", "flip_selections"}, {"A-:", "ensure_selections_forward"},
 	{"(", "rotate_selections_backward"}, {")", "rotate_selections_forward"},
 	{"_", "trim_selections"},
+	{"A-o", "expand_selection"}, {"A-up", "expand_selection"}, {"A-i", "shrink_selection"}, {"A-down", "shrink_selection"},
+	{"A-n", "select_next_sibling"}, {"A-right", "select_next_sibling"}, {"A-p", "select_prev_sibling"}, {"A-left", "select_prev_sibling"},
+	{"m m", "match_brackets"}, {"m a", "select_textobject_around"}, {"m i", "select_textobject_inside"},
 
 	{"i", "insert_mode"}, {"a", "append_mode"},
 	{"I", "insert_at_line_start"}, {"A", "insert_at_line_end"},
@@ -114,6 +117,11 @@ func defaultKeymap() map[Mode]*keyNode {
 		node *keyNode
 		keys [][2]string
 	}{{normal, normalKeys}, {insert, insertKeys}} {
+		for _, k := range objectKinds {
+			if m.node == normal {
+				m.keys = append(m.keys, [2]string{"] " + string(k.key), "goto_next_" + k.name}, [2]string{"[ " + string(k.key), "goto_prev_" + k.name})
+			}
+		}
 		for _, b := range m.keys {
 			if err := m.node.bind(b[0], b[1]); err != nil {
 				panic(err) // a mistake in the tables above

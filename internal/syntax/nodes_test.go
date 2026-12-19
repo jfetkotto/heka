@@ -1,0 +1,103 @@
+package syntax
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/text"
+)
+
+func TestObjects(t *testing.T) {
+	for _, c := range []struct {
+		lang, src, kind string
+		around, inside  []string
+	}{
+		{"go", "package a\nfunc f(a int, b string) { x(1) }\nfunc g() {}\n", "function",
+			[]string{"func f(a int, b string) { x(1) }", "func g() {}"}, []string{"x(1)", ""}},
+		{"go", "package a\nfunc f(a int, b string) { x(1, y) }\n", "parameter", []string{"a int", "b string", "1", "y"}, nil},
+		{"go", "package a\ntype s struct { a int }\ntype i interface { F() }\ntype n int\n", "class",
+			[]string{"type s struct { a int }", "type i interface { F() }"}, []string{"a int", "F()"}},
+		{"go", "package a\nfunc TestX() { y() }\nfunc z() {}\n", "test", []string{"func TestX() { y() }"}, []string{"y()"}},
+		{"sv", "module a (input x, output y);\n  wire z;\nendmodule : a\n", "class",
+			[]string{"module a (input x, output y);\n  wire z;\nendmodule : a"}, []string{"wire z;"}},
+		{"sv", "module a (input x, output y);\n  b #(.P(1)) u (.c(d), .e);\nendmodule\n", "parameter",
+			[]string{"input x", "output y", ".P(1)", ".c(d)", ".e"}, nil},
+		{"sv", "module a;\n  b #(.P(1)) u (.c(d), .e);\nendmodule\n", "instance", []string{"b #(.P(1)) u (.c(d), .e);"}, []string{".c(d), .e"}},
+		{"sv", "module a;\n  always_comb begin : l\n    x = 1;\n  end\n  initial y = 2;\nendmodule\n", "block",
+			[]string{"always_comb begin : l\n    x = 1;\n  end", "begin : l\n    x = 1;\n  end", "initial y = 2;"},
+			[]string{"begin : l\n    x = 1;\n  end", "x = 1;", "y = 2;"}},
+		{"sv", "class c;\n  function int f(int a);\n    return a;\n  endfunction\n  task t(); #1; endtask\nendclass\n", "function",
+			[]string{"function int f(int a);\n    return a;\n  endfunction", "task t(); #1; endtask"}, []string{"return a;", "#1;"}},
+		{"json", `{"a": 1, "b": [2, 3]}`, "entry", []string{`"a": 1`, `"b": [2, 3]`, "2", "3"}, nil},
+		{"toml", "[a]\nb = 1\n\n[c]\nd = 2\n", "class", []string{"[a]\nb = 1", "[c]\nd = 2"}, nil},
+		{"yaml", "a: 1\nb:\n  - c\n", "entry", []string{"a: 1", "b:\n  - c", "- c"}, nil},
+		{"bash", "f() { echo a b; }\n", "function", []string{"f() { echo a b; }"}, []string{"echo a b;"}},
+		{"tcl", "proc f {a} { puts $a }\n", "function", []string{"proc f {a} { puts $a }"}, []string{"puts $a"}},
+		{"markdown", "# a\n\nx\n\n## b\n\ny\n", "class", []string{"# a\n\nx\n\n## b\n\ny", "## b\n\ny"}, nil},
+	} {
+		tree := Lookup(c.lang).Parse(text.New(c.src), nil, edit.ChangeSet{})
+		var around, inside []string
+		for _, o := range tree.Objects(c.kind, 0, len(c.src)) {
+			around = append(around, c.src[o.From:o.To])
+			inside = append(inside, c.src[o.InsideFrom:o.InsideTo])
+		}
+		if !slices.Equal(around, c.around) {
+			t.Errorf("%s %s: around is %q, want %q", c.lang, c.kind, around, c.around)
+		}
+		if c.inside != nil && !slices.Equal(inside, c.inside) {
+			t.Errorf("%s %s: inside is %q, want %q", c.lang, c.kind, inside, c.inside)
+		}
+	}
+}
+
+func TestNodes(t *testing.T) {
+	src := "package a\n\nfunc f() {\n\tx(1, yy)\n\tz()\n}\n"
+	tree := Lookup("go").Parse(text.New(src), nil, edit.ChangeSet{})
+	at := func(s string) (int, int) { i := strings.Index(src, s); return i, i + len(s) }
+
+	from, to := at("yy")
+	var got []string
+	for {
+		a, b, ok := tree.Expand(from, to)
+		if !ok {
+			break
+		}
+		got = append(got, src[a:b])
+		from, to = a, b
+	}
+	if len(got) < 4 || got[0] != "(1, yy)" || got[1] != "x(1, yy)" || got[len(got)-1] != strings.TrimSpace(src) {
+		t.Errorf("expanding gives %q", got)
+	}
+	from, to = at("(1, yy)")
+	if a, b, ok := tree.Shrink(from, to); !ok || src[a:b] != "1" {
+		t.Errorf("shrinking gives %q %v", src[a:b], ok)
+	}
+	from, to = at("1")
+	if a, b, ok := tree.Sibling(from, to, false); !ok || src[a:b] != "yy" {
+		t.Errorf("next is %q %v", src[a:b], ok)
+	}
+	from, to = at("yy")
+	if a, b, ok := tree.Sibling(from, to, true); !ok || src[a:b] != "1" {
+		t.Errorf("previous is %q %v", src[a:b], ok)
+	}
+	from, to = at("{")
+	if m, ok := tree.Match(from); !ok || src[m] != '}' {
+		t.Errorf("the match is at %d, %v", m, ok)
+	}
+	if _, ok := tree.Match(0); ok {
+		t.Error("a word has a match")
+	}
+
+	src = "module a;\n  initial begin\n    x = 1;\n  end\nendmodule\n"
+	tree = Lookup("sv").Parse(text.New(src), nil, edit.ChangeSet{})
+	from, _ = at("begin")
+	if m, ok := tree.Match(from); !ok || !strings.HasPrefix(src[m:], "end\n") {
+		t.Errorf("begin goes with %d, %v", m, ok)
+	}
+	end, _ := at("end\n")
+	if m, ok := tree.Match(end); !ok || m != from {
+		t.Errorf("end goes with %d, %v", m, ok)
+	}
+}

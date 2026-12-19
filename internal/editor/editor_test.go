@@ -2,12 +2,12 @@ package editor
 
 import (
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/syntax"
 	"github.com/jfetkotto/heka/internal/term"
 	"github.com/jfetkotto/heka/internal/text"
 )
@@ -485,12 +485,20 @@ func FuzzKeys(f *testing.F) {
 	f.Add("a\n\nb", "xyP<A-u>J>C,;<A-s>")
 	f.Add("a\nb\nc\n", "<C-w>v<C-w>sjix<esc><C-w>h%d<C-w>w<C-w>q<C-w>vu<C-w>o")
 	f.Add("", "oa<ret>b<esc>%dPiz<C-w><C-u><C-k>")
+	f.Add("package a\n\n// b\nfunc c(d int, e string) { f(\"g\", []int{1}) }\n", "]fmifx<A-o><A-o><A-i>mambma\"d]amaadmmu[f<A-n>vmm]c2mi{")
+	f.Add("# a\n\n- b `c`\n\n```go\nfunc d() {}\n```\n", "]fmifmaf<A-o>d]cmipmapmiwmaW[e")
 	f.Fuzz(func(t *testing.T, s, keys string) {
 		if len(keys) > 200 || len(s) > 500 {
 			t.Skip()
 		}
 		e := newTest(t, "#[|]#")
 		e.view.doc.text = text.New(s)
+		switch {
+		case strings.HasPrefix(s, "package"):
+			e.view.doc.syntax = structure{lang: syntax.Lookup("go"), asked: -1}
+		case strings.HasPrefix(s, "#"):
+			e.view.doc.syntax = structure{lang: syntax.Lookup("markdown"), asked: -1}
+		}
 		for _, k := range splitKeys(keys) {
 			if strings.HasPrefix(k.String(), "C-z") || e.prompt != nil && e.prompt.Label == ":" && k.Code == term.KeyEnter {
 				continue // would write files
@@ -534,8 +542,17 @@ func splitKeys(s string) []term.KeyEvent {
 
 func TestKeymapCommandsAreUsed(t *testing.T) {
 	bound := map[string]bool{}
-	for _, b := range slices.Concat(normalKeys, insertKeys) {
-		bound[b[1]] = true
+	var walk func(n *keyNode)
+	walk = func(n *keyNode) {
+		if n.command != nil {
+			bound[n.command.Name] = true
+		}
+		for _, next := range n.next {
+			walk(next)
+		}
+	}
+	for _, n := range defaultKeymap() {
+		walk(n)
 	}
 	for _, c := range commandList {
 		if !bound[c.Name] {

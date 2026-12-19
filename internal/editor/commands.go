@@ -159,6 +159,14 @@ func init() {
 		{"rotate_selections_backward", "Make the previous selection the primary", func(e *Editor) { e.setSelection(e.view, e.view.sel.Rotate(-e.times())) }},
 		{"trim_selections", "Leave spaces at the ends out of the selection", (*Editor).trim},
 
+		{"expand_selection", "Expand the selection to the syntax around it", (*Editor).expand},
+		{"shrink_selection", "Shrink the selection to the syntax in it", (*Editor).shrink},
+		{"select_next_sibling", "Select the syntax after the selection", func(e *Editor) { e.sibling(false) }},
+		{"select_prev_sibling", "Select the syntax before the selection", func(e *Editor) { e.sibling(true) }},
+		{"match_brackets", "Go to the matching bracket", (*Editor).matchBracket},
+		{"select_textobject_around", "Select around an object", func(e *Editor) { e.selectObject(true) }},
+		{"select_textobject_inside", "Select inside an object", func(e *Editor) { e.selectObject(false) }},
+
 		{"insert_mode", "Insert before the selection", func(e *Editor) {
 			e.enterInsert(func(_ text.Rope, r edit.Range) edit.Range { return edit.Range{Anchor: r.To(), Head: r.From()} })
 		}},
@@ -269,6 +277,11 @@ func init() {
 				return t.NextGrapheme(at)
 			})
 		}},
+	}
+	for _, k := range objectKinds {
+		commandList = append(commandList,
+			Command{"goto_next_" + k.name, "Go to the next " + k.name, func(e *Editor) { e.gotoObject(k.name, false) }},
+			Command{"goto_prev_" + k.name, "Go to the previous " + k.name, func(e *Editor) { e.gotoObject(k.name, true) }})
 	}
 	for i := range commandList {
 		commands[commandList[i].Name] = &commandList[i]
