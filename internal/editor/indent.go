@@ -64,7 +64,9 @@ func (e *Editor) typeText(s string) {
 	if !inWord {
 		e.endWord()
 	}
-	e.insertText(s)
+	if !e.typePair(s) {
+		e.insertText(s)
+	}
 	e.typedWord = inWord
 	if strings.ContainsAny(s, ")]}:") {
 		e.redent(false)

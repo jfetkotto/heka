@@ -493,6 +493,7 @@ func FuzzKeys(f *testing.F) {
 			t.Skip()
 		}
 		e := newTest(t, "#[|]#")
+		e.options.AutoPairs = len(s)%2 == 0
 		e.view.doc.text = text.New(s)
 		switch {
 		case strings.HasPrefix(s, "package"):

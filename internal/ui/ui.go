@@ -57,6 +57,7 @@ func Run(paths []string) (err error) {
 	ed := editor.New(t.Clipboard(), store, editor.Options{
 		RestorePosition: cfg.Editor.RestorePosition,
 		PersistentUndo:  cfg.Editor.PersistentUndo,
+		AutoPairs:       cfg.Editor.AutoPairs,
 		Themes:          themes,
 	})
 	// Whatever else ends this, a panic included, must not lose changes.
