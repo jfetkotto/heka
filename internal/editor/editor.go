@@ -48,6 +48,8 @@ type Editor struct {
 	count   int             // typed before a command, or 0
 	onChar  func(char rune) // takes the next character typed, if set
 
+	typedWord bool // the last key put a character of a word in
+
 	dragging bool // the mouse button is down, on text
 
 	registers registers
@@ -279,7 +281,7 @@ func (e *Editor) HandleKey(k term.KeyEvent) {
 	switch {
 	case next == nil:
 		if e.mode == Insert && e.node == nil && k.Text != "" {
-			e.insertText(k.Text)
+			e.typeText(k.Text)
 		}
 	case next.next != nil:
 		e.node = next
@@ -289,6 +291,7 @@ func (e *Editor) HandleKey(k term.KeyEvent) {
 		e.node = nil
 		e.pending = append(e.pending, k.Key) // shown if it wants a character
 		next.command.run(e)
+		e.typedWord = false
 		if e.onChar != nil {
 			return
 		}
@@ -306,6 +309,7 @@ func (e *Editor) HandlePaste(s string) {
 	}
 	e.onChar, e.node, e.pending, e.count = nil, nil, nil, 0
 	s = e.withEOL(s)
+	e.typedWord = false
 	if e.mode == Insert {
 		e.insertText(s)
 	} else {

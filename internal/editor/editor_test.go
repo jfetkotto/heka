@@ -487,6 +487,7 @@ func FuzzKeys(f *testing.F) {
 	f.Add("", "oa<ret>b<esc>%dPiz<C-w><C-u><C-k>")
 	f.Add("package a\n\n// b\nfunc c(d int, e string) { f(\"g\", []int{1}) }\n", "]fmifx<A-o><A-o><A-i>mambma\"d]amaadmmu[f<A-n>vmm]c2mi{")
 	f.Add("# a\n\n- b `c`\n\n```go\nfunc d() {}\n```\n", "]fmifmaf<A-o>ms(Cmr([md[2md{vwms\"mrm<d]cmipmapmiwmaW[e")
+	f.Add("package a\n\nfunc c() {\n\tx({})\n}\n", "jjo}<ret>{<ret>case 1:<ret>}<esc>O)<esc>%C<A-s>a{<ret>}:")
 	f.Fuzz(func(t *testing.T, s, keys string) {
 		if len(keys) > 200 || len(s) > 500 {
 			t.Skip()
