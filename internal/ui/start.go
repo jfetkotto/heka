@@ -17,8 +17,8 @@ func drawStart(s *term.Screen, l *look, items []editor.StartItem, chosen int, v 
 	height := len(items)
 	var picture *logo
 	for i := range l.logos {
-		if p := &l.logos[i]; p.w+2 <= w && p.h+gap+height <= h {
-			picture = p
+		if p := l.logos[i].withImage(s.Graphics(), l.text); p.w+2 <= w && p.h+gap+height <= h {
+			picture = &p
 			break
 		}
 	}

@@ -21,9 +21,12 @@ type Cell struct {
 // Screen is a grid of cells to draw a frame in. It knows nothing of the
 // terminal, so a view can be tested by what it leaves in one.
 type Screen struct {
-	w, h   int
-	cells  []Cell
-	cursor Cursor
+	w, h     int
+	cells    []Cell
+	cursor   Cursor
+	image    placedImage
+	behind   Cell // what each cell under the image has
+	graphics Graphics
 }
 
 // Cursor is the terminal's own cursor.
@@ -58,12 +61,14 @@ func (s *Screen) resize(w, h int) {
 // Size returns the width and height in cells.
 func (s *Screen) Size() (w, h int) { return s.w, s.h }
 
-// Clear makes every cell a space of the style, and hides the cursor.
+// Clear makes every cell a space of the style, and removes the
+// cursor and the image.
 func (s *Screen) Clear(style Style) {
 	for i := range s.cells {
 		s.cells[i] = Cell{" ", 1, style}
 	}
 	s.cursor = Cursor{}
+	s.image = placedImage{}
 }
 
 // SetCursor puts the cursor somewhere, or hides it. Off the screen it is

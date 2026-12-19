@@ -42,6 +42,8 @@ quote, and `m` for the nearest pair.
 
 Without a file, `heka` shows a menu to find one, to open the last one again and
 so on. Its keys are beside it, and all others do what they always do.
+The logo is an image in terminals with the graphics protocol of kitty, and made
+of blocks in others.
 
 ## Finding files
 

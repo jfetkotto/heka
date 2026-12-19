@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"bytes"
 	"embed"
+	"image/png"
 	"strings"
 
 	"github.com/jfetkotto/heka/internal/term"
@@ -12,8 +14,22 @@ import (
 // every pixel, two of which go above each other in a cell: how much of it has
 // that colour, from 1 to f, or a dot for none.
 //
-//go:embed logo/*.txt
+//go:embed logo/*
 var logoFiles embed.FS
+
+// The logo as it is, without a margin, for terminals that can show that.
+var (
+	imageOnDark  = loadImage("dark")
+	imageOnLight = loadImage("light")
+)
+
+func loadImage(name string) *term.Image {
+	data, err := logoFiles.ReadFile("logo/" + name + ".png")
+	if err != nil {
+		panic(err) // it is in the program
+	}
+	return &term.Image{PNG: data}
+}
 
 // The colours in the logo, in the order of the grids: the two circles, where
 // they overlap with the first letter, and the other letters.
@@ -25,10 +41,42 @@ var (
 	logoOnAny = [4]term.Color{logoOnDark[0], logoOnDark[1], 0, term.Palette(8)}
 )
 
-// logo is a picture of cells with two pixels each.
+// logo is a picture of cells with two pixels each, or an image.
 type logo struct {
 	w, h  int // in cells
 	cells []term.Cell
+	image *term.Image // or nil
+}
+
+// isLight reports whether dark text goes best on a colour.
+func isLight(r, g, b uint8) bool { return 299*int(r)+587*int(g)+114*int(b) > 128_000 }
+
+// withImage returns the logo as an image of the same width, if the terminal
+// can show that on this background.
+func (l logo) withImage(g term.Graphics, on term.Style) logo {
+	bg := on.Bg
+	if bg == 0 {
+		bg = g.Background
+	}
+	r, gr, b, ok := bg.RGB()
+	if !ok || !g.Images {
+		return l
+	}
+	l.image = imageOnDark
+	if isLight(r, gr, b) {
+		l.image = imageOnLight
+	}
+	size, err := png.DecodeConfig(bytes.NewReader(l.image.PNG))
+	if err != nil {
+		panic(err) // it is in the program
+	}
+	cw, ch := g.CellW, g.CellH
+	if cw <= 0 || ch <= 0 {
+		cw, ch = 1, 2
+	}
+	// Rounded up, as the last row can be used in part.
+	l.h = (l.w*cw*size.Height + size.Width*ch - 1) / (size.Width * ch)
+	return l
 }
 
 // newLogos returns the logo in each size, the largest first, for text of a
@@ -55,7 +103,7 @@ func newLogo(file string, on term.Style) logo {
 	if ok {
 		exact = true
 		colours = logoOnDark
-		if 299*int(r)+587*int(g)+114*int(b) > 128_000 {
+		if isLight(r, g, b) {
 			colours = logoOnLight
 		}
 	}
@@ -118,6 +166,10 @@ func countAll(grids [4][]string, x, y int) int {
 }
 
 func (l logo) draw(s *term.Screen, x0, y0 int) {
+	if l.image != nil {
+		s.SetImage(l.image, x0, y0, l.w, l.h)
+		return
+	}
 	for i, c := range l.cells {
 		s.Set(x0+i%l.w, y0+i/l.w, c.Text, c.Style)
 	}
