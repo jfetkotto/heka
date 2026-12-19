@@ -86,6 +86,7 @@ type capabilities struct {
 type featureOptions struct {
 	Triggers []string `json:"triggerCharacters"`
 	Resolve  bool     `json:"resolveProvider"`
+	Prepare  bool     `json:"prepareProvider"`
 }
 
 func parseCapabilities(data json.RawMessage) (capabilities, error) {

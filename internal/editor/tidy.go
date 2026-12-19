@@ -29,6 +29,12 @@ func (e *Editor) tidy(d *Document) {
 	if err != nil {
 		panic(err) // they are in order, and from the text itself
 	}
+	e.changeWhole(d, c)
+}
+
+// changeWhole makes a change to a document that is a step of its own to undo,
+// whether it is in view or not.
+func (e *Editor) changeWhole(d *Document, c edit.ChangeSet) {
 	d.history.Checkpoint()
 	sel := d.sel
 	if v := e.viewOf(d); v != nil {

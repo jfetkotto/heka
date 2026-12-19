@@ -289,6 +289,8 @@ func init() {
 			}
 		}},
 		{"prev_snippet_stop", "Go back to the previous stop of a snippet", func(e *Editor) { e.nextStop(-1) }},
+		{"rename_symbol", "Give what is at the cursor another name, wherever it is used", (*Editor).renameSymbol},
+		{"code_action", "Choose from what the language server can do here, such as to mend an error", (*Editor).pickAction},
 		{"completion", "Show what the word at the cursor can become", func(e *Editor) { e.complete("", true) }},
 		{"insert_register", "Insert the contents of a register", func(e *Editor) {
 			e.onChar = func(c rune) {

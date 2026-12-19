@@ -18,7 +18,15 @@ var languagesFile []byte
 
 // Languages is what languages.toml can have in it.
 type Languages struct {
-	Server map[string]Server `toml:"server"`
+	Server   map[string]Server   `toml:"server"`
+	Language map[string]Language `toml:"language"`
+}
+
+// Language is what to do with the files of a language.
+type Language struct {
+	FormatOnSave    bool     `toml:"format-on-save"`
+	OrganiseImports bool     `toml:"organise-imports"`
+	Formatter       []string `toml:"formatter"`
 }
 
 // Server is a language server.
@@ -78,6 +86,14 @@ func parseLanguages(data []byte) (Languages, error) {
 
 // check finds what is wrong with values that have the right type.
 func (l Languages) check() error {
+	for _, name := range slices.Sorted(maps.Keys(l.Language)) {
+		if syntax.Lookup(name) == nil {
+			return fmt.Errorf(" language.%s: there is no such language", name)
+		}
+		if f := l.Language[name].Formatter; len(f) > 0 && f[0] == "" {
+			return fmt.Errorf(" language.%s.formatter has no program", name)
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(l.Server)) {
 		s := l.Server[name]
 		if len(s.Command) == 0 || s.Command[0] == "" {

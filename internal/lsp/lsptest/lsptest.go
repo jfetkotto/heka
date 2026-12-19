@@ -21,7 +21,7 @@ import (
 const arg = "run-as-language-server"
 
 // Command returns what runs the server from a test whose TestMain calls Main.
-// The modes are utf8, full (whole texts only), crash (at once), deaf (never
+// The modes are utf8, unprepared (no prepareRename), full (whole texts only), crash (at once), deaf (never
 // reads or answers after the start) and stubborn (does not end when asked to). hover= is followed by what it says to
 // that, and publish= by what it finds when something is opened.
 func Command(modes ...string) []string {
@@ -123,6 +123,9 @@ func (s *server) handle(ctx context.Context, conn *jsonrpc2.Conn, r *jsonrpc2.Re
 			caps[name+"Provider"] = true
 		}
 		caps["implementationProvider"] = false
+		caps["renameProvider"] = map[string]any{"prepareProvider": !s.modes["unprepared"]}
+		caps["documentFormattingProvider"] = true
+		caps["codeActionProvider"] = map[string]any{"resolveProvider": true}
 		caps["completionProvider"] = map[string]any{"triggerCharacters": []string{"."}, "resolveProvider": true}
 		caps["signatureHelpProvider"] = map[string]any{"triggerCharacters": []string{"(", ","}}
 		if s.modes["utf8"] {
@@ -185,6 +188,16 @@ func (s *server) handle(ctx context.Context, conn *jsonrpc2.Conn, r *jsonrpc2.Re
 			err := conn.Call(ctx, ask.Method, ask.Params, &answer)
 			_ = conn.Notify(ctx, "test/answer", []any{answer, fmt.Sprint(err)})
 		}()
+	case "workspace/executeCommand":
+		// It changes files before it is done, if it has edits to make.
+		if edit := s.answers["edit"]; edit != nil {
+			go func() {
+				var answer json.RawMessage
+				_ = conn.Call(ctx, "workspace/applyEdit", map[string]any{"edit": edit}, &answer)
+				_ = conn.Notify(ctx, "window/logMessage", map[string]any{"message": "edit: " + string(answer)})
+			}()
+			time.Sleep(100 * time.Millisecond)
+		}
 	case "test/answers":
 		_ = json.Unmarshal(*r.Params, &s.answers)
 	case "test/publish":

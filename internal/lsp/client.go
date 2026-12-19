@@ -61,6 +61,9 @@ type Events struct {
 	Exited func(error)
 	// Notified is called with what the server sends of its own accord, in order.
 	Notified func(method string, params json.RawMessage)
+	// Edit is called when the server wants to change files, as a command that it
+	// was told to run does. reply is to be called once, with why not if so.
+	Edit func(edit json.RawMessage, reply func(error))
 }
 
 // Client is a running server. Its methods do not wait for the server, however
@@ -268,6 +271,10 @@ func (c *Client) Triggers(name, char string) bool {
 // Resolves reports whether there is more to ask about each thing in a reply.
 func (c *Client) Resolves(name string) bool { return c.caps.options[name].Resolve }
 
+// Prepares reports whether the server can be asked first if something has a name
+// that can change.
+func (c *Client) Prepares(name string) bool { return c.caps.options[name].Prepare }
+
 // Encoding returns what the characters of positions are.
 func (c *Client) Encoding() Encoding { return c.caps.encoding }
 
@@ -336,10 +343,20 @@ func (c *Client) initialize() {
 				"signatureHelp": map[string]any{
 					"signatureInformation": map[string]any{"activeParameterSupport": true, "parameterInformation": map[string]any{"labelOffsetSupport": true}},
 				},
+				"rename":     map[string]any{"prepareSupport": true},
+				"formatting": map[string]any{},
+				"codeAction": map[string]any{
+					"dataSupport": true, "isPreferredSupport": true, "disabledSupport": true,
+					"resolveSupport":           map[string]any{"properties": []string{"edit"}},
+					"codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{"valueSet": []string{"", "quickfix", "refactor", "source", "source.organizeImports"}}},
+				},
 				"hover":          map[string]any{"contentFormat": []string{"markdown", "plaintext"}},
 				"documentSymbol": map[string]any{"hierarchicalDocumentSymbolSupport": true},
 			},
-			"workspace": map[string]any{"configuration": true, "workspaceFolders": true, "symbol": map[string]any{}},
+			"workspace": map[string]any{
+				"configuration": true, "workspaceFolders": true, "symbol": map[string]any{}, "applyEdit": true, "executeCommand": map[string]any{},
+				"workspaceEdit": map[string]any{"documentChanges": true, "resourceOperations": []string{"create"}, "failureHandling": "abort"},
+			},
 		},
 	}
 	if len(c.server.Settings) > 0 {
@@ -444,6 +461,25 @@ func (h handler) Handle(_ context.Context, _ *jsonrpc2.Conn, r *jsonrpc2.Request
 		}
 		if !c.isStopping() {
 			c.events.Notified(r.Method, params)
+		}
+		return
+	}
+	if r.Method == "workspace/applyEdit" {
+		var p struct {
+			Edit json.RawMessage `json:"edit"`
+		}
+		_ = json.Unmarshal(params, &p) // without one there is nothing to do
+		reply := func(err error) {
+			result := map[string]any{"applied": err == nil}
+			if err != nil {
+				result["failureReason"] = err.Error()
+			}
+			c.put(message{send: func(ctx context.Context) error { return c.conn.Reply(ctx, r.ID, result) }})
+		}
+		if c.events.Edit == nil || c.isStopping() {
+			reply(errors.New("not now"))
+		} else {
+			c.events.Edit(p.Edit, reply)
 		}
 		return
 	}

@@ -40,9 +40,12 @@ func (e *Editor) stopAsking() {
 
 // question is something to ask a server about the document.
 type question struct {
-	method string // without textDocument/, which is also what a server says it can do
-	what   string // for messages
-	params map[string]any
+	method string // without textDocument/
+	// provider is what a server says it can do, without Provider, or "" if that
+	// is method.
+	provider string
+	what     string // for messages
+	params   map[string]any
 	// read makes something to do of the answer. It is called on another
 	// goroutine.
 	read func(s *server, answer json.RawMessage) (func(*Editor), error)
@@ -106,28 +109,33 @@ func (e *Editor) serverFor(method, what string) (*server, error) {
 
 // ask asks a server about what is at the cursor.
 func (e *Editor) ask(q question) {
-	s, err := e.serverFor(q.method, q.what)
+	s, err := e.serverFor(cmp.Or(q.provider, q.method), q.what)
 	if err != nil {
 		e.fail(err)
 		return
 	}
-	e.stopAsking()
-	ctx, cancel := context.WithCancel(context.Background())
-	e.asking.run++
-	e.asking.cancel = cancel
-	run, send := e.asking.run, e.sender(ctx)
 	d := e.view.doc
 	params := map[string]any{
 		"textDocument": map[string]any{"uri": d.uri},
 		"position":     s.client.Encoding().Position(d.text, e.cursor(e.view)),
 	}
 	maps.Copy(params, q.params)
+	e.request(s, "textDocument/"+q.method, params, q.read)
+}
+
+// request asks a server something, for as long as no key is pressed.
+func (e *Editor) request(s *server, method string, params any, read func(*server, json.RawMessage) (func(*Editor), error)) {
+	e.stopAsking()
+	ctx, cancel := context.WithCancel(context.Background())
+	e.asking.run++
+	e.asking.cancel = cancel
+	run, send := e.asking.run, e.sender(ctx)
 	late := time.AfterFunc(slowAnswer, func() { send(slow{run, s.key.name}) })
-	s.client.Call(ctx, "textDocument/"+q.method, params, func(answer json.RawMessage, err error) {
+	s.client.Call(ctx, method, params, func(answer json.RawMessage, err error) {
 		late.Stop()
 		var do func(*Editor)
 		if err == nil {
-			do, err = q.read(s, answer)
+			do, err = read(s, answer)
 		}
 		send(answered{run, do, serverError(s, err)})
 	})

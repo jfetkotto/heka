@@ -30,6 +30,7 @@ func (s settings) options(c config.Editor, l config.Languages, snippets []snippe
 			config.BufferlineAlways:   editor.TabsAlways,
 			config.BufferlineMultiple: editor.TabsMultiple,
 		}[c.Bufferline.Show],
+		Languages:  languages(l),
 		Servers:    servers(l),
 		Completion: editor.CompletionOptions(c.Completion),
 		Snippets:   snippets,
@@ -51,6 +52,15 @@ func loadSnippets(dir string) ([]snippet.Entry, error) {
 		}
 	}
 	return list, err
+}
+
+// languages returns the settings for each language, by the name it has here.
+func languages(l config.Languages) map[string]editor.LanguageOptions {
+	out := map[string]editor.LanguageOptions{}
+	for _, name := range slices.Sorted(maps.Keys(l.Language)) {
+		out[syntax.Lookup(name).Name] = editor.LanguageOptions(l.Language[name])
+	}
+	return out
 }
 
 // servers returns the language servers to use, always in the same order.

@@ -36,6 +36,7 @@ type server struct {
 	crashes []time.Time
 	// diagnostics is what it last found in each file, by path.
 	diagnostics map[string][]lsp.Diagnostic
+	commands    int           // how many it was told to run that are not done
 	gone        chan struct{} // closed when nobody listens to it any more
 }
 
@@ -120,6 +121,7 @@ func (e *Editor) startServer(conf lsp.Server, key serverKey, crashes []time.Time
 			}
 			send(published{s, found})
 		},
+		Edit: func(edit json.RawMessage, reply func(error)) { send(wantsEdit{s, edit, reply}) },
 	})
 	if err != nil {
 		e.servers.log.Add(key.name, "not started: %v", err)

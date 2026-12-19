@@ -520,7 +520,7 @@ func (e *Editor) acceptable(it *CompletionItem) *accepted {
 		}
 		var out []edit.Change
 		for _, c := range rest {
-			c.From, c.To, c.Text = move(c.From, edit.Before), move(c.To, edit.Before), d.fitText(c.Text, "")
+			c.From, c.To, c.Text = move(c.From, edit.Before), move(c.To, edit.Before), d.withEnds(c.Text)
 			out = append(out, c)
 		}
 		slices.SortStableFunc(out, func(a, b edit.Change) int { return cmp.Compare(a.From, b.From) })
