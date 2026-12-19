@@ -19,7 +19,8 @@ type look struct {
 	cursor                    term.Style
 	primaryCursor             term.Style
 	ownCursor                 bool // whether the theme has a style for it
-	status                    term.Style
+	status, statusInactive    term.Style
+	separator                 term.Style
 	modes                     map[editor.Mode]term.Style
 	message, err, prompt      term.Style
 	shapes                    map[editor.Mode]term.CursorShape
@@ -45,7 +46,8 @@ func newLook(t *config.Theme, shape config.CursorShape) *look {
 		// Nothing but reversed, which the terminal's own cursor does better.
 		l.ownCursor = false
 	}
-	l.status = over("ui.statusline")
+	l.status, l.statusInactive = over("ui.statusline"), over("ui.statusline.inactive")
+	l.separator = over("ui.window")
 	l.modes = map[editor.Mode]term.Style{
 		editor.Normal: t.Style("ui.statusline.normal").Over(l.status),
 		editor.Select: t.Style("ui.statusline.select").Over(l.status),
@@ -62,50 +64,53 @@ func draw(s *term.Screen, ed *editor.Editor, l *look) {
 	if w == 0 || h == 0 {
 		return
 	}
-	v := ed.View()
-	gutter := gutterWidth(v.Doc().Text())
-	if gutter > w/2 {
-		gutter = 0
-	}
-	rows := max(h-2, 0)
-	ed.Resize(w-gutter, rows)
-	drawText(s, ed, l, v, gutter, w, rows)
-	if h >= 2 {
-		drawStatus(s, ed, l, h-2, w)
+	ed.Resize(w, h-1)
+	for _, v := range ed.Views() {
+		if v.W <= 0 || v.H <= 0 {
+			continue // there is no room for it
+		}
+		drawText(s, ed, l, v)
+		drawStatus(s, ed, l, v)
+		if x := v.X + v.W; x < w {
+			for y := range v.H {
+				s.Set(x, v.Y+y, "│", l.separator)
+			}
+		}
 	}
 	drawMessage(s, ed, l, h-1, w)
 }
 
-// gutterWidth returns the columns that line numbers take, with a space on
-// either side.
-func gutterWidth(t text.Rope) int { return max(len(strconv.Itoa(t.Lines())), 3) + 2 }
-
-func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View, x0, w, rows int) {
+func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 	t, sel := v.Doc().Text(), v.Selection()
-	insert := ed.Mode() == editor.Insert
-	primary := sel.Primary()
+	mode, primary := editor.Normal, sel.Primary()
 	cursor := primary.Cursor(t)
-	if insert {
-		cursor = primary.Head
+	if v == ed.View() {
+		mode = ed.Mode()
+		cursor = cursorOf(t, primary, mode == editor.Insert)
 	}
 	current := t.Line(cursor)
+	if v != ed.View() {
+		// Only one view has the terminal's cursor. In others the primary one
+		// is drawn like the rest.
+		cursor, primary = -1, edit.Point(-1)
+	}
 	ranges := sel.Ranges()
 
-	for y := range rows {
-		line := v.Top() + y
+	for row := range v.H - 1 {
+		line := v.Top() + row
 		if line >= t.Lines() {
 			break
 		}
 		start, end := t.LineStart(line), t.LineStart(line+1)
 		empty := line > 0 && start == t.Len() // what follows the last line end
-		if x0 > 0 && !empty {
-			drawNumber(s, l, x0, y, line, current)
+		if v.Gutter > 0 && !empty {
+			drawNumber(s, l, v.X+v.Gutter, v.Y+row, line, current)
 		}
 		// Past the line's end is drawn too, since a cursor can be there.
 		for len(ranges) > 0 && ranges[0].To() < start {
 			ranges = ranges[1:]
 		}
-		drawLine(s, l, lineView{t, start, end, v.Left(), x0, w, y}, ranges, primary, cursor, ed.Mode())
+		drawLine(s, l, lineView{t, start, end, v.Left(), v.X + v.Gutter, v.X + v.W, v.Y + row}, ranges, primary, cursor, mode)
 	}
 }
 
@@ -127,7 +132,7 @@ type lineView struct {
 	t          text.Rope
 	start, end int // with its line ending
 	left       int // the first display column shown
-	x0, w, y   int
+	x0, x1, y  int // the columns it has, up to x1, and the row
 }
 
 func drawLine(s *term.Screen, look *look, l lineView, ranges []edit.Range, primary edit.Range, cursor int, mode editor.Mode) {
@@ -135,7 +140,7 @@ func drawLine(s *term.Screen, look *look, l lineView, ranges []edit.Range, prima
 	col := 0
 	for at := l.start; ; {
 		x := l.x0 + col - l.left
-		if x >= l.w {
+		if x >= l.x1 {
 			return
 		}
 		style, over := look.text, term.Style{}
@@ -183,7 +188,7 @@ func drawLine(s *term.Screen, look *look, l lineView, ranges []edit.Range, prima
 			}
 			return
 		case "\t":
-			for i := max(x, l.x0); i < min(x+width, l.w); i++ {
+			for i := max(x, l.x0); i < min(x+width, l.x1); i++ {
 				st := style
 				if i > x && isCursor {
 					st = look.selected.Over(look.text) // the cursor is one cell, not the whole tab
@@ -191,7 +196,9 @@ func drawLine(s *term.Screen, look *look, l lineView, ranges []edit.Range, prima
 				s.Set(i, l.y, " ", st)
 			}
 		default:
-			if x >= l.x0 {
+			if x+width > l.x1 {
+				s.Fill(max(x, l.x0), l.y, l.x1-max(x, l.x0), 1, style) // half of it would not fit
+			} else if x >= l.x0 {
 				s.Set(x, l.y, g, style)
 			} else if x+width > l.x0 {
 				s.Fill(l.x0, l.y, x+width-l.x0, 1, style)
@@ -209,29 +216,36 @@ func cursorOf(t text.Rope, r edit.Range, insert bool) int {
 	return r.Cursor(t)
 }
 
-func drawStatus(s *term.Screen, ed *editor.Editor, l *look, y, w int) {
-	v := ed.View()
-	d := v.Doc()
-	s.Fill(0, y, w, 1, l.status)
-	x := s.Text(0, y, w, " "+ed.Mode().String()+" ", l.modes[ed.Mode()])
+func drawStatus(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
+	d, x, y, end := v.Doc(), v.X, v.Y+v.H-1, v.X+v.W
+	focused := v == ed.View()
+	mode, style := editor.Normal, l.statusInactive
+	if focused {
+		mode, style = ed.Mode(), l.status
+	}
+	s.Fill(x, y, v.W, 1, style)
+	if focused {
+		x = s.Text(x, y, end, " "+mode.String()+" ", l.modes[mode])
+	} else {
+		x += len(" NOR ")
+	}
 	left := " " + d.Name()
 	if d.Modified() {
 		left += " [+]"
 	}
 	t := d.Text()
-	cursor := cursorOf(t, v.Selection().Primary(), ed.Mode() == editor.Insert)
+	cursor := cursorOf(t, v.Selection().Primary(), mode == editor.Insert)
 	line := t.Line(cursor)
 	right := fmt.Sprintf("%d:%d  %d%% ", line+1, editor.Column(t, cursor)+1, 100*(line+1)/t.Lines())
 	if n := v.Selection().Len(); n > 1 {
 		right = fmt.Sprintf("%d/%d sels  %s", v.Selection().PrimaryIndex()+1, n, right)
 	}
-	if p := ed.Pending(); p != "" {
+	if p := ed.Pending(); p != "" && focused {
 		right = p + "  " + right
 	}
-	from := w - text.Width(right)
-	end := s.Text(x, y, w, left, l.status)
-	if from > end {
-		s.Text(from, y, w, right, l.status)
+	x = s.Text(min(x, end), y, end, left, style)
+	if from := end - text.Width(right); from > x {
+		s.Text(from, y, end, right, style)
 	}
 }
 

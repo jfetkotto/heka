@@ -112,6 +112,16 @@ func init() {
 			e.show(e.last)
 		}},
 
+		{"vsplit", "Split the view side by side", func(e *Editor) { e.fail(e.splitView(true)) }},
+		{"hsplit", "Split the view one above the other", func(e *Editor) { e.fail(e.splitView(false)) }},
+		{"close_view", "Close the view", func(e *Editor) { e.fail(e.closeView()) }},
+		{"close_other_views", "Close all other views", (*Editor).closeOthers},
+		{"next_view", "Go to the next view", (*Editor).focusNext},
+		{"view_left", "Go to the view on the left", func(e *Editor) { e.focusTowards(-1, 0) }},
+		{"view_right", "Go to the view on the right", func(e *Editor) { e.focusTowards(1, 0) }},
+		{"view_up", "Go to the view above", func(e *Editor) { e.focusTowards(0, -1) }},
+		{"view_down", "Go to the view below", func(e *Editor) { e.focusTowards(0, 1) }},
+
 		{"select_mode", "Make motions extend the selection, or stop doing so", func(e *Editor) {
 			if e.mode == Select {
 				e.mode = Normal

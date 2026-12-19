@@ -99,7 +99,7 @@ Go files parse cleanly: 5.0 / 0.13 for 4,319 lines, 108 / 0.38 for 110,076.
 
 Done: the terminal layer, files, buffers, modes, motions, registers, undo,
 search, the prompt, line numbers, a plain statusline, and what is kept between
-sessions (the position, the undo tree and recovery), and themes. Left: the view tree,
+sessions (the position, the undo tree and recovery), and themes. Splits came early, from M4. Left: the
 mouse, and the check on tmux 2.7.
 
 - Open, edit, save (atomic write that keeps mode and symlinks; detect changes on disk), several buffers, normal/insert/select modes.
@@ -123,7 +123,7 @@ mouse, and the check on tmux 2.7.
 
 - File picker (respects `.gitignore`), buffer picker, live grep with preview (`rg` if present, a Go fallback if not).
 - Undo tree picker (`space u`): every state with its branch, age and a summary of its change, and which one is saved. The preview is a diff against the current text. Enter jumps to the state, escape changes nothing. `edit.History` needs a way to list its revisions and to give the text of one without going to it.
-- Splits with `ctrl-w`, jumplist, key hints, command palette.
+- Jumplist, key hints, command palette.
 - Bufferline, indent guides, rulers, tab rendering.
 - **Exit:** a multi-file refactor without leaving the editor.
 

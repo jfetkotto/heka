@@ -34,12 +34,12 @@ type Clipboard interface {
 
 // Editor is the whole state of the editor.
 type Editor struct {
-	docs []*Document
-	// view is the one that keys go to. There is only one until there are
-	// splits, but nothing below counts on that.
-	view  *View
-	views []*View
-	last  *Document // the one shown before this one
+	docs   []*Document
+	view   *View // the one that keys go to
+	splits *split
+	views  []*View   // all that are in splits
+	w, h   int       // the space there is for them
+	last   *Document // the one shown before this one
 
 	mode    Mode
 	keymap  map[Mode]*keyNode
@@ -90,7 +90,8 @@ func New(clip Clipboard, store *state.Store, options Options) *Editor {
 	d := newDocument()
 	e.docs = []*Document{d}
 	e.view = &View{doc: d}
-	e.views = []*View{e.view}
+	e.splits = &split{view: e.view}
+	e.views = e.splits.views()
 	return e
 }
 
@@ -124,15 +125,18 @@ func (e *Editor) Open(path string) error {
 
 // show puts a document in the view, where it was when last seen.
 func (e *Editor) show(d *Document) {
-	v := e.view
-	if v.doc == d {
+	if e.view.doc == d {
 		return
 	}
+	e.last = e.view.doc
+	e.showIn(e.view, d)
+	e.mode = Normal
+}
+
+func (e *Editor) showIn(v *View, d *Document) {
 	v.doc.sel, v.doc.top = v.sel, v.top
-	e.last = v.doc
 	v.doc, v.top, v.left = d, d.top, 0
 	e.setSelection(v, d.sel)
-	e.mode = Normal
 }
 
 // View returns the view that keys go to.
@@ -185,10 +189,13 @@ func (e *Editor) fail(err error) {
 	}
 }
 
-// Resize sets how many lines and columns of text the view has room for.
-func (e *Editor) Resize(width, height int) {
-	e.view.width, e.view.height = max(width, 1), max(height, 1)
-	e.view.follow(e.cursor(e.view))
+// Resize sets the space there is for all the views and their status lines.
+func (e *Editor) Resize(w, h int) {
+	e.w, e.h = max(w, 1), max(h, 1)
+	e.layout()
+	for _, v := range e.views {
+		v.follow(e.cursor(v))
+	}
 }
 
 // setSelection changes the selection by anything but moving up and down.
@@ -289,6 +296,7 @@ func (e *Editor) settle() {
 		v.sel = v.sel.Transform(func(r edit.Range) edit.Range { return r.Block(v.doc.text) })
 		v.doc.history.Checkpoint()
 	}
+	e.layout()
 	v.follow(e.cursor(v))
 }
 
@@ -309,14 +317,25 @@ func (e *Editor) apply(c edit.ChangeSet, after edit.Selection) {
 func (e *Editor) put(t edit.Transaction) {
 	v := e.view
 	if !t.Changes.Empty() {
-		v.doc.change(t.Changes)
-		for _, o := range e.views {
-			if o != v && o.doc == v.doc {
-				e.setSelection(o, o.sel.Map(t.Changes))
-			}
-		}
+		e.changeDoc(v.doc, t.Changes)
 	}
 	e.setSelection(v, t.Selection)
+}
+
+// changeDoc makes a change to a document, and keeps the views of it where they
+// are in the text.
+func (e *Editor) changeDoc(d *Document, c edit.ChangeSet) {
+	old := d.text
+	d.change(c)
+	for _, v := range e.views {
+		if v.doc != d {
+			continue
+		}
+		if v != e.view {
+			v.top = d.text.Line(c.MapPos(old.LineStart(v.top), edit.After))
+		}
+		e.setSelection(v, v.sel.Map(c))
+	}
 }
 
 // change makes one change for each range. f gives the change for a range,
