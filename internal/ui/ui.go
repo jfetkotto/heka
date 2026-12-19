@@ -30,7 +30,7 @@ func Run(paths []string) (err error) {
 	if cfgErr == nil {
 		cfg, cfgErr = config.Load(dir)
 	}
-	themes := &themes{dir: dir, shape: cfg.Editor.CursorShape}
+	themes := &themes{dir: dir, editor: cfg.Editor}
 	if err := themes.Use(cfg.Theme); err != nil {
 		cfgErr = errors.Join(cfgErr, err)
 		if err := themes.Use(config.Default().Theme); err != nil {
@@ -83,7 +83,7 @@ func Run(paths []string) (err error) {
 // themes has the look in use, and lets the editor choose another.
 type themes struct {
 	dir     string
-	shape   config.CursorShape
+	editor  config.Editor
 	current string
 	look    *look
 }
@@ -100,7 +100,7 @@ func (t *themes) Use(name string) error {
 	if err != nil {
 		return err
 	}
-	t.current, t.look = name, newLook(theme, t.shape)
+	t.current, t.look = name, newLook(theme, t.editor)
 	return nil
 }
 

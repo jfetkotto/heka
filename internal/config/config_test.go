@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -13,6 +14,12 @@ func TestLoad(t *testing.T) {
 	noPosition, shape := Default(), Default()
 	noPosition.Editor.RestorePosition = false
 	shape.Theme, shape.Editor.CursorShape.Select = "x", Shape(term.BarCursor)
+	status, symbols := Default(), Default()
+	status.Editor.Statusline.B, status.Editor.Statusline.Z = []Component{"lines"}, []Component{}
+	status.Editor.Statusline.SectionSeparators = SectionSeparators{"\ue0b4", "\ue0b6"}
+	status.Editor.Statusline.ComponentSeparators = ComponentSeparators{"»", "«"}
+	symbols.Editor.Statusline.SectionSeparators = SectionSeparators{"|", "|"}
+	symbols.Editor.Statusline.ComponentSeparators = ComponentSeparators{}
 	for _, c := range []struct {
 		toml string
 		want Config
@@ -24,6 +31,11 @@ func TestLoad(t *testing.T) {
 		{"[editor.cursor-shape]\nselect = 'round'\n", Default(), "not a cursor shape"},
 		{"[editor]\n\nrestore-postion = false\n", Default(), "config.toml:3: no such setting: editor.restore-postion"},
 		{"[editor]\npersistent-undo = 3\n", Default(), "config.toml:2: "},
+		{"[editor.statusline]\nb = ['lines']\nz = []\nsection-separators = 'round'\ncomponent-separators = '» «'\n", status, ""},
+		{"[editor.statusline]\nsection-separators = '|'\ncomponent-separators = 'none'\n", symbols, ""},
+		{"[editor.statusline]\n\nb = ['branch']\n", Default(), "editor.statusline.b: there is no \"branch\", only file, "},
+		{"[editor.statusline]\nsection-separators = 'arow'\n", Default(), "config.toml:2: "},
+		{"[editor.statusline]\nsection-separators = 'a b c'\n", Default(), "is not a separator: use arrow, "},
 		{"\n[editor\n", Default(), "config.toml:2: "},
 	} {
 		dir := t.TempDir()
@@ -31,14 +43,14 @@ func TestLoad(t *testing.T) {
 			t.Fatal(err)
 		}
 		got, err := Load(dir)
-		if got != c.want {
+		if !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%q gives %+v", c.toml, got)
 		}
 		if (err == nil) != (c.err == "") || err != nil && !strings.Contains(err.Error(), c.err) {
 			t.Errorf("%q gives error %v, want %q", c.toml, err, c.err)
 		}
 	}
-	if got, err := Load(filepath.Join(t.TempDir(), "none")); err != nil || got != Default() {
+	if got, err := Load(filepath.Join(t.TempDir(), "none")); err != nil || !reflect.DeepEqual(got, Default()) {
 		t.Errorf("without a file: %+v %v", got, err)
 	}
 }

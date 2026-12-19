@@ -175,6 +175,22 @@ func (d *Document) Name() string {
 // Path returns the absolute path, or "".
 func (d *Document) Path() string { return d.path }
 
+// LineEnding returns lf or crlf.
+func (d *Document) LineEnding() string {
+	if d.eol == "\r\n" {
+		return "crlf"
+	}
+	return "lf"
+}
+
+// Indentation returns what a level of indentation is made of.
+func (d *Document) Indentation() string {
+	if d.indent[0] == '\t' {
+		return "tabs"
+	}
+	return fmt.Sprintf("%d spaces", len(d.indent))
+}
+
 // Text returns the text as it is now.
 func (d *Document) Text() text.Rope { return d.text }
 

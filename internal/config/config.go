@@ -28,6 +28,7 @@ type Editor struct {
 	AutoPairs bool `toml:"auto-pairs"`
 
 	CursorShape CursorShape `toml:"cursor-shape"`
+	Statusline  Statusline  `toml:"statusline"`
 }
 
 // CursorShape has the shape of the cursor in each mode.
@@ -67,6 +68,7 @@ func Default() Config {
 				Select: Shape(term.UnderlineCursor),
 				Insert: Shape(term.BarCursor),
 			},
+			Statusline: defaultStatusline(),
 		},
 	}
 }
@@ -98,6 +100,9 @@ func Load(dir string) (Config, error) {
 	c := Default()
 	if err := decode(data, &c); err != nil {
 		return Default(), fmt.Errorf("config.toml:%w", err)
+	}
+	if err := c.Editor.Statusline.check(); err != nil {
+		return Default(), fmt.Errorf("config.toml: %w", err)
 	}
 	return c, nil
 }
