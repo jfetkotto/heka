@@ -34,6 +34,7 @@ type look struct {
 	border                    term.Style
 	picked, match             term.Style // in a picker
 	mark                      term.Style // in the gutter
+	added, removed            term.Style // in a difference
 	label                     term.Style // of words to go to
 	logos                     []logo     // made when they are first shown
 	shapes                    map[editor.Mode]term.CursorShape
@@ -109,6 +110,14 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 	// Themes made for other editors have none for marks, but those are letters
 	// to go to as well.
 	l.mark = own("ui.gutter.mark", l.label)
+	l.added, l.removed = term.Style{Fg: term.Palette(2)}, term.Style{Fg: term.Palette(1)}
+	if s, ok := t.Find("diff.plus"); ok {
+		l.added = s
+	}
+	if s, ok := t.Find("diff.minus"); ok {
+		l.removed = s
+	}
+	l.added, l.removed = l.added.Over(l.text), l.removed.Over(l.text)
 	return l
 }
 

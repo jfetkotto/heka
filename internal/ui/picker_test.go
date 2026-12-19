@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jfetkotto/heka/internal/config"
+	"github.com/jfetkotto/heka/internal/editor"
 	"github.com/jfetkotto/heka/internal/term"
 )
 
@@ -87,6 +88,36 @@ func TestPickedShows(t *testing.T) {
 	for _, name := range config.Themes("") {
 		if l := lookOf("", name); l.picked == l.text || l.picked.Bg == l.text.Bg && l.picked.Attrs&term.Reverse == 0 {
 			t.Errorf("%s: the chosen row looks like the others", name)
+		}
+	}
+}
+
+func TestDrawUndoTree(t *testing.T) {
+	ed := editor.New(noClipboard{}, nil, editor.Options{})
+	press := func(keys ...string) {
+		for _, name := range keys {
+			k, err := term.ParseKey(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ev := term.KeyEvent{Key: k}
+			if len(name) == 1 {
+				ev.Text = name
+			}
+			ed.HandleKey(ev)
+		}
+	}
+	press("i", "a", "tab", "b", "esc", "u", "i", "c", "esc", "space", "u", "down")
+	s := term.NewScreen(100, 16)
+	draw(s, ed, plainLook)
+	for _, want := range []string{"● +c", "│ ○ +a b", "○─╯ (the beginning)", "1 - c", "  + a   b"} {
+		if !strings.Contains(s.String(), want) {
+			t.Errorf("%q is not in\n%s", want, s)
+		}
+	}
+	for w := range 110 {
+		for h := range 14 {
+			draw(term.NewScreen(w, h), ed, plainLook)
 		}
 	}
 }
