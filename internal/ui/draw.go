@@ -172,6 +172,9 @@ func draw(s *term.Screen, ed *editor.Editor, l *look) {
 		items, chosen := p.Menu()
 		drawMenu(s, l, items, chosen, h-1, w)
 	}
+	if typed, hints := ed.Hints(); len(hints) > 0 {
+		drawHints(s, l, typed, hints, h-2, w) // the last rows have the status and what is typed
+	}
 	if p := ed.Picker(); p != nil {
 		drawPicker(s, ed, l, p)
 	}

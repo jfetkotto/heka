@@ -16,26 +16,17 @@ func drawPicker(s *term.Screen, ed *editor.Editor, l *look, p *editor.Picker) {
 	x0, y0, x1, y1 := p.X, p.Y, p.X+p.W-1, p.Y+p.H-1 // the border is on these
 	s.Fill(x0, y0, p.W, p.H, l.text)
 	divider := x0 + p.ListW + 1 // x1 if there is no preview
-	for x := x0 + 1; x < x1; x++ {
-		s.Set(x, y0, "─", l.border)
-		s.Set(x, y1, "─", l.border)
-		if x < divider {
-			s.Set(x, y0+2, "─", l.border)
-		}
-	}
-	for y := y0 + 1; y < y1; y++ {
-		s.Set(x0, y, "│", l.border)
-		s.Set(divider, y, "│", l.border)
-		s.Set(x1, y, "│", l.border)
+	drawBorder(s, l, x0, y0, p.W, p.H, "")
+	for x := x0 + 1; x < divider; x++ {
+		s.Set(x, y0+2, "─", l.border)
 	}
 	if divider < x1 {
+		for y := y0 + 1; y < y1; y++ {
+			s.Set(divider, y, "│", l.border)
+		}
 		s.Set(divider, y0, "┬", l.border)
 		s.Set(divider, y1, "┴", l.border)
 	}
-	s.Set(x0, y0, "┌", l.border)
-	s.Set(x1, y0, "┐", l.border)
-	s.Set(x0, y1, "└", l.border)
-	s.Set(x1, y1, "┘", l.border)
 	s.Set(x0, y0+2, "├", l.border)
 	s.Set(divider, y0+2, "┤", l.border)
 	s.Text(x0+2, y0, divider, " "+p.Title+" ", l.border)

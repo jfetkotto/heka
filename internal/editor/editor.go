@@ -61,6 +61,7 @@ type Editor struct {
 	picker    *Picker
 	marks     map[rune]*place
 	labels    []Label             // shown while onChar waits for what they say
+	charHints []Hint              // what onChar can be given, if that is worth saying
 	going     bool                // through the jumps, which is not one itself
 	histories map[string][]string // what was entered in prompts, by label
 
@@ -86,6 +87,8 @@ type Options struct {
 	PersistentUndo bool
 	// AutoPairs types brackets and quotes in twos.
 	AutoPairs bool
+	// KeyHints shows what can follow the keys typed so far of a command.
+	KeyHints bool
 	// Themes is what :theme chooses from, or nil.
 	Themes Themes
 }
@@ -278,7 +281,7 @@ func (e *Editor) key(k term.KeyEvent) {
 		return
 	case e.onChar != nil:
 		f := e.onChar
-		e.onChar, e.labels, e.pending, e.registers.chosen = nil, nil, nil, 0
+		e.onChar, e.labels, e.charHints, e.pending, e.registers.chosen = nil, nil, nil, nil, 0
 		switch {
 		case k.Key == term.Key{Code: term.KeyEnter}:
 			f('\n')
@@ -333,7 +336,7 @@ func (e *Editor) pasted(s string) {
 		e.prompt.insert(e, strings.ReplaceAll(s, "\n", " "))
 		return
 	}
-	e.onChar, e.labels, e.node, e.pending, e.count = nil, nil, nil, nil, 0
+	e.onChar, e.labels, e.charHints, e.node, e.pending, e.count = nil, nil, nil, nil, nil, 0
 	s = e.withEOL(s)
 	e.typedWord = false
 	if e.mode == Insert {

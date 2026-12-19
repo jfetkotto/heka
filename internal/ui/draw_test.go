@@ -356,3 +356,46 @@ func TestDrawLabels(t *testing.T) {
 		t.Error("the labels are still there")
 	}
 }
+
+func TestDrawHints(t *testing.T) {
+	ed := open(t, "a\n")
+	s := term.NewScreen(60, 12)
+	keys(t, ed, "m")
+	if _, h := ed.Hints(); h != nil {
+		t.Error("there are hints though they are off")
+	}
+	ed = editor.New(noClipboard{}, nil, editor.Options{KeyHints: true})
+	keys(t, ed, "z")
+	draw(s, ed, plainLook)
+	check(t, s, `
+   1
+
+
+                   ┌─ z ───────────────────────────────────┐
+                   │ z, c  Scroll the cursor to the centre │
+                   │ t     Scroll the cursor to the top    │
+                   │ b     Scroll the cursor to the bottom │
+                   │ j     Scroll down                     │
+                   │ k     Scroll up                       │
+                   └───────────────────────────────────────┘
+ NORMAL  [scratch]                             z  1:1  100%
+`)
+	keys(t, ed, "esc")
+	if _, h := ed.Hints(); h != nil {
+		t.Error("they are still there")
+	}
+	keys(t, ed, "m", "i")
+	if typed, h := ed.Hints(); typed != "m i" || len(h) < 10 {
+		t.Errorf("after %s there are %v", typed, h)
+	}
+	keys(t, ed, "p", "M", "x", "'")
+	if _, h := ed.Hints(); len(h) != 1 || h[0].Keys != "x" {
+		t.Errorf("for a mark there are %v", h)
+	}
+	keys(t, ed, "esc", "space")
+	for w := range 130 {
+		for h := range 20 {
+			draw(term.NewScreen(w, h), ed, plainLook)
+		}
+	}
+}

@@ -135,6 +135,7 @@ theme = "default" # the terminal's own colours
 restore-position = true # if false, g ' still goes there
 persistent-undo = true
 auto-pairs = true # type brackets and quotes in twos
+key-hints = true # show what can follow space, g and other first keys
 
 [editor.cursor-shape] # block, bar or underline
 normal = "block"
