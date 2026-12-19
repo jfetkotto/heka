@@ -23,7 +23,7 @@ const arg = "run-as-language-server"
 // Command returns what runs the server from a test whose TestMain calls Main.
 // The modes are utf8, full (whole texts only), crash (at once), deaf (never
 // reads or answers after the start) and stubborn (does not end when asked to). hover= is followed by what it says to
-// that, as test/answers could set it.
+// that, and publish= by what it finds when something is opened.
 func Command(modes ...string) []string {
 	return append([]string{os.Args[0], arg}, modes...)
 }
@@ -36,6 +36,9 @@ func Main() {
 	s := &server{docs: map[string]*doc{}, modes: map[string]bool{}, answers: map[string]json.RawMessage{}, asked: map[string]json.RawMessage{}}
 	for _, m := range os.Args[2:] {
 		s.modes[m] = true
+		if found, ok := strings.CutPrefix(m, "publish="); ok {
+			s.publish = json.RawMessage(found)
+		}
 		if said, ok := strings.CutPrefix(m, "hover="); ok {
 			s.answers["textDocument/hover"] = json.RawMessage(said)
 		}
@@ -82,6 +85,7 @@ type server struct {
 	answers   map[string]json.RawMessage // by method, as test/answers has set them
 	asked     map[string]json.RawMessage // the last parameters, by method
 	cancelled int
+	publish   json.RawMessage // what it finds when something is opened, or nil
 }
 
 func (s *server) encoding() lsp.Encoding {
@@ -138,6 +142,9 @@ func (s *server) handle(ctx context.Context, conn *jsonrpc2.Conn, r *jsonrpc2.Re
 			return nil, s.wrong("%s is open already", uri)
 		}
 		*d = doc{Doc{Open: true, Language: p.TextDocument.LanguageID, Version: p.TextDocument.Version}, text.New(p.TextDocument.Text)}
+		if s.publish != nil {
+			_ = conn.Notify(ctx, "textDocument/publishDiagnostics", s.publish)
+		}
 	case "textDocument/didChange":
 		if !d.Open || p.TextDocument.Version <= d.Version {
 			return nil, s.wrong("change %d to %s, which has %d", p.TextDocument.Version, uri, d.Version)
@@ -178,6 +185,8 @@ func (s *server) handle(ctx context.Context, conn *jsonrpc2.Conn, r *jsonrpc2.Re
 		}()
 	case "test/answers":
 		_ = json.Unmarshal(*r.Params, &s.answers)
+	case "test/publish":
+		_ = conn.Notify(ctx, "textDocument/publishDiagnostics", r.Params)
 	case "test/asked":
 		return s.asked, nil
 	case "test/slow":

@@ -28,19 +28,36 @@ type VisibleTabs struct {
 	Symbol string `toml:"symbol"`
 }
 
+// Diagnostics is how to show what language servers find.
+type Diagnostics struct {
+	Gutter    bool `toml:"gutter"`
+	Underline bool `toml:"underline"`
+	// Message shows what was found at the cursor in the last line of the screen.
+	Message bool `toml:"message"`
+
+	Error   string `toml:"error"`
+	Warning string `toml:"warning"`
+	Info    string `toml:"info"`
+	Hint    string `toml:"hint"`
+}
+
 // check returns an error for a symbol that does not fit in one cell, as
 // everything after it on the screen would move, and for a ruler that is
 // nowhere.
 func (e *Editor) check() error {
 	for _, s := range []struct{ name, symbol string }{
-		{"indent-guides", e.IndentGuides.Symbol},
-		{"rulers", e.Rulers.Symbol},
-		{"visible-tabs", e.VisibleTabs.Symbol},
+		{"indent-guides.symbol", e.IndentGuides.Symbol},
+		{"rulers.symbol", e.Rulers.Symbol},
+		{"visible-tabs.symbol", e.VisibleTabs.Symbol},
+		{"diagnostics.error", e.Diagnostics.Error},
+		{"diagnostics.warning", e.Diagnostics.Warning},
+		{"diagnostics.info", e.Diagnostics.Info},
+		{"diagnostics.hint", e.Diagnostics.Hint},
 	} {
 		// A control character is drawn as something else, and so is width 1.
 		c, _ := utf8.DecodeRuneInString(s.symbol)
 		if c < ' ' || c == utf8.RuneError || term.NewScreen(9, 1).Text(0, 0, 9, s.symbol, term.Style{}) != 1 {
-			return fmt.Errorf("editor.%s.symbol: %q is not one symbol that is one column wide", s.name, s.symbol)
+			return fmt.Errorf("editor.%s: %q is not one symbol that is one column wide", s.name, s.symbol)
 		}
 	}
 	for _, n := range e.Rulers.Columns {

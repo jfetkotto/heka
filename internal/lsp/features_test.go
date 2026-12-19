@@ -55,3 +55,14 @@ func TestParseSymbols(t *testing.T) {
 		t.Errorf("got %+v, %v", got, err)
 	}
 }
+
+func TestParseDiagnostics(t *testing.T) {
+	three := 3
+	got, err := lsp.ParseDiagnostics(json.RawMessage(`{"uri":"file:///a","version":3,"diagnostics":[
+		{"message":" a\n","severity":2,"code":"x","tags":[1,2]},{"message":"b","code":7},{"message":"c","severity":9,"code":null}]}`))
+	want := lsp.Diagnostics{Path: "/a", Version: &three, List: []lsp.Diagnostic{
+		{Message: "a", Severity: lsp.Warning, Code: "x", Unnecessary: true, Deprecated: true}, {Message: "b", Severity: lsp.Error, Code: "7"}, {Message: "c", Severity: lsp.Error}}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, %v", got, err)
+	}
+}

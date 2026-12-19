@@ -72,6 +72,12 @@ func drawPicker(s *term.Screen, ed *editor.Editor, l *look, p *editor.Picker) {
 			dim.Fg = l.number.Fg
 			from = s.Text(from, y0+3+i, end, r.Graph, dim)
 		}
+		if r.Severity != 0 {
+			sev := l.severities[r.Severity]
+			dot := style
+			dot.Fg = sev.plain.Fg
+			from = s.Text(from, y0+3+i, end, sev.symbol+" ", dot)
+		}
 		drawItem(s, from, y0+3+i, end, r.Item, p.Paths, r.Places, style, l.match.Over(style))
 	}
 	if note := p.Note(); note != "" {

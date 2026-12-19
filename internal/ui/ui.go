@@ -165,7 +165,20 @@ func loop(t *term.Terminal, ed *editor.Editor, themes *themes) error {
 				continue
 			}
 		case m := <-ed.Messages():
-			ed.Handle(m)
+			// A server can have something to say about each file of a project, and
+			// all of that can share a frame.
+			for more, began := true, time.Now(); more; {
+				ed.Handle(m)
+				select {
+				case m = <-ed.Messages():
+					more = time.Since(began) < frameTime
+					if !more {
+						ed.Handle(m)
+					}
+				default:
+					more = false
+				}
+			}
 		case <-keep:
 			keep = nil
 			ed.KeepRecovery()

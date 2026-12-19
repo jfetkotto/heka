@@ -17,6 +17,14 @@ silently ignores:
 | HPA, ``CSI n ` `` | move to column n | from 2.9 |
 | SD, `CSI n T` | scroll down n lines | not in 2.7 to 3.0; in 3.4 |
 
+Two more are for the underlines of errors and warnings. They do not jumble the
+screen, but 2.7 reads them wrong:
+
+| Sequence | Does | In tmux 2.7 |
+|---|---|---|
+| `CSI 4:3 m` | curly underline | ignored, so there is no underline |
+| `CSI 58;2;r;g;b m` | colour of the underline | 58 is ignored, and the rest are attributes: 2 is dim, 5 blinks, 7 reverses |
+
 The renderer only redraws what it believes has changed, so a lost sequence is
 never put right.
 
@@ -31,6 +39,10 @@ terminal:
 - SD becomes n of RI, `ESC M`, as the renderer itself sends to a terminal it
   believes lacks SD. This relies on the cursor being on the top line of the
   scroll region, where the renderer puts it.
+
+- `4:3` becomes `4;4:3`: a plain underline, and then the curly one where that is
+  known.
+- `58;2;r;g;b` becomes `58:2::r:g:b`, which 2.7 ignores as a whole.
 
 There is no detection or setting: `TERM` does not give a version, and over
 `ssh` it is all there is to go on.

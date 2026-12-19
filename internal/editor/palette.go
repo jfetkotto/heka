@@ -23,7 +23,7 @@ func (e *Editor) run(c *Command) {
 // back from.
 func isJump(name string) bool {
 	switch name {
-	case "goto_line", "goto_file_start", "goto_last_line", "goto_last_position", "match_brackets", "search_next", "search_prev":
+	case "goto_line", "goto_file_start", "goto_last_line", "goto_last_position", "goto_first_diagnostic", "goto_last_diagnostic", "match_brackets", "search_next", "search_prev":
 		return true
 	}
 	return strings.HasPrefix(name, "goto_next_") || strings.HasPrefix(name, "goto_prev_")

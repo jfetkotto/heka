@@ -16,14 +16,18 @@ var _ uv.File = compatTerminal{}
 
 func TestCompatSequences(t *testing.T) {
 	for in, want := range map[string]string{
-		"":                       "",
-		"plain `text` T":         "plain `text` T",
-		"\x1b[10`x":              "\x1b[10Gx",
-		"\x1b[`":                 "\x1b[G",
-		"a\x1b[3Tb":              "a\x1bM\x1bM\x1bMb",
-		"\x1b[T":                 "\x1bM",
-		"\x1b[0T":                "\x1bM",
-		"\x1b[2`\x1b[2T\x1b[5`.": "\x1b[2G\x1bM\x1bM\x1b[5G.",
+		"":                                     "",
+		"plain `text` T":                       "plain `text` T",
+		"\x1b[10`x":                            "\x1b[10Gx",
+		"\x1b[`":                               "\x1b[G",
+		"\x1b[4:3;38;2;58;5;4;58;2;200;31;7mx": "\x1b[4;4:3;38;2;58;5;4;58:2::200:31:7mx",
+		"\x1b[58;5;9m\x1b[2T\x1b[4:3m":         "\x1b[58:5:9m\x1bM\x1bM\x1b[4;4:3m",
+		"\x1b[4:0m\x1b[4m\x1b[59;24m":          "\x1b[4:0m\x1b[4m\x1b[59;24m",
+		"\x1b[58;2;1m\x1b[4:3":                 "\x1b[58;2;1m\x1b[4:3",
+		"a\x1b[3Tb":                            "a\x1bM\x1bM\x1bMb",
+		"\x1b[T":                               "\x1bM",
+		"\x1b[0T":                              "\x1bM",
+		"\x1b[2`\x1b[2T\x1b[5`.":               "\x1b[2G\x1bM\x1bM\x1b[5G.",
 		// Not ours: other sequences, ones with more than a number, and ones
 		// cut short or absurd.
 		"\x1b[4;9H\x1b[2S\x1b[1;2T":  "\x1b[4;9H\x1b[2S\x1b[1;2T",

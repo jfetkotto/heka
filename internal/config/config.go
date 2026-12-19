@@ -39,6 +39,7 @@ type Editor struct {
 	IndentGuides IndentGuides `toml:"indent-guides"`
 	Rulers       Rulers       `toml:"rulers"`
 	VisibleTabs  VisibleTabs  `toml:"visible-tabs"`
+	Diagnostics  Diagnostics  `toml:"diagnostics"`
 }
 
 // CursorShape has the shape of the cursor in each mode.
@@ -86,6 +87,7 @@ func Default() Config {
 			IndentGuides: IndentGuides{Show: true, Symbol: "│"},
 			Rulers:       Rulers{Columns: []int{80}, Symbol: "│"},
 			VisibleTabs:  VisibleTabs{Symbol: "→"},
+			Diagnostics:  Diagnostics{Gutter: true, Underline: true, Message: true, Error: "●", Warning: "●", Info: "●", Hint: "●"},
 		},
 	}
 }

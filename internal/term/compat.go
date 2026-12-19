@@ -32,15 +32,19 @@ func (t compatTerminal) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// compatSequences rewrites two sequences:
+// compatSequences rewrites three sequences:
 //
 //   - HPA, CSI n `, becomes CHA, CSI n G: both move to column n.
+//
 //   - SD, CSI n T, becomes n of RI, ESC M. RI scrolls only with the cursor on
 //     the top line of the scroll region, which is where the renderer puts it
 //     before an SD, and is what the renderer sends itself when it believes a
 //     terminal lacks SD.
 //
-// Everything else, p itself if there is neither, is returned unchanged.
+//   - SGR, CSI ... m, has plain underline before any other kind, and the colour
+//     of the line written with colons. See compatSGR.
+//
+// Everything else, p itself if there is none of them, is returned unchanged.
 func compatSequences(p []byte) []byte {
 	var out []byte
 	done := 0 // how much of p is in out
@@ -55,6 +59,14 @@ func compatSequences(p []byte) []byte {
 			end++
 		}
 		i = end
+		if last := sgrEnd(p, end); last >= 0 {
+			if params := compatSGR(p[start+2 : last]); params != nil {
+				out = append(append(out, p[done:start+2]...), params...)
+				done = last
+			}
+			i = last + 1
+			continue
+		}
 		if end == len(p) || p[end] != '`' && p[end] != 'T' {
 			continue
 		}
@@ -81,4 +93,51 @@ func compatSequences(p []byte) []byte {
 		return p
 	}
 	return append(out, p[done:]...)
+}
+
+// sgrEnd returns the offset of the m that ends a sequence whose parameters go on
+// at i, or -1 if it ends in something else.
+func sgrEnd(p []byte, i int) int {
+	for i < len(p) && (p[i] >= '0' && p[i] <= '9' || p[i] == ';' || p[i] == ':') {
+		i++
+	}
+	if i < len(p) && p[i] == 'm' {
+		return i
+	}
+	return -1
+}
+
+// compatSGR rewrites the parameters of an SGR, or returns nil if there is no
+// need to. A terminal that does not know 4:3, a curly underline, has none at all
+// but for a 4 before it. One that does not know 58;2;r;g;b, the colour of the
+// line, takes what follows the 58 for attributes, such as blinking. With colons
+// it is one parameter, which it ignores.
+func compatSGR(p []byte) []byte {
+	if !bytes.Contains(p, []byte("58;")) && !bytes.Contains(p, []byte("4:")) {
+		return nil
+	}
+	in := bytes.Split(p, []byte{';'})
+	var out [][]byte
+	for i := 0; i < len(in); i++ {
+		rest := in[i:]
+		n := 1 // how many belong together
+		switch s := string(rest[0]); {
+		case s == "38" || s == "48" || s == "58":
+			if len(rest) >= 5 && string(rest[1]) == "2" {
+				n = 5
+			} else if len(rest) >= 3 && string(rest[1]) == "5" {
+				n = 3
+			}
+			if s == "58" && n == 5 {
+				rest = [][]byte{bytes.Join([][]byte{rest[0], rest[1], nil, rest[2], rest[3], rest[4]}, []byte{':'})}
+			} else if s == "58" && n == 3 {
+				rest = [][]byte{bytes.Join(rest[:3], []byte{':'})}
+			}
+		case len(s) == 3 && s[:2] == "4:" && s[2] > '1':
+			out = append(out, []byte("4"))
+		}
+		out = append(out, rest[:min(n, len(rest))]...)
+		i += n - 1
+	}
+	return bytes.Join(out, []byte{';'})
 }

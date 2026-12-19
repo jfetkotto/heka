@@ -34,7 +34,9 @@ type server struct {
 	client  *lsp.Client // nil if it does not run
 	ready   bool        // whether it knows the documents
 	crashes []time.Time
-	gone    chan struct{} // closed when nobody listens to it any more
+	// diagnostics is what it last found in each file, by path.
+	diagnostics map[string][]lsp.Diagnostic
+	gone        chan struct{} // closed when nobody listens to it any more
 }
 
 const (
@@ -74,12 +76,16 @@ func (m serverExited) apply(e *Editor) {
 	now := e.now()
 	s.crashes = append(slices.DeleteFunc(s.crashes, func(t time.Time) bool { return now.Sub(t) > crashTime }), now)
 	if len(s.crashes) >= maxCrashes {
+		for _, d := range e.docs {
+			d.undiagnose(s)
+		}
 		e.fail(fmt.Errorf("%s keeps ending (%w): see :lsp-log, and :lsp-restart to try again", s.key.name, m.err))
 		return
 	}
 	e.say("%s ended (%v), and is started again", s.key.name, m.err)
 	again := e.startServer(s.conf, s.key, s.crashes)
 	for _, d := range e.docs {
+		d.undiagnose(s)
 		if i := slices.Index(d.servers, s); i >= 0 {
 			d.servers[i] = again
 		}
@@ -89,7 +95,7 @@ func (m serverExited) apply(e *Editor) {
 // startServer runs a server. If that fails there is one all the same, which does
 // nothing, so that it is not tried for each file.
 func (e *Editor) startServer(conf lsp.Server, key serverKey, crashes []time.Time) *server {
-	s := &server{key: key, conf: conf, crashes: crashes, gone: make(chan struct{})}
+	s := &server{key: key, conf: conf, crashes: crashes, diagnostics: map[string][]lsp.Diagnostic{}, gone: make(chan struct{})}
 	if e.servers.running == nil {
 		e.servers.running, e.servers.missing = map[serverKey]*server{}, map[string]bool{}
 	}
@@ -101,9 +107,19 @@ func (e *Editor) startServer(conf lsp.Server, key serverKey, crashes []time.Time
 		}
 	}
 	client, err := lsp.Start(conf, key.root, &e.servers.log, lsp.Events{
-		Ready:    func() { send(serverReady{s}) },
-		Exited:   func(err error) { send(serverExited{s, err}) },
-		Notified: func(string, json.RawMessage) {},
+		Ready:  func() { send(serverReady{s}) },
+		Exited: func(err error) { send(serverExited{s, err}) },
+		Notified: func(method string, params json.RawMessage) {
+			if method != "textDocument/publishDiagnostics" {
+				return
+			}
+			found, err := lsp.ParseDiagnostics(params)
+			if err != nil {
+				e.servers.log.Add(key.name, "what it found is of no use: %v", err)
+				return
+			}
+			send(published{s, found})
+		},
 	})
 	if err != nil {
 		e.servers.log.Add(key.name, "not started: %v", err)
@@ -141,6 +157,7 @@ func (e *Editor) attach(d *Document) {
 		d.servers = append(d.servers, s)
 		if s.ready {
 			s.client.Open(d.snapshot())
+			d.diagnose(s, nil, s.diagnostics[d.path]) // what is known of the file
 		}
 	}
 }
@@ -153,7 +170,7 @@ func (e *Editor) detach(d *Document) {
 			s.client.Close(d.uri)
 		}
 	}
-	d.servers = nil
+	d.servers, d.diagnostics, d.past = nil, nil, nil
 }
 
 // snapshot returns the document as servers are told of it.
@@ -196,6 +213,7 @@ func (e *Editor) stopServers(which func(*server) bool) (n int) {
 			all.Go(func() { s.client.Stop(stopTime) })
 		}
 		for _, d := range e.docs {
+			d.undiagnose(s)
 			d.servers = slices.DeleteFunc(d.servers, func(o *server) bool { return o == s })
 		}
 	}
