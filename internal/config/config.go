@@ -26,6 +26,9 @@ type Editor struct {
 	PersistentUndo  bool `toml:"persistent-undo"`
 
 	AutoPairs bool `toml:"auto-pairs"`
+	// TrimWhitespace removes spaces at the ends of lines, and blank lines at the
+	// end of the file, when it is written.
+	TrimWhitespace bool `toml:"trim-whitespace"`
 	// KeyHints shows what can follow the keys typed so far of a command.
 	KeyHints bool `toml:"key-hints"`
 
@@ -70,6 +73,7 @@ func Default() Config {
 			RestorePosition: true,
 			PersistentUndo:  true,
 			AutoPairs:       true,
+			TrimWhitespace:  true,
 			KeyHints:        true,
 			CursorShape: CursorShape{
 				Normal: Shape(term.BlockCursor),

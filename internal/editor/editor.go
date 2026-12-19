@@ -88,6 +88,8 @@ type Options struct {
 	PersistentUndo bool
 	// AutoPairs types brackets and quotes in twos.
 	AutoPairs bool
+	// TrimWhitespace removes spaces that nobody sees when a file is written.
+	TrimWhitespace bool
 	// KeyHints shows what can follow the keys typed so far of a command.
 	KeyHints bool
 	// Tabs is when the open documents show above the views.

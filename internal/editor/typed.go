@@ -283,7 +283,7 @@ func (e *Editor) write(arg string, force bool) error {
 }
 
 func (e *Editor) save(d *Document, force bool) error {
-	e.endLastLine(d)
+	e.tidy(d)
 	err := d.save(force)
 	if errors.Is(err, errChanged) {
 		return fmt.Errorf("%w: use :w! to write over that, or :reload! to take it", err)
@@ -294,29 +294,6 @@ func (e *Editor) save(d *Document, force bool) error {
 	e.keep(d)
 	e.say("%s written, %d lines", d.Name(), lastLine(d.text)+1)
 	return nil
-}
-
-// endLastLine adds the line ending that a text file ends with, if it is
-// missing.
-func (e *Editor) endLastLine(d *Document) {
-	n := d.text.Len()
-	if n == 0 || d.text.Byte(n-1) == '\n' {
-		return
-	}
-	c, err := edit.NewChangeSet(n, edit.Change{From: n, To: n, Text: d.eol})
-	if err != nil {
-		panic(err) // the end of the text is always in it
-	}
-	d.history.Checkpoint()
-	sel := d.sel
-	if v := e.viewOf(d); v != nil {
-		sel = v.sel
-	}
-	after := sel.Map(c)
-	d.history.Record(e.now(), d.text, c, sel, after)
-	e.changeDoc(d, c)
-	d.sel = after
-	d.history.Checkpoint()
 }
 
 func (e *Editor) writeAll(force bool) error {

@@ -19,6 +19,7 @@ func (s settings) options(c config.Editor) editor.Options {
 		RestorePosition: c.RestorePosition,
 		PersistentUndo:  c.PersistentUndo,
 		AutoPairs:       c.AutoPairs,
+		TrimWhitespace:  c.TrimWhitespace,
 		KeyHints:        c.KeyHints,
 		Tabs: map[config.ShowBufferline]editor.ShowTabs{
 			config.BufferlineAlways:   editor.TabsAlways,
