@@ -75,8 +75,8 @@
 "ui.selection" = { bg = "bg3" }
 "ui.linenr" = "grey0"
 "ui.linenr.selected" = "grey2"
-"ui.statusline" = { fg = "grey2", bg = "bg3" }
-"ui.statusline.inactive" = { fg = "grey0", bg = "bg1" }
+"ui.statusline" = { fg = "grey2" }
+"ui.statusline.inactive" = { fg = "grey0" }
 "ui.statusline.normal" = { fg = "bg0", bg = "statusline1", modifiers = [
   "bold",
 ] }

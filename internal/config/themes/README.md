@@ -2,7 +2,8 @@
 
 Most are from Helix, at commit
 [`ffcec2e`](https://github.com/helix-editor/helix/tree/ffcec2edeb996a0169ca50e5d3e707cf1a1fb4b4/runtime/themes),
-some of them changed since. They are under the Mozilla Public License 2.0 in
+some of them changed since: status lines have no background of their own, but
+that of the editor. They are under the Mozilla Public License 2.0 in
 `licenses/helix.LICENSE`, but for `everforest_dark` and `everforest_light`,
 which are under the licence in `licenses/everforest.LICENSE`.
 
@@ -16,5 +17,6 @@ These are not from Helix:
   under `licenses/zenbones.LICENSE`.
 
 Any other theme of Helix works when copied to `~/.config/heka/themes`. Before
-adding one here, look at its licence: `modus_*` and `zenburn` are under the GPL,
+adding one here, take the background out of its status line, and look at its
+licence: `modus_*` and `zenburn` are under the GPL,
 which heka, as one program with them, would have to be as well.

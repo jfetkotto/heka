@@ -132,12 +132,12 @@
 "ui.linenr" = { fg = "gray_dim" }
 "ui.linenr.selected" = { fg = "fg", bg = "bg_cursorline", modifiers = ["bold"] }
 
-"ui.statusline" = { fg = "fg", bg = "bg_status" }
-"ui.statusline.inactive" = { fg = "gray", bg = "bg_status" }
+"ui.statusline" = { fg = "fg" }
+"ui.statusline.inactive" = { fg = "gray" }
 "ui.statusline.normal" = { fg = "bg", bg = "water", modifiers = ["bold"] }
 "ui.statusline.insert" = { fg = "bg", bg = "leaf_dk", modifiers = ["bold"] }
 "ui.statusline.select" = { fg = "bg", bg = "blossom_dk", modifiers = ["bold"] }
-"ui.statusline.separator" = { fg = "bg_border", bg = "bg_status" }
+"ui.statusline.separator" = { fg = "bg_border" }
 
 "ui.bufferline" = { fg = "gray", bg = "bg_status" }
 "ui.bufferline.active" = { fg = "fg", bg = "bg", modifiers = ["bold"] }

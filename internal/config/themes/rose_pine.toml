@@ -20,8 +20,8 @@
 
 "ui.bufferline" = { fg = "muted", bg = "base" }
 "ui.bufferline.active" = { fg = "text", bg = "overlay" }
-"ui.statusline" = { fg = "subtle", bg = "surface" }
-"ui.statusline.inactive" = { fg = "muted", bg = "surface" }
+"ui.statusline" = { fg = "subtle" }
+"ui.statusline.inactive" = { fg = "muted" }
 "ui.statusline.normal" = { fg = "rose", bg = "rose_10" }
 "ui.statusline.insert" = { fg = "foam", bg = "foam_10" }
 "ui.statusline.select" = { fg = "iris", bg = "iris_10" }

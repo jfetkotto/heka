@@ -126,8 +126,8 @@ func TestDefaultTheme(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if th.Style("ui.statusline").Attrs != term.Reverse {
-		t.Error("the status line has no style")
+	if th.Style("ui.selection").Bg == 0 {
+		t.Error("the selection has no style")
 	}
 }
 

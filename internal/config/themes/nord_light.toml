@@ -4,8 +4,8 @@
 "ui.text" = "nord0"
 "ui.selection" = {bg="nord7", fg="nord6"}
 "ui.cursorline" = {bg="nord4"}
-"ui.statusline" = {bg="nord4", fg="nord0"}
-"ui.statusline.inactive" = {bg="nord5", fg="nord0"}
+"ui.statusline" = {fg="nord0"}
+"ui.statusline.inactive" = {fg="nord0"}
 "ui.cursor.match" = {bg="nord8"}
 "ui.cursor" = {bg="nord10", fg="nord6"}
 "ui.cursorline.primary" = {bg="nord5"}

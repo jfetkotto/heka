@@ -78,8 +78,8 @@
 "ui.linenr" = { fg = "yellow4" }
 "ui.linenr.selected" = { bg = "gray3", fg = "magenta", modifiers = ["bold"] }
 
-"ui.statusline" = { fg = "magenta2", bg = "yellow2" }
-"ui.statusline.inactive" = { fg = "gray6", bg = "black" }
+"ui.statusline" = { fg = "yellow2" }
+"ui.statusline.inactive" = { fg = "yellow4" }
 "ui.statusline.normal" = { fg = "black", bg = "blue2" }
 "ui.statusline.insert" = { fg = "black", bg = "green2" }
 "ui.statusline.select" = { fg = "black", bg = "magenta" }

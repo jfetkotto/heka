@@ -5,8 +5,11 @@
 "ui.linenr.selected" = "yellow"
 "ui.selection" = { bg = "gray" }
 "ui.cursor" = { modifiers = ["reversed"] }
-"ui.statusline" = { modifiers = ["reversed"] }
-"ui.statusline.inactive" = { fg = "gray", modifiers = ["reversed"] }
+"ui.statusline" = {}
+"ui.statusline.inactive" = "gray"
+"ui.statusline.normal" = { modifiers = ["bold"] }
+"ui.statusline.insert" = { modifiers = ["bold"] }
+"ui.statusline.select" = { modifiers = ["bold"] }
 "ui.window" = "gray"
 "ui.prompt" = "blue"
 "ui.menu" = { modifiers = ["reversed"] }
