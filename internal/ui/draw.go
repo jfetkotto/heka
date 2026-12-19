@@ -332,6 +332,9 @@ func drawStatus(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 	if n := v.Selection().Len(); n > 1 {
 		right = fmt.Sprintf("%d/%d sels  %s", v.Selection().PrimaryIndex()+1, n, right)
 	}
+	if r := ed.Recording(); r != 0 && focused {
+		right = "[" + string(r) + "]  " + right
+	}
 	if p := ed.Pending(); p != "" && focused {
 		right = p + "  " + right
 	}

@@ -1,0 +1,184 @@
+package editor
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/jfetkotto/heka/internal/term"
+)
+
+// Macros and the repeat of the last change both play back what was typed. So
+// whatever a key can do can be repeated, without every command having to say
+// how.
+
+// input is a key, or text that was pasted.
+type input struct {
+	key    term.KeyEvent
+	paste  string
+	pasted bool
+}
+
+type repeats struct {
+	macros    map[rune][]input
+	recording rune // the register that a macro is recorded to, or 0
+	recorded  []input
+
+	// current is what was typed since the editor last waited for a command,
+	// when the document was at a version. If that changes it, it becomes
+	// last.
+	current []input
+	doc     *Document
+	version int
+	last    []input
+	// skip is set if what is being done is not to be repeated.
+	skip bool
+
+	playing   []rune // the macros being played, the inner ones last
+	repeating bool
+	left      int // how many more inputs can be played
+}
+
+const macroRegister = '@'
+
+// maxPlayed is how much can be played for one key, so that a count that was
+// mistyped does not stop the editor for good.
+const maxPlayed = 200_000
+
+// notRepeated are the commands that change a document, but not with an edit
+// that one would make again elsewhere.
+var notRepeated = map[string]bool{
+	"undo": true, "redo": true, "earlier": true, "later": true, "command_mode": true,
+	"repeat_change": true, "replay_macro": true, "record_macro": true,
+}
+
+// HandleKey does what a key does.
+func (e *Editor) HandleKey(k term.KeyEvent) { e.handle(input{key: k}) }
+
+// HandlePaste takes text pasted through the terminal, which is never a
+// command.
+func (e *Editor) HandlePaste(s string) { e.handle(input{paste: s, pasted: true}) }
+
+func (e *Editor) handle(in input) {
+	if e.repeats.recording != 0 {
+		e.repeats.recorded = append(e.repeats.recorded, in)
+	}
+	e.do(in)
+}
+
+// idle reports whether the next key starts a command.
+func (e *Editor) idle() bool {
+	return e.mode != Insert && e.prompt == nil && e.onChar == nil && e.node == nil && e.count == 0 && e.registers.chosen == 0
+}
+
+// do does what an input does, and remembers it if it makes a change.
+func (e *Editor) do(in input) {
+	r := &e.repeats
+	if r.repeating {
+		e.take(in)
+		return
+	}
+	if e.idle() {
+		r.current, r.doc, r.version, r.skip = nil, e.view.doc, e.view.doc.version, false
+	}
+	r.current = append(r.current, in)
+	e.take(in)
+	if e.idle() && !r.skip && r.doc == e.view.doc && r.version != r.doc.version {
+		r.last = r.current
+	}
+}
+
+func (e *Editor) take(in input) {
+	if in.pasted {
+		e.pasted(in.paste)
+	} else {
+		e.key(in.key)
+	}
+}
+
+// play does what was typed n times over. It stops at the first error, as what
+// comes after that was not meant for where things then are.
+func (e *Editor) play(inputs []input, n int) {
+	r := &e.repeats
+	if len(r.playing) <= 1 {
+		r.left = maxPlayed
+	}
+	// The command that asked for this is done as far as keys are concerned.
+	e.node, e.pending, e.count = nil, nil, 0
+	for range n {
+		for _, in := range inputs {
+			if r.left--; r.left < 0 {
+				e.fail(fmt.Errorf("stopped after %d keys", maxPlayed))
+			} else {
+				e.do(in)
+			}
+			if e.statusErr {
+				return
+			}
+		}
+	}
+}
+
+// repeatChange makes the last change again, at what is selected now.
+func (e *Editor) repeatChange() {
+	r := &e.repeats
+	if len(r.last) == 0 {
+		e.say("there is no change to repeat")
+		return
+	}
+	left := r.left
+	r.repeating = true
+	defer func() {
+		r.repeating = false
+		if len(r.playing) > 0 {
+			r.left = min(r.left, left)
+		}
+	}()
+	e.play(r.last, e.times())
+}
+
+// recordMacro starts or ends recording what is typed.
+func (e *Editor) recordMacro() {
+	r := &e.repeats
+	name := e.registers.chosen
+	e.registers.chosen = 0
+	switch {
+	case len(r.playing) > 0:
+		e.fail(errors.New("a macro cannot record another"))
+	case r.recording == 0:
+		if name == 0 {
+			name = macroRegister
+		}
+		r.recording, r.recorded = name, nil
+		e.say("recording to register %c", name)
+	default:
+		// The last key is the one that ended it.
+		r.macros[r.recording] = slices.Clone(r.recorded[:max(len(r.recorded)-1, 0)])
+		e.say("recorded to register %c", r.recording)
+		r.recording, r.recorded = 0, nil
+	}
+}
+
+// replayMacro types what was recorded.
+func (e *Editor) replayMacro() {
+	r := &e.repeats
+	name := e.registers.chosen
+	e.registers.chosen = 0
+	if name == 0 {
+		name = macroRegister
+	}
+	switch {
+	case slices.Contains(r.playing, name):
+		e.fail(errors.New("a macro cannot replay itself"))
+		return
+	case len(r.macros[name]) == 0:
+		e.say("there is no macro in register %c", name)
+		return
+	}
+	r.playing = append(r.playing, name)
+	defer func() { r.playing = r.playing[:len(r.playing)-1] }()
+	e.play(r.macros[name], e.times())
+}
+
+// Recording returns the register that a macro is being recorded to, or 0.
+func (e *Editor) Recording() rune { return e.repeats.recording }

@@ -96,6 +96,7 @@ var normalKeys = [][2]string{
 	{">", "indent"}, {"<", "unindent"}, {"J", "join_selections"}, {"C-a", "increment"}, {"C-x", "decrement"},
 	{"C-c", "toggle_comments"}, {"space c", "toggle_comments"},
 	{"u", "undo"}, {"U", "redo"}, {"A-u", "earlier"}, {"A-U", "later"},
+	{".", "repeat_change"}, {"Q", "record_macro"}, {"q", "replay_macro"},
 
 	{"/", "search"}, {"?", "search_back"}, {"n", "search_next"}, {"N", "search_prev"}, {"*", "search_selection"},
 	{":", "command_mode"}, {"C-z", "suspend"},
