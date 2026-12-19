@@ -490,10 +490,13 @@ func FuzzKeys(f *testing.F) {
 	f.Add("package a\n\nfunc c() {\n\tx({})\n}\n", "jjo}<ret>{<ret>case 1:<ret>}<esc>O)<esc>%C<A-s>a{<ret>}:")
 	f.Add("a -1 0x0f 8'b01_1 99", "<C-a>w9<C-x>w<C-a>%<A-s><C-x>C<C-a>")
 	f.Add("a b\nc d\ne f\n", "Qwcx<esc>Q3q..wi(<ret><esc>\"aQ.q\"aqjQ\"aq2.u.")
+	f.Add("a\nb", "d<space>fa<C-n><pagedown><ret><C-v><esc>pQ<space>Fb<esc>xQq")
+	empty := f.TempDir()
 	f.Fuzz(func(t *testing.T, s, keys string) {
 		if len(keys) > 200 || len(s) > 500 {
 			t.Skip()
 		}
+		t.Chdir(empty) // for a picker to find nothing to open
 		e := newTest(t, "#[|]#")
 		e.options.AutoPairs = len(s)%2 == 0
 		e.view.doc.text = text.New(s)
@@ -510,6 +513,7 @@ func FuzzKeys(f *testing.F) {
 			e.HandleKey(k)
 			checkViews(t, e)
 		}
+		e.closePicker()
 		for e.prompt != nil {
 			e.HandleKey(term.KeyEvent{Key: term.Key{Code: term.KeyEscape}})
 		}

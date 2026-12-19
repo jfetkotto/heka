@@ -49,6 +49,7 @@ const maxPlayed = 200_000
 // that one would make again elsewhere.
 var notRepeated = map[string]bool{
 	"undo": true, "redo": true, "earlier": true, "later": true, "command_mode": true,
+	"file_picker": true, "file_picker_in_current_directory": true,
 	"repeat_change": true, "replay_macro": true, "record_macro": true,
 }
 
@@ -68,7 +69,7 @@ func (e *Editor) handle(in input) {
 
 // idle reports whether the next key starts a command.
 func (e *Editor) idle() bool {
-	return e.mode != Insert && e.prompt == nil && e.onChar == nil && e.node == nil && e.count == 0 && e.registers.chosen == 0
+	return e.mode != Insert && e.prompt == nil && e.picker == nil && e.onChar == nil && e.node == nil && e.count == 0 && e.registers.chosen == 0
 }
 
 // do does what an input does, and remembers it if it makes a change.
