@@ -23,6 +23,10 @@ func TestLoad(t *testing.T) {
 	tabs := Default()
 	tabs.Editor.Bufferline.Show = BufferlineAlways
 	tabs.Editor.Bufferline.SectionSeparators = SectionSeparators{"\ue0b0", "\ue0b2"}
+	guides := Default()
+	guides.Editor.IndentGuides.Show = false
+	guides.Editor.Rulers = Rulers{true, []int{80, 100}, " "}
+	guides.Editor.VisibleTabs = VisibleTabs{true, "▸"}
 	for _, c := range []struct {
 		toml string
 		want Config
@@ -41,6 +45,12 @@ func TestLoad(t *testing.T) {
 		{"[editor.statusline]\nsection-separators = 'a b c'\n", Default(), "is not a separator: use arrow, "},
 		{"[editor.bufferline]\nshow = 'always'\nsection-separators = 'arrow'\n", tabs, ""},
 		{"[editor.bufferline]\nshow = 'often'\n", Default(), "there are always, multiple and never"},
+		{"[editor]\nindent-guides.show = false\nrulers = {show = true, columns = [80, 100], symbol = ' '}\nvisible-tabs = {show = true, symbol = '▸'}\n", guides, ""},
+		{"[editor.rulers]\ncolumns = [0]\n", Default(), "there is no column 0"},
+		{"[editor.visible-tabs]\nsymbol = '->'\n", Default(), "editor.visible-tabs.symbol: \"->\" is not one symbol"},
+		{"[editor.indent-guides]\nsymbol = ''\n", Default(), "is not one symbol"},
+		{"[editor.indent-guides]\nsymbol = '界'\n", Default(), "is not one symbol"},
+		{"[editor.indent-guides]\nsymbol = \"\\t\"\n", Default(), "is not one symbol"},
 		{"\n[editor\n", Default(), "config.toml:2: "},
 	} {
 		dir := t.TempDir()

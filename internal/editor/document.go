@@ -193,6 +193,14 @@ func (d *Document) Indentation() string {
 	return fmt.Sprintf("%d spaces", len(d.indent))
 }
 
+// IndentWidth returns how many columns a level of indentation has.
+func (d *Document) IndentWidth() int {
+	if d.indent[0] == '\t' {
+		return tabWidth
+	}
+	return len(d.indent)
+}
+
 // Text returns the text as it is now.
 func (d *Document) Text() text.Rope { return d.text }
 
