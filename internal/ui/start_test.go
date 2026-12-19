@@ -18,7 +18,7 @@ func TestDrawStart(t *testing.T) {
 		first, last := c.w, -1
 		for y := range c.h {
 			for x := range c.w {
-				if strings.ContainsAny(s.Cell(x, y).Text, "█▀▄") {
+				if strings.ContainsAny(s.Cell(x, y).Text, "▘▝▀▖▌▞▛▗▚▐▜▄▙▟█") {
 					first, last = min(first, x), max(last, x)
 				}
 			}
@@ -52,6 +52,51 @@ func TestLogoColours(t *testing.T) {
 		l := newLogos(term.Style{Bg: c.bg})[0]
 		if got := l.cells[l.w*(l.h/2)+2].Style.Fg; got != c.circle {
 			t.Errorf("on %x the circle is %x, want %x", c.bg, got, c.circle)
+		}
+	}
+}
+
+// A cell has no more than two colours, none of them a blend.
+func TestLogoCell(t *testing.T) {
+	on := term.Style{Fg: term.RGB(9, 9, 9), Bg: term.RGB(1, 1, 1)}
+	c := logoOnAny
+	for _, tt := range []struct {
+		pixels string
+		text   string
+		fg, bg term.Color
+	}{
+		{"....", " ", on.Fg, on.Bg},
+		{"1111", "█", c[0], on.Bg},
+		{"...4", "▗", c[3], on.Bg},
+		{"1.11", "▙", c[0], on.Bg},
+		{"1122", "▀", c[0], c[1]},
+		{"1333", "▟", 0, c[0]}, // the text colour is in front
+		{"1113", "▗", 0, c[0]}, // also if there is less of it
+		{"1124", "▜", c[0], c[1]},
+		{"11.2", "▛", c[0], c[1]},
+		{"..12", "▖", c[0], on.Bg},
+	} {
+		got := logoCell([4]byte([]byte(tt.pixels)), c, on)
+		if got.Text != tt.text || got.Style.Fg != tt.fg || got.Style.Bg != tt.bg {
+			t.Errorf("%s is drawn as %q in %x on %x, want %q in %x on %x", tt.pixels, got.Text, got.Style.Fg, got.Style.Bg, tt.text, tt.fg, tt.bg)
+		}
+	}
+	for _, bg := range []term.Color{0, term.RGB(0, 0, 0), term.RGB(255, 255, 255)} {
+		own := map[term.Color]bool{bg: true}
+		for _, set := range [][4]term.Color{logoOnAny, logoOnDark, logoOnLight} {
+			for _, c := range set {
+				own[c] = true
+			}
+		}
+		for _, l := range newLogos(term.Style{Bg: bg}) {
+			if len(l.cells) != l.w*l.h {
+				t.Errorf("a logo of %d by %d has %d cells", l.w, l.h, len(l.cells))
+			}
+			for _, c := range l.cells {
+				if !own[c.Style.Fg] || !own[c.Style.Bg] {
+					t.Errorf("there is a cell in %x on %x", c.Style.Fg, c.Style.Bg)
+				}
+			}
 		}
 	}
 }
