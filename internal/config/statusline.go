@@ -69,11 +69,11 @@ func (s *Statusline) check() error {
 // side of the line.
 type Separators struct{ Left, Right string }
 
-// SectionSeparators are between sections of different colours. They are
+// SectionSeparators are between sections of different backgrounds. They are
 // written as the name of a shape or as the symbols themselves.
 type SectionSeparators Separators
 
-// ComponentSeparators are between things of the same colour.
+// ComponentSeparators are between the things in one section.
 type ComponentSeparators Separators
 
 // separatorShapes has the filled and the thin form of each shape. Arrow, round

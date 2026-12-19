@@ -94,8 +94,8 @@ section-separators = "none"
 component-separators = "bar"
 ```
 
-Section separators go where the colour changes, and component separators between
-things of one colour. Both can be:
+Section separators go between sections with different backgrounds, and component
+separators between the things in one section. Both can be:
 
 | Name | Symbols |
 |---|---|
