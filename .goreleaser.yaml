@@ -21,7 +21,7 @@ builds:
 archives:
   - formats: [tar.gz]
     name_template: "rune_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
-    # The licences of the themes that are in the program ask to go with it.
+    # The licences of the themes and queries that are in the program ask to go with it.
     files:
       - LICENSE
       - README.md
@@ -29,6 +29,9 @@ archives:
       - internal/config/themes/licenses/*
       - internal/config/themes/helix/LICENSE
       - internal/config/themes/helix/licenses/*
+      - internal/syntax/queries/README.md
+      - internal/syntax/queries/LICENSE
+      - internal/syntax/systemverilog/LICENSE
 
 checksum:
   name_template: checksums.txt

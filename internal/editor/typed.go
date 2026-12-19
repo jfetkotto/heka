@@ -200,6 +200,8 @@ func (e *Editor) write(arg string, force bool) error {
 				d.path, d.disk = was, disk
 				return err
 			}
+			d.detectLanguage()
+			e.parse(d)
 			return nil
 		}
 	}

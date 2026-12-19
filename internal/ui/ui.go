@@ -151,6 +151,8 @@ func loop(t *term.Terminal, ed *editor.Editor, themes *themes) error {
 				}
 				continue
 			}
+		case m := <-ed.Messages():
+			ed.Handle(m)
 		case <-keep:
 			keep = nil
 			ed.KeepRecovery()
