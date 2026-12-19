@@ -24,7 +24,7 @@ No early seams are built for the "Out" column.
 2. **Ultraviolet stays inside `internal/term`.** It has no tagged releases, so pin a commit and upgrade deliberately. Everything else sees heka's own event, cell and style types. Views paint straight into the cell grid, with no lipgloss. If ultraviolet proves unsuitable, `tcell` v3 is the fallback and only this package changes.
 3. **Persistent rope, byte offsets everywhere.** Immutable, so workers take snapshots without locks. Nodes carry byte, newline and UTF-16 counts. Convert to grapheme, display column or UTF-16 only at the edges. sigils does not negotiate an encoding, so UTF-16 is required.
 4. **All edits are transactions**: a `ChangeSet` (retain/delete/insert) plus the resulting selection. Undo, LSP sync, tree-sitter edits, diagnostics and snippet tabstops all map through it.
-5. **Two syntax backends behind `internal/syntax`.** SystemVerilog uses `svparse` (lexer and AST, full reparse on each change). Everything else uses gotreesitter, pinned (currently v1.0.0-rc.2), importing only the grammar packages needed so the GPL grammars in its default catalogue are never linked. M0 found the tree-sitter Verilog grammar unusable on real code, whichever runtime drives it.
+5. **Tree-sitter through gotreesitter for every language**, hidden behind `internal/syntax`. Pin the version (currently v1.0.0-rc.2) and import only the grammar packages needed, so the GPL grammars in its default catalogue are never linked. SystemVerilog does not use the bundled `verilog` grammar, which fails on real code, but [tree-sitter-systemverilog](https://github.com/gmlarumbe/tree-sitter-systemverilog) (MIT), converted with gotreesitter's `ts2go` into a 0.8 MB blob that heka embeds. Rune does not depend on svparse: SystemVerilog semantics come from whichever language server is configured.
 6. **One goroutine owns editor state.** Parsing, LSP, git, grep and file walks run on workers and return messages tagged with document ID and version. Stale results are dropped, or mapped through later changes.
 7. **Commands are named functions in one registry.** Keymap, `:` prompt, palette, hints, macros and dot repeat all use it.
 8. **Config:** heka's own `~/.config/heka/config.toml` and `languages.toml`, unknown keys rejected with a line number. Theme files use the Helix/Mitos TOML format, so `zenbones.toml` works unchanged. Default keymap is Helix-like.
@@ -53,7 +53,7 @@ runtime/           embedded queries and default theme
 - `sprout/internal/tui/prompt.go` and `picker.go`: the starting point for prompt editing and picker behaviour. Their logic carries over, but their lipgloss drawing does not.
 - `sprout/.github/workflows/ci.yml`, `.goreleaser.yaml`, `AGENTS.md`, `LICENSE`: same CI, static builds, branch rules and UK spelling.
 - `github.com/sourcegraph/jsonrpc2`, already used by sigils. Write LSP types by hand: the glsp 3.16 package lacks inlay hints.
-- Helix `.scm` queries (MPL-2.0): keep in their own directory with their licence. Check node names, because gotreesitter's Verilog grammar may be a different revision from Helix's.
+- Helix `.scm` queries (MPL-2.0): keep in their own directory with their licence. Check node names against gotreesitter's grammar revisions. SystemVerilog queries come from its own grammar (MIT) instead.
 
 ## Roadmap
 
@@ -61,21 +61,25 @@ Each milestone ends with something usable and tagged. Work is cut into one-chang
 
 ### M0: Spikes (done, 2026-12-19, Apple Silicon)
 
-**Parsing**, full parse and one-character edit, in ms:
+**Parsing** with gotreesitter, full parse and one-character edit, in ms:
 
-| File | Lines | gotreesitter full / edit | Tree | svparse lex + parse (full) |
-|---|---|---|---|---|
-| ibex_core.sv | 2,570 | 67 / 8.7 | one error over the whole file | 2.5 |
-| cva6.sv | 1,944 | 17 / 16 | 34% of bytes in errors | 2.1 |
-| riscv_asm_program_gen.sv | 1,645 | 47 / 42 | one error over the whole file | 1.8 |
-| UVM package | 46,971 | 875 / 899 | one error over the whole file | 43 |
-| Go net/http server.go | 4,319 | 5.0 / 0.13 | clean | n/a |
-| Go rewriteAMD64.go | 110,076 | 108 / 0.38 | clean | n/a |
+| File | Lines | Bundled `verilog` | `tree-sitter-systemverilog` |
+|---|---|---|---|
+| ibex_core.sv | 2,570 | 67 / 8.7, one error over the whole file | 77 (first parse, see below) / 3.4, 9 small errors |
+| cva6.sv | 1,944 | 17 / 16, 34% of bytes in errors | 2.1 / 2.0, clean |
+| riscv_asm_program_gen.sv | 1,645 | 47 / 42, one error over the whole file | 3.4 / 3.1, clean |
+| bsg_scatter_gather.sv | 16,717 | 129 / 165, 14% of bytes in errors | 30 / 30, clean |
+| UVM package | 46,971 | 875 / 899, one error over the whole file | 69 / 67, clean |
 
-- The C runtime with the same Verilog grammar fails on the same files in the same way, so the cgo fallback is dropped.
-- svparse reports some parse errors on unpreprocessed text (macros), but recovers locally.
-- svparse AST nodes have a start position and no end. Expand/shrink selection and textobjects in M3 need ends, so that is work in svparse first, or derived from tokens.
-- Helix's Go queries need small edits: `method_spec` is not in this grammar revision, and `#not-kind-eq?` is unsupported.
+Go files parse cleanly: 5.0 / 0.13 for 4,319 lines, 108 / 0.38 for 110,076.
+
+- The C runtime gives the same errors with each grammar, so they come from the grammars and cgo would not help.
+- Over 12 open source projects (3,769 files), 90% of files parse with no error and 13 files have more than 10% of their bytes in errors. The 99th percentile parse is under 5 ms in every project. The worst file under 10,000 lines took 35 ms (a covergroup file).
+- With half-typed code in the middle of a file, the highlight query still gives at least 97% of its captures.
+- The converted grammar is not certified by gotreesitter, so each edit is a full reparse. That is fast enough up to about 10,000 lines. Larger files need edits to be debounced.
+- The first use in a process costs about 0.45 s (loading, first parse, first query). Do it on a worker and show plain text until it is done.
+- Convert the grammar with a checked-in script that pins its commit (tested: `2cb57bd`).
+- Helix's Go queries need small edits: `method_spec` is not in this grammar revision, and `#not-kind-eq?` is unsupported. Helix's Verilog queries are for the other grammar, so start from the ones in tree-sitter-systemverilog, which has highlights only.
 
 **Rendering**, 200x60, densely styled, in tmux 3.8: passes.
 
@@ -104,7 +108,7 @@ Each milestone ends with something usable and tagged. Work is cut into one-chang
 
 - Background incremental parsing; highlighting limited to the visible range; indentation.
 - Languages: Go, SystemVerilog, TOML, YAML, Markdown, JSON, Tcl, Bash.
-- Expand/shrink selection, `mi`/`ma` textobjects, `]f`-style jumps. Write proper SystemVerilog textobjects (module, always block, function, parameter, port, instance): Helix has only function and comment.
+- Expand/shrink selection, `mi`/`ma` textobjects, `]f`-style jumps. Write proper SystemVerilog textobjects (module, always block, function, parameter, port, instance): the grammar's own queries have none.
 - Surround, auto-pairs, comment toggle, indent/dedent, join, case, increment.
 - Macros and dot repeat.
 - **Exit:** heka is developed in heka, with tests in another pane.

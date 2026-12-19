@@ -55,7 +55,8 @@ of work.
 - One goroutine owns editor state. Workers get immutable snapshots and send
   back messages tagged with the document and version they are about.
 - Only `internal/term` imports ultraviolet, only `internal/syntax` imports
-  gotreesitter or svparse.
+  gotreesitter. Nothing imports svparse: heka treats sigils as it does any
+  other language server.
 - Commands are named entries in one registry. Keys, the `:` prompt, the
   palette, macros and dot repeat all go through it.
 
