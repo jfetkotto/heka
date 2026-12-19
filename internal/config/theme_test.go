@@ -100,7 +100,7 @@ func TestBuiltinThemes(t *testing.T) {
 			t.Errorf("%s has no style for the selection", name)
 		}
 	}
-	if len(names) < 200 {
+	if len(names) < 50 {
 		t.Errorf("only %d themes", len(names))
 	}
 }

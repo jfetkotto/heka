@@ -49,8 +49,9 @@ select = "underline"
 insert = "bar"
 ```
 
-More than 200 themes come with heka, among them the variants of catppuccin,
-everforest, gruvbox, nord, rose pine, seoul256, tokyonight and zenbones. Type
+These themes come with heka, most in several variants: catppuccin, everforest,
+github, gruvbox, gruvbox material, kanagawa, nord, rose pine, seoul256,
+tokyonight and zenbones. Type
 `:theme ` and go through them with tab and shift-tab: each shows at once, enter
 takes it and escape goes back. Typing part of a name narrows them down.
 
