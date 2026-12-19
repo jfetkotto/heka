@@ -1,0 +1,19 @@
+# Everforest (Light Hard): the medium variant with the hard backgrounds of
+# https://github.com/sainnhe/everforest (MIT, see licenses/everforest.LICENSE).
+
+inherits = "everforest_light"
+
+[palette]
+bg_dim = "#f2efdf"
+bg0 = "#fffbef"
+bg1 = "#f8f5e4"
+bg2 = "#f2efdf"
+bg3 = "#edeada"
+bg4 = "#e8e5d5"
+bg5 = "#bec5b2"
+bg_visual = "#f0f2d4"
+bg_red = "#ffe7de"
+bg_yellow = "#fef2d5"
+bg_green = "#f3f5d9"
+bg_blue = "#ecf5ed"
+bg_purple = "#fceced"
