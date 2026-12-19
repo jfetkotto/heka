@@ -4,27 +4,60 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/jfetkotto/heka/internal/config"
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/editor"
 	"github.com/jfetkotto/heka/internal/term"
 	"github.com/jfetkotto/heka/internal/text"
 )
 
-// The styles, until there are themes. They use the terminal's own colours.
-var (
-	plain         = term.Style{}
-	lineNumber    = term.Style{Fg: term.Palette(8)}
-	currentNumber = term.Style{Fg: term.Palette(3)}
-	selected      = term.Style{Bg: term.Palette(8)}
-	otherCursor   = term.Style{Attrs: term.Reverse}
-	statusBar     = term.Style{Attrs: term.Reverse}
-	errorText     = term.Style{Fg: term.Palette(1)}
-	promptLabel   = term.Style{Fg: term.Palette(4)}
-)
+// look is how things look: the styles of a theme, and the cursor's shapes.
+type look struct {
+	text                      term.Style // what all the others are drawn over
+	number, currentNumber     term.Style
+	selected, primarySelected term.Style
+	cursor                    term.Style
+	primaryCursor             term.Style
+	ownCursor                 bool // whether the theme has a style for it
+	status                    term.Style
+	modes                     map[editor.Mode]term.Style
+	message, err, prompt      term.Style
+	shapes                    map[editor.Mode]term.CursorShape
+}
+
+func newLook(t *config.Theme, shape config.CursorShape) *look {
+	l := &look{shapes: map[editor.Mode]term.CursorShape{
+		editor.Normal: term.CursorShape(shape.Normal),
+		editor.Select: term.CursorShape(shape.Select),
+		editor.Insert: term.CursorShape(shape.Insert),
+	}}
+	l.text = t.Style("ui.text").Over(t.Style("ui.background"))
+	over := func(scope string) term.Style { return t.Style(scope).Over(l.text) }
+	l.number, l.currentNumber = over("ui.linenr"), over("ui.linenr.selected")
+	// These go over the text, whatever its style.
+	l.selected, l.primarySelected = t.Style("ui.selection"), t.Style("ui.selection.primary")
+	l.cursor = t.Style("ui.cursor")
+	if l.cursor == (term.Style{}) {
+		l.cursor.Attrs = term.Reverse // it has to show somehow
+	}
+	l.primaryCursor, l.ownCursor = t.Find("ui.cursor.primary")
+	if l.primaryCursor == l.cursor && l.cursor.Bg == 0 {
+		// Nothing but reversed, which the terminal's own cursor does better.
+		l.ownCursor = false
+	}
+	l.status = over("ui.statusline")
+	l.modes = map[editor.Mode]term.Style{
+		editor.Normal: t.Style("ui.statusline.normal").Over(l.status),
+		editor.Select: t.Style("ui.statusline.select").Over(l.status),
+		editor.Insert: t.Style("ui.statusline.insert").Over(l.status),
+	}
+	l.message, l.err, l.prompt = l.text, over("error"), over("ui.prompt")
+	return l
+}
 
 // draw shows the editor on the screen.
-func draw(s *term.Screen, ed *editor.Editor) {
-	s.Clear(plain)
+func draw(s *term.Screen, ed *editor.Editor, l *look) {
+	s.Clear(l.text)
 	w, h := s.Size()
 	if w == 0 || h == 0 {
 		return
@@ -36,18 +69,18 @@ func draw(s *term.Screen, ed *editor.Editor) {
 	}
 	rows := max(h-2, 0)
 	ed.Resize(w-gutter, rows)
-	drawText(s, ed, v, gutter, w, rows)
+	drawText(s, ed, l, v, gutter, w, rows)
 	if h >= 2 {
-		drawStatus(s, ed, h-2, w)
+		drawStatus(s, ed, l, h-2, w)
 	}
-	drawMessage(s, ed, h-1, w)
+	drawMessage(s, ed, l, h-1, w)
 }
 
 // gutterWidth returns the columns that line numbers take, with a space on
 // either side.
 func gutterWidth(t text.Rope) int { return max(len(strconv.Itoa(t.Lines())), 3) + 2 }
 
-func drawText(s *term.Screen, ed *editor.Editor, v *editor.View, x0, w, rows int) {
+func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View, x0, w, rows int) {
 	t, sel := v.Doc().Text(), v.Selection()
 	insert := ed.Mode() == editor.Insert
 	primary := sel.Primary()
@@ -66,24 +99,24 @@ func drawText(s *term.Screen, ed *editor.Editor, v *editor.View, x0, w, rows int
 		start, end := t.LineStart(line), t.LineStart(line+1)
 		empty := line > 0 && start == t.Len() // what follows the last line end
 		if x0 > 0 && !empty {
-			drawNumber(s, x0, y, line, current)
+			drawNumber(s, l, x0, y, line, current)
 		}
 		// Past the line's end is drawn too, since a cursor can be there.
 		for len(ranges) > 0 && ranges[0].To() < start {
 			ranges = ranges[1:]
 		}
-		drawLine(s, lineView{t, start, end, v.Left(), x0, w, y}, ranges, primary, cursor, insert)
+		drawLine(s, l, lineView{t, start, end, v.Left(), x0, w, y}, ranges, primary, cursor, ed.Mode())
 	}
 }
 
-func drawNumber(s *term.Screen, x0, y, line, current int) {
+func drawNumber(s *term.Screen, l *look, x0, y, line, current int) {
 	// Relative, but for the line the cursor is on.
-	n, style := line-current, lineNumber
+	n, style := line-current, l.number
 	if n < 0 {
 		n = -n
 	}
 	if n == 0 {
-		n, style = line+1, currentNumber
+		n, style = line+1, l.currentNumber
 	}
 	num := strconv.Itoa(n)
 	s.Text(x0-1-len(num), y, x0, num, style)
@@ -97,38 +130,45 @@ type lineView struct {
 	x0, w, y   int
 }
 
-func drawLine(s *term.Screen, l lineView, ranges []edit.Range, primary edit.Range, cursor int, insert bool) {
+func drawLine(s *term.Screen, look *look, l lineView, ranges []edit.Range, primary edit.Range, cursor int, mode editor.Mode) {
+	insert, shape := mode == editor.Insert, look.shapes[mode]
 	col := 0
 	for at := l.start; ; {
 		x := l.x0 + col - l.left
 		if x >= l.w {
 			return
 		}
-		style := plain
+		style, over := look.text, term.Style{}
 		for len(ranges) > 0 && ranges[0].To() < at {
 			ranges = ranges[1:]
 		}
+		isCursor := false // one that is drawn, and not the terminal's
 		for _, r := range ranges {
 			if r.From() > at {
 				break
 			}
 			if at < r.To() {
-				style = selected
+				over = look.selected
+				if r == primary {
+					over = look.primarySelected
+				}
 			}
 			if r != primary && at == cursorOf(l.t, r, insert) {
-				style = otherCursor
+				over, isCursor = look.cursor, true
 				break
 			}
 		}
 		if at == cursor && x >= l.x0 {
-			shape := term.BlockCursor
-			if insert {
-				shape = term.BarCursor
+			if shape == term.BlockCursor && look.ownCursor {
+				over, isCursor = look.primaryCursor, true
+			} else {
+				s.SetCursor(term.Cursor{X: x, Y: l.y, Shape: shape})
 			}
-			s.SetCursor(term.Cursor{X: x, Y: l.y, Shape: shape})
 		}
+		marked := over != term.Style{}
+		style = over.Over(style)
 		if at >= l.end {
-			if style != plain && x >= l.x0 {
+			if marked && x >= l.x0 {
 				s.Set(x, l.y, " ", style) // a cursor at the end of the text
 			}
 			return
@@ -138,15 +178,15 @@ func drawLine(s *term.Screen, l lineView, ranges []edit.Range, primary edit.Rang
 		width := editor.CellWidth(g, col)
 		switch g {
 		case "\n", "\r\n":
-			if x >= l.x0 && style != plain {
+			if x >= l.x0 && marked {
 				s.Set(x, l.y, " ", style)
 			}
 			return
 		case "\t":
 			for i := max(x, l.x0); i < min(x+width, l.w); i++ {
 				st := style
-				if i > x && style == otherCursor {
-					st = selected // the cursor is one cell, not the whole tab
+				if i > x && isCursor {
+					st = look.selected.Over(look.text) // the cursor is one cell, not the whole tab
 				}
 				s.Set(i, l.y, " ", st)
 			}
@@ -169,11 +209,12 @@ func cursorOf(t text.Rope, r edit.Range, insert bool) int {
 	return r.Cursor(t)
 }
 
-func drawStatus(s *term.Screen, ed *editor.Editor, y, w int) {
+func drawStatus(s *term.Screen, ed *editor.Editor, l *look, y, w int) {
 	v := ed.View()
 	d := v.Doc()
-	s.Fill(0, y, w, 1, statusBar)
-	left := fmt.Sprintf(" %s  %s", ed.Mode(), d.Name())
+	s.Fill(0, y, w, 1, l.status)
+	x := s.Text(0, y, w, " "+ed.Mode().String()+" ", l.modes[ed.Mode()])
+	left := " " + d.Name()
 	if d.Modified() {
 		left += " [+]"
 	}
@@ -188,29 +229,29 @@ func drawStatus(s *term.Screen, ed *editor.Editor, y, w int) {
 		right = p + "  " + right
 	}
 	from := w - text.Width(right)
-	end := s.Text(0, y, w, left, statusBar)
+	end := s.Text(x, y, w, left, l.status)
 	if from > end {
-		s.Text(from, y, w, right, statusBar)
+		s.Text(from, y, w, right, l.status)
 	}
 }
 
-func drawMessage(s *term.Screen, ed *editor.Editor, y, w int) {
+func drawMessage(s *term.Screen, ed *editor.Editor, l *look, y, w int) {
 	if p := ed.Prompt(); p != nil {
 		line, at := p.Line()
-		x := s.Text(0, y, w, p.Label, promptLabel)
+		x := s.Text(0, y, w, p.Label, l.prompt)
 		// Keep the cursor in sight when the line is too long.
 		for text.Width(line[:at]) >= w-x && at > 0 {
 			n := text.New(line).NextGrapheme(0)
 			line, at = line[n:], at-n
 		}
-		s.Text(x, y, w, line, plain)
+		s.Text(x, y, w, line, l.message)
 		s.SetCursor(term.Cursor{X: x + text.Width(line[:at]), Y: y, Shape: term.BarCursor})
 		return
 	}
 	msg, isErr := ed.Status()
-	style := plain
+	style := l.message
 	if isErr {
-		style = errorText
+		style = l.err
 	}
 	s.Text(0, y, w, msg, style)
 }

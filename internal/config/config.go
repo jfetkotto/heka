@@ -10,10 +10,13 @@ import (
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
+
+	"github.com/jfetkotto/heka/internal/term"
 )
 
 // Config is what config.toml can have in it.
 type Config struct {
+	Theme  string `toml:"theme"`
 	Editor Editor `toml:"editor"`
 }
 
@@ -21,11 +24,48 @@ type Config struct {
 type Editor struct {
 	RestorePosition bool `toml:"restore-position"`
 	PersistentUndo  bool `toml:"persistent-undo"`
+
+	CursorShape CursorShape `toml:"cursor-shape"`
+}
+
+// CursorShape has the shape of the cursor in each mode.
+type CursorShape struct {
+	Normal Shape `toml:"normal"`
+	Select Shape `toml:"select"`
+	Insert Shape `toml:"insert"`
+}
+
+// Shape is a cursor shape, written as block, bar or underline.
+type Shape term.CursorShape
+
+func (s *Shape) UnmarshalText(b []byte) error {
+	switch string(b) {
+	case "block":
+		*s = Shape(term.BlockCursor)
+	case "bar":
+		*s = Shape(term.BarCursor)
+	case "underline":
+		*s = Shape(term.UnderlineCursor)
+	default:
+		return fmt.Errorf("%q is not a cursor shape: there are block, bar and underline", b)
+	}
+	return nil
 }
 
 // Default returns the settings there are without a file.
 func Default() Config {
-	return Config{Editor: Editor{RestorePosition: true, PersistentUndo: true}}
+	return Config{
+		Theme: defaultTheme,
+		Editor: Editor{
+			RestorePosition: true,
+			PersistentUndo:  true,
+			CursorShape: CursorShape{
+				Normal: Shape(term.BlockCursor),
+				Select: Shape(term.UnderlineCursor),
+				Insert: Shape(term.BarCursor),
+			},
+		},
+	}
 }
 
 // Dir returns the directory the settings are in.
