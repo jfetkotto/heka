@@ -13,7 +13,7 @@
 | Motions, multiple selections, regex select/split, registers, undo, search, `:` commands | File explorer | DAP |
 | Syntax-node expand/shrink, textobjects, surround, auto-pairs | Quicklist, workspace replace | Plugins and scripting |
 | Macros, dot repeat, snippets | Git review UI | Client/server |
-| Splits, file/buffer/grep pickers, key hints, command palette | | Embedded RTL hierarchy |
+| Splits, file/buffer/grep/undo tree pickers, key hints, command palette | | Embedded RTL hierarchy |
 | Bufferline, indent guides, rulers, gutters, statusline | | Spell check, image preview, jj, Windows |
 
 No early seams are built for the "Out" column.
@@ -116,6 +116,7 @@ Go files parse cleanly: 5.0 / 0.13 for 4,319 lines, 108 / 0.38 for 110,076.
 ### M4: Navigation and interface
 
 - File picker (respects `.gitignore`), buffer picker, live grep with preview (`rg` if present, a Go fallback if not).
+- Undo tree picker (`space u`): every state with its branch, age and a summary of its change, and which one is saved. The preview is a diff against the current text. Enter jumps to the state, escape changes nothing. `edit.History` needs a way to list its revisions and to give the text of one without going to it.
 - Splits with `ctrl-w`, jumplist, key hints, command palette.
 - Bufferline, indent guides, rulers, tab rendering.
 - **Exit:** a multi-file refactor without leaving the editor.
