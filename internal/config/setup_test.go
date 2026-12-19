@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/pelletier/go-toml/v2"
 )
 
 func TestSetup(t *testing.T) {
@@ -27,14 +29,24 @@ func TestSetup(t *testing.T) {
 	}
 }
 
-// Every setting must be in the file. Reading it over settings that are all
-// zero shows any that is missing, as no default is zero.
+// Every setting must be in the file, also those that are off by default.
 func TestSetupHasEverySetting(t *testing.T) {
-	var c Config
-	if err := decode(defaultFile, &c); err != nil {
+	var has map[string]any
+	if err := toml.Unmarshal(defaultFile, &has); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(c, Default()) {
-		t.Errorf("got %+v, want %+v", c, Default())
+	var look func(path string, v reflect.Type, has map[string]any)
+	look = func(path string, v reflect.Type, has map[string]any) {
+		for i := range v.NumField() {
+			name := v.Field(i).Tag.Get("toml")
+			value, ok := has[name]
+			if !ok {
+				t.Errorf("%s%s is not in the file", path, name)
+			}
+			if table, ok := value.(map[string]any); ok {
+				look(path+name+".", v.Field(i).Type, table)
+			}
+		}
 	}
+	look("", reflect.TypeFor[Config](), has)
 }

@@ -32,6 +32,10 @@ type Editor struct {
 	CursorShape CursorShape `toml:"cursor-shape"`
 	Bufferline  Bufferline  `toml:"bufferline"`
 	Statusline  Statusline  `toml:"statusline"`
+
+	IndentGuides IndentGuides `toml:"indent-guides"`
+	Rulers       Rulers       `toml:"rulers"`
+	VisibleTabs  VisibleTabs  `toml:"visible-tabs"`
 }
 
 // CursorShape has the shape of the cursor in each mode.
@@ -74,6 +78,10 @@ func Default() Config {
 			},
 			Bufferline: defaultBufferline(),
 			Statusline: defaultStatusline(),
+
+			IndentGuides: IndentGuides{Show: true, Symbol: "│"},
+			Rulers:       Rulers{Columns: []int{80}, Symbol: "│"},
+			VisibleTabs:  VisibleTabs{Symbol: "→"},
 		},
 	}
 }
@@ -106,7 +114,7 @@ func Load(dir string) (Config, error) {
 	if err := decode(data, &c); err != nil {
 		return Default(), fmt.Errorf("config.toml:%w", err)
 	}
-	if err := c.Editor.Statusline.check(); err != nil {
+	if err := c.Editor.check(); err != nil {
 		return Default(), fmt.Errorf("config.toml: %w", err)
 	}
 	return c, nil

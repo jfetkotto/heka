@@ -72,7 +72,7 @@ func TestDraw(t *testing.T) {
 	draw(s, ed, plainLook)
 	check(t, s, `
    1 one
-   2     two 漢字
+   2 │   two 漢字
    1 three
 
  NORMAL  file        2:5  50%
@@ -346,7 +346,7 @@ func TestDrawLabels(t *testing.T) {
 	draw(s, ed, plainLook)
 	check(t, s, `
    1 abe aao x
-   1     ac字 adur
+   1 │   ac字 adur
 
  NORMAL  file    gw  1:4  33%
 `)

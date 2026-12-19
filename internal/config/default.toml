@@ -19,6 +19,23 @@ auto-pairs = true
 # Show what can follow the keys typed so far of a command, such as space or g.
 key-hints = true
 
+# Lines in the indentation, one for each level.
+[editor.indent-guides]
+show = true
+symbol = "│"
+
+# Lines down the whole view, after these many columns. With " " as the symbol
+# the column has another background instead.
+[editor.rulers]
+show = false
+columns = [80]
+symbol = "│"
+
+# A symbol at the start of each tab, to tell them from spaces.
+[editor.visible-tabs]
+show = false
+symbol = "→"
+
 # The shape of the cursor in each mode: block, bar or underline.
 [editor.cursor-shape]
 normal = "block"

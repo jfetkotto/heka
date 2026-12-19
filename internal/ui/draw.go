@@ -32,6 +32,10 @@ type look struct {
 	tab, tabActive            term.Style
 	tabFill, tabSeparator     term.Style
 	tabs                      []tabSpan // where they were last drawn
+	guides                    config.IndentGuides
+	rulers                    config.Rulers
+	tabSymbol                 string // or "" for none
+	guide, ruler, whitespace  term.Color
 	modes                     map[editor.Mode]statusColours
 	message, err, prompt      term.Style
 	menu, menuChosen          term.Style
@@ -59,6 +63,12 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 	l.text = t.Style("ui.text").Over(t.Style("ui.background"))
 	over := func(scope string) term.Style { return t.Style(scope).Over(l.text) }
 	l.number, l.currentNumber = over("ui.linenr"), over("ui.linenr.selected")
+	l.guides, l.rulers = cfg.IndentGuides, cfg.Rulers
+	if cfg.VisibleTabs.Show {
+		l.tabSymbol = cfg.VisibleTabs.Symbol
+	}
+	l.guide, l.ruler = l.virtual("ui.virtual.indent-guide"), l.virtual("ui.virtual.ruler")
+	l.whitespace = l.virtual("ui.virtual.whitespace")
 	// These go over the text, whatever its style.
 	l.selected, l.primarySelected = t.Style("ui.selection"), t.Style("ui.selection.primary")
 	l.cursor = t.Style("ui.cursor")
@@ -287,6 +297,12 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 			ranges = ranges[1:]
 		}
 		drawLine(s, l, lineView{t, start, end, v.Left(), v.X + v.Gutter, v.X + v.W, v.Y + row, styles[start-from:]}, ranges, primary, cursor, mode)
+		if l.guides.Show {
+			drawGuides(s, l, v, row, indentOf(t, line))
+		}
+	}
+	if l.rulers.Show && !v.Preview {
+		drawRulers(s, l, v)
 	}
 }
 
@@ -381,6 +397,11 @@ func drawLine(s *term.Screen, look *look, l lineView, ranges []edit.Range, prima
 				st := style
 				if i > x && isCursor {
 					st = look.selected.Over(look.text) // the cursor is one cell, not the whole tab
+				}
+				if i == x && look.tabSymbol != "" {
+					st.Fg = look.whitespace
+					s.Set(i, l.y, look.tabSymbol, st)
+					continue
 				}
 				s.Set(i, l.y, " ", st)
 			}
