@@ -188,3 +188,9 @@ func printable(g string) (string, int) {
 	}
 	return g, width
 }
+
+// Width returns how many cells Set takes to draw a grapheme.
+func Width(grapheme string) int {
+	_, w := printable(grapheme)
+	return w
+}
