@@ -215,6 +215,11 @@ Sections `b` and `y` have the style `ui.statusline.section` of the theme, and
 the thin separators `ui.statusline.separator`. Without the first, they look as
 the rest of the line does.
 
+### Themes
+
+The lists that open over the text have a border in the colour that the theme
+gives normal mode, or in the style `ui.picker.border` if it has that.
+
 These themes come with heka, most in several variants: catppuccin, everforest,
 github, gruvbox, gruvbox material, kanagawa, nord, rose pine, seoul256,
 tokyonight and zenbones. Type
