@@ -134,7 +134,7 @@ func (e *Editor) promptSearch(back bool) {
 				return
 			}
 			e.fail(e.registers.write(searchRegister, []string{p}))
-			e.fail(e.search(p, back, 1))
+			e.jump(func() { e.fail(e.search(p, back, 1)) })
 		},
 		cancel: restore,
 	}

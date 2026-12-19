@@ -6,6 +6,7 @@ package editor
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -58,6 +59,8 @@ type Editor struct {
 	repeats   repeats
 	prompt    *Prompt
 	picker    *Picker
+	marks     map[rune]*place
+	going     bool                // through the jumps, which is not one itself
 	histories map[string][]string // what was entered in prompts, by label
 
 	status    string
@@ -108,6 +111,7 @@ func New(clip Clipboard, store *state.Store, options Options) *Editor {
 		registers: registers{values: map[rune][]string{}, clip: clip},
 		repeats:   repeats{macros: map[rune][]input{}},
 		histories: map[string][]string{},
+		marks:     map[rune]*place{},
 		messages:  make(chan Message, 64),
 		now:       time.Now,
 	}
@@ -133,10 +137,12 @@ func (e *Editor) Open(path string) error {
 	}
 	// The empty document there was to begin with has served its purpose.
 	if len(e.docs) == 1 && e.docs[0].path == "" && e.docs[0].text.Len() == 0 && !e.docs[0].Modified() {
+		e.leavePlaces(e.docs[0])
 		e.docs = nil
 	}
 	e.docs = append(e.docs, d)
 	e.restore(d)
+	e.findPlaces(d)
 	e.show(d)
 	e.parse(d)
 	switch {
@@ -152,6 +158,9 @@ func (e *Editor) Open(path string) error {
 func (e *Editor) show(d *Document) {
 	if e.view.doc == d {
 		return
+	}
+	if !e.going && slices.Contains(e.docs, e.view.doc) {
+		e.view.jumps.push(e.here())
 	}
 	e.last = e.view.doc
 	e.showIn(e.view, d)
@@ -377,6 +386,7 @@ func (e *Editor) put(t edit.Transaction) {
 func (e *Editor) changeDoc(d *Document, c edit.ChangeSet) {
 	old := d.text
 	d.change(c)
+	e.movePlaces(d, c)
 	for _, v := range e.views {
 		if v.doc != d {
 			continue

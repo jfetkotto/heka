@@ -116,10 +116,12 @@ func openAll(ed *editor.Editor, paths []string) error {
 			return err
 		}
 	}
+	var err error
 	if len(paths) > 1 {
-		return ed.Open(paths[0])
+		err = ed.Open(paths[0])
 	}
-	return nil
+	ed.ClearJumps() // nobody has gone anywhere yet
+	return err
 }
 
 func loop(t *term.Terminal, ed *editor.Editor, themes *themes) error {

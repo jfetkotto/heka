@@ -8,6 +8,7 @@ import (
 
 // View is a window on a document.
 type View struct {
+	jumps jumps
 	grown []growth // what expanding the selection began from, to go back
 	doc   *Document
 	sel   edit.Selection

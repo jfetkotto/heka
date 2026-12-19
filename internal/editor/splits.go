@@ -94,6 +94,7 @@ func (e *Editor) splitView(beside bool) error {
 		return errors.New("there is no room to split the view")
 	}
 	c := *v
+	c.jumps = v.jumps.clone()
 	p, i := e.splits.parent(v)
 	switch {
 	case p == nil:
