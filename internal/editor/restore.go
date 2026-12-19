@@ -173,6 +173,9 @@ func (e *Editor) keep(d *Document) {
 	if d.path != "" && !ownState(d.path) && (d.disk.exists || d.history.Len() > 0) {
 		e.store.Save(e.file(d, e.options.PersistentUndo && d.history.Len() > 0))
 	}
+	if !d.Modified() {
+		e.keepMarks(d)
+	}
 	e.forget(d)
 	if d.unsaved == 0 || e.options.PersistentUndo {
 		e.dropFound(d)

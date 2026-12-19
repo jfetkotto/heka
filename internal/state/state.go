@@ -339,30 +339,36 @@ func (s *Store) write(name string, f *File, must bool) bool {
 		if err != nil {
 			return err
 		}
-		// For no one else to read: it has text that was in the files.
-		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			return err
-		}
-		tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
-		if err != nil {
-			return err
-		}
-		_, err = tmp.Write(data)
-		if e := tmp.Close(); err == nil {
-			err = e
-		}
-		if err == nil {
-			err = os.Rename(tmp.Name(), path)
-		}
-		if err != nil {
-			os.Remove(tmp.Name())
-		}
-		return err
+		return replaceFile(path, data)
 	}()
 	if err != nil {
 		s.fail(err)
 	}
 	return err == nil
+}
+
+// replaceFile writes a file so that there is always either the old one or the
+// new one.
+func replaceFile(path string, data []byte) error {
+	// For no one else to read: it has text that was in the files.
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
+	if err != nil {
+		return err
+	}
+	_, err = tmp.Write(data)
+	if e := tmp.Close(); err == nil {
+		err = e
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), path)
+	}
+	if err != nil {
+		os.Remove(tmp.Name())
+	}
+	return err
 }
 
 // Found is what there is about a file.

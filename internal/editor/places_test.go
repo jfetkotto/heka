@@ -156,3 +156,68 @@ func TestJumpsHaveALimit(t *testing.T) {
 		t.Errorf("there are %d, at %d", len(j.list), j.at)
 	}
 }
+
+func TestMarksAreKept(t *testing.T) {
+	project(t, "a=one\ntwo\nthree\n", "b=x\n")
+	dir := t.TempDir()
+	s := start(t, dir, allOn, "a")
+	feed(t, s.Editor, "jlMa")
+	s.crash()
+
+	s = start(t, dir, allOn, "b")
+	feed(t, s.Editor, "'a")
+	if got := at(s.Editor); got != "a:2:2" {
+		t.Errorf("after a crash it is at %s", got)
+	}
+	feed(t, s.Editor, "ggOnew<esc>Mn:w<ret>Olost<esc>:new<ret>Ms") // the line of a is now the third
+	feed(t, s.Editor, "iz<esc>:w c<ret>:q!<ret>")
+	s.close()
+
+	s = start(t, dir, allOn, "b")
+	for _, c := range [][2]string{{"'n", "a:1:4"}, {"'a", "a:3:2"}, {"'s", "c:1:1"}} {
+		feed(t, s.Editor, c[0])
+		if got := at(s.Editor); got != c[1] {
+			t.Errorf("%s goes to %s, want %s", c[0], got, c[1])
+		}
+	}
+	feed(t, s.Editor, "<space>m<C-x><esc>") // a
+	feed(t, s.Editor, ":new<ret>Mn")        // where it cannot be kept
+	s.close()
+
+	// Something else changes the file between sessions.
+	s = start(t, dir, allOn, "a")
+	feed(t, s.Editor, "3ggM3:q<ret>")
+	s.close()
+	if err := os.WriteFile("a", []byte(strings.Repeat("more\n", 50)+"two\nthree\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s = start(t, dir, allOn, "b")
+	feed(t, s.Editor, "<space>m")
+	if got := rows(s.Editor); got != ">3  a:3  two s  c:1  z" {
+		t.Errorf("there is %q", got)
+	}
+	feed(t, s.Editor, "<ret>")
+	if line := s.view.doc.text.Line(s.cursor(s.view)); line != 50 {
+		t.Errorf("it is on line %d", line+1)
+	}
+	s.close()
+}
+
+// No text of a file is kept for one who does not want that.
+func TestMarksWithoutText(t *testing.T) {
+	project(t, "a=secret\nx\n")
+	dir := t.TempDir()
+	s := start(t, dir, Options{}, "a")
+	feed(t, s.Editor, "llMa:q<ret>")
+	s.close()
+	data, err := os.ReadFile(dir + "/marks.json")
+	if err != nil || strings.Contains(string(data), "secret") {
+		t.Errorf("%v, %s", err, data)
+	}
+	s = start(t, dir, Options{}, "a")
+	feed(t, s.Editor, "ge'a")
+	if got := at(s.Editor); got != "a:1:3" {
+		t.Errorf("it is at %s", got)
+	}
+	s.close()
+}

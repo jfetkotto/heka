@@ -86,8 +86,8 @@ where it was from to the jumps. Each split has its own.
 | `space m` | choose from the marks |
 
 In both lists `ctrl-x` removes the chosen one. Marks are for all files: `'a`
-opens the one that it is in. Jumps and marks move with the text as it is edited,
-and last until heka is closed.
+opens the one that it is in. Jumps and marks move with the text as it is edited.
+Marks are kept for the next session, jumps are not.
 
 ## Finding commands
 
@@ -102,6 +102,9 @@ there: `u` goes back through edits from earlier sessions, and through changes
 that something else made to the file in between. After a crash, a kill or a
 dropped connection, heka says so when the file is next opened, and `:recover`
 brings back what was not written.
+
+Marks are there as well. If something else changed the file in between, a mark
+goes to the nearest line that is as the marked one was.
 
 This is kept in `~/.local/state/heka` (or `$XDG_STATE_HOME/heka`), readable
 only by you. It holds text from the files, also text that was deleted from
