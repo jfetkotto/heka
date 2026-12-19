@@ -71,6 +71,12 @@ that the path could be of, and `/` goes into a directory. `~`, `$NAME` and
 `${NAME}` stand for what they do in a shell, and the names of environment
 variables are completed too. For a `$` in the name of a file, type `\$`.
 
+## Going to a word
+
+`g w` shows two letters on every word in sight, and typing them selects the
+word. The words nearest to the cursor have the first letters. In select mode the
+selection is extended to the word instead.
+
 ## Going back
 
 A search, `gg`, opening another file and everything else that goes far adds

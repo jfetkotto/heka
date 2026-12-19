@@ -60,6 +60,7 @@ type Editor struct {
 	prompt    *Prompt
 	picker    *Picker
 	marks     map[rune]*place
+	labels    []Label             // shown while onChar waits for what they say
 	going     bool                // through the jumps, which is not one itself
 	histories map[string][]string // what was entered in prompts, by label
 
@@ -277,7 +278,7 @@ func (e *Editor) key(k term.KeyEvent) {
 		return
 	case e.onChar != nil:
 		f := e.onChar
-		e.onChar, e.pending, e.registers.chosen = nil, nil, 0
+		e.onChar, e.labels, e.pending, e.registers.chosen = nil, nil, nil, 0
 		switch {
 		case k.Key == term.Key{Code: term.KeyEnter}:
 			f('\n')
@@ -332,7 +333,7 @@ func (e *Editor) pasted(s string) {
 		e.prompt.insert(e, strings.ReplaceAll(s, "\n", " "))
 		return
 	}
-	e.onChar, e.node, e.pending, e.count = nil, nil, nil, 0
+	e.onChar, e.labels, e.node, e.pending, e.count = nil, nil, nil, nil, 0
 	s = e.withEOL(s)
 	e.typedWord = false
 	if e.mode == Insert {

@@ -332,8 +332,27 @@ marked as 漢
 
 func TestMarksShow(t *testing.T) {
 	for _, name := range config.Themes("") {
-		if l := lookOf("", name); l.mark == l.text || l.mark == l.number || l.mark.Fg == l.mark.Bg && l.mark.Fg != 0 {
-			t.Errorf("%s: marks cannot be told from the rest", name)
+		if l := lookOf("", name); l.mark == l.text || l.mark == l.number || l.mark.Fg == l.mark.Bg && l.mark.Fg != 0 || l.label.Fg == l.text.Fg && l.label.Attrs&term.Reverse == 0 {
+			t.Errorf("%s: marks or labels cannot be told from the rest", name)
 		}
+	}
+}
+
+func TestDrawLabels(t *testing.T) {
+	ed := open(t, "one two x\n\t漢字 four\n")
+	s := term.NewScreen(30, 5)
+	draw(s, ed, plainLook)
+	keys(t, ed, "w", "g", "w")
+	draw(s, ed, plainLook)
+	check(t, s, `
+   1 abe aao x
+   1     ac字 adur
+
+ NORMAL  file    gw  1:4  33%
+`)
+	keys(t, ed, "esc")
+	draw(s, ed, plainLook)
+	if strings.Contains(s.String(), "ad") {
+		t.Error("the labels are still there")
 	}
 }
