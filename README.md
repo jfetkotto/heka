@@ -60,6 +60,11 @@ can come in any order, and a capital only finds a capital. `'word` has to be
 there as it is, `^word` at the start, `word$` at the end, and `!word` not at
 all.
 
+After `:open`, `:vsplit`, `:hsplit` and `:write`, `tab` goes through the files
+that the path could be of, and `/` goes into a directory. `~`, `$NAME` and
+`${NAME}` stand for what they do in a shell, and the names of environment
+variables are completed too. For a `$` in the name of a file, type `\$`.
+
 ## Finding commands
 
 `space ?` lists every command with what it does and its keys, and `enter` runs

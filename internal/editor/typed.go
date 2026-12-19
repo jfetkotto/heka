@@ -46,10 +46,14 @@ func init() {
 			if arg == "" {
 				return errors.New("which file?")
 			}
-			return e.Open(expandHome(arg))
+			path, err := expandPath(arg)
+			if err != nil {
+				return err
+			}
+			return e.Open(path)
 		}},
-		{[]string{"vsplit", "vs"}, "Split the view side by side, to show a file if one is given", false, func(e *Editor, arg string, _ bool) error { return e.openSplit(arg, true) }},
-		{[]string{"hsplit", "hs", "sp"}, "Split the view one above the other, to show a file if one is given", false, func(e *Editor, arg string, _ bool) error { return e.openSplit(arg, false) }},
+		{[]string{"vsplit", "vs"}, "Split the view side by side, to show a file if one is given", false, func(e *Editor, arg string, _ bool) error { return e.splitTyped(arg, true) }},
+		{[]string{"hsplit", "hs", "sp"}, "Split the view one above the other, to show a file if one is given", false, func(e *Editor, arg string, _ bool) error { return e.splitTyped(arg, false) }},
 		{[]string{"new", "n"}, "Open an empty document", false, func(e *Editor, _ string, _ bool) error {
 			d := newDocument()
 			e.docs = append(e.docs, d)
@@ -103,10 +107,23 @@ func init() {
 // complete and to show while it is being typed.
 func takesTheme(name string) bool { return name == "theme" || name == "set-theme" }
 
+// takesFile reports whether a typed command is followed by a path, by any of
+// its names.
+func takesFile(name string) bool {
+	name = strings.TrimSuffix(name, "!")
+	for _, c := range typedCommands {
+		if slices.Contains(c.names, name) {
+			return slices.Contains([]string{"open", "vsplit", "hsplit", "write", "write-quit"}, c.names[0])
+		}
+	}
+	return false
+}
+
 func (e *Editor) promptCommand() {
+	paths := pathCompleter()
 	p := &Prompt{
 		Label:    ":",
-		complete: e.completeTyped,
+		complete: func(line string) (int, []string) { return e.completeTyped(line, paths) },
 		done:     func(line string) { e.fail(e.runTyped(line)) },
 	}
 	if themes := e.options.Themes; themes != nil {
@@ -129,9 +146,10 @@ func (e *Editor) promptCommand() {
 	p.refresh()
 }
 
-// completeTyped returns what a line could go on as: the names of commands, or
-// of themes after :theme. They replace what is there from an offset on.
-func (e *Editor) completeTyped(line string) (from int, items []string) {
+// completeTyped returns what a line could go on as: the names of commands, and
+// after one of those the themes or files it can take. They replace what is
+// there from an offset on.
+func (e *Editor) completeTyped(line string, paths func(string) (int, []string)) (from int, items []string) {
 	name, arg, inArg := strings.Cut(line, " ")
 	if !inArg {
 		for _, c := range typedCommands {
@@ -148,6 +166,11 @@ func (e *Editor) completeTyped(line string) (from int, items []string) {
 	}
 	if takesTheme(name) && e.options.Themes != nil {
 		return len(name) + 1, matching(e.options.Themes.Names(), strings.TrimLeft(arg, " "))
+	}
+	if takesFile(name) {
+		path := strings.TrimLeft(arg, " ")
+		from, items = paths(path)
+		return len(line) - len(path) + from, items
 	}
 	return 0, nil
 }
@@ -192,21 +215,15 @@ func (e *Editor) runTyped(line string) error {
 	return fmt.Errorf("no such command: %s", name)
 }
 
-func expandHome(path string) string {
-	if rest, ok := strings.CutPrefix(path, "~/"); ok {
-		if home, err := os.UserHomeDir(); err == nil {
-			return filepath.Join(home, rest)
-		}
-	}
-	return path
-}
-
 // write saves the document. With a path it takes that as its name, unless
 // there is such a file already.
 func (e *Editor) write(arg string, force bool) error {
 	d := e.view.doc
 	if arg != "" {
-		path, err := filepath.Abs(expandHome(arg))
+		path, err := expandPath(arg)
+		if err == nil {
+			path, err = filepath.Abs(path)
+		}
 		if err != nil {
 			return err
 		}
@@ -279,11 +296,20 @@ func (e *Editor) writeAll(force bool) error {
 	return nil
 }
 
+// splitTyped splits the view, to show a file if its path was typed.
+func (e *Editor) splitTyped(arg string, beside bool) error {
+	path, err := expandPath(arg)
+	if err != nil {
+		return err
+	}
+	return e.openSplit(path, beside)
+}
+
 func (e *Editor) openSplit(path string, beside bool) error {
 	if err := e.splitView(beside); err != nil || path == "" {
 		return err
 	}
-	if err := e.Open(expandHome(path)); err != nil {
+	if err := e.Open(path); err != nil {
 		return errors.Join(err, e.closeView())
 	}
 	return nil

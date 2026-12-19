@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"strings"
 	"unicode/utf8"
 
 	"github.com/jfetkotto/heka/internal/term"
@@ -58,6 +59,9 @@ func (p *Prompt) choose(by int) {
 		line = p.stem[:p.from] + p.items[p.chosen-1]
 	}
 	p.put(line, len(line))
+	if len(p.items) == 1 && strings.HasSuffix(line, "/") {
+		p.refresh() // there is no other, so on to what is in it
+	}
 }
 
 func (p *Prompt) set(e *Editor, line string, at int) {
@@ -126,6 +130,10 @@ func (p *Prompt) key(e *Editor, k term.KeyEvent) {
 	case "down", "C-n":
 		p.recall(e, -1)
 	default:
+		if k.Text == "/" && p.chosen > 0 && strings.HasSuffix(p.line, "/") {
+			p.refresh() // into the directory, whose name has it already
+			return
+		}
 		if k.Text != "" {
 			p.insert(e, k.Text)
 		}
