@@ -55,6 +55,12 @@ func init() {
 			return nil
 		}},
 		{[]string{"reload", "rl"}, "Read the file again, as a change that can be undone", true, (*Editor).reload},
+		{[]string{"theme"}, "Use another theme", false, func(e *Editor, arg string, _ bool) error {
+			if e.options.SetTheme == nil {
+				return errors.New("there are no themes")
+			}
+			return e.options.SetTheme(arg)
+		}},
 		{[]string{"recover"}, "Go to the changes that were not written when heka last ended", false, func(e *Editor, _ string, _ bool) error { return e.recover() }},
 		{[]string{"buffer-next", "bn"}, "Go to the next buffer", false, func(e *Editor, _ string, _ bool) error { e.cycle(1); return nil }},
 		{[]string{"buffer-previous", "bp"}, "Go to the previous buffer", false, func(e *Editor, _ string, _ bool) error { e.cycle(-1); return nil }},

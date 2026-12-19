@@ -7,7 +7,7 @@ inspired by [Helix](https://helix-editor.com) and
 [Mitos](https://github.com/mitos-editor/mitos).
 
 It is at an early stage: it opens, edits and saves files, but has no syntax
-highlighting, themes or language servers yet. See the
+highlighting or language servers yet. See the
 [roadmap](docs/roadmap.md).
 
 ```sh
@@ -35,7 +35,17 @@ keep only what is needed for recovery.
 `~/.config/heka/config.toml`, shown with the defaults:
 
 ```toml
+theme = "default" # the terminal's own colours
+
 [editor]
 restore-position = true # if false, g ' still goes there
 persistent-undo = true
+
+[editor.cursor-shape] # block, bar or underline
+normal = "block"
+select = "underline"
+insert = "bar"
 ```
+
+Themes are files in `~/.config/heka/themes`, in the format of Helix: a theme
+made for Helix or Mitos works when copied there. `:theme name` tries one.

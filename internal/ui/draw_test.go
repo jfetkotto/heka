@@ -6,9 +6,20 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jfetkotto/heka/internal/config"
 	"github.com/jfetkotto/heka/internal/editor"
 	"github.com/jfetkotto/heka/internal/term"
 )
+
+var plainLook = lookOf("", "")
+
+func lookOf(dir, name string) *look {
+	theme, err := config.LoadTheme(dir, name)
+	if err != nil {
+		panic(err)
+	}
+	return newLook(theme, config.Default().Editor.CursorShape)
+}
 
 type noClipboard struct{}
 
@@ -58,7 +69,7 @@ func TestDraw(t *testing.T) {
 	ed := open(t, "one\n\ttwo 漢字\nthree\n")
 	s := term.NewScreen(30, 6)
 	keys(t, ed, "j", "l")
-	draw(s, ed)
+	draw(s, ed, plainLook)
 	check(t, s, `
    1 one
    2     two 漢字
@@ -70,7 +81,7 @@ func TestDraw(t *testing.T) {
 		t.Errorf("cursor is %+v", c)
 	}
 	keys(t, ed, "i", "x")
-	draw(s, ed)
+	draw(s, ed, plainLook)
 	if c := s.Cursor(); c.X != 10 || c.Shape != term.BarCursor {
 		t.Errorf("cursor is %+v when inserting", c)
 	}
@@ -78,7 +89,7 @@ func TestDraw(t *testing.T) {
 		t.Errorf("status line in\n%s", s)
 	}
 	keys(t, ed, "esc", ":", "w", "q")
-	draw(s, ed)
+	draw(s, ed, plainLook)
 	if c := s.Cursor(); c.X != 3 || c.Y != 5 {
 		t.Errorf("cursor is %+v in the prompt", c)
 	}
@@ -89,19 +100,49 @@ func TestDrawSelection(t *testing.T) {
 	ed := open(t, "ab\ncd\n")
 	s := term.NewScreen(20, 6)
 	keys(t, ed, "x")
-	draw(s, ed)
-	for x, want := range []term.Style{selected, selected, selected, plain} {
+	draw(s, ed, plainLook)
+	for x, want := range []term.Style{plainLook.primarySelected, plainLook.primarySelected, plainLook.primarySelected, plainLook.text} {
 		if got := s.Cell(5+x, 0).Style; got != want {
 			t.Errorf("column %d is %+v", x, got)
 		}
 	}
-	if got := s.Cell(5, 1).Style; got != plain {
+	if got := s.Cell(5, 1).Style; got != plainLook.text {
 		t.Errorf("the next line is %+v", got)
 	}
 	keys(t, ed, "g", "h", "C")
-	draw(s, ed)
-	if got := s.Cell(5, 0).Style; got != otherCursor {
+	draw(s, ed, plainLook)
+	if got := s.Cell(5, 0).Style; got != plainLook.cursor {
 		t.Errorf("the other cursor is %+v", got)
+	}
+}
+
+// A theme that has a style for the cursor gets a drawn one, in block shape.
+func TestDrawThemeCursor(t *testing.T) {
+	ed := open(t, "ab\n")
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "themes"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	theme := "'ui.cursor.primary' = { fg = 'black', bg = 'red' }\n'ui.background' = { bg = 'blue' }\n'ui.text' = 'white'\n"
+	if err := os.WriteFile(filepath.Join(dir, "themes", "x.toml"), []byte(theme), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	l := lookOf(dir, "x")
+	s := term.NewScreen(20, 4)
+	draw(s, ed, l)
+	if got := s.Cell(5, 0).Style; got.Bg != term.Palette(1) || s.Cursor().Shape != term.HiddenCursor {
+		t.Errorf("cursor is %+v, and the terminal's %+v", got, s.Cursor())
+	}
+	if got := s.Cell(6, 0).Style; got.Bg != term.Palette(4) || got.Fg != term.Palette(15) {
+		t.Errorf("text is %+v", got)
+	}
+	if got := s.Cell(15, 1).Style; got.Bg != term.Palette(4) {
+		t.Errorf("where there is no text it is %+v", got)
+	}
+	keys(t, ed, "i")
+	draw(s, ed, l)
+	if c := s.Cursor(); c.Shape != term.BarCursor || s.Cell(5, 0).Style.Bg == term.Palette(1) {
+		t.Errorf("cursor is %+v when inserting", c)
 	}
 }
 
@@ -109,7 +150,7 @@ func TestDrawScrolledRight(t *testing.T) {
 	ed := open(t, "漢字漢字漢字漢字漢字漢字漢字漢字x\nab\n")
 	s := term.NewScreen(15, 4)
 	keys(t, ed, "g", "l")
-	draw(s, ed)
+	draw(s, ed, plainLook)
 	c := s.Cursor()
 	if g := s.Cell(c.X, c.Y).Text; g != "x" {
 		t.Errorf("the cursor is on %q in\n%s", g, s)
@@ -122,12 +163,12 @@ func TestDrawAnySize(t *testing.T) {
 	keys(t, ed, "%", "s", "o", "ret")
 	for w := range 12 {
 		for h := range 6 {
-			draw(term.NewScreen(w, h), ed)
+			draw(term.NewScreen(w, h), ed, plainLook)
 		}
 	}
 	keys(t, ed, ":", "a", "b", "c")
 	for w := range 12 {
-		draw(term.NewScreen(w, 3), ed)
+		draw(term.NewScreen(w, 3), ed, plainLook)
 	}
 }
 
@@ -151,7 +192,7 @@ func BenchmarkKey(b *testing.B) {
 				b.Fatal(err)
 			}
 			s := term.NewScreen(200, 60)
-			draw(s, ed)
+			draw(s, ed, plainLook)
 			press := func(name string) {
 				k, _ := term.ParseKey(name)
 				ed.HandleKey(term.KeyEvent{Key: k, Text: name})
@@ -168,7 +209,7 @@ func BenchmarkKey(b *testing.B) {
 			}
 			for i := 0; b.Loop(); i++ {
 				press(c.keys[i%len(c.keys)])
-				draw(s, ed)
+				draw(s, ed, plainLook)
 			}
 		})
 	}

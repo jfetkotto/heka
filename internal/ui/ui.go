@@ -2,9 +2,11 @@
 package ui
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -24,7 +26,19 @@ const (
 
 // Run edits the files until the user quits.
 func Run(paths []string) (err error) {
-	cfg, cfgErr := loadConfig()
+	dir, cfgErr := config.Dir()
+	cfg := config.Default()
+	if cfgErr == nil {
+		cfg, cfgErr = config.Load(dir)
+	}
+	theme, err := config.LoadTheme(dir, cfg.Theme)
+	if err != nil {
+		cfgErr = errors.Join(cfgErr, err)
+		if theme, err = config.LoadTheme("", ""); err != nil {
+			return err // it comes with heka
+		}
+	}
+	look := newLook(theme, cfg.Editor.CursorShape)
 	var store *state.Store
 	if dir, err := state.DefaultDir(); err == nil {
 		store = state.Open(dir)
@@ -45,6 +59,16 @@ func Run(paths []string) (err error) {
 	ed := editor.New(t.Clipboard(), store, editor.Options{
 		RestorePosition: cfg.Editor.RestorePosition,
 		PersistentUndo:  cfg.Editor.PersistentUndo,
+		SetTheme: func(name string) error {
+			if name == "" {
+				return fmt.Errorf("which theme? There are: %s", strings.Join(config.Themes(dir), ", "))
+			}
+			theme, err := config.LoadTheme(dir, name)
+			if err == nil {
+				*look = *newLook(theme, cfg.Editor.CursorShape)
+			}
+			return err
+		},
 	})
 	// Whatever else ends this, a panic included, must not lose changes.
 	defer func() {
@@ -63,15 +87,7 @@ func Run(paths []string) (err error) {
 	if cfgErr != nil {
 		ed.Fail(cfgErr)
 	}
-	return loop(t, ed)
-}
-
-func loadConfig() (config.Config, error) {
-	dir, err := config.Dir()
-	if err != nil {
-		return config.Default(), err
-	}
-	return config.Load(dir)
+	return loop(t, ed, look)
 }
 
 // openAll opens the files and shows the first of them.
@@ -90,7 +106,7 @@ func openAll(ed *editor.Editor, paths []string) error {
 	return nil
 }
 
-func loop(t *term.Terminal, ed *editor.Editor) error {
+func loop(t *term.Terminal, ed *editor.Editor, look *look) error {
 	// SIGHUP is what a dropped connection gives.
 	end := make(chan os.Signal, 1)
 	signal.Notify(end, syscall.SIGHUP, syscall.SIGTERM)
@@ -128,7 +144,7 @@ func loop(t *term.Terminal, ed *editor.Editor) error {
 		case <-due:
 		}
 		due = nil
-		draw(t.Screen(), ed)
+		draw(t.Screen(), ed, look)
 		if err := t.Flush(); err != nil {
 			return err
 		}

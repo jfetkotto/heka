@@ -1,0 +1,23 @@
+# The theme there is without any other. It uses the terminal's own colours, so
+# it goes with whatever the terminal is set to, light or dark.
+
+"ui.linenr" = "gray"
+"ui.linenr.selected" = "yellow"
+"ui.selection" = { bg = "gray" }
+"ui.cursor" = { modifiers = ["reversed"] }
+"ui.statusline" = { modifiers = ["reversed"] }
+"ui.statusline.inactive" = { fg = "gray", modifiers = ["reversed"] }
+"ui.window" = "gray"
+"ui.prompt" = "blue"
+
+"error" = "red"
+"warning" = "yellow"
+"info" = "blue"
+"hint" = "cyan"
+
+"comment" = { fg = "gray", modifiers = ["italic"] }
+"keyword" = "magenta"
+"string" = "green"
+"constant" = "cyan"
+"type" = "yellow"
+"function" = "blue"
