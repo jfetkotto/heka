@@ -793,11 +793,16 @@ func insertAt(r edit.Range, from int, s string) (edit.Change, func(int) edit.Ran
 
 // deleteTo deletes the text between each cursor and where f says.
 func (e *Editor) deleteTo(f func(t text.Rope, at int) int) {
+	e.deleteAround(func(t text.Rope, at int) (int, int) { return f(t, at), at })
+}
+
+// deleteAround deletes the text that f gives both ends of for each cursor.
+func (e *Editor) deleteAround(f func(t text.Rope, at int) (int, int)) {
 	t := e.view.doc.text
 	var changes []edit.Change
 	done := 0
 	for _, r := range e.view.sel.Ranges() {
-		a, b := r.Head, f(t, r.Head)
+		a, b := f(t, r.Head)
 		if a > b {
 			a, b = b, a
 		}
@@ -810,16 +815,19 @@ func (e *Editor) deleteTo(f func(t text.Rope, at int) int) {
 	e.changeLines(changes)
 }
 
-// deleteBackward deletes a character, or a whole level of indentation made of
-// spaces.
+// deleteBackward deletes a character, a whole level of indentation made of
+// spaces, or both characters of a pair with nothing in it.
 func (e *Editor) deleteBackward() {
 	level := e.view.doc.indent
-	e.deleteTo(func(t text.Rope, at int) int {
+	e.deleteAround(func(t text.Rope, at int) (int, int) {
 		start := t.LineStart(t.Line(at))
 		ws := leadingSpace(t, start, at)
 		if level[0] == ' ' && at > start && len(ws) == at-start && strings.Trim(ws, " ") == "" {
-			return at - ((len(ws)-1)%len(level) + 1)
+			return at - ((len(ws)-1)%len(level) + 1), at
 		}
-		return t.PrevGrapheme(at)
+		if e.emptyPair(t, at) {
+			return at - 1, at + 1
+		}
+		return t.PrevGrapheme(at), at
 	})
 }

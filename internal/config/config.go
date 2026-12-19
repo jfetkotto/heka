@@ -25,6 +25,8 @@ type Editor struct {
 	RestorePosition bool `toml:"restore-position"`
 	PersistentUndo  bool `toml:"persistent-undo"`
 
+	AutoPairs bool `toml:"auto-pairs"`
+
 	CursorShape CursorShape `toml:"cursor-shape"`
 }
 
@@ -59,6 +61,7 @@ func Default() Config {
 		Editor: Editor{
 			RestorePosition: true,
 			PersistentUndo:  true,
+			AutoPairs:       true,
 			CursorShape: CursorShape{
 				Normal: Shape(term.BlockCursor),
 				Select: Shape(term.UnderlineCursor),

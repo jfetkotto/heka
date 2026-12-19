@@ -18,6 +18,7 @@ type layout struct {
 	comment      string // what starts a comment that runs to the end of the line
 	blockComment [2]string
 	quotes       string // what text in a line can be between
+	pairs        string // quotes that are typed in twos, if not the same
 	brackets     string // those that indent what is in them, as pairs
 	// opens and closes are the words that do as brackets do.
 	opens, closes []string
@@ -49,9 +50,9 @@ var layouts = map[string]*layout{
 	"yaml": {comment: "#", quotes: "\"'", brackets: "{}[]", colons: true},
 	"json": {comment: "//", blockComment: [2]string{"/*", "*/"}, quotes: "\"", brackets: "{}[]"},
 	"tcl":  {comment: "#", quotes: "\"", brackets: "{}[]"},
-	"bash": {comment: "#", quotes: "\"'", brackets: "{}", commands: true,
+	"bash": {comment: "#", quotes: "\"'", pairs: "\"'`", brackets: "{}", commands: true,
 		opens: strings.Fields("then do else case"), closes: strings.Fields("fi done else elif esac")},
-	"markdown": {blockComment: [2]string{"<!--", "-->"}},
+	"markdown": {pairs: "\"`", blockComment: [2]string{"<!--", "-->"}},
 }
 
 // Comment returns what goes before and after a line to make it a comment.
@@ -64,6 +65,18 @@ func (l *Language) Comment() (before, after string) {
 		return y.comment, ""
 	}
 	return y.blockComment[0], y.blockComment[1]
+}
+
+// Quotes returns the quotes that text is put between.
+func (l *Language) Quotes() string {
+	y := layouts[l.Name]
+	if y == nil {
+		return ""
+	}
+	if y.pairs != "" {
+		return y.pairs
+	}
+	return y.quotes
 }
 
 // bracket is a place in a line where something is opened or closed.

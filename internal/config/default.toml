@@ -13,6 +13,9 @@ restore-position = true
 # ~/.local/state/heka, and has text in it that was deleted from them.
 persistent-undo = true
 
+# Type the closing bracket or quote along with the opening one.
+auto-pairs = true
+
 # The shape of the cursor in each mode: block, bar or underline.
 [editor.cursor-shape]
 normal = "block"

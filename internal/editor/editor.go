@@ -77,6 +77,8 @@ type Options struct {
 	RestorePosition bool
 	// PersistentUndo keeps the history of a file for the next time.
 	PersistentUndo bool
+	// AutoPairs types brackets and quotes in twos.
+	AutoPairs bool
 	// Themes is what :theme chooses from, or nil.
 	Themes Themes
 }
