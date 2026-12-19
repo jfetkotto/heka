@@ -93,7 +93,7 @@ var normalKeys = [][2]string{
 	{"space R", "replace_with_clipboard"},
 	{"\"", "select_register"},
 	{"r", "replace"}, {"~", "switch_case"}, {"`", "switch_to_lowercase"}, {"A-`", "switch_to_uppercase"},
-	{">", "indent"}, {"<", "unindent"}, {"J", "join_selections"},
+	{">", "indent"}, {"<", "unindent"}, {"J", "join_selections"}, {"C-a", "increment"}, {"C-x", "decrement"},
 	{"C-c", "toggle_comments"}, {"space c", "toggle_comments"},
 	{"u", "undo"}, {"U", "redo"}, {"A-u", "earlier"}, {"A-U", "later"},
 
