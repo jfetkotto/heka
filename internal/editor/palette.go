@@ -11,8 +11,22 @@ import (
 // run does what a command does.
 func (e *Editor) run(c *Command) {
 	e.repeats.skip = e.repeats.skip || notRepeated[c.Name]
-	c.run(e)
+	if isJump(c.Name) {
+		e.jump(func() { c.run(e) })
+	} else {
+		c.run(e)
+	}
 	e.typedWord = false
+}
+
+// isJump reports whether a command goes to somewhere that one can want to go
+// back from.
+func isJump(name string) bool {
+	switch name {
+	case "goto_line", "goto_file_start", "goto_last_line", "goto_last_position", "match_brackets", "search_next", "search_prev":
+		return true
+	}
+	return strings.HasPrefix(name, "goto_next_") || strings.HasPrefix(name, "goto_prev_")
 }
 
 // sequences adds what keys lead to each command in a node, as they are typed

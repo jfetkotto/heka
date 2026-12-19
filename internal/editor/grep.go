@@ -41,7 +41,7 @@ func (e *Editor) grep() {
 		}
 		return edit.Point(start)
 	}
-	p.accept = func(item int, as openAs) error {
+	open := func(item int, as openAs) error {
 		if err := e.openPath(filepath.Join(dir, p.search.hits[item].Path), as); err != nil {
 			return err
 		}
@@ -49,6 +49,11 @@ func (e *Editor) grep() {
 		e.view.follow(e.cursor(e.view)) // so that aligning has only the rest to do
 		e.align(e.view.height / 2)
 		return e.registers.write(searchRegister, []string{p.prompt.line}) // for n to go on
+	}
+	p.accept = func(item int, as openAs) error {
+		var err error
+		e.jump(func() { err = open(item, as) })
+		return err
 	}
 	p.prompt = &Prompt{cancel: e.closePicker, changed: func(line string) {
 		p.stop()

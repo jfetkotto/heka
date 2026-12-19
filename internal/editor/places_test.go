@@ -1,0 +1,158 @@
+package editor
+
+import (
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/jfetkotto/heka/internal/edit"
+)
+
+// at returns where the cursor is, as file:line:column.
+func at(e *Editor) string {
+	t := e.view.doc.text
+	off := e.cursor(e.view)
+	line := t.Line(off)
+	return strings.Join([]string{e.view.doc.Name(), string(rune('1' + line)), string(rune('1' + off - t.LineStart(line)))}, ":")
+}
+
+func TestJumps(t *testing.T) {
+	project(t, "a=one\ntwo\nthree\nfour\nfive\n", "b=x\ny\nz\n")
+	e := newTest(t, "#[|]#")
+	if err := e.Open("a"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ keys, at string }{
+		{"<C-o>", "a:1:1"}, // there are none, as the empty document is gone
+		{"l3gg", "a:3:1"},
+		{"/five<ret>", "a:5:4"},
+		{"hk", "a:4:3"},
+		{"<C-o>", "a:3:1"},
+		{"<C-o>", "a:1:2"},
+		{"<C-o>", "a:1:2"},
+		{"<C-i>", "a:3:1"},
+		{"<tab>", "a:4:3"}, // where it went back from
+		{"<C-i>", "a:4:3"},
+		{"2<C-o>", "a:1:2"},
+		{"2<C-i>", "a:4:3"},
+		{":open b<ret>j", "b:2:1"},
+		{"<C-o>", "a:4:3"},
+		{"<C-i>", "b:2:1"},
+		{"2<C-o>", "a:3:1"},
+		{"ge", "a:5:1"}, // drops what was gone back from
+		{"<C-i>", "a:5:1"},
+		{"<C-o>", "a:3:1"},
+		{"<C-i>", "a:5:1"},
+		{"/none<ret>/five<ret>", "a:5:4"}, // neither goes to another line
+		{"<C-o>", "a:3:1"},
+		{"ggOnew<ret>new<esc>ge<C-o><C-o>", "a:5:1"}, // it moved with the text
+		{"gg:open b<ret>:open a<ret>:bc!<ret><C-o>", "a:1:1"},
+	} {
+		feed(t, e, c.keys)
+		if got := at(e); got != c.at {
+			t.Errorf("after %s it is at %s, want %s", c.keys, got, c.at)
+		}
+	}
+}
+
+func TestJumpPicker(t *testing.T) {
+	project(t, "a=1\n2\n3\n4\n5\n6\n")
+	e := newTest(t, "#[|]#")
+	e.Resize(100, 20)
+	if err := e.Open("a"); err != nil {
+		t.Fatal(err)
+	}
+	feed(t, e, "<space>j")
+	if e.picker != nil {
+		t.Error("it lists nothing")
+	}
+	feed(t, e, "3gg5ggge<space>j")
+	if got := rows(e); got != ">a:5  5 a:3  3 a:1  1" {
+		t.Fatalf("there is %q", got)
+	}
+	feed(t, e, "<down><C-x>")
+	if got := rows(e); got != "a:5  5 >a:1  1" {
+		t.Errorf("without one there is %q", got)
+	}
+	feed(t, e, "<C-v>")
+	if got := at(e); got != "a:1:1" || len(e.views) != 2 {
+		t.Errorf("it is at %s in %d views", got, len(e.views))
+	}
+	feed(t, e, "<C-i><C-i>")
+	if got := at(e); got != "a:6:1" {
+		t.Errorf("going forward again ends at %s", got)
+	}
+	feed(t, e, "<C-w>w<space>j<C-x><C-x><C-x><C-x><ret><esc>")
+	if n := len(e.view.jumps.list); n != 0 {
+		t.Errorf("%d are left", n)
+	}
+}
+
+func TestMarks(t *testing.T) {
+	project(t, "a=one\ntwo\nthree\n", "b=x\n")
+	e := newTest(t, "#[|]#")
+	e.Resize(100, 20)
+	if err := e.Open("a"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ keys, at string }{
+		{"2ggwMa", "a:2:3"},
+		{"gg'a", "a:2:3"},
+		{"<C-o>", "a:1:1"}, // it was a jump
+		{"Onew<esc>ge'a", "a:3:3"},
+		{":open b<ret>Mb'a", "a:3:3"},
+		{"'b", "b:1:1"},
+		{"v'a", "a:3:3"},
+		{":w<ret>:bc<ret>'a", "a:3:3"},
+		{"'z", "a:3:3"},
+	} {
+		feed(t, e, c.keys)
+		if got := at(e); got != c.at {
+			t.Errorf("after %s it is at %s, want %s", c.keys, got, c.at)
+		}
+	}
+	wantError(t, e, "no mark 'z'")
+
+	feed(t, e, "<space>m")
+	if got := rows(e); got != ">a  a:3  two b  b:1  x" {
+		t.Errorf("there is %q", got)
+	}
+	feed(t, e, "<C-x><ret>'a")
+	if got := at(e); got != "b:1:1" {
+		t.Errorf("it is at %s", got)
+	}
+	wantError(t, e, "no mark 'a'")
+
+	// Something else changes a file while it is closed.
+	feed(t, e, ":open a<ret>ggjjMcjMd:bc<ret>")
+	if err := os.WriteFile("a", []byte("new\nthree\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	feed(t, e, "'c")
+	if got := at(e); got != "a:2:1" {
+		t.Errorf("it is at %s", got)
+	}
+	feed(t, e, ":bc<ret>")
+	if err := os.Remove("a"); err != nil {
+		t.Fatal(err)
+	}
+	feed(t, e, "'c")
+	if _, isErr := e.Status(); !isErr || e.view.doc.Name() != "b" {
+		t.Error("it opened a file that is gone")
+	}
+
+	feed(t, e, ":new<ret>ix<esc>Me:bc!<ret>'e")
+	wantError(t, e, "no mark 'e'")
+}
+
+func TestJumpsHaveALimit(t *testing.T) {
+	e := newTest(t, "#[a|]#\n"+strings.Repeat("b\n", 300))
+	for range 150 {
+		feed(t, e, "3jMx'xgg")
+		e.setSelection(e.view, e.view.sel.Transform(func(edit.Range) edit.Range { return edit.Point(2 * len(e.view.jumps.list)) }))
+		feed(t, e, "<C-s>")
+	}
+	if j := e.view.jumps; len(j.list) > maxJumps || j.at != len(j.list) {
+		t.Errorf("there are %d, at %d", len(j.list), j.at)
+	}
+}

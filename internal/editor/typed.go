@@ -199,7 +199,7 @@ func (e *Editor) runTyped(line string) error {
 		return nil
 	}
 	if n, err := strconv.Atoi(line); err == nil {
-		e.gotoLine(n)
+		e.jump(func() { e.gotoLine(n) })
 		return nil
 	}
 	name, arg, _ := strings.Cut(line, " ")
@@ -359,6 +359,7 @@ func (e *Editor) closeBuffer(force bool) error {
 			e.showIn(v, next)
 		}
 	}
+	e.leavePlaces(d)
 	e.docs = slices.Delete(e.docs, i, i+1)
 	e.last = nil
 	return nil

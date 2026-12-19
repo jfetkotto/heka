@@ -41,6 +41,7 @@ type Picker struct {
 	X, Y, W, H, ListW int
 
 	accept func(item int, as openAs) error
+	remove func(item int) // takes an item off what the list is of, or nil
 	// source returns what to show of an item: a document, or else the path
 	// of one. It is nil if there is nothing to show of any.
 	source func(item int) (*Document, string)
@@ -267,6 +268,15 @@ func (e *Editor) pickerKey(k term.KeyEvent) {
 		p.move(max(p.rows(), 2))
 	case "pageup", "C-b":
 		p.move(-max(p.rows(), 2))
+	case "C-x":
+		if item, ok := p.item(); ok && p.remove != nil {
+			p.remove(item)
+			at := p.chosen
+			p.items = slices.Delete(p.items, item, item+1)
+			p.filter(false)
+			p.chosen = max(min(at, len(p.matches)-1), 0) // what comes after it
+			p.follow()
+		}
 	case "ret":
 		e.acceptPicked(openHere)
 	case "C-s":

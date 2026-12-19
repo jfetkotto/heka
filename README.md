@@ -71,6 +71,24 @@ that the path could be of, and `/` goes into a directory. `~`, `$NAME` and
 `${NAME}` stand for what they do in a shell, and the names of environment
 variables are completed too. For a `$` in the name of a file, type `\$`.
 
+## Going back
+
+A search, `gg`, opening another file and everything else that goes far adds
+where it was from to the jumps. Each split has its own.
+
+| Key | |
+|---|---|
+| `ctrl-o` `ctrl-i` | go back, and forward again (`tab` too, as many terminals cannot tell it from `ctrl-i`) |
+| `ctrl-s` | add this place to the jumps |
+| `space j` | choose from the jumps, the latest first |
+| `M` and a character | mark this place with it |
+| `'` and a character | go to the mark |
+| `space m` | choose from the marks |
+
+In both lists `ctrl-x` removes the chosen one. Marks are for all files: `'a`
+opens the one that it is in. Jumps and marks move with the text as it is edited,
+and last until heka is closed.
+
 ## Finding commands
 
 `space ?` lists every command with what it does and its keys, and `enter` runs

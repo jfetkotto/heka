@@ -13,6 +13,11 @@ func checkViews(t *testing.T, e *Editor) {
 	cells := 0
 	seen := map[[2]int]bool{}
 	focused := false
+	e.places(func(p *place) {
+		if p.doc != nil && p.at.To() > p.doc.text.Len() {
+			t.Fatalf("a place is at %v of %d bytes", p.at, p.doc.text.Len())
+		}
+	})
 	for _, v := range e.views {
 		focused = focused || v == e.view
 		for x := v.X; x < v.X+v.W; x++ {
