@@ -129,9 +129,6 @@ func readTheme(dir, name string, seen []string) (map[string]any, error) {
 	return base, nil
 }
 
-// builtinDirs are where the themes that come with heka are.
-var builtinDirs = []string{"themes", "themes/helix"}
-
 // themeFile returns the file of a theme: the user's, unless hidden is set, or
 // else the one that comes with heka.
 func themeFile(dir, name string, hidden bool) ([]byte, error) {
@@ -141,10 +138,8 @@ func themeFile(dir, name string, hidden bool) ([]byte, error) {
 			return data, err
 		}
 	}
-	for _, d := range builtinDirs {
-		if data, err := builtin.ReadFile(d + "/" + name + ".toml"); err == nil {
-			return data, nil
-		}
+	if data, err := builtin.ReadFile("themes/" + name + ".toml"); err == nil {
+		return data, nil
 	}
 	return nil, fmt.Errorf("there is no theme %s", name)
 }
@@ -156,10 +151,8 @@ func Themes(dir string) []string {
 	if dir != "" {
 		files, _ = os.ReadDir(filepath.Join(dir, "themes"))
 	}
-	for _, d := range builtinDirs {
-		ours, _ := builtin.ReadDir(d)
-		files = append(files, ours...)
-	}
+	ours, _ := builtin.ReadDir("themes")
+	files = append(files, ours...)
 	for _, e := range files {
 		if name, ok := strings.CutSuffix(e.Name(), ".toml"); ok {
 			names[name] = true
