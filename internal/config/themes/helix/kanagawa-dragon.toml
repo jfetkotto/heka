@@ -14,7 +14,7 @@ inherits = "kanagawa"
 "ui.background" = { fg = "dragonWhite", bg = "dragonBlack3" }
 "ui.gutter" = { fg = "dragonBlack6", bg = "dragonBlack4" }
 
-"ui.linenr" = { fg = "dragonBlack6", bg = "dragonBlack4" }
+"ui.linenr" = { fg = "dragonBlack6", bg = "dragonBlack3" }
 "ui.linenr.selected" = { fg = "roninYellow", modifiers = ["bold"] }
 
 "ui.virtual" = "dragonBlack4"
