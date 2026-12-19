@@ -96,6 +96,10 @@ Go files parse cleanly: 5.0 / 0.13 for 4,319 lines, 108 / 0.38 for 110,076.
 
 ### M2: Usable editor
 
+Done: the terminal layer, files, buffers, modes, motions, registers, undo,
+search, the prompt, line numbers and a plain statusline. Left: the view tree,
+themes, mouse, the recovery file, and the check on tmux 2.7.
+
 - Open, edit, save (atomic write that keeps mode and symlinks; detect changes on disk), several buffers, normal/insert/select modes.
 - Word, line, find-char and paragraph motions; `x`, `%`, `s`, `S`, `C`, `,`, `;`; registers; undo tree (`u`/`U` along a branch, `alt-u`/`alt-U` and `:earlier`/`:later` through every state); `/` search; `:` prompt.
 - View tree that allows splits from the start, even though split commands come in M4.
