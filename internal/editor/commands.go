@@ -221,6 +221,7 @@ func init() {
 		{"switch_to_uppercase", "Make the selection upper case", func(e *Editor) { e.mapGraphemes(strings.ToUpper) }},
 		{"indent", "Indent the lines", (*Editor).indentLines},
 		{"unindent", "Take a level of indentation off the lines", (*Editor).unindentLines},
+		{"toggle_comments", "Make the lines comments, or take that away", (*Editor).toggleComments},
 		{"join_selections", "Join the lines", (*Editor).joinLines},
 		{"undo", "Undo", func(e *Editor) { e.travel("there is nothing to undo", (*edit.History).Undo) }},
 		{"redo", "Redo", func(e *Editor) { e.travel("there is nothing to redo", (*edit.History).Redo) }},
