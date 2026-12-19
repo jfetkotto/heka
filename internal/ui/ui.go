@@ -54,17 +54,7 @@ func Run(paths []string) (err error) {
 		}
 	}()
 
-	ed := editor.New(t.Clipboard(), store, editor.Options{
-		RestorePosition: cfg.Editor.RestorePosition,
-		PersistentUndo:  cfg.Editor.PersistentUndo,
-		AutoPairs:       cfg.Editor.AutoPairs,
-		KeyHints:        cfg.Editor.KeyHints,
-		Tabs: map[config.ShowBufferline]editor.ShowTabs{
-			config.BufferlineAlways:   editor.TabsAlways,
-			config.BufferlineMultiple: editor.TabsMultiple,
-		}[cfg.Editor.Bufferline.Show],
-		Themes: themes,
-	})
+	ed := editor.New(t.Clipboard(), store, settings{themes}.options(cfg.Editor))
 	// Whatever else ends this, a panic included, must not lose changes.
 	defer func() {
 		if ed.Quit() {

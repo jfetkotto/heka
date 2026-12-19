@@ -90,6 +90,8 @@ func init() {
 			e.say("theme is %s, and saved", themes.Current())
 			return nil
 		}},
+		{[]string{"config-open"}, "Open the file with the settings", false, func(e *Editor, _ string, _ bool) error { return e.openConfig() }},
+		{[]string{"config-reload"}, "Use the settings as they are now in config.toml", false, func(e *Editor, _ string, _ bool) error { return e.reloadConfig() }},
 		{[]string{"recover"}, "Go to the changes that were not written when heka last ended", false, func(e *Editor, _ string, _ bool) error { return e.recover() }},
 		{[]string{"buffer-next", "bn"}, "Go to the next buffer", false, func(e *Editor, _ string, _ bool) error { e.cycle(1); return nil }},
 		{[]string{"buffer-previous", "bp"}, "Go to the previous buffer", false, func(e *Editor, _ string, _ bool) error { e.cycle(-1); return nil }},
@@ -101,6 +103,41 @@ func init() {
 			return e.travelBy(arg, (*edit.History).Later, (*edit.History).LaterBy)
 		}},
 	}
+}
+
+var errNoSettings = errors.New("there are no settings")
+
+func (e *Editor) openConfig() error {
+	s := e.options.Settings
+	if s == nil {
+		return errNoSettings
+	}
+	path, err := s.File()
+	if err != nil {
+		return err
+	}
+	return e.Open(path)
+}
+
+func (e *Editor) reloadConfig() error {
+	s := e.options.Settings
+	if s == nil {
+		return errNoSettings
+	}
+	path, err := s.File()
+	if err != nil {
+		return err
+	}
+	if d, _ := e.docOrPath(path); d != nil && d.Modified() {
+		return errors.New("config.toml has changes that are not written: use :w there first")
+	}
+	options, err := s.Reload()
+	if err != nil {
+		return fmt.Errorf("the settings stay as they were: %w", err)
+	}
+	e.options = options
+	e.say("settings read again")
+	return nil
 }
 
 // takesTheme reports whether a typed command is followed by a theme, to
