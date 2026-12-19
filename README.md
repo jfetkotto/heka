@@ -217,8 +217,8 @@ the rest of the line does.
 
 ### Themes
 
-The lists that open over the text have a border in the colour that the theme
-gives normal mode, or in the style `ui.picker.border` if it has that.
+The lists that open over the text have a border in the colour of text, or in the
+style `ui.picker.border` if the theme has that.
 
 These themes come with heka, most in several variants: catppuccin, everforest,
 github, gruvbox, gruvbox material, kanagawa, nord, rose pine, seoul256,
