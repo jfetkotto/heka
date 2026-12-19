@@ -9,10 +9,12 @@ import (
 type fakeThemes struct {
 	names   []string
 	current string
+	saved   string
 }
 
 func (f *fakeThemes) Names() []string { return f.names }
 func (f *fakeThemes) Current() string { return f.current }
+func (f *fakeThemes) Save() error     { f.saved = f.current; return nil }
 func (f *fakeThemes) Use(name string) error {
 	if !slices.Contains(f.names, name) {
 		return errors.New("there is no theme " + name)
@@ -22,7 +24,7 @@ func (f *fakeThemes) Use(name string) error {
 }
 
 func TestBrowseThemes(t *testing.T) {
-	themes := &fakeThemes{[]string{"light-nord", "nord", "nord-night", "rose_pine"}, "rose_pine"}
+	themes := &fakeThemes{names: []string{"light-nord", "nord", "nord-night", "rose_pine"}, current: "rose_pine"}
 	e := newTest(t, "#[a|]#")
 	e.options.Themes = themes
 	for _, c := range []struct{ keys, line, theme string }{
@@ -52,6 +54,25 @@ func TestBrowseThemes(t *testing.T) {
 		}
 	}
 	wantError(t, e, "no theme bad")
+}
+
+func TestSetTheme(t *testing.T) {
+	themes := &fakeThemes{names: []string{"nord", "rose_pine"}, current: "rose_pine"}
+	e := newTest(t, "#[a|]#")
+	e.options.Themes = themes
+	for _, c := range []struct{ keys, current, saved string }{
+		{":set-theme no<tab>", "nord", ""}, // only shown so far
+		{"<esc>", "rose_pine", ""},
+		{":set-theme bad<ret>", "rose_pine", ""},
+		{":set-theme no<tab><ret>", "nord", "nord"},
+		{":theme rose_pine<ret>", "rose_pine", "nord"},
+		{":set-theme<ret>", "rose_pine", "rose_pine"},
+	} {
+		feed(t, e, c.keys)
+		if themes.current != c.current || themes.saved != c.saved {
+			t.Errorf("after %q: %q with %q saved, want %q with %q", c.keys, themes.current, themes.saved, c.current, c.saved)
+		}
+	}
 }
 
 func TestCompleteCommand(t *testing.T) {

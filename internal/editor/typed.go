@@ -67,7 +67,23 @@ func init() {
 					return err
 				}
 			}
-			e.say("theme is %s (theme = %q in config.toml keeps it)", themes.Current(), themes.Current())
+			e.say("theme is %s (theme = %q in config.toml or :set-theme keeps it)", themes.Current(), themes.Current())
+			return nil
+		}},
+		{[]string{"set-theme"}, "Choose a theme as :theme does, and set it in config.toml", false, func(e *Editor, arg string, _ bool) error {
+			themes := e.options.Themes
+			if themes == nil {
+				return errors.New("there are no themes")
+			}
+			if arg != "" {
+				if err := themes.Use(arg); err != nil {
+					return err
+				}
+			}
+			if err := themes.Save(); err != nil {
+				return err
+			}
+			e.say("theme is %s, and saved", themes.Current())
 			return nil
 		}},
 		{[]string{"recover"}, "Go to the changes that were not written when heka last ended", false, func(e *Editor, _ string, _ bool) error { return e.recover() }},
@@ -82,6 +98,10 @@ func init() {
 		}},
 	}
 }
+
+// takesTheme reports whether a typed command is followed by a them, to
+// complete and to show while it is being typed.
+func takesTheme(name string) bool { return name == "theme" || name == "set-theme" }
 
 func (e *Editor) promptCommand() {
 	p := &Prompt{
@@ -99,7 +119,7 @@ func (e *Editor) promptCommand() {
 		}
 		p.changed = func(line string) {
 			name, arg, _ := strings.Cut(strings.TrimSpace(line), " ")
-			if name != "theme" || themes.Use(strings.TrimSpace(arg)) != nil {
+			if !takesTheme(name) || themes.Use(strings.TrimSpace(arg)) != nil {
 				back()
 			}
 		}
@@ -126,7 +146,7 @@ func (e *Editor) completeTyped(line string) (from int, items []string) {
 		}
 		return 0, matching(items, name)
 	}
-	if name == "theme" && e.options.Themes != nil {
+	if takesTheme(name) && e.options.Themes != nil {
 		return len(name) + 1, matching(e.options.Themes.Names(), strings.TrimLeft(arg, " "))
 	}
 	return 0, nil
