@@ -277,14 +277,26 @@ func TestDrawMenu(t *testing.T) {
 	}
 }
 
-// The status lines of all themes that come with heka go with the text.
+// A theme can give the status line a background. If it does not, it has that of
+// the text.
 func TestStatusBackground(t *testing.T) {
-	for _, name := range config.Themes("") {
-		l := lookOf("", name)
-		for what, s := range map[string]term.Style{"status line": l.status, "inactive status line": l.statusInactive} {
-			if s.Bg != l.text.Bg || s.Attrs&term.Reverse != 0 {
-				t.Errorf("%s: the %s has a background of its own", name, what)
-			}
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "themes"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		status string
+		want   term.Color
+	}{
+		{`{ fg = "#040506" }`, term.RGB(1, 2, 3)},
+		{`{ fg = "#040506", bg = "#070809" }`, term.RGB(7, 8, 9)},
+	} {
+		theme := "\"ui.background\" = { bg = \"#010203\" }\n\"ui.statusline\" = " + c.status + "\n"
+		if err := os.WriteFile(filepath.Join(dir, "themes", "mine.toml"), []byte(theme), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if l := lookOf(dir, "mine"); l.status.Bg != c.want || l.statusInactive.Bg != c.want {
+			t.Errorf("with %s the backgrounds are %v and %v, want %v", c.status, l.status.Bg, l.statusInactive.Bg, c.want)
 		}
 	}
 }

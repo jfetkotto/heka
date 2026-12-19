@@ -84,5 +84,14 @@ Your own go in `~/.config/heka/themes`, in the format of Helix: a theme made
 for Helix or Mitos works when copied there. One with the name of a theme that
 comes with heka replaces it, and can inherit from it by the same name.
 
+The status line has the background of the editor in the themes that come with
+heka. For another, write a theme such as `~/.config/heka/themes/nord.toml`:
+
+```toml
+inherits = "nord"
+"ui.statusline" = { bg = "nord1" }
+"ui.statusline.inactive" = { fg = "nord8", bg = "nord1" }
+```
+
 Where the themes come from, and their licences, is in
 [internal/config/themes](internal/config/themes/README.md).
