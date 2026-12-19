@@ -338,6 +338,25 @@ func (e *Editor) loadMarks() {
 	}
 }
 
+// Marks returns the names of the marks in a document, by line. Of several on
+// one line it is the one that was set last.
+func (e *Editor) Marks(d *Document) map[int]rune {
+	var out map[int]rune
+	for name, p := range e.marks {
+		if p.doc != d {
+			continue
+		}
+		if out == nil {
+			out = map[int]rune{}
+		}
+		row := p.row()
+		if o, ok := out[row]; !ok || e.marks[o].set.Before(p.set) {
+			out[row] = name
+		}
+	}
+	return out
+}
+
 func (e *Editor) removeMark(name rune) {
 	if m, ok := e.keptMark(name, e.marks[name]); ok {
 		e.store.RemoveMark(m)

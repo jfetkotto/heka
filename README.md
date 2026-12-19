@@ -89,6 +89,9 @@ In both lists `ctrl-x` removes the chosen one. Marks are for all files: `'a`
 opens the one that it is in. Jumps and marks move with the text as it is edited.
 Marks are kept for the next session, jumps are not.
 
+Lines with a mark show it left of their number, in the style `ui.gutter.mark` of
+the theme, or else `ui.virtual.jump-label`.
+
 ## Finding commands
 
 `space ?` lists every command with what it does and its keys, and `enter` runs

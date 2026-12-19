@@ -2,6 +2,7 @@ package ui
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/jfetkotto/heka/internal/config"
 	"github.com/jfetkotto/heka/internal/edit"
@@ -32,6 +33,7 @@ type look struct {
 	menu, menuChosen          term.Style
 	border                    term.Style
 	picked, match             term.Style // in a picker
+	mark                      term.Style // in the gutter
 	shapes                    map[editor.Mode]term.CursorShape
 }
 
@@ -90,6 +92,16 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 	l.match = t.Style("special")
 	l.match.Bg = 0
 	l.match.Attrs |= term.Bold
+	// Themes made for other editors have none for marks, but for the labels
+	// that some jump to, which are letters to go to as well.
+	mark := l.match
+	for _, scope := range []string{"ui.virtual.jump-label", "ui.gutter.mark"} {
+		parent := scope[:strings.LastIndexByte(scope, '.')]
+		if s, ok := t.Find(scope); ok && s != t.Style(parent) {
+			mark = s
+		}
+	}
+	l.mark = mark.Over(l.text)
 	return l
 }
 
@@ -207,6 +219,7 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 	from := t.LineStart(v.Top())
 	styles := l.styles(v.Doc(), from, t.LineStart(min(v.Top()+v.H-1, t.Lines())))
 
+	marks := ed.Marks(v.Doc())
 	for row := range v.H - 1 {
 		line := v.Top() + row
 		if line >= t.Lines() {
@@ -219,6 +232,9 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 				current = line // there is nothing to count from
 			}
 			drawNumber(s, l, v.X+v.Gutter, v.Y+row, line, current)
+			if name, ok := marks[line]; ok {
+				drawMark(s, l, v.X, v.Y+row, name)
+			}
 		}
 		// Past the line's end is drawn too, since a cursor can be there.
 		for len(ranges) > 0 && ranges[0].To() < start {
@@ -239,6 +255,15 @@ func drawNumber(s *term.Screen, l *look, x0, y, line, current int) {
 	}
 	num := strconv.Itoa(n)
 	s.Text(x0-1-len(num), y, x0, num, style)
+}
+
+// drawMark shows a mark in the first column, which line numbers leave free.
+func drawMark(s *term.Screen, l *look, x, y int, name rune) {
+	mark := string(name)
+	if text.Width(mark) != 1 {
+		mark = "•" // there is no room for it
+	}
+	s.Set(x, y, mark, l.mark)
 }
 
 // lineView is a line of text and where on the screen it goes.
