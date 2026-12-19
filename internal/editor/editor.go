@@ -48,6 +48,8 @@ type Editor struct {
 	count   int             // typed before a command, or 0
 	onChar  func(char rune) // takes the next character typed, if set
 
+	dragging bool // the mouse button is down, on text
+
 	registers registers
 	findLast  func(*Editor) // repeats the last f, t, F or T
 	prompt    *Prompt
