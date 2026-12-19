@@ -1,0 +1,84 @@
+package editor
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strings"
+	"unicode/utf8"
+)
+
+// run does what a command does.
+func (e *Editor) run(c *Command) {
+	e.repeats.skip = e.repeats.skip || notRepeated[c.Name]
+	c.run(e)
+	e.typedWord = false
+}
+
+// sequences adds what keys lead to each command in a node, as they are typed
+// after prefix.
+func (n *keyNode) sequences(prefix string, to map[string][]string) {
+	if n.command != nil {
+		to[n.command.Name] = append(to[n.command.Name], strings.TrimSpace(prefix))
+	}
+	for k, next := range n.next {
+		next.sequences(prefix+" "+k.String(), to)
+	}
+}
+
+// pickCommand has a command chosen, and runs it. It has those of the : prompt
+// too, as whoever looks for one need not know which kind it is.
+func (e *Editor) pickCommand() {
+	normal, insert := map[string][]string{}, map[string][]string{}
+	e.keymap[Normal].sequences("", normal)
+	e.keymap[Insert].sequences("", insert)
+
+	p := &Picker{Title: "Commands"}
+	var runs []func() error
+	width := 0
+	for _, c := range commandList {
+		width = max(width, utf8.RuneCountInString(c.Name))
+	}
+	// What a command does is part of the item, so as to be searched too.
+	add := func(name, doc, detail string, run func() error) {
+		p.items = append(p.items, fmt.Sprintf("%-*s  %s", width, name, doc))
+		p.details = append(p.details, detail)
+		runs = append(runs, run)
+	}
+	list := slices.Clone(commandList)
+	slices.SortFunc(list, func(a, b Command) int { return cmp.Compare(a.Name, b.Name) })
+	for _, c := range list {
+		keys := normal[c.Name]
+		if c.Name == "command_palette" || len(keys) == 0 && len(insert[c.Name]) > 0 {
+			continue // it is open, or the command is for typing text
+		}
+		slices.SortFunc(keys, func(a, b string) int {
+			return cmp.Or(cmp.Compare(len(a), len(b)), cmp.Compare(a, b))
+		})
+		const enough = 2 // there are more for some, but only as variations
+		add(c.Name, c.Doc, strings.Join(keys[:min(len(keys), enough)], ", "), func() error {
+			e.run(commands[c.Name])
+			return nil
+		})
+	}
+	typed := slices.Clone(typedCommands)
+	slices.SortFunc(typed, func(a, b typedCommand) int { return cmp.Compare(a.names[0], b.names[0]) })
+	for _, c := range typed {
+		var short []string
+		for _, n := range c.names[1:] {
+			short = append(short, ":"+n)
+		}
+		add(":"+c.names[0], c.doc, strings.Join(short, ", "), func() error {
+			e.repeats.skip = true
+			if c.names[0] == "open" || takesTheme(c.names[0]) {
+				e.promptCommand() // there is more to say
+				line := c.names[0] + " "
+				e.prompt.set(e, line, len(line))
+				return nil
+			}
+			return c.run(e, "", false)
+		})
+	}
+	p.accept = func(item int, _ openAs) error { return runs[item]() }
+	e.openPicker(p)
+}

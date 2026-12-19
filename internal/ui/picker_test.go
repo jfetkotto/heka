@@ -70,6 +70,18 @@ func TestDrawPicker(t *testing.T) {
 	}
 }
 
+func TestDrawPalette(t *testing.T) {
+	ed := open(t, "x\n")
+	s := term.NewScreen(60, 6)
+	draw(s, ed, plainLook)
+	keys(t, ed, "space", "?", "^", ":", "v", "s", "p")
+	draw(s, ed, plainLook)
+	want := "│ :vsplit                           Split the view s…  :vs │"
+	if got := strings.Split(s.String(), "\n")[3]; got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
 // In every theme it has to show what is chosen.
 func TestPickedShows(t *testing.T) {
 	for _, name := range config.Themes("") {

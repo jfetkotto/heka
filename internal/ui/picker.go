@@ -73,7 +73,7 @@ func drawPicker(s *term.Screen, ed *editor.Editor, l *look, p *editor.Picker) {
 			s.Text(end-w, y0+3+i, end, r.Detail, dim)
 			end -= w + 2
 		}
-		drawItem(s, x0+2, y0+3+i, end, r.Item, p.Places(r.Item), style, l.match.Over(style))
+		drawItem(s, x0+2, y0+3+i, end, r.Item, p.Paths, p.Places(r.Item), style, l.match.Over(style))
 	}
 	if note := p.Note(); note != "" {
 		s.Fill(x0+1, y1-1, p.ListW, 1, l.text)
@@ -90,11 +90,16 @@ func drawPicker(s *term.Screen, ed *editor.Editor, l *look, p *editor.Picker) {
 	}
 }
 
-// drawItem shows an item with what was typed picked out. Of a path that is too
-// long it leaves out the beginning, as the end has the name.
-func drawItem(s *term.Screen, x, y, end int, item string, places []int, style, match term.Style) {
+// drawItem shows an item with what was typed picked out. If it is too long it
+// leaves out the end, but of a path the beginning, as the end has the name.
+func drawItem(s *term.Screen, x, y, end int, item string, isPath bool, places []int, style, match term.Style) {
 	t, at := text.New(item), 0
-	if over := text.Width(item) - (end - x); over > 0 {
+	over := text.Width(item) - (end - x)
+	if over > 0 && !isPath {
+		end--
+		s.Text(end, y, end+1, "…", style)
+	}
+	if over > 0 && isPath {
 		for over++; over > 0 && at < len(item); { // and one for the dots
 			next := t.NextGrapheme(at)
 			over -= text.Width(item[at:next])
