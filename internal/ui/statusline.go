@@ -17,35 +17,6 @@ type statusColours struct {
 	inner  term.Style // c and x
 }
 
-// newStatusColours returns the colours for a mode. Themes of Helix have no
-// style for the middle sections, as it has no such thing. Those get the colour
-// of the mode for their text.
-func newStatusColours(t *config.Theme, mode, status term.Style) statusColours {
-	middle := t.Style("ui.statusline.section").Over(status)
-	if middle == status && mode.Bg != status.Bg {
-		middle.Fg = mode.Bg
-		if contrast(mode.Fg, status.Bg) > contrast(mode.Bg, status.Bg) {
-			middle.Fg = mode.Fg // some have a faint background with strong text
-		}
-	}
-	return statusColours{mode, middle, status}
-}
-
-// contrast returns how far apart two colours are in brightness, or 0 if that
-// is for the terminal to decide.
-func contrast(a, b term.Color) int {
-	bright := func(c term.Color) (int, bool) {
-		r, g, b, ok := c.RGB()
-		return 2*int(r) + 5*int(g) + int(b), ok
-	}
-	x, ok1 := bright(a)
-	y, ok2 := bright(b)
-	if !ok1 || !ok2 {
-		return 0
-	}
-	return max(x-y, y-x)
-}
-
 // components has what each component shows, which can be nothing.
 var components = map[config.Component]func(*editor.Editor, *editor.View) string{
 	"mode": func(ed *editor.Editor, v *editor.View) string { return modeOf(ed, v).String() },

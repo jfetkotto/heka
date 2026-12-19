@@ -107,8 +107,8 @@ separators between the things in one section. Both can be:
 or symbols of your own: `"»"`, or one for each side as in `"» «"`.
 
 Sections `b` and `y` have the style `ui.statusline.section` of the theme, and
-the thin separators `ui.statusline.separator`. Without the first, they have the
-background of the status line and text in the colour of the mode.
+the thin separators `ui.statusline.separator`. Without the first, they look as
+the rest of the line does.
 
 These themes come with heka, most in several variants: catppuccin, everforest,
 github, gruvbox, gruvbox material, kanagawa, nord, rose pine, seoul256,

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/jfetkotto/heka/internal/config"
+	"github.com/jfetkotto/heka/internal/editor"
 	"github.com/jfetkotto/heka/internal/term"
 )
 
@@ -164,14 +165,14 @@ func TestComponents(t *testing.T) {
 	}
 }
 
-// The mode has to be told from the text of the middle sections in all themes,
-// and that text from its background.
-func TestStatusMiddleIsReadable(t *testing.T) {
+// Only the outer sections change with the mode.
+func TestStatusModeColours(t *testing.T) {
 	for _, name := range config.Themes("") {
 		l := lookOf("", name)
+		normal := l.modes[editor.Normal]
 		for mode, c := range l.modes {
-			if c.middle.Fg == c.middle.Bg && c.middle.Fg != 0 {
-				t.Errorf("%s in %s: the text is as its background", name, mode)
+			if c.middle != normal.middle || c.inner != normal.inner {
+				t.Errorf("%s: the inner sections have other colours in %s", name, mode)
 			}
 		}
 	}

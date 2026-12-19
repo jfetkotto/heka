@@ -63,8 +63,9 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 	l.separator = over("ui.window")
 	l.statusSeparator = over("ui.statusline.separator")
 	l.modes = map[editor.Mode]statusColours{}
+	section := over("ui.statusline.section") // that of the line, if there is none
 	for mode, scope := range map[editor.Mode]string{editor.Normal: "normal", editor.Select: "select", editor.Insert: "insert"} {
-		l.modes[mode] = newStatusColours(t, t.Style("ui.statusline."+scope).Over(l.status), l.status)
+		l.modes[mode] = statusColours{t.Style("ui.statusline." + scope).Over(l.status), section, l.status}
 	}
 	l.message, l.err, l.prompt = l.text, over("error"), over("ui.prompt")
 	l.menu = over("ui.menu")
