@@ -6,11 +6,13 @@ import (
 	"os"
 	"strings"
 
+	"github.com/jfetkotto/heka/internal/config"
 	"github.com/jfetkotto/heka/internal/ui"
 	"github.com/jfetkotto/heka/internal/version"
 )
 
 const usage = `usage: heka [file ...]
+       heka setup      write a config file with the default settings
        heka version
 
 In the editor, :q quits and :w writes the file.
@@ -22,6 +24,12 @@ func main() {
 		switch args[0] {
 		case "version":
 			fmt.Println("heka", version.String())
+			return
+		case "setup":
+			if err := setup(); err != nil {
+				fmt.Fprintln(os.Stderr, "heka:", err)
+				os.Exit(1)
+			}
 			return
 		case "-h", "--help":
 			fmt.Print(usage)
@@ -38,4 +46,16 @@ func main() {
 		fmt.Fprintln(os.Stderr, "heka:", err)
 		os.Exit(1)
 	}
+}
+
+func setup() error {
+	dir, err := config.Dir()
+	if err != nil {
+		return err
+	}
+	path, err := config.Setup(dir)
+	if err == nil {
+		fmt.Println("wrote", path)
+	}
+	return err
 }

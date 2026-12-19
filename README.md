@@ -32,7 +32,9 @@ keep only what is needed for recovery.
 
 ## Settings
 
-`~/.config/heka/config.toml`, shown with the defaults:
+`heka setup` writes `~/.config/heka/config.toml` (or
+`$XDG_CONFIG_HOME/heka/config.toml`) with the defaults, unless there is one
+already:
 
 ```toml
 theme = "default" # the terminal's own colours
