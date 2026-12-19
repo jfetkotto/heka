@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jfetkotto/heka/internal/text"
 )
@@ -291,12 +292,14 @@ type doc struct {
 	txt text.Rope
 	sel Selection
 	h   History
+	now time.Time // a minute later at each change
 }
 
 func (d *doc) change(changes ...Change) {
 	c := mustChange(d.t, d.txt.Len(), changes...)
 	after := d.sel.Map(c)
-	d.h.Record(d.txt, c, d.sel, after)
+	d.now = d.now.Add(time.Minute)
+	d.h.Record(d.now, d.txt, c, d.sel, after)
 	d.txt, d.sel = c.Apply(d.txt), after
 }
 
@@ -340,49 +343,134 @@ func TestHistory(t *testing.T) {
 	want("redone", "onexyz two", Select(0, Point(6)), true)
 	d.change(Change{0, 0, "?"})
 	if d.step(d.h.Redo) {
-		t.Fatal("redo after a new change")
+		t.Fatal("redo at the end of a branch")
 	}
 	want("a new branch", "?onexyz two", Select(0, Point(7)), true)
+	d.step(func() (Transaction, bool) { return d.h.Earlier(2) })
+	want("over to the old branch", "xyz two", Select(0, Point(3)), false)
+	d.step(d.h.Undo)
+	d.step(d.h.Redo)
+	want("redo stays on the old branch", "xyz two", Select(0, Point(3)), false)
 }
 
-// Undoing everything must give the start, and redoing it the end, whatever
-// was done.
+// A tree of one-letter changes, made a minute apart:
+//
+//	0 - 1 a - 2 ab - 3 abc
+//	      |     \ - 4 abd
+//	      \ - 5 ae
+func TestHistoryTree(t *testing.T) {
+	d := &doc{t: t, sel: Select(0, Point(0)), now: time.Unix(0, 0)}
+	typ := func(s string) {
+		d.change(Change{d.txt.Len(), d.txt.Len(), s})
+		d.h.Checkpoint()
+	}
+	typ("a")
+	typ("b")
+	typ("c")
+	d.step(d.h.Undo)
+	typ("d")
+	d.step(d.h.Undo)
+	d.step(d.h.Undo)
+	typ("e")
+
+	steps := func(f func(int) (Transaction, bool), n int) func() (Transaction, bool) {
+		return func() (Transaction, bool) { return f(n) }
+	}
+	by := func(f func(time.Duration) (Transaction, bool), m float64) func() (Transaction, bool) {
+		return func() (Transaction, bool) { return f(time.Duration(m * float64(time.Minute))) }
+	}
+	for i, c := range []struct {
+		f    func() (Transaction, bool)
+		want string
+		ok   bool
+	}{
+		{steps(d.h.Later, 1), "ae", false},
+		{steps(d.h.Earlier, 1), "abd", true},
+		{steps(d.h.Earlier, 1), "abc", true},
+		{steps(d.h.Earlier, 1), "ab", true},
+		{d.h.Redo, "abc", true}, // where it was last, not the newest
+		{steps(d.h.Later, 2), "ae", true},
+		{d.h.Undo, "a", true},
+		{d.h.Redo, "ae", true},
+		{steps(d.h.Earlier, 99), "", true},
+		{steps(d.h.Earlier, 1), "", false},
+		{by(d.h.EarlierBy, 1), "", false},
+		{by(d.h.LaterBy, 1), "ab", true}, // a minute after the first change
+		{by(d.h.LaterBy, 2.5), "abd", true},
+		{by(d.h.EarlierBy, 0.5), "abc", true},
+		{by(d.h.EarlierBy, 2), "a", true},
+		{by(d.h.LaterBy, 0.5), "a", false},
+		{by(d.h.LaterBy, 60), "ae", true},
+		{by(d.h.EarlierBy, 60), "", true},
+	} {
+		if ok := d.step(c.f); ok != c.ok || d.txt.String() != c.want {
+			t.Fatalf("step %d: %q %v, want %q %v", i, d.txt, ok, c.want, c.ok)
+		}
+	}
+	var none History
+	if _, ok := none.LaterBy(time.Hour); ok {
+		t.Error("an empty history went somewhere")
+	}
+}
+
+// Every state ever made must be reachable, exactly as it was, from any other.
 func TestHistoryRandom(t *testing.T) {
 	for seed := range uint64(200) {
 		rng := rand.New(rand.NewPCG(seed, 3))
 		d := &doc{t: t, txt: text.New("the quick brown fox")}
-		d.h.MarkSaved()
-		for range 30 {
-			switch rng.IntN(6) {
-			case 0:
+		type state struct {
+			txt string
+			sel Selection
+		}
+		// A state is noted each time it is seen, since an open revision
+		// goes on changing.
+		states := map[int]state{0: {d.txt.String(), d.sel}}
+		for range 60 {
+			switch rng.IntN(8) {
+			case 0, 1:
 				d.step(d.h.Undo)
-			case 1:
-				d.step(d.h.Redo)
 			case 2:
+				d.step(d.h.Redo)
+			case 3:
 				d.h.Checkpoint()
+			case 4:
+				d.step(func() (Transaction, bool) { return d.h.Earlier(rng.IntN(5)) })
+			case 5:
+				d.step(func() (Transaction, bool) { return d.h.Later(rng.IntN(5)) })
 			default:
 				c, _ := randomChange(t, rng, d.txt.String())
-				d.change(slices.Collect(func(yield func(Change) bool) {
-					for ch := range c.Changes() {
-						if !yield(ch) {
-							return
-						}
-					}
-				})...)
+				var changes []Change
+				for ch := range c.Changes() {
+					changes = append(changes, ch)
+				}
+				if !c.Empty() { // or it only moves the cursor
+					d.change(changes...)
+					states[d.h.at] = state{d.txt.String(), d.sel}
+				}
+			}
+			if got, want := d.txt.String(), states[d.h.at].txt; got != want {
+				t.Fatalf("seed %d: revision %d is %q, want %q", seed, d.h.at, got, want)
 			}
 		}
-		for d.step(d.h.Redo) {
-		}
-		end, endSel := d.txt.String(), d.sel
-		for d.step(d.h.Undo) {
-		}
-		if d.txt.String() != "the quick brown fox" || d.h.Modified() {
-			t.Fatalf("seed %d: undo gives %q, modified %v", seed, d.txt, d.h.Modified())
-		}
-		for d.step(d.h.Redo) {
-		}
-		if d.txt.String() != end || !d.sel.Equal(endSel) {
-			t.Fatalf("seed %d: redo gives %q %v, want %q %v", seed, d.txt, d.sel, end, endSel)
+		for range 60 {
+			from, to := d.h.at, rng.IntN(len(d.h.revs)+1)
+			d.step(func() (Transaction, bool) { return d.h.jump(to) })
+			want := states[to]
+			if got := d.txt.String(); d.h.at != to || got != want.txt {
+				t.Fatalf("seed %d: %d to %d gives %q, want %q", seed, from, to, got, want.txt)
+			}
+			// Coming down to a revision gives the selection it was left with.
+			if to > from && !d.sel.Equal(want.sel) {
+				t.Fatalf("seed %d: %d to %d selects %v, want %v", seed, from, to, d.sel, want.sel)
+			}
+			if to == 0 {
+				continue
+			}
+			d.step(d.h.Undo)
+			d.step(d.h.Redo)
+			if d.h.at != to {
+				t.Fatalf("seed %d: undo and redo at %d lead to %d", seed, to, d.h.at)
+			}
 		}
 	}
 }
