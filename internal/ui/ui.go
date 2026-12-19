@@ -178,6 +178,8 @@ func handle(t *term.Terminal, ed *editor.Editor, ev term.Event) {
 	switch ev := ev.(type) {
 	case term.ResizeEvent:
 		t.Resize(ev.W, ev.H)
+	case term.GraphicsEvent:
+		t.Screen().SetGraphics(term.Graphics(ev))
 	case term.KeyEvent:
 		ed.HandleKey(ev)
 	case term.MouseEvent:

@@ -55,3 +55,35 @@ func TestLogoColours(t *testing.T) {
 		}
 	}
 }
+
+func TestLogoImage(t *testing.T) {
+	dark, light := term.Style{Bg: term.RGB(0x1c, 0x19, 0x17)}, term.Style{Bg: term.RGB(0xf0, 0xed, 0xec)}
+	l := newLogos(dark)[0]
+	for _, c := range []struct {
+		what string
+		g    term.Graphics
+		on   term.Style
+		want *term.Image
+		h    int
+	}{
+		{"without images", term.Graphics{CellW: 10, CellH: 20}, dark, nil, l.h},
+		{"on a dark theme", term.Graphics{Images: true, CellW: 10, CellH: 20}, dark, imageOnDark, 9},
+		{"on a light theme", term.Graphics{Images: true, CellW: 10, CellH: 25}, light, imageOnLight, 7},
+		{"with cells of a size not known", term.Graphics{Images: true}, dark, imageOnDark, 9},
+		{"on a background not known", term.Graphics{Images: true}, term.Style{}, nil, l.h},
+		{"on a light terminal", term.Graphics{Images: true, Background: light.Bg}, term.Style{}, imageOnLight, 9},
+	} {
+		if got := l.withImage(c.g, c.on); got.image != c.want || got.h != c.h || got.w != l.w {
+			t.Errorf("%s the logo is %d by %d, want %d rows and the right image", c.what, got.w, got.h, c.h)
+		}
+	}
+
+	ed := editor.New(noClipboard{}, nil, editor.Options{})
+	ed.ShowStart()
+	s := term.NewScreen(90, 24)
+	s.SetGraphics(term.Graphics{Images: true, CellW: 10, CellH: 20, Background: dark.Bg})
+	draw(s, ed, plainLook)
+	if strings.ContainsAny(s.String(), "█▀▄") {
+		t.Errorf("there are blocks as well as the image\n%s", s)
+	}
+}

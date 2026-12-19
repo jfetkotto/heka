@@ -6,7 +6,8 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 )
 
-// Event is a KeyEvent, PasteEvent, MouseEvent, ResizeEvent or FocusEvent.
+// Event is a KeyEvent, PasteEvent, MouseEvent, ResizeEvent, FocusEvent or
+// GraphicsEvent.
 type Event interface{ event() }
 
 // KeyEvent is a key press, or a repeat of one held down.
@@ -24,6 +25,10 @@ type ResizeEvent struct{ W, H int }
 
 // FocusEvent says whether the terminal's window now has the focus.
 type FocusEvent bool
+
+// GraphicsEvent comes when more is known about the terminal, which can be after
+// the first frame. Screen.SetGraphics has to be called with it.
+type GraphicsEvent Graphics
 
 // MouseEvent is something done with the mouse at a cell.
 type MouseEvent struct {
@@ -51,11 +56,12 @@ const (
 	RightButton
 )
 
-func (KeyEvent) event()    {}
-func (PasteEvent) event()  {}
-func (ResizeEvent) event() {}
-func (FocusEvent) event()  {}
-func (MouseEvent) event()  {}
+func (KeyEvent) event()      {}
+func (PasteEvent) event()    {}
+func (ResizeEvent) event()   {}
+func (FocusEvent) event()    {}
+func (MouseEvent) event()    {}
+func (GraphicsEvent) event() {}
 
 // newlines makes the line endings of pasted text plain: most terminals send
 // a return for each, as if it had been typed.

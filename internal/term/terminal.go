@@ -31,6 +31,7 @@ type Terminal struct {
 
 	screen  *Screen
 	painter painter
+	images  imagePainter
 	shape   CursorShape // the last that was asked for
 	running bool
 }
@@ -81,6 +82,7 @@ func Open() (*Terminal, error) {
 
 // pump passes events on until Close.
 func (t *Terminal) pump() {
+	var graphics graphicsState
 	for {
 		select {
 		case <-t.quit:
@@ -91,7 +93,11 @@ func (t *Terminal) pump() {
 				t.graphemes.Store(m.Value.IsSet() || m.Value == ansi.ModeReset)
 				continue
 			}
-			if out, ok := translate(ev); ok {
+			out, ok := translate(ev)
+			if graphics.update(ev) {
+				out, ok = GraphicsEvent(graphics.Graphics), true
+			}
+			if ok {
 				select {
 				case t.events <- out:
 				case <-t.quit:
@@ -107,7 +113,9 @@ func (t *Terminal) start() error {
 		return err
 	}
 	t.running = true
-	if _, err := t.out.Write([]byte(enterModes)); err != nil {
+	// The question comes before the first frame, which covers it in a terminal
+	// that shows what it does not know.
+	if _, err := t.out.Write([]byte(enterModes + queryGraphics)); err != nil {
 		t.stop()
 		return err
 	}
@@ -121,7 +129,10 @@ func (t *Terminal) stop() error {
 		return nil
 	}
 	t.running = false
-	_, err := t.out.Write([]byte(leaveModes))
+	var b bytes.Buffer
+	t.images.clear(&b)
+	b.WriteString(leaveModes)
+	_, err := t.out.Write(b.Bytes())
 	if e := t.in.Stop(); err == nil {
 		err = e
 	}
@@ -164,13 +175,16 @@ func (t *Terminal) Resize(w, h int) {
 func (t *Terminal) Flush() error {
 	t.painter.rend.SetGraphemeWidth(t.graphemes.Load())
 	frame := t.painter.paint(t.screen)
-	if len(frame) == 0 && t.screen.cursor.Shape == t.shape {
+	var images bytes.Buffer
+	t.images.paint(&images, t.screen.visibleImage(), len(frame) > 0)
+	if len(frame) == 0 && images.Len() == 0 && t.screen.cursor.Shape == t.shape {
 		return nil
 	}
 	var b bytes.Buffer
 	b.WriteString(ansi.SetModeSynchronizedOutput)
 	b.WriteString(ansi.HideCursor)
 	b.Write(frame)
+	b.Write(images.Bytes())
 	if shape := t.screen.cursor.Shape; shape != HiddenCursor {
 		if shape != t.shape {
 			b.WriteString(ansi.SetCursorStyle(map[CursorShape]int{BlockCursor: 2, UnderlineCursor: 4, BarCursor: 6}[shape]))
