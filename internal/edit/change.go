@@ -245,6 +245,31 @@ func (c ChangeSet) MapPos(off int, side Side) int {
 	return m.pos(off, side)
 }
 
+// OldPos is the opposite of MapPos: it returns where an offset in the new
+// text was in the old one. What was inserted was nowhere, and gives the offset
+// it was inserted at.
+func (c ChangeSet) OldPos(off int) int {
+	before, after := 0, 0
+	for _, o := range c.ops {
+		switch o.kind {
+		case keep:
+			if off < after+o.n {
+				return before + off - after
+			}
+			before += o.n
+			after += o.n
+		case insert:
+			if off < after+len(o.text) {
+				return before
+			}
+			after += len(o.text)
+		case remove:
+			before += o.n
+		}
+	}
+	return before
+}
+
 // mapper maps many offsets. It is fast when they are in order, since it goes
 // on from where the last one was.
 type mapper struct {
