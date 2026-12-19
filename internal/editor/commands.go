@@ -129,7 +129,12 @@ func init() {
 				e.mode = Select
 			}
 		}},
-		{"normal_mode", "Go to normal mode", func(e *Editor) { e.mode = Normal }},
+		{"normal_mode", "Go to normal mode", func(e *Editor) {
+			if e.mode == Insert {
+				e.endWord()
+			}
+			e.mode = Normal
+		}},
 		{"extend_line_below", "Select the line, or one more", (*Editor).extendLine},
 		{"extend_to_line_bounds", "Extend the selection to whole lines", func(e *Editor) {
 			e.transform(func(t text.Rope, r edit.Range) edit.Range { return directed(linesOf(t, r), r) })
@@ -531,17 +536,15 @@ func (e *Editor) enterInsert(f func(text.Rope, edit.Range) edit.Range) {
 }
 
 func (e *Editor) openLine(above bool) {
-	t, eol := e.view.doc.text, e.view.doc.eol
+	d := e.view.doc
+	t, eol := d.text, d.eol
 	e.change(func(_ int, r edit.Range) (edit.Change, func(int) edit.Range) {
 		first, last := lines(t, r)
-		line := last
+		ws := d.indentBelow(last)
+		at, s, cursor := t.LineEnd(last), eol+ws, len(eol)+len(ws)
 		if above {
-			line = first
-		}
-		ws := leadingSpace(t, t.LineStart(line), t.LineEnd(line))
-		at, s, cursor := t.LineEnd(line), eol+ws, len(eol)+len(ws)
-		if above {
-			at, s, cursor = t.LineStart(line), ws+eol, len(ws)
+			ws = d.indentAbove(first)
+			at, s, cursor = t.LineStart(first), ws+eol, len(ws)
 		}
 		return edit.Change{From: at, To: at, Text: s}, func(at int) edit.Range { return edit.Point(at + cursor) }
 	})
@@ -786,23 +789,6 @@ func insertAt(r edit.Range, from int, s string) (edit.Change, func(int) edit.Ran
 		}
 		return edit.Range{Anchor: at - (from - min(r.Anchor, from)), Head: head}
 	}
-}
-
-// insertNewline breaks the line, and indents the new one as the old. A line
-// left with nothing but spaces loses them.
-func (e *Editor) insertNewline() {
-	t, eol := e.view.doc.text, e.view.doc.eol
-	done := 0 // the cursor before, which may be in the same spaces
-	e.change(func(_ int, r edit.Range) (edit.Change, func(int) edit.Range) {
-		start := t.LineStart(t.Line(r.Head))
-		ws := leadingSpace(t, start, r.Head)
-		from := r.Head
-		if len(ws) == r.Head-start && r.Empty() {
-			from = max(start, done)
-		}
-		done = r.Head
-		return insertAt(r, from, eol+ws)
-	})
 }
 
 // deleteTo deletes the text between each cursor and where f says.
