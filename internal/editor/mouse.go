@@ -1,0 +1,93 @@
+package editor
+
+import (
+	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/term"
+)
+
+const wheelLines = 3
+
+// HandleMouse does what something done with the mouse does. The place is on
+// the same screen that Resize is about.
+func (e *Editor) HandleMouse(m term.MouseEvent) {
+	if e.prompt != nil {
+		return // what it is about must not change under it
+	}
+	v := e.viewAt(m.X, m.Y)
+	switch m.Action {
+	case term.WheelUp, term.WheelDown:
+		// Scrolls what is under the mouse, which need not have the keys.
+		if v == nil {
+			return
+		}
+		lines := wheelLines
+		if m.Action == term.WheelUp {
+			lines = -lines
+		}
+		e.wheel(v, lines)
+	case term.MousePress:
+		e.dragging = false
+		if v == nil || m.Button != term.LeftButton || m.Y == v.Y+v.H-1 {
+			if v != nil && m.Button == term.LeftButton {
+				e.leaveKeys()
+				e.focus(v) // by its status line
+			}
+			break
+		}
+		e.leaveKeys()
+		e.focus(v)
+		at := v.offsetAt(m.X, m.Y)
+		v.doc.history.Checkpoint()
+		if m.Mod == term.Alt {
+			e.setSelection(v, v.sel.Add(edit.Point(at)))
+		} else {
+			e.setSelection(v, edit.Select(0, edit.Point(at)))
+		}
+		e.dragging = true
+	case term.MouseDrag:
+		if !e.dragging || m.Button != term.LeftButton {
+			return
+		}
+		v = e.view // also when the mouse has left it
+		at := v.offsetAt(m.X, m.Y)
+		i := 0
+		e.setSelection(v, v.sel.Transform(func(r edit.Range) edit.Range {
+			if i++; i-1 == v.sel.PrimaryIndex() {
+				if e.mode == Insert {
+					return edit.Range{Anchor: r.Anchor, Head: at}
+				}
+				return r.Block(v.doc.text).MoveCursor(v.doc.text, at, true)
+			}
+			return r
+		}))
+	case term.MouseRelease:
+		e.dragging = false
+		return
+	}
+	e.settle()
+}
+
+// leaveKeys forgets a command that was typed in part.
+func (e *Editor) leaveKeys() {
+	e.status = ""
+	e.onChar, e.node, e.pending, e.count = nil, nil, nil, 0
+}
+
+// wheel scrolls a view, whether or not it is the one keys go to.
+func (e *Editor) wheel(v *View, lines int) {
+	focused, mode := e.view, e.mode
+	e.view = v
+	if v != focused {
+		e.mode = Normal
+	}
+	e.scroll(v, lines)
+	e.view, e.mode = focused, mode
+}
+
+// offsetAt returns the start of the character shown at a place on the screen,
+// or of the nearest one there is.
+func (v *View) offsetAt(x, y int) int {
+	t := v.doc.text
+	line := max(min(v.top+y-v.Y, lastLine(t)), 0)
+	return atColumn(t, line, max(x-v.X-v.Gutter, 0)+v.left)
+}

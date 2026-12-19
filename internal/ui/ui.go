@@ -158,6 +158,8 @@ func handle(t *term.Terminal, ed *editor.Editor, ev term.Event) {
 		t.Resize(ev.W, ev.H)
 	case term.KeyEvent:
 		ed.HandleKey(ev)
+	case term.MouseEvent:
+		ed.HandleMouse(ev)
 	case term.PasteEvent:
 		ed.HandlePaste(string(ev))
 	}
