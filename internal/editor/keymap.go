@@ -81,6 +81,7 @@ var normalKeys = [][2]string{
 	{"A-o", "expand_selection"}, {"A-up", "expand_selection"}, {"A-i", "shrink_selection"}, {"A-down", "shrink_selection"},
 	{"A-n", "select_next_sibling"}, {"A-right", "select_next_sibling"}, {"A-p", "select_prev_sibling"}, {"A-left", "select_prev_sibling"},
 	{"m m", "match_brackets"}, {"m a", "select_textobject_around"}, {"m i", "select_textobject_inside"},
+	{"m s", "surround_add"}, {"m r", "surround_replace"}, {"m d", "surround_delete"},
 
 	{"i", "insert_mode"}, {"a", "append_mode"},
 	{"I", "insert_at_line_start"}, {"A", "insert_at_line_end"},

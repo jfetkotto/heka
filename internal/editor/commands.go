@@ -166,6 +166,9 @@ func init() {
 		{"match_brackets", "Go to the matching bracket", (*Editor).matchBracket},
 		{"select_textobject_around", "Select around an object", func(e *Editor) { e.selectObject(true) }},
 		{"select_textobject_inside", "Select inside an object", func(e *Editor) { e.selectObject(false) }},
+		{"surround_add", "Put a pair around the selection", (*Editor).surroundAdd},
+		{"surround_replace", "Replace the pair around the selection", (*Editor).surroundReplace},
+		{"surround_delete", "Delete the pair around the selection", (*Editor).surroundDelete},
 
 		{"insert_mode", "Insert before the selection", func(e *Editor) {
 			e.enterInsert(func(_ text.Rope, r edit.Range) edit.Range { return edit.Range{Anchor: r.To(), Head: r.From()} })
