@@ -159,6 +159,23 @@ func TestEnds(t *testing.T) {
 	}
 }
 
+func TestCancel(t *testing.T) {
+	c := start(t, lsp.Server{Name: "test", Command: lsptest.Command()})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	c.Call(ctx, "test/slow", nil, func(_ json.RawMessage, err error) { done <- err })
+	time.Sleep(20 * time.Millisecond)
+	cancel()
+	if err := wait(t, done); err != context.Canceled {
+		t.Errorf("it ends with %v", err)
+	}
+	got := make(chan string, 1)
+	c.Call(context.Background(), "test/cancelled", nil, func(data json.RawMessage, _ error) { got <- string(data) })
+	if n := wait(t, got); n != "1" {
+		t.Errorf("%s requests are cancelled", n)
+	}
+}
+
 func TestPositions(t *testing.T) {
 	doc := text.New("a🙂b\r\né\n")
 	for _, c := range []struct {

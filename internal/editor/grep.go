@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/lsp"
 	"github.com/jfetkotto/heka/internal/picker"
 )
 
@@ -107,10 +108,24 @@ type searching struct {
 	// stale is set while the items are still those of the search before. They
 	// stay until there are others, as the list would flicker without them.
 	stale bool
+
+	// Of symbols there are these in place of hits, in the order of the server,
+	// which knows best what fits.
+	ranked  bool
+	symbols []lsp.Symbol
+	marks   [][2]int // what was typed, in the name of each
+}
+
+// place returns the part of an item that was searched for.
+func (s *searching) place(item int) (from, to int) {
+	if s.ranked {
+		return s.marks[item][0], s.marks[item][1]
+	}
+	return s.hits[item].From, s.hits[item].To
 }
 
 func (s *searching) clear(p *Picker) {
-	s.hits, s.stale = nil, false
+	s.hits, s.symbols, s.marks, s.stale = nil, nil, nil, false
 	p.items, p.details, p.matches = nil, nil, nil
 	p.chosen, p.top = 0, 0
 }
@@ -147,9 +162,12 @@ func (f hitsFound) apply(e *Editor) {
 
 // order returns the hits by file and line, as they are found in no order.
 func (s *searching) order() []int {
-	out := make([]int, len(s.hits))
+	out := make([]int, max(len(s.hits), len(s.symbols)))
 	for i := range out {
 		out[i] = i
+	}
+	if s.ranked {
+		return out
 	}
 	slices.SortFunc(out, func(a, b int) int {
 		x, y := &s.hits[a], &s.hits[b]

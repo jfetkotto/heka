@@ -386,9 +386,9 @@ func (e *Editor) goToMark(name rune) {
 }
 
 // pickPlace has one of some places chosen. They are listed with a label each,
-// or none.
+// or none. remove is nil if they are not a list that the user keeps.
 func (e *Editor) pickPlace(title string, places []*place, labels []string, goTo func(*place) error, remove func(*place)) {
-	p := &Picker{Title: title + " (ctrl-x removes)"}
+	p := &Picker{Title: title}
 	for i, pl := range places {
 		item := pl.String()
 		if labels != nil {
@@ -404,16 +404,14 @@ func (e *Editor) pickPlace(title string, places []*place, labels []string, goTo 
 	}
 	p.reveal = func(d *Document, item int) edit.Range { return places[item].in(d) }
 	p.accept = func(item int, as openAs) error {
-		if as != openHere {
-			if err := e.splitView(as == openBeside); err != nil {
-				return err
-			}
-		}
-		return goTo(places[item])
+		return e.splitAnd(as, func() error { return goTo(places[item]) })
 	}
-	p.remove = func(item int) {
-		remove(places[item])
-		places = slices.Delete(places, item, item+1)
+	if remove != nil {
+		p.Title += " (ctrl-x removes)"
+		p.remove = func(item int) {
+			remove(places[item])
+			places = slices.Delete(places, item, item+1)
+		}
 	}
 	e.openPicker(p)
 }

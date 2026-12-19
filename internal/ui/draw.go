@@ -217,6 +217,9 @@ func draw(s *term.Screen, ed *editor.Editor, l *look) {
 	if typed, hints := ed.Hints(); len(hints) > 0 {
 		drawHints(s, l, typed, hints, h-2, w) // the last rows have the status and what is typed
 	}
+	if h := ed.Hover(); h != nil {
+		drawHover(s, l, h)
+	}
 	if p := ed.Picker(); p != nil {
 		drawPicker(s, ed, l, p)
 	}

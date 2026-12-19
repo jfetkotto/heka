@@ -75,6 +75,9 @@ type Editor struct {
 	storeBad bool // whether it was said that keeping state fails
 
 	servers  servers
+	asking   asking
+	hover    *Hover // or nil
+	home     string // the project that a file is opened from, or ""
 	messages chan Message
 
 	now     func() time.Time
@@ -173,6 +176,7 @@ func (e *Editor) Open(path string) error {
 	e.findPlaces(d)
 	e.show(d)
 	e.parse(d)
+	d.home = e.home
 	e.attach(d)
 	switch {
 	case d.unsaved > 0 || d.found.Elsewhere:
@@ -271,6 +275,7 @@ func (e *Editor) Resize(w, h int) {
 		v.follow(e.cursor(v))
 	}
 	e.settlePicker()
+	e.placeHover()
 }
 
 // setSelection changes the selection by anything but moving up and down.
@@ -295,6 +300,21 @@ func (e *Editor) moveTo(t text.Rope, r edit.Range, off int) edit.Range {
 func (e *Editor) key(k term.KeyEvent) {
 	e.status, e.statusErr = "", false
 	defer e.settle()
+	e.stopAsking()
+	if h := e.hover; h != nil {
+		switch k.String() {
+		case "C-d", "C-f", "pagedown":
+			h.scroll(max(h.rows()/2, 1))
+			return
+		case "C-u", "C-b", "pageup":
+			h.scroll(-max(h.rows()/2, 1))
+			return
+		}
+		e.hover = nil
+		if k.String() == "esc" {
+			return
+		}
+	}
 	switch {
 	case e.picker != nil:
 		e.pickerKey(k)
@@ -353,6 +373,8 @@ func (e *Editor) key(k term.KeyEvent) {
 func (e *Editor) pasted(s string) {
 	e.status, e.statusErr = "", false
 	defer e.settle()
+	e.stopAsking()
+	e.hover = nil
 	if e.picker != nil {
 		e.picker.prompt.insert(e, strings.ReplaceAll(s, "\n", " "))
 		return
@@ -392,6 +414,7 @@ func (e *Editor) settle() {
 		e.parse(d)
 	}
 	e.settlePicker()
+	e.placeHover()
 }
 
 // runs returns the count typed, or 1.

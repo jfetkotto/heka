@@ -34,6 +34,7 @@ type Document struct {
 	title   string    // what to show for a name, if it is not for a file
 	servers []*server // that it was given to
 	uri     string    // what they know it as
+	home    string    // the project that it was opened from, if a server led there
 
 	// Where a view of it was, for when one comes back to it.
 	sel edit.Selection

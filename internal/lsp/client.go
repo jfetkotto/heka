@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -75,6 +76,7 @@ type Client struct {
 	stopping chan struct{}
 	stopOnce sync.Once
 	done     chan struct{} // closed when the process has ended
+	lastID   atomic.Uint64 // of the requests
 
 	mu     sync.Mutex
 	wake   *sync.Cond
@@ -252,7 +254,15 @@ func (c *Client) Notify(method string, params any) {
 	c.put(message{send: func(ctx context.Context) error { return c.conn.Notify(ctx, method, params) }})
 }
 
-// Call sends a request. reply is called on another goroutine.
+// Provides reports whether the server can do something, by the name that this
+// has among its capabilities. As with Encoding, Ready has to be called first.
+func (c *Client) Provides(name string) bool { return c.caps.provides[name] }
+
+// Encoding returns what the characters of positions are.
+func (c *Client) Encoding() Encoding { return c.caps.encoding }
+
+// Call sends a request. reply is called on another goroutine. If the context
+// ends first, the server is told that nobody waits any more.
 func (c *Client) Call(ctx context.Context, method string, params any, reply func(json.RawMessage, error)) {
 	if !c.call(ctx, method, params, reply) {
 		go reply(nil, jsonrpc2.ErrClosed)
@@ -261,7 +271,12 @@ func (c *Client) Call(ctx context.Context, method string, params any, reply func
 
 func (c *Client) call(ctx context.Context, method string, params any, reply func(json.RawMessage, error)) bool {
 	return c.put(message{send: func(context.Context) error {
-		w, err := c.conn.DispatchCall(ctx, method, params)
+		if err := ctx.Err(); err != nil {
+			go reply(nil, err)
+			return nil
+		}
+		id := jsonrpc2.ID{Num: c.lastID.Add(1)}
+		w, err := c.conn.DispatchCall(ctx, method, params, jsonrpc2.PickID(id))
 		if err != nil {
 			go reply(nil, err)
 			return err
@@ -269,6 +284,9 @@ func (c *Client) call(ctx context.Context, method string, params any, reply func
 		go func() {
 			var result json.RawMessage
 			err := w.Wait(ctx, &result)
+			if ctx.Err() != nil {
+				c.Notify("$/cancelRequest", map[string]any{"id": id}) // it need not go on
+			}
 			reply(result, err)
 		}()
 		return nil
@@ -287,8 +305,15 @@ func (c *Client) initialize() {
 			"general": map[string]any{"positionEncodings": []string{"utf-8", "utf-16"}},
 			"textDocument": map[string]any{
 				"synchronization": map[string]any{"didSave": true},
+				"definition":      map[string]any{"linkSupport": true},
+				"declaration":     map[string]any{"linkSupport": true},
+				"typeDefinition":  map[string]any{"linkSupport": true},
+				"implementation":  map[string]any{"linkSupport": true},
+				"references":      map[string]any{},
+				"hover":           map[string]any{"contentFormat": []string{"markdown", "plaintext"}},
+				"documentSymbol":  map[string]any{"hierarchicalDocumentSymbolSupport": true},
 			},
-			"workspace": map[string]any{"configuration": true, "workspaceFolders": true},
+			"workspace": map[string]any{"configuration": true, "workspaceFolders": true, "symbol": map[string]any{}},
 		},
 	}
 	if len(c.server.Settings) > 0 {

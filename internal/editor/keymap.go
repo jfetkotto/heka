@@ -52,6 +52,8 @@ var normalKeys = [][2]string{
 	{"g t", "goto_window_top"}, {"g c", "goto_window_centre"}, {"g b", "goto_window_bottom"},
 	{"g n", "next_buffer"}, {"g p", "previous_buffer"}, {"g a", "last_accessed_buffer"}, {"g w", "goto_word"},
 	{"g '", "goto_last_position"},
+	{"g d", "goto_definition"}, {"g D", "goto_declaration"}, {"g y", "goto_type_definition"}, {"g i", "goto_implementation"}, {"g r", "goto_references"},
+	{"space k", "hover"}, {"space s", "symbol_picker"}, {"space S", "workspace_symbol_picker"},
 	{"] p", "next_paragraph"}, {"[ p", "previous_paragraph"},
 
 	{"C-d", "half_page_down"}, {"C-u", "half_page_up"},
