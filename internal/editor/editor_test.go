@@ -503,6 +503,7 @@ func FuzzKeys(f *testing.F) {
 		t.Chdir(empty) // for a picker to find nothing to open
 		e := newTest(t, "#[|]#")
 		e.options.AutoPairs = len(s)%2 == 0
+		e.ShowStart() // shows if there is no text
 		e.view.doc.text = text.New(s)
 		switch {
 		case strings.HasPrefix(s, "package"):

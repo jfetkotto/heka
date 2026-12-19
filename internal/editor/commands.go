@@ -249,6 +249,7 @@ func init() {
 		{"file_picker", "Choose a file of the project to open", func(e *Editor) { e.pickFileFrom(true) }},
 		{"file_picker_in_current_directory", "Choose a file below the working directory to open", func(e *Editor) { e.pickFileFrom(false) }},
 		{"buffer_picker", "Choose an open buffer", (*Editor).pickBuffer},
+		{"recent_files", "Choose a file that was open before", (*Editor).pickRecent},
 		{"global_search", "Search the files of the project for a regex", (*Editor).grep},
 		{"jump_backward", "Go back to where the view was before a jump", func(e *Editor) { e.goBack(e.times()) }},
 		{"jump_forward", "Go forward again after going back", func(e *Editor) { e.goBack(-e.times()) }},

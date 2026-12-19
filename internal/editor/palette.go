@@ -40,6 +40,12 @@ func (n *keyNode) sequences(prefix string, to map[string][]string) {
 	}
 }
 
+// promptTyped asks for a command that is there in part.
+func (e *Editor) promptTyped(line string) {
+	e.promptCommand()
+	e.prompt.set(e, line, len(line))
+}
+
 // pickCommand has a command chosen, and runs it. It has those of the : prompt
 // too, as whoever looks for one need not know which kind it is.
 func (e *Editor) pickCommand() {
@@ -85,9 +91,7 @@ func (e *Editor) pickCommand() {
 		add(":"+c.names[0], c.doc, strings.Join(short, ", "), func() error {
 			e.repeats.skip = true
 			if c.names[0] == "open" || takesTheme(c.names[0]) {
-				e.promptCommand() // there is more to say
-				line := c.names[0] + " "
-				e.prompt.set(e, line, len(line))
+				e.promptTyped(c.names[0] + " ") // there is more to say
 				return nil
 			}
 			return c.run(e, "", false)

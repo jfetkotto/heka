@@ -111,6 +111,7 @@ func (t *themes) Save() error { return config.SetTheme(t.dir, t.current) }
 func openAll(ed *editor.Editor, paths []string) error {
 	if len(paths) == 0 {
 		ed.RestoreScratch()
+		ed.ShowStart()
 	}
 	for _, p := range paths {
 		if err := ed.Open(p); err != nil {

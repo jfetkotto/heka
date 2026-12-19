@@ -4,6 +4,7 @@
 package state
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
@@ -11,6 +12,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -442,6 +444,60 @@ func (s *Store) read(name string) *File {
 		return nil
 	}
 	return f
+}
+
+// Recent returns the paths of the files whose state was kept last, the latest
+// first.
+func (s *Store) Recent(most int) []string {
+	var out []string
+	ch := make(chan struct{})
+	s.jobs <- func() {
+		defer close(ch)
+		dir := filepath.Join(s.dir, "files")
+		entries, _ := os.ReadDir(dir)
+		times := map[string]time.Time{}
+		for _, e := range entries {
+			if info, err := e.Info(); err == nil && !strings.HasPrefix(e.Name(), ".") {
+				times[e.Name()] = info.ModTime()
+			}
+		}
+		names := slices.SortedFunc(maps.Keys(times), func(a, b string) int { return times[b].Compare(times[a]) })
+		for _, name := range names[:min(len(names), most)] {
+			if path := readPath(filepath.Join(dir, name)); path != "" {
+				out = append(out, path)
+			}
+		}
+	}
+	<-ch
+	return out
+}
+
+// readPath returns the path that a state file is about, or "". It reads no
+// more than that, as the rest can be large.
+func readPath(name string) string {
+	f, err := os.Open(name)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	head := make([]byte, len(magic))
+	if _, err := io.ReadFull(f, head); err != nil || string(head) != magic {
+		return ""
+	}
+	z, err := gzip.NewReader(f)
+	if err != nil {
+		return ""
+	}
+	r := bufio.NewReader(z)
+	n, err := binary.ReadUvarint(r)
+	if err != nil || n > 1<<16 {
+		return ""
+	}
+	path := make([]byte, n)
+	if _, err := io.ReadFull(r, path); err != nil {
+		return ""
+	}
+	return string(path)
 }
 
 // prune removes the state of files that have not been open for long.

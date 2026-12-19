@@ -35,6 +35,7 @@ type look struct {
 	picked, match             term.Style // in a picker
 	mark                      term.Style // in the gutter
 	label                     term.Style // of words to go to
+	logos                     []logo     // made when they are first shown
 	shapes                    map[editor.Mode]term.CursorShape
 }
 
@@ -154,7 +155,11 @@ func draw(s *term.Screen, ed *editor.Editor, l *look) {
 		if v.W <= 0 || v.H <= 0 {
 			continue // there is no room for it
 		}
-		drawText(s, ed, l, v)
+		if items, chosen := ed.Start(); len(items) > 0 {
+			drawStart(s, l, items, chosen, v)
+		} else {
+			drawText(s, ed, l, v)
+		}
 		if v == ed.View() {
 			for _, label := range ed.Labels() {
 				s.Text(v.X+v.Gutter+label.Column-v.Left(), v.Y+label.Line-v.Top(), v.X+v.W, label.Keys, l.label)

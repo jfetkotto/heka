@@ -234,6 +234,9 @@ func (e *Editor) KeepRecovery() {
 // Close keeps the state of every document, for when the user quits.
 func (e *Editor) Close() {
 	for _, d := range e.docs {
-		e.keepLast(d)
+		if d != e.view.doc {
+			e.keepLast(d)
+		}
 	}
+	e.keepLast(e.view.doc) // so that it is the most recent
 }
