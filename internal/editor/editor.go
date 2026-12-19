@@ -56,6 +56,7 @@ type Editor struct {
 	findLast  func(*Editor) // repeats the last f, t, F or T
 	repeats   repeats
 	prompt    *Prompt
+	picker    *Picker
 	histories map[string][]string // what was entered in prompts, by label
 
 	status    string
@@ -229,6 +230,7 @@ func (e *Editor) Resize(w, h int) {
 	for _, v := range e.views {
 		v.follow(e.cursor(v))
 	}
+	e.settlePicker()
 }
 
 // setSelection changes the selection by anything but moving up and down.
@@ -254,6 +256,9 @@ func (e *Editor) key(k term.KeyEvent) {
 	e.status, e.statusErr = "", false
 	defer e.settle()
 	switch {
+	case e.picker != nil:
+		e.pickerKey(k)
+		return
 	case e.prompt != nil:
 		e.prompt.key(e, k)
 		return
@@ -308,6 +313,10 @@ func (e *Editor) key(k term.KeyEvent) {
 func (e *Editor) pasted(s string) {
 	e.status, e.statusErr = "", false
 	defer e.settle()
+	if e.picker != nil {
+		e.picker.prompt.insert(e, strings.ReplaceAll(s, "\n", " "))
+		return
+	}
 	if e.prompt != nil {
 		e.prompt.insert(e, strings.ReplaceAll(s, "\n", " "))
 		return
@@ -335,6 +344,7 @@ func (e *Editor) settle() {
 	for _, d := range e.docs {
 		e.parse(d)
 	}
+	e.settlePicker()
 }
 
 // runs returns the count typed, or 1.

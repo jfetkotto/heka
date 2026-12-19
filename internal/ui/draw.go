@@ -30,6 +30,8 @@ type look struct {
 	modes                     map[editor.Mode]statusColours
 	message, err, prompt      term.Style
 	menu, menuChosen          term.Style
+	border                    term.Style
+	picked, match             term.Style // in a picker
 	shapes                    map[editor.Mode]term.CursorShape
 }
 
@@ -73,6 +75,21 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 	if l.menuChosen == l.menu || l.menu.Attrs&term.Reverse != 0 {
 		l.menuChosen.Attrs ^= term.Reverse // or it could not be told apart
 	}
+	l.border = l.separator
+	// A picker has the background of text, for the preview to look as the
+	// file will. The style for the chosen row is made for that, if there is
+	// one, where that of a menu might not show.
+	l.picked = over("ui.text.focus")
+	if l.picked.Bg == l.text.Bg {
+		l.picked = t.Style("ui.menu.selected").Over(l.text)
+	}
+	if l.picked.Bg == l.text.Bg {
+		l.picked = l.text
+		l.picked.Attrs ^= term.Reverse
+	}
+	l.match = t.Style("special")
+	l.match.Bg = 0
+	l.match.Attrs |= term.Bold
 	return l
 }
 
@@ -132,6 +149,9 @@ func draw(s *term.Screen, ed *editor.Editor, l *look) {
 		items, chosen := p.Menu()
 		drawMenu(s, l, items, chosen, h-1, w)
 	}
+	if p := ed.Picker(); p != nil {
+		drawPicker(s, ed, l, p)
+	}
 }
 
 // menuRows is the most that a menu covers of the text, which is what a theme
@@ -181,6 +201,9 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		cursor, primary = -1, edit.Point(-1)
 	}
 	ranges := sel.Ranges()
+	if v.Preview {
+		ranges = nil
+	}
 	from := t.LineStart(v.Top())
 	styles := l.styles(v.Doc(), from, t.LineStart(min(v.Top()+v.H-1, t.Lines())))
 
@@ -192,6 +215,9 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		start, end := t.LineStart(line), t.LineStart(line+1)
 		empty := line > 0 && start == t.Len() // what follows the last line end
 		if v.Gutter > 0 && !empty {
+			if v.Preview {
+				current = line // there is nothing to count from
+			}
 			drawNumber(s, l, v.X+v.Gutter, v.Y+row, line, current)
 		}
 		// Past the line's end is drawn too, since a cursor can be there.

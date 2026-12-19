@@ -246,6 +246,8 @@ func init() {
 		{"search_next", "Go to the next match", func(e *Editor) { e.searchAgain(false) }},
 		{"search_prev", "Go to the previous match", func(e *Editor) { e.searchAgain(true) }},
 		{"search_selection", "Search for the selected text", (*Editor).searchSelection},
+		{"file_picker", "Choose a file of the project to open", func(e *Editor) { e.pickFileFrom(true) }},
+		{"file_picker_in_current_directory", "Choose a file below the working directory to open", func(e *Editor) { e.pickFileFrom(false) }},
 		{"command_mode", "Type a command", (*Editor).promptCommand},
 		{"suspend", "Suspend the editor", func(e *Editor) { e.suspend = true }},
 

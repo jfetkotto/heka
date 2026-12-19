@@ -1,0 +1,80 @@
+package ui
+
+import (
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jfetkotto/heka/internal/config"
+	"github.com/jfetkotto/heka/internal/term"
+)
+
+func TestDrawPicker(t *testing.T) {
+	ed := open(t, "x\n")
+	if err := os.Mkdir("directory", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("directory/with_a_name.go", []byte("package a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := term.NewScreen(30, 8)
+	draw(s, ed, plainLook)
+	keys(t, ed, "space", "f")
+	ready := func() {
+		for done := false; !done; {
+			select {
+			case m := <-ed.Messages():
+				ed.Handle(m)
+			case <-time.After(200 * time.Millisecond):
+				_, _, loading := ed.Picker().Counts()
+				done = !loading
+			}
+		}
+	}
+	ready()
+	keys(t, ed, "e")
+	draw(s, ed, plainLook)
+	check(t, s, `
+┌─ Files ────────────────────┐
+│ e                      2/2 │
+├────────────────────────────┤
+│ file                       │
+│ directory/with_a_name.go   │
+│                            │
+└────────────────────────────┘
+`)
+	if c := s.Cursor(); c.X != 3 || c.Y != 1 {
+		t.Errorf("the cursor is at %d, %d", c.X, c.Y)
+	}
+
+	s = term.NewScreen(20, 8)
+	keys(t, ed, "down")
+	draw(s, ed, plainLook)
+	if row := strings.Split(s.String(), "\n")[4]; row != "│ …/with_a_name.go │" {
+		t.Errorf("a long path is %q", row)
+	}
+
+	s = term.NewScreen(90, 8)
+	draw(s, ed, plainLook)
+	ready()
+	draw(s, ed, plainLook)
+	if row := strings.Split(s.String(), "\n")[1]; !strings.Contains(row, "│   1 package a ") {
+		t.Errorf("the preview is %q", row)
+	}
+
+	for w := range 100 {
+		for h := range 9 {
+			draw(term.NewScreen(w, h), ed, plainLook)
+		}
+	}
+}
+
+// In every theme it has to show what is chosen.
+func TestPickedShows(t *testing.T) {
+	for _, name := range config.Themes("") {
+		if l := lookOf("", name); l.picked == l.text || l.picked.Bg == l.text.Bg && l.picked.Attrs&term.Reverse == 0 {
+			t.Errorf("%s: the chosen row looks like the others", name)
+		}
+	}
+}

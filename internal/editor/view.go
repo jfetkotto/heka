@@ -16,6 +16,9 @@ type View struct {
 	// columns are for line numbers.
 	X, Y, W, H, Gutter int
 
+	// Preview is set if it is only to look at, and has no cursor.
+	Preview bool
+
 	// The line and display column in its corner, and how many of each fit.
 	top, left     int
 	height, width int

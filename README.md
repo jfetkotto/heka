@@ -40,6 +40,25 @@ an entry such as a field or a case, `c` for a comment and `T` for a test. `mi`
 and `ma` also take `w` and `W` for a word, `p` for a paragraph, any bracket or
 quote, and `m` for the nearest pair.
 
+## Finding files
+
+`space f` lists the files of the project: the git repository that heka was
+started in, without what git ignores, or the directory if it is in none.
+`space F` lists those below the working directory only.
+
+| Key | |
+|---|---|
+| `up` `down`, `ctrl-p` `ctrl-n`, `tab` | choose |
+| `pageup` `pagedown`, `ctrl-b` `ctrl-f` | choose, a page at a time |
+| `enter` | open |
+| `ctrl-s` `ctrl-v` | open in a split, below or beside |
+| `esc` | leave |
+
+What is typed need not be all of a name: `edgo` finds `editor.go`. Several words
+can come in any order, and a capital only finds a capital. `'word` has to be
+there as it is, `^word` at the start, `word$` at the end, and `!word` not at
+all.
+
 ## What is kept between sessions
 
 A file opens where the cursor last was in it, and its undo history is still
