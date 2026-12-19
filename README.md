@@ -105,6 +105,17 @@ Marks are kept for the next session, jumps are not.
 Lines with a mark show it left of their number, in the style `ui.gutter.mark` of
 the theme, or else `ui.virtual.jump-label`.
 
+## Going back in time
+
+`u` undoes and `U` does it again. A change made after undoing starts a new
+branch beside what was undone, so nothing is ever lost: `alt-u` and `alt-U` go
+through every state in the order they were made, whichever branch they are on.
+
+`space u` lists all of them, the latest first, with their branches beside them,
+what each changed, how long ago, and which is in the file. Next to the list is
+what going to the chosen one would change. Typing finds states by the text that
+they added or removed. `enter` goes there, and `esc` changes nothing.
+
 ## Finding commands
 
 `space ?` lists every command with what it does and its keys, and `enter` runs

@@ -28,6 +28,7 @@ type Picker struct {
 
 	items   []string
 	details []string // more about each item, which is not searched, or nil
+	graph   []string // how the items hang together, or nil
 	pattern picker.Pattern
 	matches []int // indexes of items, the best first
 	chosen  int   // of the matches
@@ -47,7 +48,9 @@ type Picker struct {
 	source func(item int) (*Document, string)
 	// reveal returns what to show and select in a document for an item. It is
 	// nil if that is the start.
-	reveal   func(d *Document, item int) edit.Range
+	reveal func(d *Document, item int) edit.Range
+	// diff returns a difference to show for an item, in place of a document.
+	diff     func(item int) []DiffLine
 	search   *searching          // set if the items are found by what is typed
 	cancel   context.CancelFunc  // stops the search for items, or nil
 	previews map[string]*Preview // by path
@@ -97,6 +100,9 @@ func (p *Picker) Rows() (rows []Row, chosen int) {
 		if p.details != nil {
 			r.Detail = p.details[i]
 		}
+		if p.graph != nil && p.prompt.line == "" { // or the rows would not join up
+			r.Graph = p.graph[i]
+		}
 		if p.search != nil {
 			for at := p.search.hits[i].From; at < p.search.hits[i].To; at++ {
 				r.Places = append(r.Places, at)
@@ -112,7 +118,8 @@ func (p *Picker) Rows() (rows []Row, chosen int) {
 // Row is an item, and what else there is to say of it.
 type Row struct {
 	Item, Detail string
-	Places       []int // the offsets in Item of what was typed
+	Graph        string // goes before the item
+	Places       []int  // the offsets in Item of what was typed
 }
 
 // rows returns how many items there is room for.
@@ -127,13 +134,15 @@ func (p *Picker) item() (index int, ok bool) {
 }
 
 // hasPreview reports whether there is room for a preview, and use.
-func (p *Picker) hasPreview() bool { return p.source != nil && p.W >= minPreviewWidth }
+func (p *Picker) hasPreview() bool {
+	return (p.source != nil || p.diff != nil) && p.W >= minPreviewWidth
+}
 
 // Preview returns a view of the chosen item, or else why there is none. Both
 // are empty while it is on its way.
 func (p *Picker) Preview() (v *View, note string) {
 	item, ok := p.item()
-	if !ok || !p.hasPreview() {
+	if !ok || !p.hasPreview() || p.source == nil {
 		return nil, ""
 	}
 	d, path := p.source(item)
@@ -160,6 +169,16 @@ func (p *Picker) Preview() (v *View, note string) {
 		v.top = max(d.text.Line(r.From())-v.height/2, 0)
 	}
 	return v, ""
+}
+
+// Diff returns the difference to show for the chosen item. ok is false if what
+// there is to show is not that.
+func (p *Picker) Diff() (lines []DiffLine, ok bool) {
+	item, ok := p.item()
+	if !ok || !p.hasPreview() || p.diff == nil {
+		return nil, false
+	}
+	return p.diff(item), true
 }
 
 // place gives it its place on a screen of w by h.
@@ -378,7 +397,7 @@ func (e *Editor) settlePicker() {
 	}
 	p.place(e.w, e.h)
 	item, ok := p.item()
-	if !ok || p.fetching || !p.hasPreview() {
+	if !ok || p.fetching || !p.hasPreview() || p.source == nil {
 		return // one at a time: going through the list must not read it all
 	}
 	have, path := p.source(item)

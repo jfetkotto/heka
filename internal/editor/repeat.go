@@ -49,7 +49,7 @@ const maxPlayed = 200_000
 // that one would make again elsewhere.
 var notRepeated = map[string]bool{
 	"undo": true, "redo": true, "earlier": true, "later": true, "command_mode": true,
-	"file_picker": true, "file_picker_in_current_directory": true, "buffer_picker": true, "recent_files": true, "global_search": true, "jump_picker": true, "mark_picker": true,
+	"file_picker": true, "file_picker_in_current_directory": true, "buffer_picker": true, "recent_files": true, "undo_picker": true, "global_search": true, "jump_picker": true, "mark_picker": true,
 	"repeat_change": true, "replay_macro": true, "record_macro": true,
 }
 

@@ -172,19 +172,28 @@ func (h *History) jump(to int) (t Transaction, ok bool) {
 			meet = h.rev(meet).parent
 		}
 	}
-	step := func(s Transaction) {
-		if ok {
-			s.Changes = t.Changes.Compose(s.Changes)
-		}
-		t, ok = s, true
-	}
+	var steps []ChangeSet
 	for h.at != meet {
-		step(h.up())
+		t = h.up()
+		steps = append(steps, t.Changes)
 	}
 	for i := len(path) - 1; i >= 0; i-- {
-		step(h.down(path[i]))
+		t = h.down(path[i])
+		steps = append(steps, t.Changes)
 	}
+	t.Changes = composeAll(steps)
 	return t, true
+}
+
+// composeAll returns the change that does all of them in order. Composing takes
+// as long as both changes are large, so it is done in halves: adding one at a
+// time to the rest would be slow for a long history.
+func composeAll(all []ChangeSet) ChangeSet {
+	if len(all) == 1 {
+		return all[0]
+	}
+	half := len(all) / 2
+	return composeAll(all[:half]).Compose(composeAll(all[half:]))
 }
 
 // MarkSaved notes that the document is on disk as it is now.
@@ -208,6 +217,42 @@ func (h *History) GotoSaved() (t Transaction, ok bool) { return h.jump(h.saved) 
 // At returns the number of the revision in effect, which stays the same as
 // others are added.
 func (h *History) At() int { return h.at }
+
+// Saved returns the number of the revision that was last saved.
+func (h *History) Saved() int { return h.saved }
+
+// Revision is what there is to know of a revision from outside.
+type Revision struct {
+	Parent int
+	Time   time.Time // when it was last added to
+	// Removed and Added are what it replaced by what, at the first place that
+	// it changed. Places is how many of those there are.
+	Removed, Added string
+	Places         int
+}
+
+// Revision returns revision n, from 1 to Len.
+func (h *History) Revision(n int) Revision {
+	r := h.rev(n)
+	out := Revision{Parent: r.parent, Time: r.time}
+	for c := range r.redo.Changes() {
+		if out.Places == 0 {
+			out.Added = c.Text
+		}
+		out.Places++
+	}
+	for c := range r.undo.Changes() {
+		out.Removed = c.Text
+		break
+	}
+	return out
+}
+
+// To returns what Goto would, without going there.
+func (h *History) To(n int) (t Transaction, ok bool) {
+	s := h.Snapshot()
+	return s.Goto(n)
+}
 
 // Len returns the number of revisions.
 func (h *History) Len() int { return len(h.revs) }
