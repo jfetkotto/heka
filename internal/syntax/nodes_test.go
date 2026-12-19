@@ -82,7 +82,7 @@ func TestNodes(t *testing.T) {
 	if a, b, ok := tree.Sibling(from, to, true); !ok || src[a:b] != "1" {
 		t.Errorf("previous is %q %v", src[a:b], ok)
 	}
-	from, to = at("{")
+	from, _ = at("{")
 	if m, ok := tree.Match(from); !ok || src[m] != '}' {
 		t.Errorf("the match is at %d, %v", m, ok)
 	}
