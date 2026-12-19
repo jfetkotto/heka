@@ -133,6 +133,21 @@ func TestStatusOnOwnBackground(t *testing.T) {
 	}
 }
 
+// Sections of one background have nothing between them, and no separator for
+// components either.
+func TestStatusSectionsAlike(t *testing.T) {
+	ed := open(t, "a\n")
+	l := statusLook(t, "", func(l *config.Statusline) {
+		arrows(l)
+		l.A = []config.Component{"mode", "lines"}
+	})
+	s := term.NewScreen(50, 4)
+	draw(s, ed, l)
+	if got, want := strings.Join(strings.Fields(strings.Split(s.String(), "\n")[2]), " "), "NOR ) 2 lines tabs file lf 2 lines 1:1"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 // Every component that can be set has to be one that can be drawn.
 func TestComponents(t *testing.T) {
 	ed := open(t, "a\n")

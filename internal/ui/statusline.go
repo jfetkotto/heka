@@ -104,6 +104,8 @@ type piece struct {
 	style term.Style
 	// filled is set for a separator that leads from one colour to another.
 	filled bool
+	// thin is set for a separator within a section.
+	thin bool
 	// mode is set for what only the view in use shows.
 	mode bool
 }
@@ -122,11 +124,11 @@ func (l *look) pieces(ed *editor.Editor, v *editor.View, sections []section, inn
 		filled, thin = l.statusline.SectionSeparators.Right, l.statusline.ComponentSeparators.Right
 	}
 	var out []piece
-	// between adds the separator between two styles. The shape is always that
-	// of the one nearer to the end of the line.
+	// between adds the separator between two sections. The shape is always
+	// that of the one nearer to the end of the line. It would not show if both
+	// have one background, and the thin one is for what is in one section.
 	between := func(a, b term.Style) {
 		if a.Bg == b.Bg {
-			out = append(out, piece{text: thin, style: l.separatorOn(a, b)})
 			return
 		}
 		if right {
@@ -141,37 +143,36 @@ func (l *look) pieces(ed *editor.Editor, v *editor.View, sections []section, inn
 	}
 	var last *term.Style
 	for i := range sections {
-		style := sections[i].style
+		style, first := sections[i].style, true
 		for _, c := range sections[i].show {
 			s := components[c](ed, v)
 			if s == "" {
 				continue
 			}
 			switch {
+			case !first:
+				out = append(out, piece{text: thin, style: l.separatorOn(style), thin: true})
 			case last != nil:
 				between(*last, style)
-			case right && style.Bg != inner.Bg:
+			case right:
 				between(inner, style)
 			}
 			out = append(out, piece{text: " " + s + " ", style: style, mode: c == "mode"})
-			last = &style
+			last, first = &style, false
 		}
 	}
-	if last != nil && !right && last.Bg != inner.Bg {
+	if last != nil && !right {
 		between(*last, inner)
 	}
 	return out
 }
 
-// separatorOn returns the style of a thin separator between two parts with one
-// background.
-func (l *look) separatorOn(a, b term.Style) term.Style {
-	if a == b && a.Bg != l.status.Bg {
-		return a // the style for separators is made for the line itself
+// separatorOn returns the style of a thin separator in a section.
+func (l *look) separatorOn(section term.Style) term.Style {
+	if section.Bg != l.status.Bg {
+		return section // the style for separators is made for the line itself
 	}
-	s := l.statusSeparator
-	s.Bg = a.Bg
-	return s
+	return l.statusSeparator
 }
 
 func widthOf(pieces []piece) int {
@@ -211,7 +212,7 @@ func drawStatus(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		for _, side := range [][]piece{left, right} {
 			for i := range side {
 				p := &side[i]
-				afterMode := i > 0 && side[i-1].mode
+				afterMode := p.thin && i > 0 && side[i-1].mode
 				if p.style = fill; p.mode || p.filled || afterMode {
 					p.text = strings.Repeat(" ", text.Width(p.text))
 				}
