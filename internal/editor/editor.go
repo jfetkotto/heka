@@ -75,14 +75,15 @@ type Editor struct {
 	options  Options
 	storeBad bool // whether it was said that keeping state fails
 
-	servers    servers
-	asking     asking
-	hover      *Hover      // or nil
-	completion *Completion // or nil
-	signature  signature
-	fill       *fill  // the snippet being filled in, or nil
-	home       string // the project that a file is opened from, or ""
-	messages   chan Message
+	servers      servers
+	asking       asking
+	hover        *Hover      // or nil
+	completion   *Completion // or nil
+	notFormatted error       // why the last file that was written is not
+	signature    signature
+	fill         *fill  // the snippet being filled in, or nil
+	home         string // the project that a file is opened from, or ""
+	messages     chan Message
 
 	now     func() time.Time
 	quit    bool
@@ -103,6 +104,8 @@ type Options struct {
 	KeyHints bool
 	// Tabs is when the open documents show above the views.
 	Tabs ShowTabs
+	// Languages are the settings for each, by name.
+	Languages map[string]LanguageOptions
 	// Servers are the language servers there are.
 	Servers []lsp.Server
 	// Completion is when to help with what is being typed.
@@ -125,6 +128,16 @@ type CompletionOptions struct {
 	SignatureHelp bool
 	// Snippets has those of the user in the menu.
 	Snippets bool
+}
+
+// LanguageOptions is what to do with the files of a language.
+type LanguageOptions struct {
+	// FormatOnSave lays out the text when it is written, and OrganiseImports
+	// adds and removes imports as needed.
+	FormatOnSave, OrganiseImports bool
+	// Formatter is a program to lay it out with, and its arguments. Without one
+	// it is the language server.
+	Formatter []string
 }
 
 // Settings are the user's, in files.
@@ -198,13 +211,28 @@ func (e *Editor) Open(path string) error {
 	e.parse(d)
 	d.home = e.home
 	e.attach(d)
+	e.sayOpened(d)
+	return nil
+}
+
+// openBehind opens a file without going to it. It is for the caller to know that
+// it is not open already.
+func (e *Editor) openBehind(d *Document, home string) {
+	e.docs = append(e.docs, d)
+	e.restore(d)
+	e.findPlaces(d)
+	e.parse(d)
+	d.home = home
+	e.attach(d)
+}
+
+func (e *Editor) sayOpened(d *Document) {
 	switch {
 	case d.unsaved > 0 || d.found.Elsewhere:
 		e.sayFound(d)
 	case !d.disk.exists:
 		e.say("%s is a new file", d.Name())
 	}
-	return nil
 }
 
 // show puts a document in the view, where it was when last seen.

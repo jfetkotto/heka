@@ -63,7 +63,7 @@ func TestUpdateLanguages(t *testing.T) {
 		t.Fatal(err)
 	}
 	u, err := Update(dir, "languages.toml")
-	if err != nil || len(u.Added) != 7 || len(u.Unknown) > 0 || u.Invalid != nil {
+	if err != nil || len(u.Added) != 12 || len(u.Unknown) > 0 || u.Invalid != nil {
 		t.Errorf("there is %+v, %v", u, err)
 	}
 	l, err := LoadLanguages(dir)

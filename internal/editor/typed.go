@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -61,6 +62,8 @@ func init() {
 			e.show(d)
 			return nil
 		}},
+		{[]string{"format", "fmt"}, "Lay out the text as the language has it", false, func(e *Editor, _ string, _ bool) error { return e.format(e.view.doc, formatLimit) }},
+		{[]string{"organise-imports", "organize-imports"}, "Add the imports that are missing, and remove those not used", false, func(e *Editor, _ string, _ bool) error { return e.organiseImports(e.view.doc, formatLimit) }},
 		{[]string{"reload", "rl"}, "Read the file again, as a change that can be undone", true, (*Editor).reload},
 		{[]string{"theme"}, "Choose a theme: tab goes through them, and shows each", false, func(e *Editor, arg string, _ bool) error {
 			themes := e.options.Themes
@@ -302,6 +305,7 @@ func (e *Editor) write(arg string, force bool) error {
 }
 
 func (e *Editor) save(d *Document, force bool) error {
+	e.notFormatted = e.formatForSave(d) // which is no reason to lose the text
 	e.tidy(d)
 	err := d.save(force)
 	if errors.Is(err, errChanged) {
@@ -312,21 +316,22 @@ func (e *Editor) save(d *Document, force bool) error {
 	}
 	d.tellSaved()
 	e.keep(d)
-	e.say("%s written, %d lines", d.Name(), lastLine(d.text)+1)
+	e.say("%s written, %d lines%s", d.Name(), lastLine(d.text)+1, e.butNotFormatted())
 	return nil
 }
 
 func (e *Editor) writeAll(force bool) error {
-	n := 0
+	n, not := 0, ""
 	for _, d := range e.docs {
 		if d.Modified() {
 			if err := e.save(d, force); err != nil {
 				return fmt.Errorf("%s: %w", d.Name(), err)
 			}
 			n++
+			not = cmp.Or(not, e.butNotFormatted())
 		}
 	}
-	e.say("%d file(s) written", n)
+	e.say("%d file(s) written%s", n, not)
 	return nil
 }
 

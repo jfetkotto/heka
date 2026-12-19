@@ -28,6 +28,8 @@ type Diagnostic struct {
 	Code        string // the server's name for this kind, or ""
 	Unnecessary bool   // such as what is not used
 	Deprecated  bool
+	// Raw is all of it, to ask the server what can be done about it.
+	Raw json.RawMessage
 }
 
 // Diagnostics is all that a server has found in a file. It takes the place of
@@ -43,15 +45,9 @@ type Diagnostics struct {
 // ParseDiagnostics reads what textDocument/publishDiagnostics comes with.
 func ParseDiagnostics(data json.RawMessage) (Diagnostics, error) {
 	var p struct {
-		URI         string `json:"uri"`
-		Version     *int   `json:"version"`
-		Diagnostics []struct {
-			Range    Range           `json:"range"`
-			Severity Severity        `json:"severity"`
-			Message  string          `json:"message"`
-			Code     json.RawMessage `json:"code"` // a string or a number
-			Tags     []int           `json:"tags"`
-		} `json:"diagnostics"`
+		URI         string            `json:"uri"`
+		Version     *int              `json:"version"`
+		Diagnostics []json.RawMessage `json:"diagnostics"`
 	}
 	if err := json.Unmarshal(data, &p); err != nil {
 		return Diagnostics{}, err
@@ -61,8 +57,18 @@ func ParseDiagnostics(data json.RawMessage) (Diagnostics, error) {
 		return Diagnostics{}, fmt.Errorf("it is not about a file but about %s", p.URI)
 	}
 	out := Diagnostics{Path: path, Version: p.Version}
-	for _, d := range p.Diagnostics {
-		o := Diagnostic{Range: d.Range, Severity: d.Severity, Message: strings.TrimSpace(d.Message)}
+	for _, raw := range p.Diagnostics {
+		var d struct {
+			Range    Range           `json:"range"`
+			Severity Severity        `json:"severity"`
+			Message  string          `json:"message"`
+			Code     json.RawMessage `json:"code"` // a string or a number
+			Tags     []int           `json:"tags"`
+		}
+		if err := json.Unmarshal(raw, &d); err != nil {
+			return Diagnostics{}, err
+		}
+		o := Diagnostic{Range: d.Range, Severity: d.Severity, Message: strings.TrimSpace(d.Message), Raw: raw}
 		if o.Severity < Error || o.Severity > Hint {
 			o.Severity = Error // it can be left out, and is best not missed then
 		}
