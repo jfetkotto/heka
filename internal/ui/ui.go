@@ -33,6 +33,8 @@ func Run(paths []string) (err error) {
 		langs, err = config.LoadLanguages(dir)
 		cfgErr = errors.Join(cfgErr, err)
 	}
+	snippets, err := loadSnippets(dir)
+	cfgErr = errors.Join(cfgErr, err)
 	themes := &themes{dir: dir, editor: cfg.Editor}
 	if err := themes.Use(cfg.Theme); err != nil {
 		cfgErr = errors.Join(cfgErr, err)
@@ -66,7 +68,7 @@ func Run(paths []string) (err error) {
 		}
 	}()
 
-	ed = editor.New(t.Clipboard(), store, settings{themes}.options(cfg.Editor, langs))
+	ed = editor.New(t.Clipboard(), store, settings{themes}.options(cfg.Editor, langs, snippets))
 	// Whatever else ends this, a panic included, must not lose changes.
 	defer func() {
 		if ed.Quit() {

@@ -44,6 +44,7 @@ type look struct {
 	modes                     map[editor.Mode]statusColours
 	message, err, prompt      term.Style
 	menu, menuChosen          term.Style
+	active                    term.Style // the parameter being typed
 	border                    term.Style // of what opens over the text
 	picked, match             term.Style // in a picker
 	mark                      term.Style // in the gutter
@@ -121,6 +122,12 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 	}
 	l.message, l.err, l.prompt = l.text, over("error"), over("ui.prompt")
 	l.menu = over("ui.menu")
+	l.active = l.text
+	if st, ok := t.Find("special"); ok {
+		l.active.Fg = cmp.Or(st.Fg, l.text.Fg)
+	}
+	l.active.Attrs |= term.Bold
+	l.active.Underline = term.LineUnderline
 	l.menuChosen = t.Style("ui.menu.selected").Over(l.menu)
 	if l.menuChosen == l.menu || l.menu.Attrs&term.Reverse != 0 {
 		l.menuChosen.Attrs ^= term.Reverse // or it could not be told apart
@@ -271,6 +278,12 @@ func draw(s *term.Screen, ed *editor.Editor, l *look) {
 	}
 	if typed, hints := ed.Hints(); len(hints) > 0 {
 		drawHints(s, l, typed, hints, h-2, w) // the last rows have the status and what is typed
+	}
+	if h := ed.Signature(); h != nil {
+		drawHover(s, l, h)
+	}
+	if c := ed.Completion(); c != nil {
+		drawCompletion(s, l, c)
 	}
 	if h := ed.Hover(); h != nil {
 		drawHover(s, l, h)

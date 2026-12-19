@@ -17,6 +17,7 @@ type input struct {
 	key    term.KeyEvent
 	paste  string
 	pasted bool
+	accept *accepted // what was chosen from the menu, or nil
 }
 
 type repeats struct {
@@ -62,6 +63,17 @@ func (e *Editor) HandleKey(k term.KeyEvent) { e.handle(input{key: k}) }
 func (e *Editor) HandlePaste(s string) { e.handle(input{paste: s, pasted: true}) }
 
 func (e *Editor) handle(in input) {
+	if !in.pasted && in.accept == nil {
+		a, done := e.menuKey(in.key)
+		if a != nil {
+			e.handle(input{accept: a})
+		}
+		if done {
+			return
+		}
+	}
+	d, version := e.view.doc, e.view.doc.version
+	defer func() { e.typedAhead(in, d, version) }()
 	if e.repeats.recording != 0 {
 		e.repeats.recorded = append(e.repeats.recorded, in)
 	}
@@ -91,7 +103,12 @@ func (e *Editor) do(in input) {
 }
 
 func (e *Editor) take(in input) {
-	if in.pasted {
+	if in.accept != nil {
+		if e.mode == Insert {
+			e.accept(in.accept)
+			e.settle()
+		}
+	} else if in.pasted {
 		e.pasted(in.paste)
 	} else {
 		e.key(in.key)

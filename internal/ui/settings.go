@@ -11,6 +11,7 @@ import (
 	"github.com/jfetkotto/heka/internal/config"
 	"github.com/jfetkotto/heka/internal/editor"
 	"github.com/jfetkotto/heka/internal/lsp"
+	"github.com/jfetkotto/heka/internal/snippet"
 	"github.com/jfetkotto/heka/internal/syntax"
 )
 
@@ -18,7 +19,7 @@ import (
 type settings struct{ themes *themes }
 
 // options returns what the editor has to know of the settings.
-func (s settings) options(c config.Editor, l config.Languages) editor.Options {
+func (s settings) options(c config.Editor, l config.Languages, snippets []snippet.Entry) editor.Options {
 	return editor.Options{
 		RestorePosition: c.RestorePosition,
 		PersistentUndo:  c.PersistentUndo,
@@ -29,10 +30,27 @@ func (s settings) options(c config.Editor, l config.Languages) editor.Options {
 			config.BufferlineAlways:   editor.TabsAlways,
 			config.BufferlineMultiple: editor.TabsMultiple,
 		}[c.Bufferline.Show],
-		Servers:  servers(l),
-		Themes:   s.themes,
-		Settings: s,
+		Servers:    servers(l),
+		Completion: editor.CompletionOptions(c.Completion),
+		Snippets:   snippets,
+		Themes:     s.themes,
+		Settings:   s,
 	}
+}
+
+// loadSnippets reads the snippets of the user. Their files have the names that
+// VS Code has for languages, which are not all ours.
+func loadSnippets(dir string) ([]snippet.Entry, error) {
+	if dir == "" {
+		return nil, nil
+	}
+	list, err := snippet.Load(filepath.Join(dir, "snippets"))
+	for i, s := range list {
+		if l := syntax.Lookup(s.Language); l != nil {
+			list[i].Language = l.Name
+		}
+	}
+	return list, err
 }
 
 // servers returns the language servers to use, always in the same order.
@@ -76,10 +94,14 @@ func (s settings) Reload() (editor.Options, error) {
 	if err != nil {
 		return editor.Options{}, err
 	}
+	snippets, err := loadSnippets(s.themes.dir)
+	if err != nil {
+		return editor.Options{}, err
+	}
 	next := &themes{dir: s.themes.dir, editor: cfg.Editor}
 	if err := next.Use(cfg.Theme); err != nil {
 		return editor.Options{}, err
 	}
 	*s.themes = *next
-	return s.options(cfg.Editor, langs), nil
+	return s.options(cfg.Editor, langs, snippets), nil
 }

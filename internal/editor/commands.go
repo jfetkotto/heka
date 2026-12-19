@@ -132,6 +132,7 @@ func init() {
 		{"normal_mode", "Go to normal mode", func(e *Editor) {
 			if e.mode == Insert {
 				e.endWord()
+				e.endFill()
 			}
 			e.mode = Normal
 		}},
@@ -282,7 +283,13 @@ func init() {
 		{"suspend", "Suspend the editor", func(e *Editor) { e.suspend = true }},
 
 		{"insert_newline", "Insert a line end", (*Editor).insertNewline},
-		{"insert_tab", "Insert a level of indentation", func(e *Editor) { e.insertText(e.view.doc.indent) }},
+		{"insert_tab", "Go to the next stop of a snippet, or insert a level of indentation", func(e *Editor) {
+			if !e.nextStop(1) {
+				e.insertText(e.view.doc.indent)
+			}
+		}},
+		{"prev_snippet_stop", "Go back to the previous stop of a snippet", func(e *Editor) { e.nextStop(-1) }},
+		{"completion", "Show what the word at the cursor can become", func(e *Editor) { e.complete("", true) }},
 		{"insert_register", "Insert the contents of a register", func(e *Editor) {
 			e.onChar = func(c rune) {
 				if values := e.registers.read(c); len(values) > 0 {

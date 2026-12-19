@@ -123,6 +123,8 @@ func (s *server) handle(ctx context.Context, conn *jsonrpc2.Conn, r *jsonrpc2.Re
 			caps[name+"Provider"] = true
 		}
 		caps["implementationProvider"] = false
+		caps["completionProvider"] = map[string]any{"triggerCharacters": []string{"."}, "resolveProvider": true}
+		caps["signatureHelpProvider"] = map[string]any{"triggerCharacters": []string{"(", ","}}
 		if s.modes["utf8"] {
 			caps["positionEncoding"] = "utf-8"
 		}

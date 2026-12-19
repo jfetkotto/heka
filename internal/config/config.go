@@ -40,6 +40,7 @@ type Editor struct {
 	Rulers       Rulers       `toml:"rulers"`
 	VisibleTabs  VisibleTabs  `toml:"visible-tabs"`
 	Diagnostics  Diagnostics  `toml:"diagnostics"`
+	Completion   Completion   `toml:"completion"`
 }
 
 // CursorShape has the shape of the cursor in each mode.
@@ -88,6 +89,7 @@ func Default() Config {
 			Rulers:       Rulers{Columns: []int{80}, Symbol: "│"},
 			VisibleTabs:  VisibleTabs{Symbol: "→"},
 			Diagnostics:  Diagnostics{Gutter: true, Underline: true, Message: true, Error: "●", Warning: "●", Info: "●", Hint: "●"},
+			Completion:   Completion{Auto: true, Length: 2, Documentation: true, SignatureHelp: true, Snippets: true},
 		},
 	}
 }

@@ -41,6 +41,15 @@ type Diagnostics struct {
 	Hint    string `toml:"hint"`
 }
 
+// Completion is when to help with what is being typed.
+type Completion struct {
+	Auto          bool `toml:"auto"`
+	Length        int  `toml:"length"`
+	Documentation bool `toml:"documentation"`
+	SignatureHelp bool `toml:"signature-help"`
+	Snippets      bool `toml:"snippets"`
+}
+
 // check returns an error for a symbol that does not fit in one cell, as
 // everything after it on the screen would move, and for a ruler that is
 // nowhere.
@@ -64,6 +73,9 @@ func (e *Editor) check() error {
 		if n < 1 {
 			return fmt.Errorf("editor.rulers.columns: there is no column %d", n)
 		}
+	}
+	if e.Completion.Length < 1 {
+		return fmt.Errorf("editor.completion.length: %d is too little, it takes 1 at least", e.Completion.Length)
 	}
 	return e.Statusline.check()
 }

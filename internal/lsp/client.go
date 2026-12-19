@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -258,6 +259,15 @@ func (c *Client) Notify(method string, params any) {
 // has among its capabilities. As with Encoding, Ready has to be called first.
 func (c *Client) Provides(name string) bool { return c.caps.provides[name] }
 
+// Triggers reports whether a character is one to ask for something at, such as a
+// dot for completionProvider.
+func (c *Client) Triggers(name, char string) bool {
+	return slices.Contains(c.caps.options[name].Triggers, char)
+}
+
+// Resolves reports whether there is more to ask about each thing in a reply.
+func (c *Client) Resolves(name string) bool { return c.caps.options[name].Resolve }
+
 // Encoding returns what the characters of positions are.
 func (c *Client) Encoding() Encoding { return c.caps.encoding }
 
@@ -313,6 +323,18 @@ func (c *Client) initialize() {
 				"publishDiagnostics": map[string]any{
 					"versionSupport": true,
 					"tagSupport":     map[string]any{"valueSet": []int{1, 2}},
+				},
+				"completion": map[string]any{
+					"contextSupport": true,
+					// Only these can come later. What to put in, and edits
+					// elsewhere, cannot: they are needed at once.
+					"completionItem": map[string]any{
+						"snippetSupport": true, "preselectSupport": true, "documentationFormat": []string{"markdown", "plaintext"},
+						"resolveSupport": map[string]any{"properties": []string{"documentation", "detail"}},
+					},
+				},
+				"signatureHelp": map[string]any{
+					"signatureInformation": map[string]any{"activeParameterSupport": true, "parameterInformation": map[string]any{"labelOffsetSupport": true}},
 				},
 				"hover":          map[string]any{"contentFormat": []string{"markdown", "plaintext"}},
 				"documentSymbol": map[string]any{"hierarchicalDocumentSymbolSupport": true},
