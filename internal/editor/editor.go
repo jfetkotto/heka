@@ -120,6 +120,9 @@ func New(clip Clipboard, store *state.Store, options Options) *Editor {
 	e.view = &View{doc: d}
 	e.splits = &split{view: e.view}
 	e.views = e.splits.views()
+	if store != nil {
+		e.loadMarks()
+	}
 	return e
 }
 

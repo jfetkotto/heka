@@ -6,20 +6,25 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/state"
 )
 
 // place is somewhere to go back to. While its document is open it moves with
 // what it is on. After that it has the file, and what was on the line, as the
 // file can be another by the time it is opened again.
 type place struct {
-	at   edit.Range
-	doc  *Document // or nil
-	path string    // the rest is only set without doc
-	line int
-	text string
+	at     edit.Range
+	doc    *Document // or nil
+	path   string    // the rest is only set without doc
+	line   int
+	col    int       // in bytes
+	text   string    // or "" if it is not known
+	set    time.Time // for a mark, when that was
+	unkept bool      // set for a mark that is not kept for the next session
 }
 
 // maxJumps is how many places a view remembers.
@@ -76,7 +81,7 @@ func (p *place) row() int {
 	if p.doc == nil {
 		return p.line
 	}
-	return p.doc.text.Line(p.at.From())
+	return p.doc.text.Line(p.at.Cursor(p.doc.text))
 }
 
 // in returns where the place is in a document that was read again.
@@ -84,15 +89,35 @@ func (p *place) in(d *Document) edit.Range {
 	if p.doc != nil {
 		return p.at
 	}
-	n := d.text.Len()
-	if p.at.To() <= n && lineText(d, d.text.Line(p.at.From())) == p.text {
-		return p.at
-	}
-	return edit.Point(d.text.LineStart(min(p.line, lastLine(d.text))))
+	t := d.text
+	line := p.findLine(d)
+	at := min(t.LineStart(line)+p.col, t.LineEnd(line))
+	return edit.Point(t.PrevGrapheme(t.NextGrapheme(at))) // the line can be another
 }
 
+// findLine returns the line with the text that it was on, which can have moved
+// if something else changed the file. Of several it is the nearest. If there
+// is none, the number is all there is to go by.
+func (p *place) findLine(d *Document) int {
+	last := lastLine(d.text)
+	if strings.TrimSpace(p.text) != "" {
+		const far = 2000 // lines, as each has to be looked at
+		for by := range far {
+			for _, line := range []int{p.line - by, p.line + by} {
+				if line >= 0 && line <= last && lineText(d, line) == p.text {
+					return line
+				}
+			}
+		}
+	}
+	return min(p.line, last)
+}
+
+// lineText returns a line, or as much of it as tells it from others.
 func lineText(d *Document, line int) string {
-	return d.text.Text(d.text.LineStart(line), d.text.LineEnd(line))
+	const enough = 400
+	start := d.text.LineStart(line)
+	return strings.ToValidUTF8(d.text.Text(start, min(d.text.LineEnd(line), start+enough)), "")
 }
 
 // String returns it as it is listed.
@@ -102,9 +127,6 @@ func (p *place) String() string {
 		name, line = p.doc.Name(), lineText(p.doc, p.row())
 	} else {
 		name = (&Document{path: p.path}).Name()
-	}
-	if len(line) > 400 {
-		line = strings.ToValidUTF8(line[:400], "") // more cannot be seen
 	}
 	return fmt.Sprintf("%s:%d  %s", name, p.row()+1, strings.ReplaceAll(strings.TrimSpace(line), "\t", " "))
 }
@@ -153,10 +175,17 @@ func (e *Editor) leavePlaces(d *Document) {
 	}
 	e.places(func(p *place) {
 		if p.doc == d {
-			p.line = p.row()
-			p.text, p.path, p.doc = lineText(d, p.line), d.path, nil
+			p.leave()
 		}
 	})
+}
+
+// leave makes it do without its document.
+func (p *place) leave() {
+	d := p.doc
+	p.line = p.row()
+	p.col = p.at.Cursor(d.text) - d.text.LineStart(p.line)
+	p.text, p.path, p.doc = lineText(d, p.line), d.path, nil
 }
 
 // findPlaces gives a document that was opened the places that are in it.
@@ -251,8 +280,69 @@ func (e *Editor) setMark(name rune) {
 		e.fail(errors.New("a mark is a character that can be seen"))
 		return
 	}
-	e.marks[name] = e.here()
+	if e.marks[name] != nil {
+		e.removeMark(name) // it may be kept where the new one is not
+	}
+	p := e.here()
+	p.set = e.now()
+	e.marks[name] = p
+	m, ok := e.keptMark(name, p)
+	if ok {
+		e.store.SetMark(m)
+	}
+	p.unkept = !ok
 	e.say("marked as %c", name)
+}
+
+// keptMark returns a mark as it is kept for the next session. ok is false if it
+// is not to be.
+func (e *Editor) keptMark(name rune, p *place) (m state.Mark, ok bool) {
+	q := *p
+	if q.doc != nil {
+		q.leave()
+	}
+	if e.store == nil || q.path == "" || ownState(q.path) {
+		return m, false
+	}
+	if !e.options.PersistentUndo {
+		q.text = "" // no text of the files is to be kept
+	}
+	return state.Mark{Name: string(name), Path: q.path, Line: q.line, Column: q.col, Text: q.text, Set: q.set}, true
+}
+
+// keepMarks keeps where the marks in a document are, once that is what is in
+// the file too.
+func (e *Editor) keepMarks(d *Document) {
+	for name, p := range e.marks {
+		if p.doc != d {
+			continue
+		}
+		m, ok := e.keptMark(name, p)
+		switch {
+		case !ok:
+		case p.unkept:
+			e.store.SetMark(m) // the document has only now got a file
+		default:
+			e.store.MoveMark(m)
+		}
+		p.unkept = p.unkept && !ok
+	}
+}
+
+// loadMarks takes in the marks of earlier sessions.
+func (e *Editor) loadMarks() {
+	for _, m := range e.store.Marks() {
+		for _, name := range m.Name { // which is one
+			e.marks[name] = &place{path: m.Path, line: max(m.Line, 0), col: max(m.Column, 0), text: m.Text, set: m.Set}
+		}
+	}
+}
+
+func (e *Editor) removeMark(name rune) {
+	if m, ok := e.keptMark(name, e.marks[name]); ok {
+		e.store.RemoveMark(m)
+	}
+	delete(e.marks, name)
 }
 
 func (e *Editor) goToMark(name rune) {
@@ -335,7 +425,7 @@ func (e *Editor) pickMark() {
 	}, func(p *place) {
 		for name, m := range e.marks {
 			if m == p {
-				delete(e.marks, name)
+				e.removeMark(name)
 			}
 		}
 	})
