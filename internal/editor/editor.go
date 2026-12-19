@@ -94,6 +94,17 @@ type Options struct {
 	Tabs ShowTabs
 	// Themes is what :theme chooses from, or nil.
 	Themes Themes
+	// Settings is where all of these come from, or nil.
+	Settings Settings
+}
+
+// Settings are the user's, in a file.
+type Settings interface {
+	// File returns the path of the file, which is there.
+	File() (string, error)
+	// Reload reads them again. If there is an error, those in use are still
+	// right.
+	Reload() (Options, error)
 }
 
 // Themes are the looks that the screen can have. The editor only knows their
