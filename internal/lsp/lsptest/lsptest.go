@@ -179,6 +179,7 @@ func (s *server) handle(ctx context.Context, conn *jsonrpc2.Conn, r *jsonrpc2.Re
 		var ask struct {
 			Method string
 			Params any
+			Log    bool // whether the answer is to be in the log
 		}
 		if err := json.Unmarshal(*r.Params, &ask); err != nil {
 			return nil, err
@@ -187,6 +188,9 @@ func (s *server) handle(ctx context.Context, conn *jsonrpc2.Conn, r *jsonrpc2.Re
 			var answer json.RawMessage
 			err := conn.Call(ctx, ask.Method, ask.Params, &answer)
 			_ = conn.Notify(ctx, "test/answer", []any{answer, fmt.Sprint(err)})
+			if ask.Log {
+				_ = conn.Notify(ctx, "window/logMessage", map[string]any{"message": ask.Method + " answered: " + string(answer)})
+			}
 		}()
 	case "workspace/executeCommand":
 		// It changes files before it is done, if it has edits to make.
@@ -200,6 +204,15 @@ func (s *server) handle(ctx context.Context, conn *jsonrpc2.Conn, r *jsonrpc2.Re
 		}
 	case "test/answers":
 		_ = json.Unmarshal(*r.Params, &s.answers)
+	case "test/notify": // the client of something
+		var p struct {
+			Method string
+			Params any
+		}
+		if err := json.Unmarshal(*r.Params, &p); err != nil {
+			return nil, err
+		}
+		_ = conn.Notify(ctx, p.Method, p.Params)
 	case "test/publish":
 		_ = conn.Notify(ctx, "textDocument/publishDiagnostics", r.Params)
 	case "test/asked":

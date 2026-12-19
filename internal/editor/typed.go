@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -106,6 +105,8 @@ func init() {
 			e.say("language servers stopped: :lsp-restart starts them again")
 			return nil
 		}},
+		{[]string{"move", "mv"}, "Give the file another name or directory, here and on disk", true, (*Editor).moveFile},
+		{[]string{"delete"}, "Delete the file, and close it", true, (*Editor).deleteFile},
 		{[]string{"recover"}, "Go to the changes that were not written when heka last ended", false, func(e *Editor, _ string, _ bool) error { return e.recover() }},
 		{[]string{"buffer-next", "bn"}, "Go to the next buffer", false, func(e *Editor, _ string, _ bool) error { e.cycle(1); return nil }},
 		{[]string{"buffer-previous", "bp"}, "Go to the previous buffer", false, func(e *Editor, _ string, _ bool) error { e.cycle(-1); return nil }},
@@ -153,7 +154,7 @@ func (e *Editor) reloadConfig() error {
 	}
 	servers := e.options.Servers
 	e.options = options
-	if !reflect.DeepEqual(servers, options.Servers) {
+	if !e.configureServers(servers, options.Servers) {
 		_ = e.restartServers() // that there is none for what is open is no error here
 	}
 	e.say("settings read again")
@@ -170,7 +171,7 @@ func takesFile(name string) bool {
 	name = strings.TrimSuffix(name, "!")
 	for _, c := range typedCommands {
 		if slices.Contains(c.names, name) {
-			return slices.Contains([]string{"open", "vsplit", "hsplit", "write", "write-quit"}, c.names[0])
+			return slices.Contains([]string{"open", "vsplit", "hsplit", "write", "write-quit", "move"}, c.names[0])
 		}
 	}
 	return false
@@ -305,8 +306,14 @@ func (e *Editor) write(arg string, force bool) error {
 }
 
 func (e *Editor) save(d *Document, force bool) error {
-	e.notFormatted = e.formatForSave(d) // which is no reason to lose the text
+	e.notFormatted = e.beforeSave(d) // which is no reason to lose the text
 	e.tidy(d)
+	fresh := !d.disk.exists && d.path != ""
+	if fresh {
+		if err := e.willChangeFiles("create", "", d.path); err != nil && e.notFormatted == nil {
+			e.notFormatted = err
+		}
+	}
 	err := d.save(force)
 	if errors.Is(err, errChanged) {
 		return fmt.Errorf("%w: use :w! to write over that, or :reload! to take it", err)
@@ -315,6 +322,9 @@ func (e *Editor) save(d *Document, force bool) error {
 		return err
 	}
 	d.tellSaved()
+	if fresh {
+		e.didChangeFiles("create", "", d.path)
+	}
 	e.keep(d)
 	e.say("%s written, %d lines%s", d.Name(), lastLine(d.text)+1, e.butNotFormatted())
 	return nil
@@ -383,6 +393,12 @@ func (e *Editor) closeBuffer(force bool) error {
 	if d.Modified() && !force {
 		return fmt.Errorf("%s is not written: use :bc! to lose the changes", d.Name())
 	}
+	e.close(d)
+	return nil
+}
+
+// close takes a document out of the views, and lets go of it.
+func (e *Editor) close(d *Document) {
 	if len(e.docs) == 1 {
 		e.docs = append(e.docs, newDocument())
 	}
@@ -392,7 +408,9 @@ func (e *Editor) closeBuffer(force bool) error {
 	if slices.Contains(e.docs, e.last) && e.last != d {
 		next = e.last
 	}
-	e.show(next)
+	if e.view.doc == d {
+		e.show(next)
+	}
 	for _, v := range e.views {
 		if v.doc == d {
 			e.showIn(v, next)
@@ -402,7 +420,6 @@ func (e *Editor) closeBuffer(force bool) error {
 	e.detach(d)
 	e.docs = slices.Delete(e.docs, i, i+1)
 	e.last = nil
-	return nil
 }
 
 // reload takes the text from the file. It is a change like any other, so

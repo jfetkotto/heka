@@ -44,7 +44,9 @@ type Picker struct {
 	X, Y, W, H, ListW int
 
 	accept func(item int, as openAs) error
-	remove func(item int) // takes an item off what the list is of, or nil
+	// dismissed is called if it is closed without anything being chosen, or nil.
+	dismissed func()
+	remove    func(item int) // takes an item off what the list is of, or nil
 	// source returns what to show of an item: a document, or else the path
 	// of one. It is nil if there is nothing to show of any.
 	source func(item int) (*Document, string)
@@ -240,8 +242,12 @@ func (p *Picker) move(by int) {
 
 func (e *Editor) closePicker() {
 	if e.picker != nil {
-		e.picker.stop()
+		p := e.picker
+		p.stop()
 		e.picker = nil
+		if p.dismissed != nil {
+			p.dismissed()
+		}
 	}
 }
 
@@ -320,6 +326,7 @@ func (e *Editor) acceptPicked(as openAs) {
 	if !ok || p.search != nil && p.search.stale {
 		return // it can still come, or what is typed can be changed
 	}
+	p.dismissed = nil
 	e.closePicker()
 	e.fail(p.accept(item, as))
 }

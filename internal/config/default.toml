@@ -85,12 +85,12 @@ component-separators = "bar"
 # What the status line shows. Sections a, b and c are on the left, x, y and z on
 # the right, and a and z have the colour of the mode. There are:
 # diagnostics, file, indent, keys, language, line-ending, lines, mode, percent,
-# position, recording and selections.
+# position, progress (of language servers), recording and selections.
 [editor.statusline]
 a = ["mode"]
 b = []
 c = ["file"]
-x = ["keys", "recording", "selections", "diagnostics", "language"]
+x = ["keys", "recording", "selections", "progress", "diagnostics", "language"]
 y = ["position"]
 z = ["percent"]
 

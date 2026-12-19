@@ -61,9 +61,12 @@ type Events struct {
 	Exited func(error)
 	// Notified is called with what the server sends of its own accord, in order.
 	Notified func(method string, params json.RawMessage)
-	// Edit is called when the server wants to change files, as a command that it
-	// was told to run does. reply is to be called once, with why not if so.
-	Edit func(edit json.RawMessage, reply func(error))
+	// Asked is called when the server wants something that is for the editor or the
+	// user to say, such as window/showMessageRequest. reply is to be called once.
+	Asked func(method string, params json.RawMessage, reply func(any))
+	// Registered is called when the server can do something more, or less. reopen
+	// is set if it has not heard of documents that are open, and now wants to.
+	Registered func(reopen bool)
 }
 
 // Client is a running server. Its methods do not wait for the server, however
@@ -74,13 +77,20 @@ type Client struct {
 	log    *Log
 	events Events
 
-	cmd      *exec.Cmd
-	conn     *jsonrpc2.Conn
-	caps     capabilities // not to be used before Ready is called
-	stopping chan struct{}
-	stopOnce sync.Once
-	done     chan struct{} // closed when the process has ended
-	lastID   atomic.Uint64 // of the requests
+	cmd  *exec.Cmd
+	conn *jsonrpc2.Conn
+	caps capabilities // as it said to begin with
+	// now is that with what it has registered since. Only the goroutine that reads
+	// messages changes these.
+	now        atomic.Pointer[capabilities]
+	registered []registration
+	watching   chan []watcher // nil until it has files to watch
+	look       chan struct{}
+	settings   atomic.Pointer[map[string]any]
+	stopping   chan struct{}
+	stopOnce   sync.Once
+	done       chan struct{} // closed when the process has ended
+	lastID     atomic.Uint64 // of the requests
 
 	mu     sync.Mutex
 	wake   *sync.Cond
@@ -100,7 +110,8 @@ func Start(s Server, root string, log *Log, events Events) (*Client, error) {
 	if len(s.Command) == 0 {
 		return nil, errors.New("there is no command to run it")
 	}
-	c := &Client{server: s, root: root, log: log, events: events, stopping: make(chan struct{}), done: make(chan struct{})}
+	c := &Client{server: s, root: root, log: log, events: events, stopping: make(chan struct{}), done: make(chan struct{}), look: make(chan struct{}, 1)}
+	c.settings.Store(&s.Settings)
 	c.wake = sync.NewCond(&c.mu)
 	c.cmd = exec.Command(s.Command[0], s.Command[1:]...)
 	c.cmd.Dir = root
@@ -260,23 +271,23 @@ func (c *Client) Notify(method string, params any) {
 
 // Provides reports whether the server can do something, by the name that this
 // has among its capabilities. As with Encoding, Ready has to be called first.
-func (c *Client) Provides(name string) bool { return c.caps.provides[name] }
+func (c *Client) Provides(name string) bool { return c.can().provides[name] }
 
 // Triggers reports whether a character is one to ask for something at, such as a
 // dot for completionProvider.
 func (c *Client) Triggers(name, char string) bool {
-	return slices.Contains(c.caps.options[name].Triggers, char)
+	return slices.Contains(c.can().options[name].Triggers, char)
 }
 
 // Resolves reports whether there is more to ask about each thing in a reply.
-func (c *Client) Resolves(name string) bool { return c.caps.options[name].Resolve }
+func (c *Client) Resolves(name string) bool { return c.can().options[name].Resolve }
 
 // Prepares reports whether the server can be asked first if something has a name
 // that can change.
-func (c *Client) Prepares(name string) bool { return c.caps.options[name].Prepare }
+func (c *Client) Prepares(name string) bool { return c.can().options[name].Prepare }
 
 // Encoding returns what the characters of positions are.
-func (c *Client) Encoding() Encoding { return c.caps.encoding }
+func (c *Client) Encoding() Encoding { return c.can().encoding }
 
 // Call sends a request. reply is called on another goroutine. If the context
 // ends first, the server is told that nobody waits any more.
@@ -321,7 +332,7 @@ func (c *Client) initialize() {
 		"capabilities": map[string]any{
 			"general": map[string]any{"positionEncodings": []string{"utf-8", "utf-16"}},
 			"textDocument": map[string]any{
-				"synchronization": map[string]any{"didSave": true},
+				"synchronization": map[string]any{"didSave": true, "willSave": true, "willSaveWaitUntil": true},
 				"definition":      map[string]any{"linkSupport": true},
 				"declaration":     map[string]any{"linkSupport": true},
 				"typeDefinition":  map[string]any{"linkSupport": true},
@@ -354,10 +365,25 @@ func (c *Client) initialize() {
 				"documentSymbol": map[string]any{"hierarchicalDocumentSymbolSupport": true},
 			},
 			"workspace": map[string]any{
-				"configuration": true, "workspaceFolders": true, "symbol": map[string]any{}, "applyEdit": true, "executeCommand": map[string]any{},
-				"workspaceEdit": map[string]any{"documentChanges": true, "resourceOperations": []string{"create"}, "failureHandling": "abort"},
+				"configuration": true, "workspaceFolders": true, "symbol": map[string]any{"dynamicRegistration": true}, "applyEdit": true, "executeCommand": map[string]any{"dynamicRegistration": true},
+				"didChangeConfiguration": map[string]any{"dynamicRegistration": true},
+				"didChangeWatchedFiles":  map[string]any{"dynamicRegistration": true, "relativePatternSupport": true},
+				"fileOperations": map[string]any{
+					"dynamicRegistration": true, "willCreate": true, "didCreate": true, "willRename": true, "didRename": true, "willDelete": true, "didDelete": true,
+				},
+				"workspaceEdit": map[string]any{"documentChanges": true, "resourceOperations": []string{"create", "rename", "delete"}, "failureHandling": "abort"},
 			},
 		},
+	}
+	caps := params["capabilities"].(map[string]any)
+	caps["window"] = map[string]any{
+		"workDoneProgress": true, "showDocument": map[string]any{"support": true},
+		"showMessage": map[string]any{"messageActionItem": map[string]any{"additionalPropertiesSupport": true}},
+	}
+	for name, feature := range caps["textDocument"].(map[string]any) {
+		if name != "publishDiagnostics" {
+			feature.(map[string]any)["dynamicRegistration"] = true
+		}
 	}
 	if len(c.server.Settings) > 0 {
 		params["initializationOptions"] = c.server.Settings
@@ -373,7 +399,11 @@ func (c *Client) initialize() {
 			}
 			return
 		}
+		c.now.Store(c.caps.with(nil, nil))
 		c.Notify("initialized", struct{}{})
+		if len(c.server.Settings) > 0 {
+			c.Configure(c.server.Settings) // some do not look at what they begin with
+		}
 		if !c.isStopping() {
 			c.events.Ready()
 		}
@@ -395,7 +425,7 @@ type Doc struct {
 // Open tells the server of a document, which is then no longer what the file
 // says but what the editor does.
 func (c *Client) Open(d Doc) {
-	if !c.caps.openClose {
+	if !c.can().openClose {
 		return
 	}
 	c.put(message{send: func(ctx context.Context) error {
@@ -407,9 +437,9 @@ func (c *Client) Open(d Doc) {
 // Change tells the server of a change that made d out of old.
 func (c *Client) Change(d Doc, old text.Rope, change edit.ChangeSet) {
 	doc := textDocument{URI: d.URI, Version: &d.Version}
-	switch c.caps.change {
+	switch c.can().change {
 	case syncIncremental:
-		c.Notify("textDocument/didChange", didChange{doc, c.caps.encoding.changes(old, change)})
+		c.Notify("textDocument/didChange", didChange{doc, c.can().encoding.changes(old, change)})
 	case syncFull:
 		c.put(message{full: d.URI, send: func(ctx context.Context) error {
 			return c.conn.Notify(ctx, "textDocument/didChange", didChange{doc, []ContentChange{{Text: d.Text.String()}}})
@@ -419,12 +449,12 @@ func (c *Client) Change(d Doc, old text.Rope, change edit.ChangeSet) {
 
 // Save tells the server that a document was written.
 func (c *Client) Save(d Doc) {
-	if !c.caps.save {
+	if !c.can().save {
 		return
 	}
 	c.put(message{send: func(ctx context.Context) error {
 		p := didSave{TextDocument: textDocument{URI: d.URI}}
-		if c.caps.saveText {
+		if c.can().saveText {
 			s := d.Text.String()
 			p.Text = &s
 		}
@@ -432,9 +462,35 @@ func (c *Client) Save(d Doc) {
 	}})
 }
 
+// Configure gives the server other settings.
+func (c *Client) Configure(settings map[string]any) {
+	c.settings.Store(&settings)
+	c.Notify("workspace/didChangeConfiguration", map[string]any{"settings": settings})
+}
+
+// savedByHand is why a document is written: not after some time, or as it is
+// left, which heka does not do.
+const savedByHand = 1
+
+// WillSave tells the server that a document is about to be written.
+func (c *Client) WillSave(d Doc) {
+	if c.can().willSave {
+		c.Notify("textDocument/willSave", WillSaveParams(d))
+	}
+}
+
+// ChangesOnSave reports whether the server is to be asked for changes before a
+// document is written, with textDocument/willSaveWaitUntil.
+func (c *Client) ChangesOnSave() bool { return c.can().waitSave }
+
+// WillSaveParams is what both of these have.
+func WillSaveParams(d Doc) any {
+	return map[string]any{"textDocument": textDocument{URI: d.URI}, "reason": savedByHand}
+}
+
 // Close tells the server that the file is what counts again.
 func (c *Client) Close(uri string) {
-	if c.caps.openClose {
+	if c.can().openClose {
 		c.Notify("textDocument/didClose", didClose{textDocument{URI: uri}})
 	}
 }
@@ -451,7 +507,7 @@ func (h handler) Handle(_ context.Context, _ *jsonrpc2.Conn, r *jsonrpc2.Request
 	}
 	if r.Notif {
 		switch r.Method {
-		case "window/logMessage", "window/showMessage":
+		case "window/logMessage", "window/showMessage", "$/logTrace":
 			var m struct {
 				Message string `json:"message"`
 			}
@@ -464,24 +520,14 @@ func (h handler) Handle(_ context.Context, _ *jsonrpc2.Conn, r *jsonrpc2.Request
 		}
 		return
 	}
-	if r.Method == "workspace/applyEdit" {
-		var p struct {
-			Edit json.RawMessage `json:"edit"`
+	switch r.Method {
+	case "workspace/applyEdit", "window/showMessageRequest", "window/showDocument":
+		if c.events.Asked != nil && !c.isStopping() {
+			c.events.Asked(r.Method, params, func(result any) {
+				c.put(message{send: func(ctx context.Context) error { return c.conn.Reply(ctx, r.ID, result) }})
+			})
+			return
 		}
-		_ = json.Unmarshal(params, &p) // without one there is nothing to do
-		reply := func(err error) {
-			result := map[string]any{"applied": err == nil}
-			if err != nil {
-				result["failureReason"] = err.Error()
-			}
-			c.put(message{send: func(ctx context.Context) error { return c.conn.Reply(ctx, r.ID, result) }})
-		}
-		if c.events.Edit == nil || c.isStopping() {
-			reply(errors.New("not now"))
-		} else {
-			c.events.Edit(p.Edit, reply)
-		}
-		return
 	}
 	result, err := c.answer(r.Method, params)
 	c.put(message{send: func(ctx context.Context) error {
@@ -506,27 +552,36 @@ func (c *Client) answer(method string, params json.RawMessage) (any, *jsonrpc2.E
 		}
 		out := make([]any, len(p.Items))
 		for i, item := range p.Items {
-			out[i] = c.server.section(item.Section)
+			out[i] = section(c.server.Name, *c.settings.Load(), item.Section)
 		}
 		return out, nil
 	case "workspace/workspaceFolders":
 		return c.folders(), nil
-	case "client/registerCapability", "client/unregisterCapability", "window/workDoneProgress/create", "window/showMessageRequest":
-		return nil, nil // some ask without looking at what heka can do
+	case "client/registerCapability", "client/unregisterCapability":
+		f := c.register
+		if method == "client/unregisterCapability" {
+			f = c.unregister
+		}
+		if err := f(params); err != nil {
+			return nil, &jsonrpc2.Error{Code: jsonrpc2.CodeInvalidParams, Message: err.Error()}
+		}
+		return nil, nil
+	case "window/workDoneProgress/create", "window/showMessageRequest":
+		return nil, nil
 	}
 	return nil, &jsonrpc2.Error{Code: jsonrpc2.CodeMethodNotFound, Message: "heka has no " + method}
 }
 
 // section returns the settings with a name such as a.b, or nil. A server that
 // asks for those with its own name means all of them.
-func (s Server) section(name string) any {
-	if name == "" || name == s.Name {
-		if len(s.Settings) == 0 {
+func section(server string, settings map[string]any, name string) any {
+	if name == "" || name == server {
+		if len(settings) == 0 {
 			return nil
 		}
-		return s.Settings
+		return settings
 	}
-	var at any = s.Settings
+	var at any = settings
 	for part := range strings.SplitSeq(name, ".") {
 		m, ok := at.(map[string]any)
 		if !ok {

@@ -14,7 +14,14 @@ type FileEdit struct {
 	// server does not say.
 	Version *int
 	Edits   []TextEdit
-	Create  bool // whether the file is a new one
+	// Op is what is to be done to the file itself: create, rename, delete or
+	// nothing.
+	Op string
+	To string // the new path, for rename
+	// Overwrite and Ignore are what to do if there is a file already where there is
+	// to be one, or none to delete. Without either it is an error.
+	Overwrite, Ignore bool
+	Recursive         bool // to delete a directory with what is in it
 }
 
 // ParseWorkspaceEdit reads changes to files. What heka cannot do is an error, so
@@ -23,8 +30,16 @@ func ParseWorkspaceEdit(data json.RawMessage) ([]FileEdit, error) {
 	var p struct {
 		Changes   map[string][]TextEdit `json:"changes"`
 		Documents []struct {
-			Kind         string `json:"kind"` // of something else than an edit
-			URI          string `json:"uri"`
+			Kind    string `json:"kind"` // of something else than an edit
+			URI     string `json:"uri"`
+			Old     string `json:"oldUri"`
+			New     string `json:"newUri"`
+			Options struct {
+				Overwrite bool `json:"overwrite"`
+				Exists    bool `json:"ignoreIfExists"`
+				Missing   bool `json:"ignoreIfNotExists"`
+				Recursive bool `json:"recursive"`
+			} `json:"options"`
 			TextDocument struct {
 				URI     string `json:"uri"`
 				Version *int   `json:"version"`
@@ -48,7 +63,7 @@ func ParseWorkspaceEdit(data json.RawMessage) ([]FileEdit, error) {
 		// All of the edits of a file are to be made at once, if they are for the
 		// same text.
 		for i, o := range out {
-			if o.Path == path {
+			if f.Op == "" && o.Op == "" && o.Path == path {
 				if f.Version != nil && o.Version != nil && *f.Version != *o.Version {
 					return fmt.Errorf("there are changes to two versions of %s", path)
 				}
@@ -67,10 +82,16 @@ func ParseWorkspaceEdit(data json.RawMessage) ([]FileEdit, error) {
 		switch d.Kind {
 		case "":
 			err = add(d.TextDocument.URI, FileEdit{Version: d.TextDocument.Version, Edits: d.Edits})
-		case "create":
-			err = add(d.URI, FileEdit{Create: true})
+		case "create", "delete":
+			err = add(d.URI, FileEdit{Op: d.Kind, Overwrite: d.Options.Overwrite, Ignore: d.Options.Exists || d.Options.Missing, Recursive: d.Options.Recursive})
+		case "rename":
+			to, ok := Path(d.New)
+			if !ok {
+				return nil, fmt.Errorf("it is not a file that is to be made but %s", d.New)
+			}
+			err = add(d.Old, FileEdit{Op: d.Kind, To: to, Overwrite: d.Options.Overwrite, Ignore: d.Options.Exists})
 		default:
-			err = fmt.Errorf("heka cannot %s files for a server", d.Kind)
+			err = fmt.Errorf("heka does not know how to %s a file", d.Kind)
 		}
 		if err != nil {
 			return nil, err

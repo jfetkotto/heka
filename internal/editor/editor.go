@@ -77,9 +77,11 @@ type Editor struct {
 
 	servers      servers
 	asking       asking
-	hover        *Hover      // or nil
-	completion   *Completion // or nil
-	notFormatted error       // why the last file that was written is not
+	questions    []userQuestion     // that servers have, for when nothing else is being done
+	openURL      func(string) error // replaced in tests
+	hover        *Hover             // or nil
+	completion   *Completion        // or nil
+	notFormatted error              // why the last file that was written is not
 	signature    signature
 	fill         *fill  // the snippet being filled in, or nil
 	home         string // the project that a file is opened from, or ""
@@ -175,6 +177,7 @@ func New(clip Clipboard, store *state.Store, options Options) *Editor {
 		marks:     map[rune]*place{},
 		messages:  make(chan Message, 64),
 		now:       time.Now,
+		openURL:   openURL,
 	}
 	d := newDocument()
 	e.docs = []*Document{d}
@@ -466,6 +469,7 @@ func (e *Editor) settle() {
 	for _, d := range e.docs {
 		e.parse(d)
 	}
+	e.askNext()
 	e.settlePicker()
 	e.placeBoxes()
 }
