@@ -60,6 +60,12 @@ can come in any order, and a capital only finds a capital. `'word` has to be
 there as it is, `^word` at the start, `word$` at the end, and `!word` not at
 all.
 
+`space /` searches the text of the project's files for a regex, as it is typed,
+with the same keys. As with `/`, case only matters if there is a capital in it,
+and `n` goes on to the next match once a file is open. Changes that were not
+written are searched too. It uses [ripgrep](https://github.com/BurntSushi/ripgrep)
+if `rg` is installed, and does without if not.
+
 After `:open`, `:vsplit`, `:hsplit` and `:write`, `tab` goes through the files
 that the path could be of, and `/` goes into a directory. `~`, `$NAME` and
 `${NAME}` stand for what they do in a shell, and the names of environment

@@ -43,7 +43,11 @@ type Picker struct {
 	accept func(item int, as openAs) error
 	// source returns what to show of an item: a document, or else the path
 	// of one. It is nil if there is nothing to show of any.
-	source   func(item int) (*Document, string)
+	source func(item int) (*Document, string)
+	// reveal returns what to show and select in a document for an item. It is
+	// nil if that is the start.
+	reveal   func(d *Document, item int) edit.Range
+	search   *searching          // set if the items are found by what is typed
 	cancel   context.CancelFunc  // stops the search for items, or nil
 	previews map[string]*Preview // by path
 	fetching bool
@@ -92,16 +96,23 @@ func (p *Picker) Rows() (rows []Row, chosen int) {
 		if p.details != nil {
 			r.Detail = p.details[i]
 		}
+		if p.search != nil {
+			for at := p.search.hits[i].From; at < p.search.hits[i].To; at++ {
+				r.Places = append(r.Places, at)
+			}
+		} else {
+			r.Places = p.pattern.Places(r.Item)
+		}
 		rows = append(rows, r)
 	}
 	return rows, p.chosen - p.top
 }
 
 // Row is an item, and what else there is to say of it.
-type Row struct{ Item, Detail string }
-
-// Places returns the offsets in an item of what was typed.
-func (p *Picker) Places(item string) []int { return p.pattern.Places(item) }
+type Row struct {
+	Item, Detail string
+	Places       []int // the offsets in Item of what was typed
+}
 
 // rows returns how many items there is room for.
 func (p *Picker) rows() int { return max(p.H-4, 0) }
@@ -142,6 +153,11 @@ func (p *Picker) Preview() (v *View, note string) {
 	}
 	// Its last row would be a status line, which is where the border is.
 	v.place(p.X+p.ListW+2, p.Y+1, p.W-p.ListW-3, p.H-1)
+	if p.reveal != nil {
+		r := p.reveal(d, item)
+		v.sel = edit.Select(0, r)
+		v.top = max(d.text.Line(r.From())-v.height/2, 0)
+	}
 	return v, ""
 }
 
@@ -172,7 +188,11 @@ func (p *Picker) filter(keep bool) {
 	if keep && p.chosen > 0 {
 		chosen = p.matches[p.chosen]
 	}
-	p.matches = picker.Filter(p.items, p.pattern)
+	if p.search != nil {
+		p.matches = p.search.order()
+	} else {
+		p.matches = picker.Filter(p.items, p.pattern)
+	}
 	p.chosen = max(slices.Index(p.matches, chosen), 0)
 	p.follow()
 }
@@ -193,16 +213,51 @@ func (p *Picker) move(by int) {
 
 func (e *Editor) closePicker() {
 	if e.picker != nil {
-		if e.picker.cancel != nil {
-			e.picker.cancel()
-		}
+		e.picker.stop()
 		e.picker = nil
+	}
+}
+
+// stop ends the search for items.
+func (p *Picker) stop() {
+	if p.cancel != nil {
+		p.cancel()
+		p.cancel = nil
+	}
+}
+
+// sender returns a function for another goroutine to send messages with, until
+// the context ends.
+func (e *Editor) sender(ctx context.Context) func(Message) {
+	messages := e.messages
+	return func(m Message) {
+		select {
+		case messages <- m:
+		case <-ctx.Done():
+		}
+	}
+}
+
+// await takes messages until a picker has all its items. Only a macro needs
+// it: the keys that follow are there already, and are about those.
+func (e *Editor) await(p *Picker) {
+	enough := time.After(5 * time.Second)
+	for e.picker == p && p.loading {
+		select {
+		case m := <-e.messages:
+			e.Handle(m)
+		case <-enough:
+			return
+		}
 	}
 }
 
 // pickerKey does what a key does in a picker.
 func (e *Editor) pickerKey(k term.KeyEvent) {
 	p := e.picker
+	if len(e.repeats.playing) > 0 && k.Text == "" {
+		e.await(p)
+	}
 	switch k.String() {
 	case "down", "C-n", "tab":
 		p.move(1)
@@ -226,7 +281,7 @@ func (e *Editor) pickerKey(k term.KeyEvent) {
 func (e *Editor) acceptPicked(as openAs) {
 	p := e.picker
 	item, ok := p.item()
-	if !ok {
+	if !ok || p.search != nil && p.search.stale {
 		return // it can still come, or what is typed can be changed
 	}
 	e.closePicker()
@@ -236,12 +291,14 @@ func (e *Editor) acceptPicked(as openAs) {
 // openPicker shows a picker.
 func (e *Editor) openPicker(p *Picker) {
 	p.previews = map[string]*Preview{}
-	p.prompt = &Prompt{
-		changed: func(line string) {
-			p.pattern = picker.Parse(line)
-			p.filter(false)
-		},
-		cancel: e.closePicker,
+	if p.prompt == nil {
+		p.prompt = &Prompt{
+			changed: func(line string) {
+				p.pattern = picker.Parse(line)
+				p.filter(false)
+			},
+			cancel: e.closePicker,
+		}
 	}
 	p.filter(false)
 	e.picker = p
@@ -251,43 +308,32 @@ func (e *Editor) openPicker(p *Picker) {
 func (e *Editor) pickFile(dir string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	p := &Picker{Title: "Files", Paths: true, cancel: cancel, loading: true}
-	p.source = func(item int) (*Document, string) {
-		path := filepath.Join(dir, p.items[item])
-		for _, d := range e.docs {
-			if d.path == path {
-				return d, "" // with what was not written
-			}
-		}
-		return nil, path
-	}
-	p.accept = func(item int, as openAs) error {
-		path := filepath.Join(dir, p.items[item])
-		if as == openHere {
-			return e.Open(path)
-		}
-		return e.openSplit(path, as == openBeside)
-	}
+	p.source = func(item int) (*Document, string) { return e.docOrPath(filepath.Join(dir, p.items[item])) }
+	p.accept = func(item int, as openAs) error { return e.openPath(filepath.Join(dir, p.items[item]), as) }
 	e.openPicker(p)
-	if len(e.repeats.playing) > 0 {
-		// The keys that follow are there already, and need the list.
-		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		defer cancel()
-		var files []string
-		err := picker.Files(ctx, dir, func(f []string) { files = append(files, f...) })
-		listed{p, files, true, err}.apply(e)
-		return
-	}
-	messages := e.messages
-	send := func(m Message) {
-		select {
-		case messages <- m:
-		case <-ctx.Done():
-		}
-	}
+	send := e.sender(ctx)
 	go func() {
 		err := picker.Files(ctx, dir, func(f []string) { send(listed{p, f, false, nil}) })
 		send(listed{p, nil, true, err})
 	}()
+}
+
+// docOrPath returns the document for a file if it is open, with what was not
+// written, or else the path.
+func (e *Editor) docOrPath(path string) (*Document, string) {
+	for _, d := range e.docs {
+		if d.path == path {
+			return d, ""
+		}
+	}
+	return nil, path
+}
+
+func (e *Editor) openPath(path string, as openAs) error {
+	if as == openHere {
+		return e.Open(path)
+	}
+	return e.openSplit(path, as == openBeside)
 }
 
 // listed is more of the items for a picker.
