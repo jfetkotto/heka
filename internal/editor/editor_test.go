@@ -491,6 +491,7 @@ func FuzzKeys(f *testing.F) {
 	f.Add("a -1 0x0f 8'b01_1 99", "<C-a>w9<C-x>w<C-a>%<A-s><C-x>C<C-a>")
 	f.Add("a b\nc d\ne f\n", "Qwcx<esc>Q3q..wi(<ret><esc>\"aQ.q\"aqjQ\"aq2.u.")
 	f.Add("a\nb", "d<space>fa<C-n><pagedown><ret><C-v><esc>pQ<space>Fb<esc>xQq")
+	f.Add("ab\ncd", "l<space>?delete_sel<ret>.<space>?find_char<ret>dQ<space>?vspl<ret>Qq<space>?:theme<ret>x<esc>")
 	empty := f.TempDir()
 	f.Fuzz(func(t *testing.T, s, keys string) {
 		if len(keys) > 200 || len(s) > 500 {

@@ -21,7 +21,9 @@ import (
 // list and the previews come from other goroutines: a disk can be slow, and
 // typing must not wait for it.
 type Picker struct {
-	Title  string
+	Title string
+	// Paths is set if the end of an item says more than its beginning.
+	Paths  bool
 	prompt *Prompt
 
 	items   []string
@@ -248,7 +250,7 @@ func (e *Editor) openPicker(p *Picker) {
 // pickFile has a file below a directory chosen, and opens it.
 func (e *Editor) pickFile(dir string) {
 	ctx, cancel := context.WithCancel(context.Background())
-	p := &Picker{Title: "Files", cancel: cancel, loading: true}
+	p := &Picker{Title: "Files", Paths: true, cancel: cancel, loading: true}
 	p.source = func(item int) (*Document, string) {
 		path := filepath.Join(dir, p.items[item])
 		for _, d := range e.docs {
@@ -419,7 +421,7 @@ func (e *Editor) pickBuffer() {
 		}
 		return cmp.Compare(b.seen, a.seen)
 	})
-	p := &Picker{Title: "Buffers"}
+	p := &Picker{Title: "Buffers", Paths: true}
 	for _, d := range docs {
 		if v := e.viewOf(d); v != nil {
 			d.top = v.top // for the preview to show what is seen of it

@@ -60,6 +60,12 @@ can come in any order, and a capital only finds a capital. `'word` has to be
 there as it is, `^word` at the start, `word$` at the end, and `!word` not at
 all.
 
+## Finding commands
+
+`space ?` lists every command with what it does and its keys, and `enter` runs
+it. It can be found by any of that but the keys: `clipboard` gives all that have
+to do with it. Those that start with a `:` are for the `:` prompt.
+
 ## What is kept between sessions
 
 A file opens where the cursor last was in it, and its undo history is still

@@ -99,7 +99,7 @@ func init() {
 	}
 }
 
-// takesTheme reports whether a typed command is followed by a them, to
+// takesTheme reports whether a typed command is followed by a theme, to
 // complete and to show while it is being typed.
 func takesTheme(name string) bool { return name == "theme" || name == "set-theme" }
 

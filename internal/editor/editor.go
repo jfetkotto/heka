@@ -301,9 +301,7 @@ func (e *Editor) key(k term.KeyEvent) {
 	default:
 		e.node = nil
 		e.pending = append(e.pending, k.Key) // shown if it wants a character
-		e.repeats.skip = e.repeats.skip || notRepeated[next.command.Name]
-		next.command.run(e)
-		e.typedWord = false
+		e.run(next.command)
 		if e.onChar != nil {
 			return
 		}
