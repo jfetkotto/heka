@@ -1,0 +1,278 @@
+package editor
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/text"
+)
+
+// Document is a text being edited, and the file it is for.
+type Document struct {
+	path    string // absolute, or "" for one that has no file yet
+	text    text.Rope
+	history edit.History
+	version int    // goes up with each change
+	eol     string // "\n" or "\r\n"
+	indent  string // one level of it
+	disk    diskState
+
+	// Where a view of it was, for when one comes back to it.
+	sel edit.Selection
+	top int
+}
+
+// diskState is what a file was like when it was last read or written, to
+// notice that something else has changed it.
+type diskState struct {
+	exists  bool
+	size    int64
+	modTime time.Time
+}
+
+// errChanged is returned by save when the file on disk is not as it was left.
+var errChanged = errors.New("the file has been changed on disk by something else")
+
+const defaultIndent = "\t"
+
+func newDocument() *Document {
+	return &Document{eol: "\n", indent: defaultIndent}
+}
+
+// openDocument reads a file. One that does not exist gives an empty document
+// that will create it.
+func openDocument(path string) (*Document, error) {
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	d := newDocument()
+	d.path = path
+	if err := d.read(); err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+// read sets the text to what is in the file.
+func (d *Document) read() error {
+	info, err := os.Stat(d.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		d.text, d.disk = text.Rope{}, diskState{}
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a regular file", d.Name())
+	}
+	data, err := os.ReadFile(d.path)
+	if err != nil {
+		return err
+	}
+	d.text = text.New(string(data))
+	d.disk = stateOf(info)
+	d.detect()
+	return nil
+}
+
+func stateOf(info fs.FileInfo) diskState {
+	return diskState{true, info.Size(), info.ModTime()}
+}
+
+// detect finds the line ending and indentation that the text uses.
+func (d *Document) detect() {
+	if end := d.text.LineEnd(0); end < d.text.Len() && d.text.Byte(end) == '\r' {
+		d.eol = "\r\n"
+	}
+	const look = 1000
+	tabs, spaces := 0, map[int]int{}
+	last := 0
+	for line := range min(d.text.Lines(), look) {
+		start := d.text.LineStart(line)
+		ws := leadingSpace(d.text, start, d.text.LineEnd(line))
+		switch {
+		case ws == "":
+			last = 0
+		case ws[0] == '\t':
+			tabs++
+		default:
+			// A level is how much deeper a line is than the one before it.
+			// One space more is a comment's star or an alignment.
+			if step := len(ws) - last; step > 1 && step <= 8 {
+				spaces[step]++
+			}
+			last = len(ws)
+		}
+	}
+	best := 0
+	for n, count := range spaces {
+		if count > spaces[best] || count == spaces[best] && n < best {
+			best = n
+		}
+	}
+	if best > 0 && spaces[best] > tabs {
+		d.indent = strings.Repeat(" ", best)
+	}
+}
+
+// Name returns the path to show: relative if it is below the working
+// directory.
+func (d *Document) Name() string {
+	if d.path == "" {
+		return "[scratch]"
+	}
+	if wd, err := os.Getwd(); err == nil {
+		if rel, err := filepath.Rel(wd, d.path); err == nil && filepath.IsLocal(rel) {
+			return rel
+		}
+	}
+	return d.path
+}
+
+// Path returns the absolute path, or "".
+func (d *Document) Path() string { return d.path }
+
+// Text returns the text as it is now.
+func (d *Document) Text() text.Rope { return d.text }
+
+// Modified reports whether there are changes that are not in the file.
+func (d *Document) Modified() bool { return d.history.Modified() }
+
+// save writes the text to the document's file. Unless force is set, it does
+// not if something else has changed the file.
+func (d *Document) save(force bool) error {
+	if d.path == "" {
+		return errors.New("the document has no file name: give one, as in :w name")
+	}
+	// Write to what a link points to, and leave the link.
+	path := d.path
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		path = real
+	}
+	info, err := os.Stat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		info = nil
+	case err != nil:
+		return err
+	case !force && stateOf(info) != d.disk:
+		return errChanged
+	}
+	if err := writeFile(path, info, d.text); err != nil {
+		return err
+	}
+	if info, err = os.Stat(path); err != nil {
+		return err
+	}
+	d.disk = stateOf(info)
+	d.history.MarkSaved()
+	return nil
+}
+
+// writeFile replaces the file's contents, so that a crash or a full disk
+// leaves either the old or the new and never a part. old is nil if there is
+// no such file yet.
+func writeFile(path string, old fs.FileInfo, t text.Rope) (err error) {
+	// The new text goes in a new file that then takes the name. That would
+	// cut a file with several names off from its others, or change whose it
+	// is, so such a file is written over instead.
+	if old != nil {
+		if st, ok := old.Sys().(*syscall.Stat_t); ok && (st.Nlink > 1 || int(st.Uid) != os.Geteuid()) {
+			return overwrite(path, t)
+		}
+		// Renaming over a file would get round its being read-only.
+		f, err := os.OpenFile(path, os.O_WRONLY, 0)
+		if err != nil {
+			return err
+		}
+		f.Close()
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".heka-*")
+	if err != nil {
+		if old != nil && errors.Is(err, fs.ErrPermission) {
+			return overwrite(path, t) // the directory is not ours to add to
+		}
+		return err
+	}
+	defer func() {
+		if err != nil {
+			os.Remove(f.Name())
+		}
+	}()
+	mode := newFileMode()
+	if old != nil {
+		mode = old.Mode().Perm()
+	}
+	if old != nil {
+		// The group a new file gets need not be the one that shares this.
+		if st, ok := old.Sys().(*syscall.Stat_t); ok {
+			if e := f.Chown(-1, int(st.Gid)); e != nil {
+				f.Close()
+				os.Remove(f.Name())
+				return overwrite(path, t)
+			}
+		}
+	}
+	err = f.Chmod(mode)
+	if e := writeText(f, t); err == nil {
+		err = e
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
+}
+
+func overwrite(path string, t text.Rope) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0)
+	if err != nil {
+		return err
+	}
+	return writeText(f, t)
+}
+
+// writeText writes the text, makes sure it is on the disk, and closes f.
+func writeText(f *os.File, t text.Rope) error {
+	var err error
+	for s := range t.Chunks(0, t.Len()) {
+		if _, err = f.WriteString(s); err != nil {
+			break
+		}
+	}
+	if err == nil {
+		err = f.Sync()
+	}
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	return err
+}
+
+// newFileMode returns the permissions a new file gets. The only way to ask
+// for the umask is to set it.
+func newFileMode() fs.FileMode {
+	mask := syscall.Umask(0)
+	syscall.Umask(mask)
+	return fs.FileMode(0o666 &^ mask)
+}
+
+// leadingSpace returns the spaces and tabs the text from a to b starts with.
+func leadingSpace(t text.Rope, a, b int) string {
+	end := a
+	for end < b {
+		if c := t.Byte(end); c != ' ' && c != '\t' {
+			break
+		}
+		end++
+	}
+	return t.Text(a, end)
+}

@@ -66,6 +66,13 @@ func checkText(t *testing.T, r Rope, want string) {
 		if got := r.UTF16Offset(units); got != i {
 			t.Fatalf("UTF16Offset(%d) = %d, want %d", units, got, i)
 		}
+		_, n := utf8.DecodeRuneInString(want[i:])
+		if got, w := r.Rune(i); got != c || w != n {
+			t.Fatalf("Rune(%d) = %q %d, want %q %d", i, got, w, c, n)
+		}
+		if got, w := r.RuneBefore(i + n); n > 1 && (got != c || w != n) {
+			t.Fatalf("RuneBefore(%d) = %q %d, want %q %d", i+n, got, w, c, n)
+		}
 		if got := r.Byte(i); got != want[i] {
 			t.Fatalf("Byte(%d) = %q, want %q", i, got, want[i])
 		}

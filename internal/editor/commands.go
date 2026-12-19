@@ -1,0 +1,806 @@
+package editor
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"unicode"
+
+	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/text"
+)
+
+// Command is something a key can do.
+type Command struct {
+	Name string
+	Doc  string
+	run  func(*Editor)
+}
+
+// commands has every command by name.
+var commands = map[string]*Command{}
+
+var commandList []Command
+
+// The list refers to functions that refer to the commands, so it cannot be
+// given where it is declared.
+func init() {
+	move := func(f func(t text.Rope, cursor, n int) int) func(*Editor) {
+		return func(e *Editor) { e.move(f) }
+	}
+	word := func(m wordMotion) func(*Editor) {
+		return func(e *Editor) { e.moveWords(m) }
+	}
+	find := func(back, till bool) func(*Editor) {
+		return func(e *Editor) { e.find(back, till) }
+	}
+	half := func(v *View) int { return max(v.height/2, 1) }
+	page := func(v *View) int { return max(v.height-2, 1) }
+
+	commandList = []Command{
+		{"move_char_left", "Move left", move(func(t text.Rope, at, n int) int {
+			for range n {
+				at = t.PrevGrapheme(at)
+			}
+			return at
+		})},
+		{"move_char_right", "Move right", move(func(t text.Rope, at, n int) int {
+			for range n {
+				at = t.NextGrapheme(at)
+			}
+			return at
+		})},
+		{"move_line_down", "Move down", func(e *Editor) { e.moveLines(e.view, e.times()) }},
+		{"move_line_up", "Move up", func(e *Editor) { e.moveLines(e.view, -e.times()) }},
+		{"next_word_start", "Move to the start of the next word", word(wordMotion{starts: true})},
+		{"next_word_end", "Move to the end of the next word", word(wordMotion{})},
+		{"prev_word_start", "Move to the start of the previous word", word(wordMotion{back: true})},
+		{"next_long_word_start", "Move to the start of the next WORD", word(wordMotion{starts: true, long: true})},
+		{"next_long_word_end", "Move to the end of the next WORD", word(wordMotion{long: true})},
+		{"prev_long_word_start", "Move to the start of the previous WORD", word(wordMotion{back: true, long: true})},
+		{"find_char", "Move to the next occurrence of a character", find(false, false)},
+		{"find_till_char", "Move till the next occurrence of a character", find(false, true)},
+		{"find_char_back", "Move to the previous occurrence of a character", find(true, false)},
+		{"find_till_char_back", "Move till the previous occurrence of a character", find(true, true)},
+		{"repeat_find", "Repeat the last move to a character", func(e *Editor) {
+			if e.findLast != nil {
+				e.findLast(e)
+			}
+		}},
+		{"goto_line_start", "Go to the start of the line", move(func(t text.Rope, at, _ int) int { return t.LineStart(t.Line(at)) })},
+		{"goto_line_end", "Go to the end of the line", (*Editor).gotoLineEnd},
+		{"goto_first_nonblank", "Go to the first character of the line that is not a space", move(func(t text.Rope, at, _ int) int {
+			line := t.Line(at)
+			return t.LineStart(line) + len(leadingSpace(t, t.LineStart(line), t.LineEnd(line)))
+		})},
+		{"goto_file_start", "Go to the start of the file, or to the line of the count", func(e *Editor) { e.gotoLine(max(e.count, 1)) }},
+		{"goto_line", "Go to the line of the count", func(e *Editor) {
+			if e.count > 0 {
+				e.gotoLine(e.count)
+			}
+		}},
+		{"goto_last_line", "Go to the last line", func(e *Editor) { e.gotoLine(lastLine(e.view.doc.text) + 1) }},
+		{"goto_window_top", "Go to the top of the window", func(e *Editor) { e.gotoWindow(0) }},
+		{"goto_window_centre", "Go to the centre of the window", func(e *Editor) { e.gotoWindow(e.view.height / 2) }},
+		{"goto_window_bottom", "Go to the bottom of the window", func(e *Editor) { e.gotoWindow(e.view.height - 1) }},
+		{"next_paragraph", "Go to the next paragraph", func(e *Editor) { e.moveParagraph(nextParagraph) }},
+		{"previous_paragraph", "Go to the previous paragraph", func(e *Editor) { e.moveParagraph(prevParagraph) }},
+		{"half_page_down", "Move half a page down", func(e *Editor) { e.page(e.view, half(e.view)*e.times()) }},
+		{"half_page_up", "Move half a page up", func(e *Editor) { e.page(e.view, -half(e.view)*e.times()) }},
+		{"page_down", "Move a page down", func(e *Editor) { e.page(e.view, page(e.view)*e.times()) }},
+		{"page_up", "Move a page up", func(e *Editor) { e.page(e.view, -page(e.view)*e.times()) }},
+		{"scroll_down", "Scroll down", func(e *Editor) { e.scroll(e.view, e.times()) }},
+		{"scroll_up", "Scroll up", func(e *Editor) { e.scroll(e.view, -e.times()) }},
+		{"align_view_centre", "Scroll the cursor to the centre", func(e *Editor) { e.align(e.view.height / 2) }},
+		{"align_view_top", "Scroll the cursor to the top", func(e *Editor) { e.align(0) }},
+		{"align_view_bottom", "Scroll the cursor to the bottom", func(e *Editor) { e.align(e.view.height - 1) }},
+
+		{"next_buffer", "Go to the next buffer", func(e *Editor) { e.cycle(e.times()) }},
+		{"previous_buffer", "Go to the previous buffer", func(e *Editor) { e.cycle(-e.times()) }},
+		{"last_accessed_buffer", "Go to the buffer shown before this one", func(e *Editor) {
+			if !slices.Contains(e.docs, e.last) {
+				e.fail(errors.New("there is no other buffer"))
+				return
+			}
+			e.show(e.last)
+		}},
+
+		{"select_mode", "Make motions extend the selection, or stop doing so", func(e *Editor) {
+			if e.mode == Select {
+				e.mode = Normal
+			} else {
+				e.mode = Select
+			}
+		}},
+		{"normal_mode", "Go to normal mode", func(e *Editor) { e.mode = Normal }},
+		{"extend_line_below", "Select the line, or one more", (*Editor).extendLine},
+		{"extend_to_line_bounds", "Extend the selection to whole lines", func(e *Editor) {
+			e.transform(func(t text.Rope, r edit.Range) edit.Range { return directed(linesOf(t, r), r) })
+		}},
+		{"select_all", "Select the whole file", func(e *Editor) {
+			e.setSelection(e.view, edit.Select(0, edit.Range{Head: e.view.doc.text.Len()}))
+		}},
+		{"select_regex", "Select all matches of a regex in the selection", func(e *Editor) { e.promptSelect(false) }},
+		{"split_selection", "Split the selection at matches of a regex", func(e *Editor) { e.promptSelect(true) }},
+		{"split_selection_on_newline", "Split the selection at line ends", (*Editor).splitLines},
+		{"copy_selection_on_next_line", "Add a selection on the next line", func(e *Editor) { e.copySelection(1) }},
+		{"copy_selection_on_prev_line", "Add a selection on the previous line", func(e *Editor) { e.copySelection(-1) }},
+		{"keep_primary_selection", "Keep only the primary selection", func(e *Editor) { e.setSelection(e.view, e.view.sel.OnlyPrimary()) }},
+		{"remove_primary_selection", "Remove the primary selection", func(e *Editor) {
+			e.setSelection(e.view, e.view.sel.Remove(e.view.sel.PrimaryIndex()))
+		}},
+		{"collapse_selection", "Collapse the selection to the cursor", func(e *Editor) {
+			e.transform(func(t text.Rope, r edit.Range) edit.Range { return edit.Point(r.Cursor(t)) })
+		}},
+		{"flip_selections", "Swap the cursor and the anchor", func(e *Editor) {
+			e.transform(func(_ text.Rope, r edit.Range) edit.Range { return r.Flip() })
+		}},
+		{"ensure_selections_forward", "Put the cursor at the end of the selection", func(e *Editor) {
+			e.transform(func(_ text.Rope, r edit.Range) edit.Range { return edit.Range{Anchor: r.From(), Head: r.To()} })
+		}},
+		{"rotate_selections_forward", "Make the next selection the primary", func(e *Editor) { e.setSelection(e.view, e.view.sel.Rotate(e.times())) }},
+		{"rotate_selections_backward", "Make the previous selection the primary", func(e *Editor) { e.setSelection(e.view, e.view.sel.Rotate(-e.times())) }},
+		{"trim_selections", "Leave spaces at the ends out of the selection", (*Editor).trim},
+
+		{"insert_mode", "Insert before the selection", func(e *Editor) {
+			e.enterInsert(func(_ text.Rope, r edit.Range) edit.Range { return edit.Range{Anchor: r.To(), Head: r.From()} })
+		}},
+		{"append_mode", "Insert after the selection", func(e *Editor) {
+			e.enterInsert(func(_ text.Rope, r edit.Range) edit.Range { return edit.Range{Anchor: r.From(), Head: r.To()} })
+		}},
+		{"insert_at_line_start", "Insert at the start of the line", func(e *Editor) {
+			e.enterInsert(func(t text.Rope, r edit.Range) edit.Range {
+				line := t.Line(r.Cursor(t))
+				return edit.Point(t.LineStart(line) + len(leadingSpace(t, t.LineStart(line), t.LineEnd(line))))
+			})
+		}},
+		{"insert_at_line_end", "Insert at the end of the line", func(e *Editor) {
+			e.enterInsert(func(t text.Rope, r edit.Range) edit.Range { return edit.Point(t.LineEnd(t.Line(r.Cursor(t)))) })
+		}},
+		{"open_below", "Open a line below and insert there", func(e *Editor) { e.openLine(false) }},
+		{"open_above", "Open a line above and insert there", func(e *Editor) { e.openLine(true) }},
+		{"delete_selection", "Delete the selection", func(e *Editor) { e.yank(e.registers.take()); e.deleteSelection() }},
+		{"delete_selection_noyank", "Delete the selection without yanking it", func(e *Editor) { e.deleteSelection() }},
+		{"change_selection", "Delete the selection and insert", func(e *Editor) { e.yank(e.registers.take()); e.changeSelection() }},
+		{"change_selection_noyank", "Delete the selection without yanking it, and insert", func(e *Editor) { e.changeSelection() }},
+		{"yank", "Yank the selection", func(e *Editor) { e.yankAndSay(e.registers.take()) }},
+		{"yank_to_clipboard", "Yank the selection to the clipboard", func(e *Editor) { e.yankAndSay(clipboardRegister) }},
+		{"paste_after", "Paste after the selection", func(e *Editor) { e.pasteRegister(e.registers.take(), pasteAfter) }},
+		{"paste_before", "Paste before the selection", func(e *Editor) { e.pasteRegister(e.registers.take(), pasteBefore) }},
+		{"replace_with_yanked", "Replace the selection with yanked text", func(e *Editor) { e.pasteRegister(e.registers.take(), pasteOver) }},
+		{"paste_clipboard_after", "Paste the clipboard after the selection", func(e *Editor) { e.pasteRegister(clipboardRegister, pasteAfter) }},
+		{"paste_clipboard_before", "Paste the clipboard before the selection", func(e *Editor) { e.pasteRegister(clipboardRegister, pasteBefore) }},
+		{"replace_with_clipboard", "Replace the selection with the clipboard", func(e *Editor) { e.pasteRegister(clipboardRegister, pasteOver) }},
+		{"select_register", "Choose the register for the next command", func(e *Editor) {
+			e.onChar = func(c rune) { e.registers.chosen = c }
+		}},
+		{"replace", "Replace every character of the selection", func(e *Editor) {
+			e.onChar = func(c rune) {
+				s := string(c)
+				if c == '\n' {
+					s = e.view.doc.eol
+				}
+				e.mapGraphemes(func(string) string { return s })
+			}
+		}},
+		{"switch_case", "Switch the case of the selection", func(e *Editor) { e.mapGraphemes(switchCase) }},
+		{"switch_to_lowercase", "Make the selection lower case", func(e *Editor) { e.mapGraphemes(strings.ToLower) }},
+		{"switch_to_uppercase", "Make the selection upper case", func(e *Editor) { e.mapGraphemes(strings.ToUpper) }},
+		{"indent", "Indent the lines", (*Editor).indentLines},
+		{"unindent", "Take a level of indentation off the lines", (*Editor).unindentLines},
+		{"join_selections", "Join the lines", (*Editor).joinLines},
+		{"undo", "Undo", func(e *Editor) { e.travel("there is nothing to undo", (*edit.History).Undo) }},
+		{"redo", "Redo", func(e *Editor) { e.travel("there is nothing to redo", (*edit.History).Redo) }},
+		{"earlier", "Go to the state before this one in time", func(e *Editor) {
+			n := e.times()
+			e.count = 0
+			e.travel("this is the earliest state", func(h *edit.History) (edit.Transaction, bool) { return h.Earlier(n) })
+		}},
+		{"later", "Go to the state after this one in time", func(e *Editor) {
+			n := e.times()
+			e.count = 0
+			e.travel("this is the latest state", func(h *edit.History) (edit.Transaction, bool) { return h.Later(n) })
+		}},
+
+		{"search", "Search for a regex", func(e *Editor) { e.promptSearch(false) }},
+		{"search_back", "Search backwards for a regex", func(e *Editor) { e.promptSearch(true) }},
+		{"search_next", "Go to the next match", func(e *Editor) { e.searchAgain(false) }},
+		{"search_prev", "Go to the previous match", func(e *Editor) { e.searchAgain(true) }},
+		{"search_selection", "Search for the selected text", (*Editor).searchSelection},
+		{"command_mode", "Type a command", (*Editor).promptCommand},
+		{"suspend", "Suspend the editor", func(e *Editor) { e.suspend = true }},
+
+		{"insert_newline", "Insert a line end", (*Editor).insertNewline},
+		{"insert_tab", "Insert a level of indentation", func(e *Editor) { e.insertText(e.view.doc.indent) }},
+		{"insert_register", "Insert the contents of a register", func(e *Editor) {
+			e.onChar = func(c rune) {
+				if values := e.registers.read(c); len(values) > 0 {
+					e.insertEach(values)
+				}
+			}
+		}},
+		{"commit_undo_checkpoint", "Make what is typed from here a new step to undo", func(e *Editor) { e.view.doc.history.Checkpoint() }},
+		{"delete_char_backward", "Delete the character before the cursor", func(e *Editor) { e.deleteBackward() }},
+		{"delete_char_forward", "Delete the character after the cursor", func(e *Editor) {
+			e.deleteTo(func(t text.Rope, at int) int { return t.NextGrapheme(at) })
+		}},
+		{"delete_word_backward", "Delete the word before the cursor", func(e *Editor) {
+			e.deleteTo(func(t text.Rope, at int) int {
+				start := t.LineStart(t.Line(at))
+				if at == start {
+					return t.PrevGrapheme(at)
+				}
+				return start + wordStart(t.Text(start, at), at-start)
+			})
+		}},
+		{"delete_word_forward", "Delete the word after the cursor", func(e *Editor) {
+			e.deleteTo(func(t text.Rope, at int) int { return moveWord(t, edit.Point(at), wordMotion{}, 1).Head })
+		}},
+		{"kill_to_line_start", "Delete to the start of the line", func(e *Editor) {
+			e.deleteTo(func(t text.Rope, at int) int {
+				if start := t.LineStart(t.Line(at)); start < at {
+					return start
+				}
+				return t.PrevGrapheme(at)
+			})
+		}},
+		{"kill_to_line_end", "Delete to the end of the line", func(e *Editor) {
+			e.deleteTo(func(t text.Rope, at int) int {
+				if end := t.LineEnd(t.Line(at)); end > at {
+					return end
+				}
+				return t.NextGrapheme(at)
+			})
+		}},
+	}
+	for i := range commandList {
+		commands[commandList[i].Name] = &commandList[i]
+	}
+}
+
+// transform replaces each range.
+func (e *Editor) transform(f func(text.Rope, edit.Range) edit.Range) {
+	t := e.view.doc.text
+	e.setSelection(e.view, e.view.sel.Transform(func(r edit.Range) edit.Range { return f(t, r) }))
+}
+
+// move moves each cursor to where f says.
+func (e *Editor) move(f func(t text.Rope, cursor, n int) int) {
+	n := e.times()
+	e.transform(func(t text.Rope, r edit.Range) edit.Range { return e.moveTo(t, r, f(t, e.headOf(t, r), n)) })
+}
+
+func (e *Editor) moveWords(m wordMotion) {
+	n := e.times()
+	e.transform(func(t text.Rope, r edit.Range) edit.Range {
+		out := moveWord(t, r, m, n)
+		if e.mode == Select {
+			return r.MoveCursor(t, out.Cursor(t), true)
+		}
+		return out
+	})
+}
+
+func (e *Editor) find(back, till bool) {
+	n := e.times()
+	e.onChar = func(c rune) {
+		e.findLast = func(e *Editor) {
+			found := false
+			e.transform(func(t text.Rope, r edit.Range) edit.Range {
+				cur := r.Cursor(t)
+				to, ok := findChar(t, cur, c, back, till, n)
+				if !ok {
+					return r
+				}
+				found = true
+				if e.mode != Select {
+					r = edit.Point(cur)
+				}
+				return r.MoveCursor(t, to, true)
+			})
+			if !found {
+				e.say("%q was not found", c)
+			}
+		}
+		e.findLast(e)
+	}
+}
+
+// gotoLineEnd goes to the last character, where what is added next belongs
+// in insert mode.
+func (e *Editor) gotoLineEnd() {
+	e.move(func(t text.Rope, at, _ int) int {
+		line := t.Line(at)
+		end := t.LineEnd(line)
+		if e.mode != Insert && end > t.LineStart(line) {
+			return t.PrevGrapheme(end)
+		}
+		return end
+	})
+}
+
+// lastLine returns the last line with something on it to go to: the empty one
+// after the final line end is not that.
+func lastLine(t text.Rope) int {
+	n := t.Lines() - 1
+	if n > 0 && t.LineStart(n) == t.Len() {
+		n--
+	}
+	return n
+}
+
+// gotoLine goes to a line, counting from 1, with only the primary cursor.
+func (e *Editor) gotoLine(n int) {
+	v := e.view
+	t := v.doc.text
+	line := max(min(n-1, lastLine(t)), 0)
+	e.setSelection(v, edit.Select(0, e.moveTo(t, v.sel.Primary(), t.LineStart(line))))
+}
+
+func (e *Editor) gotoWindow(row int) {
+	v := e.view
+	off := min(scrollOff, max(v.height-1, 0)/2)
+	if v.top > 0 || row > off {
+		row = max(row, off)
+	}
+	row = min(row, v.height-1-off)
+	e.gotoLine(v.top + row + 1)
+}
+
+// align scrolls so that the cursor is on a row of the window. settle then
+// keeps it from being too near the edge.
+func (e *Editor) align(row int) {
+	v := e.view
+	v.top = max(v.doc.text.Line(e.cursor(v))-row, 0)
+}
+
+func (e *Editor) moveParagraph(f func(t text.Rope, line, n int) int) {
+	n := e.times()
+	e.transform(func(t text.Rope, r edit.Range) edit.Range {
+		cur := r.Cursor(t)
+		line := t.Line(cur)
+		if t.LineStart(line) < cur && f(t, line, 1) < line {
+			line++ // the start of this paragraph comes first
+		}
+		to := t.LineStart(f(t, line, n))
+		if e.mode == Select {
+			return edit.Range{Anchor: r.Anchor, Head: to}
+		}
+		return edit.Range{Anchor: cur, Head: to}
+	})
+}
+
+// cycle goes to the nth document after this one.
+func (e *Editor) cycle(n int) {
+	l := len(e.docs)
+	i := slices.Index(e.docs, e.view.doc)
+	e.show(e.docs[((i+n)%l+l)%l])
+}
+
+// directed returns r pointing the way that like does.
+func directed(r, like edit.Range) edit.Range {
+	if r.Backward() != like.Backward() {
+		return r.Flip()
+	}
+	return r
+}
+
+// linesOf returns the whole of the lines that r is on.
+func linesOf(t text.Rope, r edit.Range) edit.Range {
+	first, last := lines(t, r)
+	return wholeLines(t, first, last)
+}
+
+func (e *Editor) extendLine() {
+	n := e.times()
+	e.transform(func(t text.Rope, r edit.Range) edit.Range {
+		first, last := lines(t, r)
+		add := n - 1
+		if whole := wholeLines(t, first, last); whole.From() == r.From() && whole.To() == r.To() {
+			add = n
+		}
+		return wholeLines(t, first, min(last+add, t.Lines()-1))
+	})
+}
+
+func (e *Editor) splitLines() {
+	t := e.view.doc.text
+	e.splitEach(func(r edit.Range) []edit.Range {
+		var out []edit.Range
+		first, last := lines(t, r)
+		for line := first; line <= last; line++ {
+			a, b := max(r.From(), t.LineStart(line)), min(r.To(), t.LineEnd(line))
+			if a < b || first == last {
+				out = append(out, edit.Range{Anchor: a, Head: max(a, b)})
+			}
+		}
+		return out
+	})
+}
+
+// splitEach replaces each range by several. If nothing is left it changes
+// nothing, and says so.
+func (e *Editor) splitEach(f func(edit.Range) []edit.Range) bool {
+	v := e.view
+	var out []edit.Range
+	primary := 0
+	for i, r := range v.sel.Ranges() {
+		if i == v.sel.PrimaryIndex() {
+			primary = len(out)
+		}
+		out = append(out, f(r)...)
+	}
+	if len(out) == 0 {
+		return false
+	}
+	e.setSelection(v, edit.Select(min(primary, len(out)-1), out...))
+	return true
+}
+
+// copySelection adds a copy of each range on the nearest line above or below
+// that is long enough for it.
+func (e *Editor) copySelection(step int) {
+	v := e.view
+	t := v.doc.text
+	for range e.times() {
+		ranges := slices.Clone(v.sel.Ranges())
+		primary := v.sel.PrimaryIndex()
+		for i, r := range v.sel.Ranges() {
+			first, last := lines(t, r)
+			if first != last {
+				continue // a selection of several lines has no copy to make
+			}
+			from, to := Column(t, r.From()), Column(t, r.From())
+			if !r.Empty() {
+				to = Column(t, t.PrevGrapheme(r.To()))
+			}
+			for line := first + step; line >= 0 && line <= lastLine(t); line += step {
+				a, b := atColumn(t, line, from), atColumn(t, line, to)
+				if Column(t, a) != from && t.LineEnd(line) == a {
+					continue
+				}
+				if t.LineEnd(line) == b && Column(t, b) != to {
+					continue
+				}
+				c := directed(edit.Range{Anchor: a, Head: t.NextGrapheme(b)}, r)
+				if i == v.sel.PrimaryIndex() {
+					primary = len(ranges)
+				}
+				ranges = append(ranges, c)
+				break
+			}
+		}
+		e.setSelection(v, edit.Select(primary, ranges...))
+	}
+}
+
+func (e *Editor) trim() {
+	t := e.view.doc.text
+	if !e.splitEach(func(r edit.Range) []edit.Range {
+		s := t.Text(r.From(), r.To())
+		left := len(s) - len(strings.TrimLeftFunc(s, unicode.IsSpace))
+		s = strings.TrimSpace(s)
+		if s == "" {
+			return nil
+		}
+		from := r.From() + left
+		return []edit.Range{directed(edit.Range{Anchor: from, Head: from + len(s)}, r)}
+	}) {
+		e.setSelection(e.view, e.view.sel.OnlyPrimary())
+	}
+}
+
+// enterInsert goes to insert mode with each range as f makes it. The head is
+// where text goes in.
+func (e *Editor) enterInsert(f func(text.Rope, edit.Range) edit.Range) {
+	e.transform(f)
+	e.mode = Insert
+}
+
+func (e *Editor) openLine(above bool) {
+	t, eol := e.view.doc.text, e.view.doc.eol
+	e.change(func(_ int, r edit.Range) (edit.Change, func(int) edit.Range) {
+		first, last := lines(t, r)
+		line := last
+		if above {
+			line = first
+		}
+		ws := leadingSpace(t, t.LineStart(line), t.LineEnd(line))
+		at, s, cursor := t.LineEnd(line), eol+ws, len(eol)+len(ws)
+		if above {
+			at, s, cursor = t.LineStart(line), ws+eol, len(ws)
+		}
+		return edit.Change{From: at, To: at, Text: s}, func(at int) edit.Range { return edit.Point(at + cursor) }
+	})
+	e.mode = Insert
+}
+
+func (e *Editor) deleteSelection() {
+	e.change(func(_ int, r edit.Range) (edit.Change, func(int) edit.Range) {
+		return edit.Change{From: r.From(), To: r.To()}, edit.Point
+	})
+	e.mode = Normal
+}
+
+// changeSelection deletes the selection and goes to insert mode. Whole lines
+// leave an empty one, to type in what replaces them.
+func (e *Editor) changeSelection() {
+	t := e.view.doc.text
+	whole := true
+	for _, r := range e.view.sel.Ranges() {
+		w := linesOf(t, r)
+		whole = whole && !r.Empty() && w.From() == r.From() && w.To() == r.To() && endsLine(t.Text(t.PrevGrapheme(r.To()), r.To()))
+	}
+	e.change(func(_ int, r edit.Range) (edit.Change, func(int) edit.Range) {
+		c := edit.Change{From: r.From(), To: r.To()}
+		keep := 0
+		if whole {
+			c.To = t.PrevGrapheme(c.To)
+			ws := leadingSpace(t, c.From, c.To)
+			c.Text, keep = ws, len(ws)
+		}
+		return c, func(at int) edit.Range { return edit.Point(at + keep) }
+	})
+	e.mode = Insert
+}
+
+func endsLine(s string) bool { return strings.HasSuffix(s, "\n") }
+
+func (e *Editor) yank(register rune) {
+	v := e.view
+	var values []string
+	for _, r := range v.sel.Ranges() {
+		values = append(values, v.doc.text.Text(r.From(), r.To()))
+	}
+	e.fail(e.registers.write(register, values))
+}
+
+func (e *Editor) yankAndSay(register rune) {
+	e.say("yanked %d selection(s) to register %c", e.view.sel.Len(), register)
+	e.yank(register)
+	e.mode = Normal
+}
+
+type pastePlace int
+
+const (
+	pasteAfter pastePlace = iota
+	pasteBefore
+	pasteOver
+)
+
+func (e *Editor) pasteRegister(register rune, where pastePlace) {
+	values := e.registers.read(register)
+	if len(values) == 0 {
+		e.say("register %c is empty", register)
+		return
+	}
+	e.paste(values, where)
+}
+
+// paste puts in one value for each range, the last of them again if there are
+// more ranges, and selects them. Values of whole lines go between lines.
+func (e *Editor) paste(values []string, where pastePlace) {
+	t, eol, n := e.view.doc.text, e.view.doc.eol, e.times()
+	byLine := where != pasteOver && slices.ContainsFunc(values, endsLine)
+	e.change(func(i int, r edit.Range) (edit.Change, func(int) edit.Range) {
+		s := strings.Repeat(values[min(i, len(values)-1)], n)
+		c := edit.Change{From: r.From(), To: r.To()}
+		skip, end := 0, len(s)
+		switch {
+		case where == pasteOver:
+		case byLine:
+			first, last := lines(t, r)
+			c.From = t.LineStart(first)
+			if where == pasteAfter {
+				c.From = t.LineStart(last + 1)
+				if last == t.Lines()-1 && t.LineStart(last) < t.Len() {
+					// After a last line that has no end: give it one, and
+					// leave the text without one as it was.
+					s = eol + strings.TrimSuffix(strings.TrimSuffix(s, "\n"), "\r")
+					skip, end = len(eol), len(s)
+				}
+			}
+			c.To = c.From
+		case where == pasteAfter:
+			c.From = c.To
+		default:
+			c.To = c.From
+		}
+		c.Text = s
+		return c, func(at int) edit.Range { return edit.Range{Anchor: at + skip, Head: at + end} }
+	})
+	e.mode = Normal
+}
+
+// mapGraphemes replaces each character of the selection but line ends.
+func (e *Editor) mapGraphemes(f func(string) string) {
+	t := e.view.doc.text
+	e.change(func(_ int, r edit.Range) (edit.Change, func(int) edit.Range) {
+		var sb strings.Builder
+		for at := r.From(); at < r.To(); {
+			next := t.NextGrapheme(at)
+			if g := t.Text(at, next); endsLine(g) {
+				sb.WriteString(g)
+			} else {
+				sb.WriteString(f(g))
+			}
+			at = next
+		}
+		s := sb.String()
+		return edit.Change{From: r.From(), To: r.To(), Text: s}, func(at int) edit.Range {
+			return directed(edit.Range{Anchor: at, Head: at + len(s)}, r)
+		}
+	})
+	e.mode = Normal
+}
+
+func switchCase(s string) string {
+	if up := strings.ToUpper(s); up != s {
+		return up
+	}
+	return strings.ToLower(s)
+}
+
+// selectedLines returns the lines that the selection is on, in order.
+func (e *Editor) selectedLines() []int {
+	var out []int
+	for _, r := range e.view.sel.Ranges() {
+		first, last := lines(e.view.doc.text, r)
+		for line := first; line <= last; line++ {
+			if len(out) == 0 || line > out[len(out)-1] {
+				out = append(out, line)
+			}
+		}
+	}
+	return out
+}
+
+func (e *Editor) indentLines() {
+	t := e.view.doc.text
+	var changes []edit.Change
+	for _, line := range e.selectedLines() {
+		if !blank(t, line) {
+			at := t.LineStart(line)
+			changes = append(changes, edit.Change{From: at, To: at, Text: strings.Repeat(e.view.doc.indent, e.times())})
+		}
+	}
+	e.changeLines(changes)
+	e.mode = Normal
+}
+
+func (e *Editor) unindentLines() {
+	t := e.view.doc.text
+	width := tabWidth
+	if ind := e.view.doc.indent; ind[0] == ' ' {
+		width = len(ind)
+	}
+	var changes []edit.Change
+	for _, line := range e.selectedLines() {
+		at := t.LineStart(line)
+		ws, n, col := leadingSpace(t, at, t.LineEnd(line)), 0, 0
+		for n < len(ws) && col < width*e.times() {
+			col += CellWidth(ws[n:n+1], col)
+			n++
+		}
+		if n > 0 {
+			changes = append(changes, edit.Change{From: at, To: at + n})
+		}
+	}
+	e.changeLines(changes)
+	e.mode = Normal
+}
+
+// joinLines joins the lines of each range, or its line and the next.
+func (e *Editor) joinLines() {
+	t := e.view.doc.text
+	var changes []edit.Change
+	done := -1
+	for _, r := range e.view.sel.Ranges() {
+		first, last := lines(t, r)
+		for line := max(first, done+1); line < max(last, first+1) && line < lastLine(t); line++ {
+			done = line
+			end, next := t.LineEnd(line), t.LineStart(line+1)
+			to := next + len(leadingSpace(t, next, t.LineEnd(line+1)))
+			s := " "
+			if to == t.LineEnd(line+1) || end == t.LineStart(line) {
+				s = "" // nothing to keep apart
+			}
+			changes = append(changes, edit.Change{From: end, To: to, Text: s})
+		}
+	}
+	e.changeLines(changes)
+	e.mode = Normal
+}
+
+// travel goes to another state of the document, as many times as the count.
+func (e *Editor) travel(none string, f func(*edit.History) (edit.Transaction, bool)) {
+	for range e.times() {
+		t, ok := f(&e.view.doc.history)
+		if !ok {
+			e.say("%s", none)
+			return
+		}
+		e.put(t)
+	}
+	if e.mode == Select {
+		e.mode = Normal
+	}
+}
+
+// insertText puts text in at every cursor.
+func (e *Editor) insertText(s string) { e.insertEach([]string{s}) }
+
+// insertEach puts one value in at each cursor, and the last of them at any
+// that are left.
+func (e *Editor) insertEach(values []string) {
+	e.change(func(i int, r edit.Range) (edit.Change, func(int) edit.Range) {
+		return insertAt(r, r.Head, values[min(i, len(values)-1)])
+	})
+}
+
+// insertAt replaces the text from an offset to the cursor of r. What is typed
+// joins a range that the cursor is at the end of, and stays out of one that
+// it is at the start of.
+func insertAt(r edit.Range, from int, s string) (edit.Change, func(int) edit.Range) {
+	return edit.Change{From: from, To: r.Head, Text: s}, func(at int) edit.Range {
+		head := at + len(s)
+		switch {
+		case r.Empty():
+			return edit.Point(head)
+		case r.Backward():
+			return edit.Range{Anchor: head + r.Len(), Head: head}
+		}
+		return edit.Range{Anchor: at - (from - min(r.Anchor, from)), Head: head}
+	}
+}
+
+// insertNewline breaks the line, and indents the new one as the old. A line
+// left with nothing but spaces loses them.
+func (e *Editor) insertNewline() {
+	t, eol := e.view.doc.text, e.view.doc.eol
+	done := 0 // the cursor before, which may be in the same spaces
+	e.change(func(_ int, r edit.Range) (edit.Change, func(int) edit.Range) {
+		start := t.LineStart(t.Line(r.Head))
+		ws := leadingSpace(t, start, r.Head)
+		from := r.Head
+		if len(ws) == r.Head-start && r.Empty() {
+			from = max(start, done)
+		}
+		done = r.Head
+		return insertAt(r, from, eol+ws)
+	})
+}
+
+// deleteTo deletes the text between each cursor and where f says.
+func (e *Editor) deleteTo(f func(t text.Rope, at int) int) {
+	t := e.view.doc.text
+	var changes []edit.Change
+	done := 0
+	for _, r := range e.view.sel.Ranges() {
+		a, b := r.Head, f(t, r.Head)
+		if a > b {
+			a, b = b, a
+		}
+		// Two cursors can be so near that both would delete the same.
+		if a = max(a, done); a < b {
+			changes = append(changes, edit.Change{From: a, To: b})
+			done = b
+		}
+	}
+	e.changeLines(changes)
+}
+
+// deleteBackward deletes a character, or a whole level of indentation made of
+// spaces.
+func (e *Editor) deleteBackward() {
+	level := e.view.doc.indent
+	e.deleteTo(func(t text.Rope, at int) int {
+		start := t.LineStart(t.Line(at))
+		ws := leadingSpace(t, start, at)
+		if level[0] == ' ' && at > start && len(ws) == at-start && strings.Trim(ws, " ") == "" {
+			return at - ((len(ws)-1)%len(level) + 1)
+		}
+		return t.PrevGrapheme(at)
+	})
+}

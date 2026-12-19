@@ -440,3 +440,23 @@ func utf16Width(c rune) int {
 	}
 	return 1
 }
+
+// Rune returns the character at off and its length, which is 0 at the end of
+// the text.
+func (r Rope) Rune(off int) (rune, int) {
+	if off >= r.Len() {
+		return 0, 0
+	}
+	s, start := r.Chunk(off)
+	return utf8.DecodeRuneInString(s[off-start:])
+}
+
+// RuneBefore returns the character that ends at off and its length, which is
+// 0 at the start of the text.
+func (r Rope) RuneBefore(off int) (rune, int) {
+	if off <= 0 {
+		return 0, 0
+	}
+	s, start := r.Chunk(off - 1)
+	return utf8.DecodeLastRuneInString(s[:off-start])
+}

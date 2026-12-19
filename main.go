@@ -4,15 +4,38 @@ package main
 import (
 	"fmt"
 	"os"
+	"strings"
 
+	"github.com/jfetkotto/heka/internal/ui"
 	"github.com/jfetkotto/heka/internal/version"
 )
 
+const usage = `usage: heka [file ...]
+       heka version
+
+In the editor, :q quits and :w writes the file.
+`
+
 func main() {
-	if len(os.Args) == 2 && os.Args[1] == "version" {
-		fmt.Println("heka", version.String())
-		return
+	args := os.Args[1:]
+	if len(args) == 1 {
+		switch args[0] {
+		case "version":
+			fmt.Println("heka", version.String())
+			return
+		case "-h", "--help":
+			fmt.Print(usage)
+			return
+		}
 	}
-	fmt.Fprintln(os.Stderr, "heka cannot edit files yet; see docs/roadmap.md")
-	os.Exit(1)
+	if len(args) > 0 && args[0] == "--" {
+		args = args[1:]
+	} else if len(args) > 0 && strings.HasPrefix(args[0], "-") {
+		fmt.Fprint(os.Stderr, usage)
+		os.Exit(2)
+	}
+	if err := ui.Run(args); err != nil {
+		fmt.Fprintln(os.Stderr, "heka:", err)
+		os.Exit(1)
+	}
 }
