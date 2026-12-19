@@ -27,8 +27,6 @@ archives:
       - README.md
       - internal/config/themes/README.md
       - internal/config/themes/licenses/*
-      - internal/config/themes/helix/LICENSE
-      - internal/config/themes/helix/licenses/*
       - internal/syntax/queries/README.md
       - internal/syntax/queries/LICENSE
       - internal/syntax/systemverilog/LICENSE
