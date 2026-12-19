@@ -18,15 +18,16 @@ import (
 
 // Document is a text being edited, and the file it is for.
 type Document struct {
-	id      int    // tells it apart from others without a file
-	path    string // absolute, or "" for one that has no file yet
-	text    text.Rope
-	history edit.History
-	version int    // goes up with each change
-	eol     string // "\n" or "\r\n"
-	indent  string // one level of it
-	disk    diskState
-	syntax  structure
+	id       int    // tells it apart from others without a file
+	path     string // absolute, or "" for one that has no file yet
+	text     text.Rope
+	history  edit.History
+	version  int    // goes up with each change
+	eol      string // "\n" or "\r\n"
+	indent   string // one level of it
+	indented bool   // whether the text itself shows what indent is
+	disk     diskState
+	syntax   structure
 
 	// Where a view of it was, for when one comes back to it.
 	sel edit.Selection
@@ -111,6 +112,9 @@ func (d *Document) detectLanguage() {
 	const enough = 200
 	end := min(d.text.LineEnd(0), enough)
 	d.syntax = structure{lang: syntax.Detect(d.path, d.text.Text(0, end)), asked: -1}
+	if d.syntax.lang != nil && !d.indented {
+		d.indent = d.syntax.lang.Level()
+	}
 }
 
 func stateOf(info fs.FileInfo) diskState {
@@ -148,6 +152,7 @@ func (d *Document) detect() {
 			best = n
 		}
 	}
+	d.indented = best > 0 || tabs > 0
 	if best > 0 && spaces[best] > tabs {
 		d.indent = strings.Repeat(" ", best)
 	}
