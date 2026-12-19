@@ -303,3 +303,37 @@ func TestStatusBackground(t *testing.T) {
 		}
 	}
 }
+
+func TestDrawMarks(t *testing.T) {
+	ed := open(t, "one\ntwo\nthree\nfour\n")
+	s := term.NewScreen(30, 7)
+	draw(s, ed, plainLook)
+	keys(t, ed, "M", "a", "M", "b", "j", "j", "M")
+	ed.HandleKey(term.KeyEvent{Key: term.Key{Code: '漢'}, Text: "漢"}) // too wide to show
+	draw(s, ed, plainLook)
+	check(t, s, `
+b  2 one
+   1 two
+•  3 three
+   1 four
+
+ NORMAL  file        3:1  60%
+marked as 漢
+`)
+	if s.Cell(0, 0).Style == s.Cell(3, 0).Style {
+		t.Error("a mark looks like a line number")
+	}
+	keys(t, ed, "g", "g", "O", "esc")
+	draw(s, ed, plainLook)
+	if s.Cell(0, 1).Text != "b" || s.Cell(0, 0).Text != " " {
+		t.Error("the mark did not move with its line")
+	}
+}
+
+func TestMarksShow(t *testing.T) {
+	for _, name := range config.Themes("") {
+		if l := lookOf("", name); l.mark == l.text || l.mark == l.number || l.mark.Fg == l.mark.Bg && l.mark.Fg != 0 {
+			t.Errorf("%s: marks cannot be told from the rest", name)
+		}
+	}
+}
