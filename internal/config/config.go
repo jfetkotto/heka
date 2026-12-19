@@ -30,6 +30,7 @@ type Editor struct {
 	KeyHints bool `toml:"key-hints"`
 
 	CursorShape CursorShape `toml:"cursor-shape"`
+	Bufferline  Bufferline  `toml:"bufferline"`
 	Statusline  Statusline  `toml:"statusline"`
 }
 
@@ -71,6 +72,7 @@ func Default() Config {
 				Select: Shape(term.UnderlineCursor),
 				Insert: Shape(term.BarCursor),
 			},
+			Bufferline: defaultBufferline(),
 			Statusline: defaultStatusline(),
 		},
 	}

@@ -20,6 +20,9 @@ func TestLoad(t *testing.T) {
 	status.Editor.Statusline.ComponentSeparators = ComponentSeparators{"»", "«"}
 	symbols.Editor.Statusline.SectionSeparators = SectionSeparators{"|", "|"}
 	symbols.Editor.Statusline.ComponentSeparators = ComponentSeparators{}
+	tabs := Default()
+	tabs.Editor.Bufferline.Show = BufferlineAlways
+	tabs.Editor.Bufferline.SectionSeparators = SectionSeparators{"\ue0b0", "\ue0b2"}
 	for _, c := range []struct {
 		toml string
 		want Config
@@ -36,6 +39,8 @@ func TestLoad(t *testing.T) {
 		{"[editor.statusline]\n\nb = ['branch']\n", Default(), "editor.statusline.b: there is no \"branch\", only file, "},
 		{"[editor.statusline]\nsection-separators = 'arow'\n", Default(), "config.toml:2: "},
 		{"[editor.statusline]\nsection-separators = 'a b c'\n", Default(), "is not a separator: use arrow, "},
+		{"[editor.bufferline]\nshow = 'always'\nsection-separators = 'arrow'\n", tabs, ""},
+		{"[editor.bufferline]\nshow = 'often'\n", Default(), "there are always, multiple and never"},
 		{"\n[editor\n", Default(), "config.toml:2: "},
 	} {
 		dir := t.TempDir()

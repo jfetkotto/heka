@@ -25,6 +25,15 @@ normal = "block"
 select = "underline"
 insert = "bar"
 
+# The line above the text with the open files. Show it always, never, or if
+# there are multiple. The separators are as those of the status line below:
+# section-separators go around the file in view, if the theme gives it another
+# background, and component-separators between the others.
+[editor.bufferline]
+show = "multiple"
+section-separators = "none"
+component-separators = "bar"
+
 # What the status line shows. Sections a, b and c are on the left, x, y and z on
 # the right, and a and z have the colour of the mode. There are: file, indent,
 # keys, language, line-ending, lines, mode, percent, position, recording and

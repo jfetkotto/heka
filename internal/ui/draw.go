@@ -28,6 +28,10 @@ type look struct {
 	separator                 term.Style
 	statusSeparator           term.Style
 	statusline                config.Statusline
+	bufferline                config.Bufferline
+	tab, tabActive            term.Style
+	tabFill, tabSeparator     term.Style
+	tabs                      []tabSpan // where they were last drawn
 	modes                     map[editor.Mode]statusColours
 	message, err, prompt      term.Style
 	menu, menuChosen          term.Style
@@ -47,7 +51,7 @@ type scopeStyle struct {
 
 func newLook(t *config.Theme, cfg config.Editor) *look {
 	shape := cfg.CursorShape
-	l := &look{theme: t, statusline: cfg.Statusline, scopes: map[string]scopeStyle{}, shapes: map[editor.Mode]term.CursorShape{
+	l := &look{theme: t, statusline: cfg.Statusline, bufferline: cfg.Bufferline, scopes: map[string]scopeStyle{}, shapes: map[editor.Mode]term.CursorShape{
 		editor.Normal: term.CursorShape(shape.Normal),
 		editor.Select: term.CursorShape(shape.Select),
 		editor.Insert: term.CursorShape(shape.Insert),
@@ -107,6 +111,19 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 	// any of it has.
 	l.label = term.Style{Fg: l.err.Fg, Attrs: term.Bold}.Over(l.text)
 	l.label = own("ui.virtual.jump-label", l.label)
+	// Without styles of its own the buffer line looks as the status line.
+	l.tab, l.tabFill, l.tabActive = own("ui.bufferline", l.statusInactive), l.status, l.status
+	l.tabActive.Attrs |= term.Bold
+	if l.tab != l.statusInactive {
+		l.tabFill, l.tabActive = own("ui.bufferline.background", l.tab), own("ui.bufferline.active", l.tab)
+		if l.tabActive == l.tab {
+			l.tabActive.Attrs ^= term.Bold // or it could not be told apart
+		}
+	}
+	l.tabSeparator = l.tab
+	if l.tab.Bg == l.status.Bg {
+		l.tabSeparator = l.statusSeparator
+	}
 	// Themes made for other editors have none for marks, but those are letters
 	// to go to as well.
 	l.mark = own("ui.gutter.mark", l.label)
@@ -160,6 +177,7 @@ func draw(s *term.Screen, ed *editor.Editor, l *look) {
 		return
 	}
 	ed.Resize(w, h-1)
+	drawTabs(s, l, ed.Tabs(), w)
 	for _, v := range ed.Views() {
 		if v.W <= 0 || v.H <= 0 {
 			continue // there is no room for it

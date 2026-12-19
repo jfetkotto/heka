@@ -39,7 +39,7 @@ type Editor struct {
 	view   *View // the one that keys go to
 	splits *split
 	views  []*View   // all that are in splits
-	w, h   int       // the space there is for them
+	w, h   int       // the space there is for them and the tabs
 	last   *Document // the one shown before this one
 	seen   int       // counts up whenever another one is shown
 
@@ -90,6 +90,8 @@ type Options struct {
 	AutoPairs bool
 	// KeyHints shows what can follow the keys typed so far of a command.
 	KeyHints bool
+	// Tabs is when the open documents show above the views.
+	Tabs ShowTabs
 	// Themes is what :theme chooses from, or nil.
 	Themes Themes
 }
@@ -241,7 +243,8 @@ func (e *Editor) fail(err error) {
 	}
 }
 
-// Resize sets the space there is for all the views and their status lines.
+// Resize sets the space there is for all the views, with their status lines and
+// the tabs.
 func (e *Editor) Resize(w, h int) {
 	e.w, e.h = max(w, 1), max(h, 1)
 	e.layout()
