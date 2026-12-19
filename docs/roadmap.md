@@ -139,8 +139,16 @@ Done, but for the exit below, which takes some weeks of use to tell.
 3. Goto definition/declaration/references, hover, document and workspace symbols.
 4. Completion with the snippet engine, signature help. Loads user snippets in the existing `verilog.json` format.
 5. Rename and workspace edits, format on save, code actions (organise imports).
-6. Semantic tokens layered over tree-sitter. sigils already serves these.
-7. Inlay hints, for gopls. sigils does not serve them today, so SystemVerilog needs work there first.
+6. Everything else in LSP 3.17. heka supports the protocol, not only what gopls and sigils have of it: what those lack is tested with the fake server in `internal/lsp/lsptest`.
+   1. Foundations: dynamic registration, watched files, changed settings, progress, questions and documents that a server shows, renaming and deleting files, `willSave`, file operations, workspace folders.
+   2. Semantic tokens over tree-sitter (full, delta and range), inlay hints, highlights of the symbol at the cursor, document colours.
+   3. Diagnostics that are asked for (document and workspace), related places of a diagnostic.
+   4. Formatting of a selection and while typing, linked editing, selection ranges.
+   5. Call and type hierarchy, code lenses, document links.
+   6. Folding, which the editor itself has to learn first.
+   7. The rest of completion: defaults of a list, insert or replace, commit characters, label details, edits that come late.
+
+   Left out, as there is nothing in heka for them to act on: inline values (they need a debugger), notebooks and monikers (for indexers).
 
 ### M6: Git basics, release v0.1.0
 

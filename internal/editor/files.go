@@ -1,0 +1,191 @@
+package editor
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+
+	"github.com/jfetkotto/heka/internal/lsp"
+)
+
+// beforeSave has the servers make the changes that they want in a file before it
+// is written.
+func (e *Editor) beforeSave(d *Document) error {
+	first := e.formatForSave(d)
+	for _, s := range d.servers {
+		if s.client == nil || !s.ready {
+			continue
+		}
+		s.client.WillSave(d.snapshot())
+		if !s.client.ChangesOnSave() {
+			continue
+		}
+		enc, version := s.client.Encoding(), d.version
+		answer, err := e.waitFor(s, "textDocument/willSaveWaitUntil", lsp.WillSaveParams(d.snapshot()), saveLimit)
+		var edits []lsp.TextEdit
+		if err == nil {
+			edits, err = lsp.ParseTextEdits(answer)
+		}
+		if err == nil {
+			c, e2 := d.changeOf(enc, &version, edits)
+			if err = e2; err == nil && !c.Empty() {
+				e.changeWhole(d, c)
+			}
+		}
+		first = cmp.Or(first, err)
+	}
+	return first
+}
+
+// fileParams is what servers are told of a file that is made, renamed or deleted.
+func fileParams(from, to string) any {
+	f := map[string]any{"uri": lsp.URI(to)}
+	if from != "" && to != "" {
+		f = map[string]any{"oldUri": lsp.URI(from), "newUri": lsp.URI(to)}
+	} else if to == "" {
+		f = map[string]any{"uri": lsp.URI(from)}
+	}
+	return map[string]any{"files": []any{f}}
+}
+
+// fileOps has the names that the protocol has for what is done to files.
+var fileOps = map[string]string{"create": "Create", "rename": "Rename", "delete": "Delete"}
+
+// willChangeFiles asks the servers what else is to change along with a file, such
+// as what imports it, and makes those changes.
+func (e *Editor) willChangeFiles(op, from, to string) error {
+	path := cmp.Or(from, to)
+	info, err := os.Stat(path)
+	isDir := err == nil && info.IsDir()
+	for _, s := range e.servers.running {
+		if s.client == nil || !s.ready || !s.client.WantsFile("will"+fileOps[op], path, isDir) {
+			continue
+		}
+		asked := e.versions()
+		answer, err := e.waitFor(s, "workspace/will"+fileOps[op]+"Files", fileParams(from, to), saveLimit)
+		if err != nil {
+			return err
+		}
+		files, err := lsp.ParseWorkspaceEdit(answer)
+		if err != nil {
+			return serverError(s, err)
+		}
+		e.applyEdits(s, asked, files, func(_, _ int, e error) { err = e })
+		if err != nil {
+			return serverError(s, err)
+		}
+	}
+	return nil
+}
+
+func (e *Editor) didChangeFiles(op, from, to string) {
+	path := cmp.Or(to, from)
+	info, err := os.Stat(path)
+	isDir := err == nil && info.IsDir()
+	for _, s := range e.servers.running {
+		if s.client == nil || !s.ready {
+			continue
+		}
+		if s.client.WantsFile("did"+fileOps[op], cmp.Or(from, to), isDir) {
+			s.client.Notify("workspace/did"+fileOps[op]+"Files", fileParams(from, to))
+		}
+		s.client.Look()
+	}
+}
+
+// moveFile gives the file another name. What the servers change because of that
+// is not written yet, as with any change of theirs.
+func (e *Editor) moveFile(arg string, force bool) error {
+	d := e.view.doc
+	if arg == "" {
+		return errors.New("to where?")
+	}
+	if d.path == "" {
+		return errors.New("the document has no file")
+	}
+	to, err := expandPath(arg)
+	if err == nil {
+		to, err = filepath.Abs(to)
+	}
+	if err != nil {
+		return err
+	}
+	if info, err := os.Stat(to); err == nil && info.IsDir() {
+		to = filepath.Join(to, filepath.Base(d.path))
+	}
+	from := d.path
+	if to == from {
+		return errors.New("that is its name already")
+	}
+	if o, _ := e.docOrPath(to); o != nil {
+		return fmt.Errorf("%s is open", o.Name())
+	}
+	was, fromErr := os.Stat(from)
+	if there, err := os.Lstat(to); err == nil && !force && !(fromErr == nil && os.SameFile(was, there)) {
+		return fmt.Errorf("%s exists: use :move! to replace it", arg) // a change of case is no other file
+	}
+	askErr := e.willChangeFiles("rename", from, to)
+	if fromErr == nil {
+		if err := os.Rename(from, to); err != nil {
+			return err
+		}
+	}
+	e.movedFile(from, to)
+	e.didChangeFiles("rename", from, to)
+	if askErr != nil {
+		return fmt.Errorf("moved, but what refers to it may not be changed: %w", askErr)
+	}
+	e.say("%s is now %s", (&Document{path: from}).Name(), d.Name())
+	return nil
+}
+
+// movedFile is called when a file, or a directory, has got another path.
+func (e *Editor) movedFile(from, to string) {
+	for _, d := range e.docs {
+		if d.path != from && !below(from, d.path) {
+			continue
+		}
+		e.detach(d)
+		d.path = to + d.path[len(from):]
+		d.detectLanguage()
+		e.parse(d)
+		e.attach(d)
+		if !d.Modified() {
+			e.keep(d) // its history goes by the path
+		}
+	}
+}
+
+// deleteFile deletes the file, which cannot be undone.
+func (e *Editor) deleteFile(_ string, force bool) error {
+	d := e.view.doc
+	if d.path == "" || !d.disk.exists {
+		return errors.New("the document has no file")
+	}
+	if !force {
+		return fmt.Errorf("this cannot be undone: use :delete! to delete %s", d.Name())
+	}
+	path, name := d.path, d.Name()
+	if err := e.willChangeFiles("delete", path, ""); err != nil {
+		return err
+	}
+	if err := os.Remove(path); err != nil {
+		return err
+	}
+	e.closeDeleted(path)
+	e.didChangeFiles("delete", path, "")
+	e.say("%s is deleted", name)
+	return nil
+}
+
+// closeDeleted closes what was open of a file or a directory that is gone.
+func (e *Editor) closeDeleted(path string) {
+	for _, d := range slices.Clone(e.docs) {
+		if d.path == path || below(path, d.path) {
+			e.close(d)
+		}
+	}
+}

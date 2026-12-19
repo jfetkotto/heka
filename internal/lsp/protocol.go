@@ -79,9 +79,13 @@ type capabilities struct {
 	saveText  bool // with the text
 	provides  map[string]bool
 	options   map[string]featureOptions
+	willSave  bool
+	waitSave  bool // whether it has changes to make before a file is written
+	// raw has all that it said, by capability or by the method registered.
+	raw   map[string]json.RawMessage
+	files map[string]json.RawMessage // what is done to files, such as willRename
 }
 
-// parseCapabilities reads the reply to initialize.
 // featureOptions is what a server says of something that it can do.
 type featureOptions struct {
 	Triggers []string `json:"triggerCharacters"`
@@ -89,17 +93,21 @@ type featureOptions struct {
 	Prepare  bool     `json:"prepareProvider"`
 }
 
+// parseCapabilities reads the reply to initialize.
 func parseCapabilities(data json.RawMessage) (capabilities, error) {
 	var reply struct {
 		Capabilities struct {
 			PositionEncoding string          `json:"positionEncoding"`
 			TextDocumentSync json.RawMessage `json:"textDocumentSync"`
+			Workspace        struct {
+				Files map[string]json.RawMessage `json:"fileOperations"`
+			} `json:"workspace"`
 		} `json:"capabilities"`
 	}
 	if err := json.Unmarshal(data, &reply); err != nil {
 		return capabilities{}, err
 	}
-	c := capabilities{encoding: UTF16, provides: map[string]bool{}, options: map[string]featureOptions{}}
+	c := capabilities{encoding: UTF16, provides: map[string]bool{}, options: map[string]featureOptions{}, raw: map[string]json.RawMessage{}, files: reply.Capabilities.Workspace.Files}
 	var all struct {
 		Capabilities map[string]json.RawMessage `json:"capabilities"`
 	}
@@ -107,6 +115,7 @@ func parseCapabilities(data json.RawMessage) (capabilities, error) {
 		return capabilities{}, err
 	}
 	for name, v := range all.Capabilities {
+		c.raw[name] = v
 		c.provides[name] = string(v) != "false" && string(v) != "null"
 		var o featureOptions
 		if json.Unmarshal(v, &o) == nil {
@@ -129,11 +138,14 @@ func parseCapabilities(data json.RawMessage) (capabilities, error) {
 		OpenClose bool            `json:"openClose"`
 		Change    syncKind        `json:"change"`
 		Save      json.RawMessage `json:"save"`
+		WillSave  bool            `json:"willSave"`
+		WaitSave  bool            `json:"willSaveWaitUntil"`
 	}
 	if err := json.Unmarshal(sync, &options); err != nil {
 		return c, err
 	}
 	c.openClose, c.change = options.OpenClose, options.Change
+	c.willSave, c.waitSave = options.WillSave, options.WaitSave
 	switch s := string(options.Save); s {
 	case "", "null", "false":
 	case "true":

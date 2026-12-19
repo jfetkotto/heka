@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/lsp"
@@ -92,7 +93,7 @@ func TestRename(t *testing.T) {
 		{fmt.Sprintf(`{"changes":{%q:[%s],%q:[%s]}}`, uriOf(t, "a.go"), textEdit(0, 0, 1, "X"), uriOf(t, "none.go"), textEdit(0, 0, 1, "X")), "there is no file none.go"},
 		{fmt.Sprintf(`{"changes":{%q:[%s,%s]}}`, uriOf(t, "a.go"), textEdit(0, 0, 3, "X"), textEdit(0, 1, 2, "Y")), "overlaps"},
 		{fmt.Sprintf(`{"documentChanges":[{"textDocument":{"uri":%q,"version":-3},"edits":[%s]}]}`, uriOf(t, "a.go"), textEdit(0, 0, 3, "X")), "changed meanwhile"},
-		{`{"documentChanges":[{"kind":"delete","uri":"file:///a"}]}`, "cannot delete files"},
+		{`{"documentChanges":[{"kind":"delete","uri":"file:///none"}]}`, "there is no file"},
 		{fmt.Sprintf(`{"documentChanges":[{"kind":"create","uri":%q}]}`, uriOf(t, "c.go")), "c.go exists already"},
 		{`"error"`, "something is wrong"},
 	} {
@@ -302,4 +303,28 @@ func TestRealEdits(t *testing.T) {
 			t.Errorf("there is %q and %q (%s)", a, b, msg)
 		}
 	})
+}
+
+// A file that is changed by something else, such as git, changes what there is to
+// find in those that use it.
+func TestRealWatch(t *testing.T) {
+	if _, err := exec.LookPath("gopls"); err != nil || testing.Short() {
+		t.Skip("not installed, or the test is to be short")
+	}
+	project(t, "go.mod=module x\n\ngo 1.26\n", "a.go=package x\n\nvar a = F()\n", "b.go=package x\n\nfunc F() int { return 1 }\n")
+	e := withServers(t, lsp.Server{Name: "gopls", Command: []string{"gopls"}, Languages: []string{"go"}, Roots: []string{"go.mod"}})
+	e.Resize(100, 30)
+	feed(t, e, ":open a.go<ret>")
+	until(t, e, "ready", allReady(e))
+	d := e.view.doc
+	seen := false // what it is doing, and then no more of it
+	until(t, e, "loaded", func() bool {
+		seen = seen || e.Progress() != ""
+		return seen && e.Progress() == ""
+	})
+	time.Sleep(500 * time.Millisecond) // for it to say which files to watch, and those to be looked at
+	if err := os.WriteFile("b.go", []byte("package x\n\nfunc G() int { return 1 }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	until(t, e, "found", func() bool { return strings.Contains(foundIn(d), "undefined: F") })
 }

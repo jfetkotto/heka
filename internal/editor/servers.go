@@ -36,8 +36,9 @@ type server struct {
 	crashes []time.Time
 	// diagnostics is what it last found in each file, by path.
 	diagnostics map[string][]lsp.Diagnostic
-	commands    int           // how many it was told to run that are not done
-	gone        chan struct{} // closed when nobody listens to it any more
+	progress    []lsp.Progress // what it is doing now, the latest last
+	commands    int            // how many it was told to run that are not done
+	gone        chan struct{}  // closed when nobody listens to it any more
 }
 
 const (
@@ -111,7 +112,19 @@ func (e *Editor) startServer(conf lsp.Server, key serverKey, crashes []time.Time
 		Ready:  func() { send(serverReady{s}) },
 		Exited: func(err error) { send(serverExited{s, err}) },
 		Notified: func(method string, params json.RawMessage) {
-			if method != "textDocument/publishDiagnostics" {
+			switch method {
+			case "$/progress":
+				if p, ok := lsp.ParseProgress(params); ok {
+					send(progressed{s, p})
+				}
+				return
+			case "window/showMessage":
+				if m, err := lsp.ParseMessage(params); err == nil {
+					send(serverSays{s, m})
+				}
+				return
+			case "textDocument/publishDiagnostics":
+			default:
 				return
 			}
 			found, err := lsp.ParseDiagnostics(params)
@@ -121,7 +134,10 @@ func (e *Editor) startServer(conf lsp.Server, key serverKey, crashes []time.Time
 			}
 			send(published{s, found})
 		},
-		Edit: func(edit json.RawMessage, reply func(error)) { send(wantsEdit{s, edit, reply}) },
+		Asked: func(method string, params json.RawMessage, reply func(any)) {
+			send(serverAsks{s, method, params, reply})
+		},
+		Registered: func(reopen bool) { send(registered{s, reopen}) },
 	})
 	if err != nil {
 		e.servers.log.Add(key.name, "not started: %v", err)

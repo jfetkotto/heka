@@ -46,6 +46,12 @@ var components = map[config.Component]func(*editor.Editor, *editor.View) string{
 		return fmt.Sprintf("%d/%d sels", v.Selection().PrimaryIndex()+1, v.Selection().Len())
 	},
 	"diagnostics": func(*editor.Editor, *editor.View) string { return "" }, // it has several colours: see counts
+	"progress": func(ed *editor.Editor, v *editor.View) string {
+		if v != ed.View() {
+			return ""
+		}
+		return fit(ed.Progress(), 40)
+	},
 	"language":    func(_ *editor.Editor, v *editor.View) string { return v.Doc().Language() },
 	"line-ending": func(_ *editor.Editor, v *editor.View) string { return v.Doc().LineEnding() },
 	"indent":      func(_ *editor.Editor, v *editor.View) string { return v.Doc().Indentation() },
