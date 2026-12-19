@@ -221,3 +221,27 @@ func TestMarksWithoutText(t *testing.T) {
 	}
 	s.close()
 }
+
+func TestRemoveMark(t *testing.T) {
+	project(t, "a=one\ntwo\n")
+	dir := t.TempDir()
+	s := start(t, dir, allOn, "a")
+	feed(t, s.Editor, "MblMcMajMd") // a was set last
+	for _, c := range [][2]string{
+		{"k<A-m>", "mark a removed"},
+		{"<A-m>", "mark c removed"},
+		{"jv<A-m>", "mark d removed"},
+		{"<A-m>", "there is no mark on this line"},
+	} {
+		feed(t, s.Editor, c[0])
+		if got, _ := s.Status(); got != c[1] {
+			t.Errorf("%s says %q, want %q", c[0], got, c[1])
+		}
+	}
+	s.close()
+	s = start(t, dir, allOn, "a")
+	if len(s.marks) != 1 || s.marks['b'] == nil {
+		t.Errorf("the next session has %v", s.marks)
+	}
+	s.close()
+}

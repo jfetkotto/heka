@@ -364,6 +364,18 @@ func (e *Editor) removeMark(name rune) {
 	delete(e.marks, name)
 }
 
+// removeMarkHere removes the mark on the line of the cursor. Of several it is
+// the one that shows, which was set last.
+func (e *Editor) removeMarkHere() {
+	name, ok := e.Marks(e.view.doc)[e.here().row()]
+	if !ok {
+		e.say("there is no mark on this line")
+		return
+	}
+	e.removeMark(name)
+	e.say("mark %c removed", name)
+}
+
 func (e *Editor) goToMark(name rune) {
 	p := e.marks[name]
 	if p == nil {
