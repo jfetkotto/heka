@@ -519,7 +519,7 @@ func FuzzKeys(f *testing.F) {
 			e.HandleKey(term.KeyEvent{Key: term.Key{Code: term.KeyEscape}})
 		}
 		e.mode = Normal
-		for range 300 {
+		for e.status != "there is nothing to undo" { // a count can make any number of changes
 			e.HandleKey(term.KeyEvent{Key: term.Key{Code: 'u'}, Text: "u"})
 		}
 		if got := e.view.doc.text.String(); got != s {
