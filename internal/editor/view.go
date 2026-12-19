@@ -8,8 +8,9 @@ import (
 
 // View is a window on a document.
 type View struct {
-	doc *Document
-	sel edit.Selection
+	grown []growth // what expanding the selection began from, to go back
+	doc   *Document
+	sel   edit.Selection
 
 	// Where it is on the screen, with its status line, and how many of its
 	// columns are for line numbers.

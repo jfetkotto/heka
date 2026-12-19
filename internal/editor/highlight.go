@@ -63,8 +63,22 @@ func (p parsed) apply(e *Editor) {
 		return // it got another name, and with it another language
 	}
 	s.parsing = false
-	s.tree, s.since = p.tree, s.sinceAsked
+	if s.tree == nil || !s.since.Empty() { // or a command could not wait for it
+		s.tree, s.since = p.tree, s.sinceAsked
+	}
 	e.parse(p.doc) // if it has changed meanwhile
+}
+
+// structure returns the tree of the text as it is now, or nil. Commands that
+// depend on it cannot do with one that is behind, so it is parsed here and now
+// if need be.
+func (d *Document) structure() *syntax.Tree {
+	s := &d.syntax
+	if s.lang != nil && (s.tree == nil || !s.since.Empty()) {
+		s.tree = s.lang.Parse(d.text, s.tree, s.since)
+		s.since, s.asked = unchanged(d.text.Len()), d.version
+	}
+	return s.tree
 }
 
 // Language returns the name of the language, or "".

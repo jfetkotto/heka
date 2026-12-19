@@ -111,7 +111,9 @@ the check on tmux 2.7.
 
 ### M3: Syntax and fluent editing
 
-Done: background parsing and highlighting for all the languages below.
+Done: background parsing and highlighting for all the languages below;
+expanding and shrinking the selection, text objects, jumps between them and
+matching brackets.
 
 - Background incremental parsing; highlighting limited to the visible range; indentation.
 - Languages: Go, SystemVerilog, TOML, YAML, Markdown, JSON, Tcl, Bash.
