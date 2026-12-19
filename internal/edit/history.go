@@ -1,7 +1,7 @@
 package edit
 
 import (
-	"slices"
+	"time"
 
 	"github.com/jfetkotto/heka/internal/text"
 )
@@ -9,19 +9,30 @@ import (
 // History is what has been done to a document, for undo and redo. The zero
 // History is empty and counts as saved.
 //
+// It is a tree: a change made after undoing starts a new branch beside what
+// was undone, so no state of the document is ever lost. Undo and Redo move
+// along a branch. Earlier and Later go through all the states in the order
+// they were made, from branch to branch where need be.
+//
 // Changes are gathered into revisions, each undone in one go. A revision
 // stays open, and takes in every change that follows, until Checkpoint: so
 // all that is typed in one visit to insert mode is undone together.
 type History struct {
-	revs   []revision
-	at     int // how many of revs are in effect
-	open   bool
-	lastID int
-	saved  int // the ID in effect when the document was saved
+	// revs is in the order the revisions were made. A revision is known by
+	// its number, which is one more than its index. 0 is the state before
+	// them all, the root of the tree.
+	revs  []revision
+	first int // the child of the root that Redo goes to
+	at    int // the revision in effect
+	saved int // the one in effect when the document was saved
+	open  bool
 }
 
 type revision struct {
-	id            int
+	parent int
+	child  int // the one that Redo goes to, or 0
+	time   time.Time
+	// redo is the change from the parent to this, and undo the one back.
 	redo, undo    ChangeSet
 	before, after Selection
 }
@@ -32,67 +43,155 @@ type Transaction struct {
 	Selection Selection // after the change
 }
 
-// Record notes that c was made to old, and the selections before and after
-// it. What had been undone can no longer be redone.
-func (h *History) Record(old text.Rope, c ChangeSet, before, after Selection) {
+// rev returns revision n, which must not be 0.
+func (h *History) rev(n int) *revision { return &h.revs[n-1] }
+
+// child returns where the child that Redo goes to from revision n is kept.
+func (h *History) child(n int) *int {
+	if n == 0 {
+		return &h.first
+	}
+	return &h.rev(n).child
+}
+
+// Record notes that c was made to old at the time now, and the selections
+// before and after it.
+func (h *History) Record(now time.Time, old text.Rope, c ChangeSet, before, after Selection) {
 	if c.Empty() {
 		if h.open {
-			h.revs[h.at-1].after = after
+			h.rev(h.at).after = after
 		}
 		return
 	}
 	undo := c.Invert(old)
 	if h.open {
-		r := &h.revs[h.at-1]
+		r := h.rev(h.at)
 		r.redo = r.redo.Compose(c)
 		r.undo = undo.Compose(r.undo)
 		r.after = after
+		r.time = now
 		return
 	}
-	h.lastID++
-	h.revs = append(slices.Delete(h.revs, h.at, len(h.revs)), revision{h.lastID, c, undo, before, after})
-	h.at++
+	h.revs = append(h.revs, revision{parent: h.at, time: now, redo: c, undo: undo, before: before, after: after})
+	*h.child(h.at) = len(h.revs)
+	h.at = len(h.revs)
 	h.open = true
 }
 
 // Checkpoint closes the open revision: the next change starts a new one.
 func (h *History) Checkpoint() { h.open = false }
 
-// Undo steps back one revision, and returns the change that does it. ok is
-// false when there is nothing to undo.
+// Undo steps back to the parent revision, and returns the change that does
+// it. ok is false when there is nothing to undo.
 func (h *History) Undo() (t Transaction, ok bool) {
 	h.Checkpoint()
 	if h.at == 0 {
 		return Transaction{}, false
 	}
-	h.at--
-	return Transaction{h.revs[h.at].undo, h.revs[h.at].before}, true
+	return h.up(), true
 }
 
-// Redo steps forward one revision that was undone.
+// Redo steps forward again along the branch last been on.
 func (h *History) Redo() (t Transaction, ok bool) {
 	h.Checkpoint()
-	if h.at == len(h.revs) {
+	next := *h.child(h.at)
+	if next == 0 {
 		return Transaction{}, false
 	}
-	h.at++
-	return Transaction{h.revs[h.at-1].redo, h.revs[h.at-1].after}, true
+	return h.down(next), true
+}
+
+// up moves to the parent. Redo will come back to where this was.
+func (h *History) up() Transaction {
+	r := h.rev(h.at)
+	*h.child(r.parent) = h.at
+	h.at = r.parent
+	return Transaction{r.undo, r.before}
+}
+
+// down moves to a child of the revision in effect.
+func (h *History) down(to int) Transaction {
+	*h.child(h.at) = to
+	h.at = to
+	r := h.rev(to)
+	return Transaction{r.redo, r.after}
+}
+
+// Earlier goes to the state n revisions before this one, in the order they
+// were made, or to the first. ok is false if this is the first.
+func (h *History) Earlier(n int) (t Transaction, ok bool) { return h.jump(max(h.at-n, 0)) }
+
+// Later is the opposite of Earlier.
+func (h *History) Later(n int) (t Transaction, ok bool) { return h.jump(min(h.at+n, len(h.revs))) }
+
+// EarlierBy goes to the state the document was in when it was d younger. The
+// time is counted from when the state in effect was made, not from now, so
+// that a pause does not count.
+func (h *History) EarlierBy(d time.Duration) (t Transaction, ok bool) {
+	if h.at == 0 {
+		return h.jump(0)
+	}
+	return h.jump(h.atTime(h.rev(h.at).time.Add(-d)))
+}
+
+// LaterBy is the opposite of EarlierBy. There is no time for when the
+// document was opened, so from there it counts from the first change.
+func (h *History) LaterBy(d time.Duration) (t Transaction, ok bool) {
+	if len(h.revs) == 0 {
+		return h.jump(0)
+	}
+	return h.jump(max(h.at, h.atTime(h.rev(max(h.at, 1)).time.Add(d))))
+}
+
+// atTime returns the last revision made by t, or 0.
+func (h *History) atTime(t time.Time) int {
+	n := len(h.revs)
+	for n > 0 && h.rev(n).time.After(t) {
+		n--
+	}
+	return n
+}
+
+// jump goes to any revision, up to where the two branches meet and then down
+// the other, and returns that as one change.
+func (h *History) jump(to int) (t Transaction, ok bool) {
+	h.Checkpoint()
+	if to == h.at {
+		return Transaction{}, false
+	}
+	// A parent is always older than its children, so the newer of two
+	// revisions is never above the other.
+	var path []int // the way down, last first
+	meet, n := h.at, to
+	for meet != n {
+		if n > meet {
+			path = append(path, n)
+			n = h.rev(n).parent
+		} else {
+			meet = h.rev(meet).parent
+		}
+	}
+	step := func(s Transaction) {
+		if ok {
+			s.Changes = t.Changes.Compose(s.Changes)
+		}
+		t, ok = s, true
+	}
+	for h.at != meet {
+		step(h.up())
+	}
+	for i := len(path) - 1; i >= 0; i-- {
+		step(h.down(path[i]))
+	}
+	return t, true
 }
 
 // MarkSaved notes that the document is on disk as it is now.
 func (h *History) MarkSaved() {
 	h.Checkpoint() // or later changes would join the revision that was saved
-	h.saved = h.current()
+	h.saved = h.at
 }
 
-// Modified reports whether the document differs from what was last saved.
-// Undoing back to that point makes it unmodified again.
-func (h *History) Modified() bool { return h.current() != h.saved }
-
-// current returns the ID of the revision in effect, or 0 before the first.
-func (h *History) current() int {
-	if h.at == 0 {
-		return 0
-	}
-	return h.revs[h.at-1].id
-}
+// Modified reports whether the document has changed from what was last saved.
+// Going back to that state makes it unmodified again.
+func (h *History) Modified() bool { return h.at != h.saved }

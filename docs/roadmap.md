@@ -97,7 +97,7 @@ Go files parse cleanly: 5.0 / 0.13 for 4,319 lines, 108 / 0.38 for 110,076.
 ### M2: Usable editor
 
 - Open, edit, save (atomic write that keeps mode and symlinks; detect changes on disk), several buffers, normal/insert/select modes.
-- Word, line, find-char and paragraph motions; `x`, `%`, `s`, `S`, `C`, `,`, `;`; registers; undo; `/` search; `:` prompt.
+- Word, line, find-char and paragraph motions; `x`, `%`, `s`, `S`, `C`, `,`, `;`; registers; undo tree (`u`/`U` along a branch, `alt-u`/`alt-U` and `:earlier`/`:later` through every state); `/` search; `:` prompt.
 - View tree that allows splits from the start, even though split commands come in M4.
 - Line numbers, statusline, themes, cursor shapes, mouse, bracketed paste, termcompat.
 - Clipboard: pbcopy/wl-copy/xclip locally, OSC 52 over ssh. Paste over ssh falls back to the internal register, since many terminals refuse OSC 52 reads.
