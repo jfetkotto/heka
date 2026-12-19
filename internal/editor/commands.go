@@ -225,6 +225,9 @@ func init() {
 		{"decrement", "Subtract from the number", func(e *Editor) { e.increment(-e.times()) }},
 		{"toggle_comments", "Make the lines comments, or take that away", (*Editor).toggleComments},
 		{"join_selections", "Join the lines", (*Editor).joinLines},
+		{"repeat_change", "Make the last change again", (*Editor).repeatChange},
+		{"record_macro", "Record what is typed, or stop doing so", (*Editor).recordMacro},
+		{"replay_macro", "Type what was recorded", (*Editor).replayMacro},
 		{"undo", "Undo", func(e *Editor) { e.travel("there is nothing to undo", (*edit.History).Undo) }},
 		{"redo", "Redo", func(e *Editor) { e.travel("there is nothing to redo", (*edit.History).Redo) }},
 		{"earlier", "Go to the state before this one in time", func(e *Editor) {

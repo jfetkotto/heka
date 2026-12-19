@@ -1,0 +1,63 @@
+package editor
+
+import "testing"
+
+func TestRepeat(t *testing.T) {
+	for _, c := range []struct{ name, in, keys, want string }{
+		{"insert", "#[a|]# b c", "ix<esc>ww.", "xa x#[|b ]#c"},
+		{"delete", "#[a|]#bcd", "d.", "#[c|]#d"},
+		{"change", "#[a|]# b", "cxy<esc>w.", "xy xy#[|]#"},
+		{"with a count", "#[a|]#bcdef", "d3.", "#[e|]#f"},
+		{"of a count", "#[a|]#\nb\n", "2>jgh.", "\t\ta\n\t\t#[b|]#\n"},
+		{"open line", "#[a|]#\n", "ob<esc>.", "a\nb\nb#[\n|]#"},
+		{"replace", "#[a|]#b", "rxl.", "x#[x|]#"},
+		{"with a register", "#[a|]#b", "y\"_d.", "#[|]#"},
+		{"moves are no change", "#[a|]#bcd", "dlh.", "#[c|]#d"},
+		{"not undo", "#[a|]#bcd", "du.", "#[b|]#cd"},
+		{"surround", "#[a|]# b", "ms(;gl.", "(a) #[(b)|]#"},
+		{"keys in insert mode", "#[a|]#b\ncd\n", "ix<right>y<esc>jgh.", "xayb\nxcy#[d|]#\n"},
+		{"nothing yet", "#[a|]#b", ".", "#[a|]#b"},
+		{"given up", "#[a|]#bcd", "dr<esc>.", "#[c|]#d"},
+
+		{"macro", "#[a|]#\nb\nc\n", "Qi-<esc>jQq", ""},
+		{"macro with a count", "#[a|]#\nb\nc\nd\n", "Qghi-<esc>jghQ2q", "-a\n-b\n-c\n#[d|]#\n"},
+		{"macro in a register", "#[a|]#b", "\"xQrzQl\"xq", "z#[z|]#"},
+		{"macro in a macro", "#[a|]#bcd", "\"xQdQ\"yQ\"xqQ\"yq", "#[d|]#"},
+		{"macro of itself", "#[a|]#bcd", "QdqQq", "#[c|]#d"},
+		{"stops at an error", "#[a|]#b", "Q/zz<ret>dQ9q", "#[b|]#"},
+		{"count and register", "#[a|]#b\nc\n", "xyj3\"_P2\"\"P", "ab\n#[ab\nab\n|]#c\n"},
+		{"register for one command", "#[a|]#bc", "\"_ldhp", "a#[b|]#c"},
+		{"repeat after a macro", "#[a|]#bcdef", "QdQq.", "#[d|]#ef"},
+		{"repeat in a macro", "#[a|]#bcdef", "dQ.Qq", "#[d|]#ef"},
+		{"none recorded", "#[a|]#b", "q", "#[a|]#b"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newTest(t, c.in)
+			e.view.doc.indent = "\t"
+			feed(t, e, c.keys)
+			if got := shown(e); c.want != "" && got != c.want {
+				t.Errorf("%s gives %q, want %q", c.keys, got, c.want)
+			}
+		})
+	}
+}
+
+func TestRepeatPaste(t *testing.T) {
+	e := newTest(t, "#[a|]#\nb\n")
+	feed(t, e, "i")
+	e.HandlePaste("x(\n")
+	feed(t, e, "<esc>jgh.")
+	if got := e.view.doc.text.String(); got != "x(\na\nx(\nb\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+// A count that was mistyped must not take for ever, nor macros in macros.
+func TestMacroEnds(t *testing.T) {
+	e := newTest(t, "#[a|]#b")
+	feed(t, e, "\"aQlQ\"bQ999999\"aqQ\"cQ999999\"bqQ")
+	feed(t, e, "999999\"cq")
+	if _, isErr := e.Status(); !isErr {
+		t.Error("it did not say that it stopped")
+	}
+}

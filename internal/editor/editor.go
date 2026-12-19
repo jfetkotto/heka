@@ -54,6 +54,7 @@ type Editor struct {
 
 	registers registers
 	findLast  func(*Editor) // repeats the last f, t, F or T
+	repeats   repeats
 	prompt    *Prompt
 	histories map[string][]string // what was entered in prompts, by label
 
@@ -101,6 +102,7 @@ func New(clip Clipboard, store *state.Store, options Options) *Editor {
 		options:   options,
 		keymap:    defaultKeymap(),
 		registers: registers{values: map[rune][]string{}, clip: clip},
+		repeats:   repeats{macros: map[rune][]input{}},
 		histories: map[string][]string{},
 		messages:  make(chan Message, 64),
 		now:       time.Now,
@@ -246,9 +248,8 @@ func (e *Editor) moveTo(t text.Rope, r edit.Range, off int) edit.Range {
 	return r.MoveCursor(t, off, e.mode == Select)
 }
 
-// HandleKey does what a key does.
-func (e *Editor) HandleKey(k term.KeyEvent) {
-	e.status = ""
+func (e *Editor) key(k term.KeyEvent) {
+	e.status, e.statusErr = "", false
 	defer e.settle()
 	switch {
 	case e.prompt != nil:
@@ -256,7 +257,7 @@ func (e *Editor) HandleKey(k term.KeyEvent) {
 		return
 	case e.onChar != nil:
 		f := e.onChar
-		e.onChar, e.pending = nil, nil
+		e.onChar, e.pending, e.registers.chosen = nil, nil, 0
 		switch {
 		case k.Key == term.Key{Code: term.KeyEnter}:
 			f('\n')
@@ -265,7 +266,7 @@ func (e *Editor) HandleKey(k term.KeyEvent) {
 		case k.Text != "":
 			f([]rune(k.Text)[0])
 		}
-		if e.onChar == nil {
+		if e.onChar == nil && e.registers.chosen == 0 { // or it is for the next command
 			e.count = 0
 		}
 		return
@@ -292,18 +293,18 @@ func (e *Editor) HandleKey(k term.KeyEvent) {
 	default:
 		e.node = nil
 		e.pending = append(e.pending, k.Key) // shown if it wants a character
+		e.repeats.skip = e.repeats.skip || notRepeated[next.command.Name]
 		next.command.run(e)
 		e.typedWord = false
 		if e.onChar != nil {
 			return
 		}
 	}
-	e.node, e.pending, e.count = nil, nil, 0
+	e.node, e.pending, e.count, e.registers.chosen = nil, nil, 0, 0
 }
 
-// HandlePaste takes text pasted through the terminal, which is never a
-// command.
-func (e *Editor) HandlePaste(s string) {
+func (e *Editor) pasted(s string) {
+	e.status, e.statusErr = "", false
 	defer e.settle()
 	if e.prompt != nil {
 		e.prompt.insert(e, strings.ReplaceAll(s, "\n", " "))
