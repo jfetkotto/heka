@@ -27,12 +27,12 @@ var typedCommands []typedCommand
 func init() {
 	typedCommands = []typedCommand{
 		{[]string{"write", "w"}, "Write to the file, or to one with another name", true, (*Editor).write},
-		{[]string{"quit", "q"}, "Leave the editor", true, func(e *Editor, _ string, force bool) error { return e.leave(force) }},
-		{[]string{"write-quit", "wq", "x"}, "Write and leave the editor", true, func(e *Editor, arg string, force bool) error {
+		{[]string{"quit", "q"}, "Close the view, or leave the editor if it is the only one", true, (*Editor).closeOrLeave},
+		{[]string{"write-quit", "wq", "x"}, "Write, and close as :quit does", true, func(e *Editor, arg string, force bool) error {
 			if err := e.write(arg, force); err != nil {
 				return err
 			}
-			return e.leave(false)
+			return e.closeOrLeave("", false)
 		}},
 		{[]string{"write-all", "wa"}, "Write all files that have changes", true, func(e *Editor, _ string, force bool) error { return e.writeAll(force) }},
 		{[]string{"quit-all", "qa"}, "Leave the editor", true, func(e *Editor, _ string, force bool) error { return e.leave(force) }},
@@ -48,6 +48,8 @@ func init() {
 			}
 			return e.Open(expandHome(arg))
 		}},
+		{[]string{"vsplit", "vs"}, "Split the view side by side, to show a file if one is given", false, func(e *Editor, arg string, _ bool) error { return e.openSplit(arg, true) }},
+		{[]string{"hsplit", "hs", "sp"}, "Split the view one above the other, to show a file if one is given", false, func(e *Editor, arg string, _ bool) error { return e.openSplit(arg, false) }},
 		{[]string{"new", "n"}, "Open an empty document", false, func(e *Editor, _ string, _ bool) error {
 			d := newDocument()
 			e.docs = append(e.docs, d)
@@ -161,14 +163,14 @@ func (e *Editor) endLastLine(d *Document) {
 		panic(err) // the end of the text is always in it
 	}
 	d.history.Checkpoint()
-	if d == e.view.doc {
-		e.apply(c, e.view.sel.Map(c))
-	} else {
-		after := d.sel.Map(c)
-		d.history.Record(e.now(), d.text, c, d.sel, after)
-		d.change(c)
-		d.sel = after
+	sel := d.sel
+	if v := e.viewOf(d); v != nil {
+		sel = v.sel
 	}
+	after := sel.Map(c)
+	d.history.Record(e.now(), d.text, c, sel, after)
+	e.changeDoc(d, c)
+	d.sel = after
 	d.history.Checkpoint()
 }
 
@@ -184,6 +186,23 @@ func (e *Editor) writeAll(force bool) error {
 	}
 	e.say("%d file(s) written", n)
 	return nil
+}
+
+func (e *Editor) openSplit(path string, beside bool) error {
+	if err := e.splitView(beside); err != nil || path == "" {
+		return err
+	}
+	if err := e.Open(expandHome(path)); err != nil {
+		return errors.Join(err, e.closeView())
+	}
+	return nil
+}
+
+func (e *Editor) closeOrLeave(_ string, force bool) error {
+	if len(e.views) > 1 {
+		return e.closeView() // the document stays, so there is nothing to lose
+	}
+	return e.leave(force)
 }
 
 // leave quits, unless that would lose changes.
@@ -218,6 +237,11 @@ func (e *Editor) closeBuffer(force bool) error {
 		next = e.last
 	}
 	e.show(next)
+	for _, v := range e.views {
+		if v.doc == d {
+			e.showIn(v, next)
+		}
+	}
 	e.docs = slices.Delete(e.docs, i, i+1)
 	e.last = nil
 	return nil

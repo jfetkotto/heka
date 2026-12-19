@@ -95,6 +95,31 @@ func TestDraw(t *testing.T) {
 	}
 }
 
+func TestDrawSplits(t *testing.T) {
+	ed := open(t, "one\n漢字漢字漢\nthree\n")
+	s := term.NewScreen(32, 10)
+	draw(s, ed, plainLook)
+	keys(t, ed, "C-w", "v", "j", "C-w", "s")
+	draw(s, ed, plainLook)
+	check(t, s, `
+   1 one       │   1 one
+   1 漢字漢字漢│   2 漢字漢字漢
+   2 three     │   1 three
+               │      file
+               │   1 one
+               │   2 漢字漢字漢
+               │   1 three
+               │
+      file     │ NOR  file
+`)
+	if c := s.Cursor(); c.X != 21 || c.Y != 5 {
+		t.Errorf("cursor is %+v", c)
+	}
+	if got := s.Cell(5, 0).Style; got != plainLook.cursor {
+		t.Errorf("the cursor of another view is %+v", got)
+	}
+}
+
 // A selection shows on the line ends in it, and other cursors show.
 func TestDrawSelection(t *testing.T) {
 	ed := open(t, "ab\ncd\n")
@@ -163,6 +188,13 @@ func TestDrawAnySize(t *testing.T) {
 	keys(t, ed, "%", "s", "o", "ret")
 	for w := range 12 {
 		for h := range 6 {
+			draw(term.NewScreen(w, h), ed, plainLook)
+		}
+	}
+	draw(term.NewScreen(80, 40), ed, plainLook)
+	keys(t, ed, "C-w", "v", "C-w", "s", "C-w", "v")
+	for w := range 24 {
+		for h := range 12 {
 			draw(term.NewScreen(w, h), ed, plainLook)
 		}
 	}

@@ -1,0 +1,204 @@
+package editor
+
+import (
+	"errors"
+	"slices"
+	"strconv"
+)
+
+// split is a node of the tree that the screen is divided by: either a view,
+// or several nodes beside or below one another that share the space evenly.
+type split struct {
+	view   *View // set if it is a view
+	beside bool  // the nodes are side by side
+	nodes  []*split
+}
+
+// views returns the views in a node, from the top left.
+func (s *split) views() []*View {
+	if s.view != nil {
+		return []*View{s.view}
+	}
+	var out []*View
+	for _, n := range s.nodes {
+		out = append(out, n.views()...)
+	}
+	return out
+}
+
+// parent returns the node that has v directly in it, and its place there. It
+// returns nil if v is the whole tree.
+func (s *split) parent(v *View) (*split, int) {
+	for i, n := range s.nodes {
+		if n.view == v {
+			return s, i
+		}
+		if p, j := n.parent(v); p != nil {
+			return p, j
+		}
+	}
+	return nil, 0
+}
+
+// layout gives every view in the node its place.
+func (s *split) layout(x, y, w, h int) {
+	if s.view != nil {
+		s.view.place(x, y, w, h)
+		return
+	}
+	n := len(s.nodes)
+	for i, c := range s.nodes {
+		if s.beside {
+			// One column between two is for the line that separates them.
+			space := max(w-(n-1), 0)
+			from, to := space*i/n, space*(i+1)/n
+			c.layout(x+from+i, y, to-from, h)
+		} else {
+			from, to := h*i/n, h*(i+1)/n
+			c.layout(x, y+from, w, to-from)
+		}
+	}
+}
+
+// place puts the view on the screen. Its last row is the status line.
+func (v *View) place(x, y, w, h int) {
+	v.X, v.Y, v.W, v.H = x, y, w, h
+	lines := v.doc.text.Lines()
+	// Line numbers have a space on either side.
+	v.Gutter = max(len(strconv.Itoa(lines)), 3) + 2
+	if v.Gutter > w/2 {
+		v.Gutter = 0
+	}
+	v.width, v.height = max(w-v.Gutter, 1), max(h-1, 1)
+	v.top = min(v.top, lines-1)
+}
+
+// layout places all the views.
+func (e *Editor) layout() {
+	if e.w > 0 {
+		e.splits.layout(0, 0, e.w, e.h)
+	}
+}
+
+// Views returns every view, from the top left.
+func (e *Editor) Views() []*View { return e.views }
+
+// The smallest a view can be to still be divided.
+const minSplitWidth, minSplitHeight = 20, 6
+
+// splitView divides the view in two that show the same, and goes to the new
+// one, on the right or below.
+func (e *Editor) splitView(beside bool) error {
+	v := e.view
+	if e.w > 0 && (beside && v.W < minSplitWidth || !beside && v.H < minSplitHeight) {
+		return errors.New("there is no room to split the view")
+	}
+	c := *v
+	p, i := e.splits.parent(v)
+	switch {
+	case p == nil:
+		e.splits = &split{beside: beside, nodes: []*split{{view: v}, {view: &c}}}
+	case p.beside == beside:
+		p.nodes = slices.Insert(p.nodes, i+1, &split{view: &c})
+	default:
+		p.nodes[i] = &split{beside: beside, nodes: []*split{{view: v}, {view: &c}}}
+	}
+	e.views = e.splits.views()
+	e.focus(&c)
+	return nil
+}
+
+// closeView takes the view off the screen. Its document stays open. The last
+// one cannot be closed.
+func (e *Editor) closeView() error {
+	p, i := e.splits.parent(e.view)
+	if p == nil {
+		return errors.New("this is the only view")
+	}
+	v := e.view
+	next := p.nodes[max(i-1, 0)]
+	if i == 0 {
+		next = p.nodes[1]
+	}
+	v.doc.sel, v.doc.top = v.sel, v.top
+	p.nodes = slices.Delete(p.nodes, i, i+1)
+	if len(p.nodes) == 1 {
+		*p = *p.nodes[0]
+	}
+	e.views = e.splits.views()
+	e.focus(next.views()[0])
+	return nil
+}
+
+// closeOthers leaves only the view that keys go to.
+func (e *Editor) closeOthers() {
+	for _, v := range e.views {
+		if v != e.view {
+			v.doc.sel, v.doc.top = v.sel, v.top
+		}
+	}
+	e.splits = &split{view: e.view}
+	e.views = []*View{e.view}
+}
+
+// focus makes keys go to a view.
+func (e *Editor) focus(v *View) {
+	if v == e.view {
+		return
+	}
+	e.view.doc.history.Checkpoint()
+	e.view = v
+	e.mode = Normal
+}
+
+// focusNext goes to the view after this one, and from the last to the first.
+func (e *Editor) focusNext() {
+	i := slices.Index(e.views, e.view)
+	e.focus(e.views[(i+1)%len(e.views)])
+}
+
+// focusTowards goes to the nearest view in a direction, level with the cursor.
+func (e *Editor) focusTowards(dx, dy int) {
+	v := e.view
+	t := v.doc.text
+	cursor := e.cursor(v)
+	x := v.X + min(v.Gutter+Column(t, cursor)-v.left, max(v.W-1, 0))
+	y := v.Y + t.Line(cursor) - v.top
+	switch {
+	case dx < 0:
+		x = v.X - 2 // past the line between them
+	case dx > 0:
+		x = v.X + v.W + 1
+	case dy < 0:
+		y = v.Y - 1
+	case dy > 0:
+		y = v.Y + v.H
+	}
+	if to := e.viewAt(x, y); to != nil {
+		e.focus(to)
+	}
+}
+
+// viewAt returns the view at a place on the screen, or nil.
+func (e *Editor) viewAt(x, y int) *View {
+	for _, v := range e.views {
+		if x >= v.X && x < v.X+v.W && y >= v.Y && y < v.Y+v.H {
+			return v
+		}
+	}
+	return nil
+}
+
+// viewOf returns a view of a document, preferably the one keys go to, or nil
+// if it is in none.
+func (e *Editor) viewOf(d *Document) *View {
+	if e.view.doc == d {
+		return e.view
+	}
+	for _, v := range e.views {
+		if v.doc == d {
+			return v
+		}
+	}
+	return nil
+}

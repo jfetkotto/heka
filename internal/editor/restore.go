@@ -149,8 +149,8 @@ func (e *Editor) dropFound(d *Document) {
 // file returns the state of a document.
 func (e *Editor) file(d *Document, full bool) *state.File {
 	sel, top := d.sel, d.top
-	if d == e.view.doc {
-		sel, top = e.view.sel, e.view.top
+	if v := e.viewOf(d); v != nil {
+		sel, top = v.sel, v.top
 	}
 	at := sel.Primary().Cursor(d.text)
 	line := d.text.Line(at)

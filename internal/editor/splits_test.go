@@ -1,0 +1,144 @@
+package editor
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// checkViews fails if the views do not fill the screen without overlapping,
+// but for the lines between them, or have a selection outside their text.
+func checkViews(t *testing.T, e *Editor) {
+	t.Helper()
+	cells := 0
+	seen := map[[2]int]bool{}
+	focused := false
+	for _, v := range e.views {
+		focused = focused || v == e.view
+		for x := v.X; x < v.X+v.W; x++ {
+			for y := v.Y; y < v.Y+v.H; y++ {
+				if x >= e.w || y >= e.h || seen[[2]int{x, y}] {
+					t.Fatalf("views overlap or are off the screen at %d,%d", x, y)
+				}
+				seen[[2]int{x, y}] = true
+				cells++
+			}
+		}
+		n, last := v.doc.text.Len(), -1
+		for _, r := range v.sel.Ranges() {
+			if r.From() < last || r.To() > n {
+				t.Fatalf("ranges %v in %d bytes", v.sel.Ranges(), n)
+			}
+			last = r.To()
+		}
+		if v.top < 0 || v.top >= v.doc.text.Lines() {
+			t.Fatalf("top is %d of %d lines", v.top, v.doc.text.Lines())
+		}
+	}
+	if !focused {
+		t.Fatal("the view keys go to is not on the screen")
+	}
+	if len(e.views) == 1 && cells != e.w*e.h {
+		t.Fatalf("one view has %d cells of %d", cells, e.w*e.h)
+	}
+}
+
+func TestSplits(t *testing.T) {
+	e := newTest(t, "#[o|]#ne\ntwo\nthree\n")
+	e.Resize(81, 20)
+	index := func(want int) {
+		t.Helper()
+		checkViews(t, e)
+		for i, v := range e.views {
+			if v == e.view && i != want {
+				t.Errorf("in view %d, want %d", i, want)
+			}
+		}
+	}
+	// 0 | 1
+	//   |---
+	//   | 2
+	feed(t, e, "<C-w>v<C-w>s")
+	if len(e.views) != 3 {
+		t.Fatalf("%d views", len(e.views))
+	}
+	index(2)
+	if a, b := e.views[0], e.views[1]; a.W != 40 || b.X != 41 || b.W != 40 || b.H != 10 {
+		t.Errorf("places are %+v and %+v", a, b)
+	}
+	feed(t, e, "<C-w>k")
+	index(1)
+	feed(t, e, "<C-w>k")
+	index(1)
+	feed(t, e, "<C-w>h")
+	index(0)
+	feed(t, e, "<C-w>l")
+	index(1)
+	feed(t, e, "<C-w>j")
+	index(2)
+	feed(t, e, "<C-w>w")
+	index(0)
+	feed(t, e, "<C-w>q")
+	if len(e.views) != 2 || e.views[0].W != 81 {
+		t.Errorf("%d views, the first %d wide", len(e.views), e.views[0].W)
+	}
+	index(0)
+	feed(t, e, ":q<ret>")
+	index(0)
+	if e.Quit() || len(e.views) != 1 {
+		t.Error(":q should have closed only the view")
+	}
+	feed(t, e, "<C-w>q")
+	wantError(t, e, "only view")
+	e.Resize(19, 20)
+	feed(t, e, "<C-w>v")
+	wantError(t, e, "no room")
+	feed(t, e, "<C-w>s<C-w>o")
+	index(0)
+}
+
+// Views of one document stay where they are in the text when it changes in
+// another.
+func TestSplitsOfOneDocument(t *testing.T) {
+	e := newTest(t, "#[l|]#ine 0\n"+strings.Repeat("line\n", 100))
+	feed(t, e, "<C-w>s50Gzt<C-w>k")
+	other := e.views[1]
+	top, at := other.top, other.sel.Primary().From()
+	feed(t, e, "Onew<esc>")
+	if other.top != top+1 || other.sel.Primary().From() != at+4 {
+		t.Errorf("top %d, at %d, want %d and %d", other.top, other.sel.Primary().From(), top+1, at+4)
+	}
+	feed(t, e, "%d")
+	checkViews(t, e)
+	feed(t, e, "u<C-w>jix<esc>")
+	checkViews(t, e)
+}
+
+func TestSplitsAndBuffers(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	writeTestFile(t, a, "a\n", 0o644)
+	writeTestFile(t, b, "b", 0o644)
+	e := openTest(t, a)
+	e.fail(e.runTyped("vs " + b))
+	if len(e.views) != 2 || e.views[0].doc.path != a || e.views[1].doc.path != b {
+		t.Fatal("the new view should show b")
+	}
+	feed(t, e, "ix<esc><C-w>h:wa<ret>") // b gets its line end out of focus
+	wantFile(t, b, "xb\n")
+	checkViews(t, e)
+	e.fail(e.runTyped("o " + b))
+	feed(t, e, ":bc<ret>") // b is in both
+	if e.views[0].doc.path != a || e.views[1].doc.path != a || len(e.docs) != 1 {
+		t.Error("b is still shown")
+	}
+	e.fail(e.runTyped("vs " + dir))
+	wantError(t, e, "not a regular file")
+	if len(e.views) != 2 {
+		t.Errorf("%d views after failing to open a file", len(e.views))
+	}
+	feed(t, e, ":qa<ret>")
+	if !e.Quit() {
+		t.Error("did not quit")
+	}
+}

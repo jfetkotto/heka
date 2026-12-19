@@ -11,6 +11,10 @@ type View struct {
 	doc *Document
 	sel edit.Selection
 
+	// Where it is on the screen, with its status line, and how many of its
+	// columns are for line numbers.
+	X, Y, W, H, Gutter int
+
 	// The line and display column in its corner, and how many of each fit.
 	top, left     int
 	height, width int

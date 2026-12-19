@@ -61,6 +61,14 @@ var normalKeys = [][2]string{
 	{"z z", "align_view_centre"}, {"z c", "align_view_centre"}, {"z t", "align_view_top"}, {"z b", "align_view_bottom"},
 	{"z j", "scroll_down"}, {"z k", "scroll_up"},
 
+	{"C-w v", "vsplit"}, {"C-w C-v", "vsplit"}, {"C-w s", "hsplit"}, {"C-w C-s", "hsplit"},
+	{"C-w q", "close_view"}, {"C-w C-q", "close_view"}, {"C-w o", "close_other_views"}, {"C-w C-o", "close_other_views"},
+	{"C-w w", "next_view"}, {"C-w C-w", "next_view"},
+	{"C-w h", "view_left"}, {"C-w C-h", "view_left"}, {"C-w left", "view_left"},
+	{"C-w l", "view_right"}, {"C-w C-l", "view_right"}, {"C-w right", "view_right"},
+	{"C-w k", "view_up"}, {"C-w C-k", "view_up"}, {"C-w up", "view_up"},
+	{"C-w j", "view_down"}, {"C-w C-j", "view_down"}, {"C-w down", "view_down"},
+
 	{"v", "select_mode"}, {"esc", "normal_mode"},
 	{"x", "extend_line_below"}, {"X", "extend_to_line_bounds"},
 	{"%", "select_all"},

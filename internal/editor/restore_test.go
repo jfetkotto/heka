@@ -23,7 +23,7 @@ func start(t *testing.T, dir string, o Options, paths ...string) session {
 	t.Helper()
 	store := state.Open(dir)
 	e := New(&fakeClipboard{}, store, o)
-	e.Resize(80, 20)
+	e.Resize(85, 21)
 	if len(paths) == 0 {
 		e.RestoreScratch()
 	}

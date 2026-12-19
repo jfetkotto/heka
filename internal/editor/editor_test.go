@@ -98,7 +98,7 @@ func newTest(t testing.TB, s string) *Editor {
 	txt, sel := parseSel(t, s)
 	e.view.doc.text = text.New(txt)
 	e.view.doc.detect()
-	e.Resize(80, 20)
+	e.Resize(85, 21)
 	e.setSelection(e.view, sel)
 	return e
 }
@@ -460,9 +460,9 @@ func TestScrolling(t *testing.T) {
 	check("5zj", 11, 16) // pushed along by the margin
 	check("ge", 86, 100)
 	check("gg", 0, 0)
-	e.Resize(80, 3)
+	e.Resize(85, 4)
 	check("2j", 1, 2)
-	e.Resize(80, 1)
+	e.Resize(85, 2)
 	check("j", 3, 3)
 }
 
@@ -483,6 +483,7 @@ func TestHorizontalScroll(t *testing.T) {
 func FuzzKeys(f *testing.F) {
 	f.Add("one two\n\tthree\r\n漢字 é\n", "wdp%s\\w<ret>cX<esc>uu")
 	f.Add("a\n\nb", "xyP<A-u>J>C,;<A-s>")
+	f.Add("a\nb\nc\n", "<C-w>v<C-w>sjix<esc><C-w>h%d<C-w>w<C-w>q<C-w>vu<C-w>o")
 	f.Add("", "oa<ret>b<esc>%dPiz<C-w><C-u><C-k>")
 	f.Fuzz(func(t *testing.T, s, keys string) {
 		if len(keys) > 200 || len(s) > 500 {
@@ -495,14 +496,7 @@ func FuzzKeys(f *testing.F) {
 				continue // would write files
 			}
 			e.HandleKey(k)
-			n := e.view.doc.text.Len()
-			last := -1
-			for _, r := range e.view.sel.Ranges() {
-				if r.From() < last || r.To() > n {
-					t.Fatalf("after %v: ranges %v in %d bytes", k, e.view.sel.Ranges(), n)
-				}
-				last = r.To()
-			}
+			checkViews(t, e)
 		}
 		for e.prompt != nil {
 			e.HandleKey(term.KeyEvent{Key: term.Key{Code: term.KeyEscape}})
