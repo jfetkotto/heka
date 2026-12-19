@@ -2,6 +2,7 @@ package editor
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -24,6 +25,7 @@ type Picker struct {
 	prompt *Prompt
 
 	items   []string
+	details []string // more about each item, which is not searched, or nil
 	pattern picker.Pattern
 	matches []int // indexes of items, the best first
 	chosen  int   // of the matches
@@ -36,9 +38,11 @@ type Picker struct {
 	// ListW columns, and the preview what is right of that, if it has any.
 	X, Y, W, H, ListW int
 
-	dir      string // what the items are paths from
-	accept   func(item string, as openAs) error
-	cancel   context.CancelFunc
+	accept func(item int, as openAs) error
+	// source returns what to show of an item: a document, or else the path
+	// of one. It is nil if there is nothing to show of any.
+	source   func(item int) (*Document, string)
+	cancel   context.CancelFunc  // stops the search for items, or nil
 	previews map[string]*Preview // by path
 	fetching bool
 	view     *View // for the preview
@@ -80,12 +84,19 @@ func (p *Picker) Counts() (fit, all int, loading bool) {
 func (p *Picker) Note() string { return p.note }
 
 // Rows returns the items in sight, and which of them is chosen.
-func (p *Picker) Rows() (items []string, chosen int) {
+func (p *Picker) Rows() (rows []Row, chosen int) {
 	for _, i := range p.matches[p.top:min(p.top+p.rows(), len(p.matches))] {
-		items = append(items, p.items[i])
+		r := Row{Item: p.items[i]}
+		if p.details != nil {
+			r.Detail = p.details[i]
+		}
+		rows = append(rows, r)
 	}
-	return items, p.chosen - p.top
+	return rows, p.chosen - p.top
 }
+
+// Row is an item, and what else there is to say of it.
+type Row struct{ Item, Detail string }
 
 // Places returns the offsets in an item of what was typed.
 func (p *Picker) Places(item string) []int { return p.pattern.Places(item) }
@@ -94,30 +105,37 @@ func (p *Picker) Places(item string) []int { return p.pattern.Places(item) }
 func (p *Picker) rows() int { return max(p.H-4, 0) }
 
 // item returns the chosen item.
-func (p *Picker) item() (string, bool) {
+func (p *Picker) item() (index int, ok bool) {
 	if len(p.matches) == 0 {
-		return "", false
+		return 0, false
 	}
-	return p.items[p.matches[p.chosen]], true
+	return p.matches[p.chosen], true
 }
+
+// hasPreview reports whether there is room for a preview, and use.
+func (p *Picker) hasPreview() bool { return p.source != nil && p.W >= minPreviewWidth }
 
 // Preview returns a view of the chosen item, or else why there is none. Both
 // are empty while it is on its way.
 func (p *Picker) Preview() (v *View, note string) {
 	item, ok := p.item()
-	if !ok {
+	if !ok || !p.hasPreview() {
 		return nil, ""
 	}
-	pre := p.previews[filepath.Join(p.dir, item)]
-	if pre == nil {
-		return nil, ""
-	}
-	if pre.note != "" {
-		return nil, pre.note
+	d, path := p.source(item)
+	if d == nil {
+		pre := p.previews[path]
+		if pre == nil {
+			return nil, ""
+		}
+		if pre.note != "" {
+			return nil, pre.note
+		}
+		d = pre.doc
 	}
 	v = p.view
-	if v == nil || v.doc != pre.doc {
-		v = &View{doc: pre.doc, sel: edit.Select(0, edit.Point(0)), Preview: true}
+	if v == nil || v.doc != d {
+		v = &View{doc: d, top: d.top, sel: edit.Select(0, edit.Point(0)), Preview: true}
 		p.view = v
 	}
 	// Its last row would be a status line, which is where the border is.
@@ -133,7 +151,7 @@ func (p *Picker) place(w, h int) {
 	}
 	p.X, p.Y, p.W, p.H = dx, dy, w-2*dx, h-2*dy
 	p.ListW = max(p.W-2, 0)
-	if p.W >= minPreviewWidth {
+	if p.hasPreview() {
 		p.ListW = (p.W - 3) / 2
 	}
 	p.follow()
@@ -173,7 +191,9 @@ func (p *Picker) move(by int) {
 
 func (e *Editor) closePicker() {
 	if e.picker != nil {
-		e.picker.cancel()
+		if e.picker.cancel != nil {
+			e.picker.cancel()
+		}
 		e.picker = nil
 	}
 }
@@ -211,10 +231,9 @@ func (e *Editor) acceptPicked(as openAs) {
 	e.fail(p.accept(item, as))
 }
 
-// pickFile has a file below a directory chosen, and opens it.
-func (e *Editor) pickFile(dir string) {
-	ctx, cancel := context.WithCancel(context.Background())
-	p := &Picker{Title: "Files", dir: dir, cancel: cancel, loading: true, previews: map[string]*Preview{}}
+// openPicker shows a picker.
+func (e *Editor) openPicker(p *Picker) {
+	p.previews = map[string]*Preview{}
 	p.prompt = &Prompt{
 		changed: func(line string) {
 			p.pattern = picker.Parse(line)
@@ -222,14 +241,31 @@ func (e *Editor) pickFile(dir string) {
 		},
 		cancel: e.closePicker,
 	}
-	p.accept = func(item string, as openAs) error {
-		path := filepath.Join(dir, item)
+	p.filter(false)
+	e.picker = p
+}
+
+// pickFile has a file below a directory chosen, and opens it.
+func (e *Editor) pickFile(dir string) {
+	ctx, cancel := context.WithCancel(context.Background())
+	p := &Picker{Title: "Files", cancel: cancel, loading: true}
+	p.source = func(item int) (*Document, string) {
+		path := filepath.Join(dir, p.items[item])
+		for _, d := range e.docs {
+			if d.path == path {
+				return d, "" // with what was not written
+			}
+		}
+		return nil, path
+	}
+	p.accept = func(item int, as openAs) error {
+		path := filepath.Join(dir, p.items[item])
 		if as == openHere {
 			return e.Open(path)
 		}
 		return e.openSplit(path, as == openBeside)
 	}
-	e.picker = p
+	e.openPicker(p)
 	if len(e.repeats.playing) > 0 {
 		// The keys that follow are there already, and need the list.
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -284,18 +320,12 @@ func (e *Editor) settlePicker() {
 	}
 	p.place(e.w, e.h)
 	item, ok := p.item()
-	if !ok || p.fetching || p.W < minPreviewWidth {
+	if !ok || p.fetching || !p.hasPreview() {
 		return // one at a time: going through the list must not read it all
 	}
-	path := filepath.Join(p.dir, item)
-	if p.previews[path] != nil {
+	have, path := p.source(item)
+	if have != nil || p.previews[path] != nil {
 		return
-	}
-	for _, d := range e.docs {
-		if d.path == path {
-			p.keep(path, &Preview{doc: d}) // with what was not written
-			return
-		}
 	}
 	p.fetching = true
 	d := newDocument()
@@ -376,4 +406,46 @@ func (e *Editor) pickFileFrom(repository bool) {
 		dir = picker.Root(dir)
 	}
 	e.pickFile(dir)
+}
+
+// pickBuffer has one of the open documents chosen. The one in view is the last
+// of them, and the others are in the order they were last seen, so that the
+// first is the one to go back to.
+func (e *Editor) pickBuffer() {
+	docs := slices.Clone(e.docs)
+	slices.SortStableFunc(docs, func(a, b *Document) int {
+		if a == e.view.doc || b == e.view.doc {
+			return cmp.Compare(btoi(a == e.view.doc), btoi(b == e.view.doc))
+		}
+		return cmp.Compare(b.seen, a.seen)
+	})
+	p := &Picker{Title: "Buffers"}
+	for _, d := range docs {
+		if v := e.viewOf(d); v != nil {
+			d.top = v.top // for the preview to show what is seen of it
+		}
+		detail := ""
+		if d.Modified() {
+			detail = "[+]"
+		}
+		p.items, p.details = append(p.items, d.Name()), append(p.details, detail)
+	}
+	p.source = func(item int) (*Document, string) { return docs[item], "" }
+	p.accept = func(item int, as openAs) error {
+		if as != openHere {
+			if err := e.splitView(as == openBeside); err != nil {
+				return err
+			}
+		}
+		e.show(docs[item])
+		return nil
+	}
+	e.openPicker(p)
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }

@@ -59,14 +59,21 @@ func drawPicker(s *term.Screen, ed *editor.Editor, l *look, p *editor.Picker) {
 	s.Text(x, y0+1, right, line, l.text)
 	s.SetCursor(term.Cursor{X: x + text.Width(line[:at]), Y: y0 + 1, Shape: term.BarCursor})
 
-	items, chosen := p.Rows()
-	for i, item := range items {
+	rows, chosen := p.Rows()
+	for i, r := range rows {
 		style := l.text
 		if i == chosen {
 			style = l.picked
 			s.Fill(x0+1, y0+3+i, p.ListW, 1, style)
 		}
-		drawItem(s, x0+2, y0+3+i, divider-1, item, p.Places(item), style, l.match.Over(style))
+		end := divider - 1
+		if w := text.Width(r.Detail); w > 0 && w < p.ListW/2 {
+			dim := style
+			dim.Fg = l.number.Fg
+			s.Text(end-w, y0+3+i, end, r.Detail, dim)
+			end -= w + 2
+		}
+		drawItem(s, x0+2, y0+3+i, end, r.Item, p.Places(r.Item), style, l.match.Over(style))
 	}
 	if note := p.Note(); note != "" {
 		s.Fill(x0+1, y1-1, p.ListW, 1, l.text)

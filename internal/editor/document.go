@@ -18,6 +18,8 @@ import (
 
 // Document is a text being edited, and the file it is for.
 type Document struct {
+	seen int // when it was last in view, in the count that Editor has
+
 	id       int    // tells it apart from others without a file
 	path     string // absolute, or "" for one that has no file yet
 	text     text.Rope
