@@ -104,6 +104,8 @@ func (t *themes) Use(name string) error {
 	return nil
 }
 
+func (t *themes) Save() error { return config.SetTheme(t.dir, t.current) }
+
 // openAll opens the files and shows the first of them.
 func openAll(ed *editor.Editor, paths []string) error {
 	if len(paths) == 0 {

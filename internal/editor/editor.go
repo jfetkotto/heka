@@ -92,6 +92,8 @@ type Themes interface {
 	// Use changes to another theme, or leaves things as they are if there is
 	// an error.
 	Use(name string) error
+	// Save makes the current theme the one to start with.
+	Save() error
 }
 
 // New returns an editor with an empty document. What is to be kept about
