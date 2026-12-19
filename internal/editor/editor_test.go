@@ -92,7 +92,7 @@ func (c *fakeClipboard) Paste() (string, error) { return c.text, c.err }
 
 func newTest(t testing.TB, s string) *Editor {
 	t.Helper()
-	e := New(&fakeClipboard{})
+	e := New(&fakeClipboard{}, nil, Options{})
 	now := time.Unix(0, 0)
 	e.now = func() time.Time { now = now.Add(time.Minute); return now }
 	txt, sel := parseSel(t, s)
@@ -132,7 +132,7 @@ func feed(t testing.TB, e *Editor, keys string) {
 	}
 }
 
-func state(e *Editor) string { return formatSel(e.view.doc.text.String(), e.view.sel) }
+func shown(e *Editor) string { return formatSel(e.view.doc.text.String(), e.view.sel) }
 
 func TestKeysOnText(t *testing.T) {
 	for _, c := range []struct{ name, in, keys, want string }{
@@ -263,7 +263,7 @@ func TestKeysOnText(t *testing.T) {
 	} {
 		e := newTest(t, c.in)
 		feed(t, e, c.keys)
-		if got := state(e); got != c.want {
+		if got := shown(e); got != c.want {
 			msg, _ := e.Status()
 			t.Errorf("%s: %q on %q\n got %q\nwant %q  %s", c.name, c.keys, c.in, got, c.want, msg)
 		}
@@ -298,7 +298,7 @@ func TestInsertMode(t *testing.T) {
 		if e.Mode() != Insert {
 			t.Errorf("%s: left insert mode", c.name)
 		}
-		if got := state(e); got != c.want {
+		if got := shown(e); got != c.want {
 			t.Errorf("%s: %q on %q\n got %q\nwant %q", c.name, c.keys, c.in, got, c.want)
 		}
 	}
@@ -309,7 +309,7 @@ func TestIndent(t *testing.T) {
 	gt := term.KeyEvent{Key: term.Key{Code: '>'}, Text: ">"}
 	e := newTest(t, "#[a\n\nb|]#\nc")
 	e.HandleKey(gt)
-	if got, want := state(e), "\t#[a\n\n\tb|]#\nc"; got != want {
+	if got, want := shown(e), "\t#[a\n\n\tb|]#\nc"; got != want {
 		t.Errorf("%q, want %q", got, want)
 	}
 	e = newTest(t, "x\n  y\n  z\n#[a|]#")
@@ -335,12 +335,12 @@ func TestCRLF(t *testing.T) {
 func TestPaste(t *testing.T) {
 	e := newTest(t, "#[a|]#b")
 	e.HandlePaste("dd")
-	if got, want := state(e), "a#[dd|]#b"; got != want {
+	if got, want := shown(e), "a#[dd|]#b"; got != want {
 		t.Errorf("%q, want %q", got, want)
 	}
 	feed(t, e, "i")
 	e.HandlePaste("x\ny")
-	if got, want := state(e), "ax\ny#[|dd]#b"; got != want {
+	if got, want := shown(e), "ax\ny#[|dd]#b"; got != want {
 		t.Errorf("%q, want %q", got, want)
 	}
 	feed(t, e, "<esc>/")
@@ -359,18 +359,18 @@ func TestClipboardRegister(t *testing.T) {
 		t.Errorf("clipboard has %q", clip.text)
 	}
 	feed(t, e, "<space>p")
-	if got, want := state(e), "a#(a|)# b#[b|]#"; got != want {
+	if got, want := shown(e), "a#(a|)# b#[b|]#"; got != want {
 		t.Errorf("its own values: %q, want %q", got, want)
 	}
 	clip.text = "Z"
 	feed(t, e, "<space>R")
-	if got, want := state(e), "a#(Z|)# b#[Z|]#"; got != want {
+	if got, want := shown(e), "a#(Z|)# b#[Z|]#"; got != want {
 		t.Errorf("from elsewhere: %q, want %q", got, want)
 	}
 	// Over ssh the clipboard cannot be read, so it is what was yanked here.
 	clip.err = errors.New("no")
 	feed(t, e, "<space>R")
-	if got, want := state(e), "a#(a|)# b#[b|]#"; got != want {
+	if got, want := shown(e), "a#(a|)# b#[b|]#"; got != want {
 		t.Errorf("unreadable: %q, want %q", got, want)
 	}
 }

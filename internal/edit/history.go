@@ -1,6 +1,7 @@
 package edit
 
 import (
+	"slices"
 	"time"
 
 	"github.com/jfetkotto/heka/internal/text"
@@ -195,3 +196,26 @@ func (h *History) MarkSaved() {
 // Modified reports whether the document has changed from what was last saved.
 // Going back to that state makes it unmodified again.
 func (h *History) Modified() bool { return h.at != h.saved }
+
+// Goto goes to revision n, as returned by At.
+func (h *History) Goto(n int) (t Transaction, ok bool) {
+	return h.jump(max(min(n, len(h.revs)), 0))
+}
+
+// GotoSaved goes to the state that was last saved.
+func (h *History) GotoSaved() (t Transaction, ok bool) { return h.jump(h.saved) }
+
+// At returns the number of the revision in effect, which stays the same as
+// others are added.
+func (h *History) At() int { return h.at }
+
+// Len returns the number of revisions.
+func (h *History) Len() int { return len(h.revs) }
+
+// Snapshot returns a copy that later changes to h do not affect.
+func (h *History) Snapshot() History {
+	s := *h
+	s.revs = slices.Clone(h.revs)
+	s.open = false
+	return s
+}

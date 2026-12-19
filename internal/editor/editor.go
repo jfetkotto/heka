@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/state"
 	"github.com/jfetkotto/heka/internal/term"
 	"github.com/jfetkotto/heka/internal/text"
 )
@@ -55,14 +56,29 @@ type Editor struct {
 	status    string
 	statusErr bool
 
+	store    *state.Store // nil keeps nothing
+	options  Options
+	storeBad bool // whether it was said that keeping state fails
+
 	now     func() time.Time
 	quit    bool
 	suspend bool
 }
 
-// New returns an editor with an empty document.
-func New(clip Clipboard) *Editor {
+// Options are the settings.
+type Options struct {
+	// RestorePosition opens a file where the cursor last was in it.
+	RestorePosition bool
+	// PersistentUndo keeps the history of a file for the next time.
+	PersistentUndo bool
+}
+
+// New returns an editor with an empty document. What is to be kept about
+// files goes in store, or nowhere if it is nil.
+func New(clip Clipboard, store *state.Store, options Options) *Editor {
 	e := &Editor{
+		store:     store,
+		options:   options,
 		keymap:    defaultKeymap(),
 		registers: registers{values: map[rune][]string{}, clip: clip},
 		histories: map[string][]string{},
@@ -92,8 +108,12 @@ func (e *Editor) Open(path string) error {
 		e.docs = nil
 	}
 	e.docs = append(e.docs, d)
+	e.restore(d)
 	e.show(d)
-	if !d.disk.exists {
+	switch {
+	case d.unsaved > 0 || d.found.Elsewhere:
+		e.sayFound(d)
+	case !d.disk.exists:
 		e.say("%s is a new file", d.Name())
 	}
 	return nil
@@ -152,6 +172,9 @@ func (e *Editor) TakeSuspend() bool {
 func (e *Editor) say(format string, args ...any) {
 	e.status, e.statusErr = fmt.Sprintf(format, args...), false
 }
+
+// Fail shows an error that came from outside the editor.
+func (e *Editor) Fail(err error) { e.fail(err) }
 
 func (e *Editor) fail(err error) {
 	if err != nil {
@@ -283,8 +306,7 @@ func (e *Editor) apply(c edit.ChangeSet, after edit.Selection) {
 func (e *Editor) put(t edit.Transaction) {
 	v := e.view
 	if !t.Changes.Empty() {
-		v.doc.text = t.Changes.Apply(v.doc.text)
-		v.doc.version++
+		v.doc.change(t.Changes)
 		for _, o := range e.views {
 			if o != v && o.doc == v.doc {
 				e.setSelection(o, o.sel.Map(t.Changes))

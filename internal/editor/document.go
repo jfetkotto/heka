@@ -11,11 +11,13 @@ import (
 	"time"
 
 	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/state"
 	"github.com/jfetkotto/heka/internal/text"
 )
 
 // Document is a text being edited, and the file it is for.
 type Document struct {
+	id      int    // tells it apart from others without a file
 	path    string // absolute, or "" for one that has no file yet
 	text    text.Rope
 	history edit.History
@@ -27,6 +29,12 @@ type Document struct {
 	// Where a view of it was, for when one comes back to it.
 	sel edit.Selection
 	top int
+
+	last    edit.Selection // where the cursor was when the file was last closed
+	hasLast bool
+	found   state.Found // what is yet to be dealt with of what was found
+	unsaved int         // the revision that :recover goes to, or 0
+	kept    int         // the version that the recovery file has, or 0
 }
 
 // diskState is what a file was like when it was last read or written, to
@@ -42,8 +50,18 @@ var errChanged = errors.New("the file has been changed on disk by something else
 
 const defaultIndent = "\t"
 
+var lastID int
+
 func newDocument() *Document {
-	return &Document{eol: "\n", indent: defaultIndent}
+	lastID++
+	return &Document{id: lastID, eol: "\n", indent: defaultIndent}
+}
+
+// change makes a change that is in the history already.
+func (d *Document) change(c edit.ChangeSet) {
+	d.text = c.Apply(d.text)
+	d.last = d.last.Map(c)
+	d.version++
 }
 
 // openDocument reads a file. One that does not exist gives an empty document

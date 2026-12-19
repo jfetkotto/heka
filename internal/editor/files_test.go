@@ -20,7 +20,7 @@ func writeTestFile(t *testing.T, path, s string, mode fs.FileMode) {
 
 func openTest(t *testing.T, paths ...string) *Editor {
 	t.Helper()
-	e := New(&fakeClipboard{})
+	e := New(&fakeClipboard{}, nil, Options{})
 	e.Resize(80, 20)
 	for _, p := range paths {
 		if err := e.Open(p); err != nil {
@@ -198,7 +198,7 @@ func TestBuffers(t *testing.T) {
 	name("b")
 	feed(t, e, "ix<esc>gp")
 	name("a")
-	if got := state(e); got != "1\n2\nx#[|3]#\n" {
+	if got := shown(e); got != "1\n2\nx#[|3]#\n" {
 		t.Errorf("the selection was not kept: %q", got)
 	}
 	feed(t, e, ":q<ret>")

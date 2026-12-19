@@ -1,0 +1,450 @@
+// Package state keeps what is worth knowing about a file from one session to
+// the next: where the cursor was, what can be undone, and changes that were
+// never written because the editor did not get to end properly.
+package state
+
+import (
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/text"
+)
+
+// File is what is kept about a file.
+type File struct {
+	Path string // absolute, or "" for a document that has no file
+	Time time.Time
+
+	// Line, Column and Row are where the cursor was: the line, the bytes into
+	// it, and the row of the window. They are for when there is no Full.
+	Line, Column, Row int
+
+	// Full is set if the rest is there too. Text is the text in effect in the
+	// history, and not always what was saved.
+	Full      bool
+	Text      text.Rope
+	Selection edit.Selection
+	History   edit.History
+}
+
+const (
+	magic = "heka state 1\n"
+	// maxSize is how large the text and the history can be together. Beyond
+	// it the history is not kept, and the text only to recover it.
+	maxSize = 32 << 20
+	// maxRead keeps a damaged file from filling the memory.
+	maxRead = 1 << 30
+	// keepFor is how long a file is remembered after it was last open.
+	keepFor = 180 * 24 * time.Hour
+)
+
+// encode returns what to write. With must the text is in it whatever its
+// size.
+func (f *File) encode(must bool) ([]byte, error) {
+	full := f.Full && (must || f.Text.Len() <= maxSize)
+	var rest []byte
+	if full {
+		sel := f.Selection.Append(nil)
+		rest = f.History.Append(sel)
+		if len(rest)+f.Text.Len() > maxSize {
+			full = must
+			rest = new(edit.History).Append(sel)
+		}
+	}
+	b := binary.AppendUvarint(nil, uint64(len(f.Path)))
+	b = append(b, f.Path...)
+	b = binary.AppendVarint(b, f.Time.UnixNano())
+	for _, n := range []int{f.Line, f.Column, f.Row} {
+		b = binary.AppendUvarint(b, uint64(n))
+	}
+	if full {
+		b = append(b, 1)
+		b = binary.AppendUvarint(b, uint64(f.Text.Len()))
+		b = append(b, f.Text.String()...)
+		b = append(b, rest...)
+	} else {
+		b = append(b, 0)
+	}
+
+	var out bytes.Buffer
+	out.WriteString(magic)
+	z, err := gzip.NewWriterLevel(&out, gzip.BestSpeed)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := z.Write(b); err != nil {
+		return nil, err
+	}
+	if err := z.Close(); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
+}
+
+var errFormat = errors.New("not a state file of this version of heka")
+
+func decode(data []byte) (*File, error) {
+	rest, ok := bytes.CutPrefix(data, []byte(magic))
+	if !ok {
+		return nil, errFormat
+	}
+	z, err := gzip.NewReader(bytes.NewReader(rest))
+	if err != nil {
+		return nil, err
+	}
+	// The checksum is only looked at when reading to the end.
+	b, err := io.ReadAll(io.LimitReader(z, maxRead))
+	if err != nil {
+		return nil, err
+	}
+
+	bad := false
+	number := func() int {
+		v, n := binary.Uvarint(b)
+		if n <= 0 || v > 1<<40 {
+			bad = true
+			return 0
+		}
+		b = b[n:]
+		return int(v)
+	}
+	str := func() string {
+		n := number()
+		if n > len(b) {
+			bad = true
+			return ""
+		}
+		s := string(b[:n])
+		b = b[n:]
+		return s
+	}
+	f := &File{Path: str()}
+	nano, n := binary.Varint(b)
+	if bad || n <= 0 {
+		return nil, errFormat
+	}
+	b = b[n:]
+	f.Time = time.Unix(0, nano)
+	f.Line, f.Column, f.Row = number(), number(), number()
+	if bad || len(b) == 0 {
+		return nil, errFormat
+	}
+	f.Full = b[0] == 1
+	b = b[1:]
+	if !f.Full {
+		return f, nil
+	}
+	f.Text = text.New(str())
+	if bad {
+		return nil, errFormat
+	}
+	if f.Selection, b, err = edit.DecodeSelection(b, f.Text.Len()); err != nil {
+		return nil, err
+	}
+	if f.History, _, err = edit.DecodeHistory(b, f.Text.Len()); err != nil {
+		return nil, err
+	}
+	return f, nil
+}
+
+// Store is the directory the state is kept in. Writing happens on a goroutine
+// of its own, in the order asked for, so that a slow disk does not hold up
+// typing.
+//
+// There are three kinds of files in it. files/ has one for each file that has
+// been open. recovery/ has those for changes not written yet, of sessions that
+// are running or that ended badly. sessions/ has an empty file for each
+// session, which is locked for as long as the session runs: that is how the
+// two are told apart, as a process number can be taken again.
+type Store struct {
+	dir  string
+	jobs chan func()
+	done chan struct{}
+
+	session string
+	lock    *os.File       // nil until there is something to recover
+	names   map[int]string // the recovery file of each document, if any
+
+	mu  sync.Mutex
+	err error // the first one, until it is taken
+}
+
+// DefaultDir returns the directory to keep state in.
+func DefaultDir() (string, error) {
+	if dir := os.Getenv("XDG_STATE_HOME"); filepath.IsAbs(dir) {
+		return filepath.Join(dir, "heka"), nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, ".local", "state", "heka"), nil
+}
+
+// Open returns the store in a directory, which is created when needed.
+func Open(dir string) *Store {
+	s := &Store{
+		dir:   dir,
+		jobs:  make(chan func(), 64),
+		done:  make(chan struct{}),
+		names: map[int]string{},
+	}
+	go func() {
+		defer close(s.done)
+		for f := range s.jobs {
+			f()
+		}
+	}()
+	s.jobs <- s.prune
+	return s
+}
+
+// Close waits until all is written, and ends the session. Recovery files that
+// were not forgotten stay, for the next session to find.
+func (s *Store) Close() error {
+	close(s.jobs)
+	<-s.done
+	if s.lock != nil {
+		os.Remove(s.lock.Name())
+		s.lock.Close()
+	}
+	return s.Err()
+}
+
+// Err returns the first thing that went wrong since it was last called.
+func (s *Store) Err() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	err := s.err
+	s.err = nil
+	return err
+}
+
+func (s *Store) fail(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.err == nil {
+		s.err = err
+	}
+}
+
+// Sync waits until all that was asked for so far is written.
+func (s *Store) Sync() {
+	ch := make(chan struct{})
+	s.jobs <- func() { close(ch) }
+	<-ch
+}
+
+// key returns the name to keep a path under. Two names for one file, where one
+// is a link to the other, have the same.
+func key(path string) string {
+	if path == "" {
+		return "scratch"
+	}
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		path = real
+	}
+	sum := sha256.Sum256([]byte(path))
+	return hex.EncodeToString(sum[:16])
+}
+
+// Save keeps the state of a file. f must not be changed afterwards.
+func (s *Store) Save(f *File) {
+	s.jobs <- func() { s.write(filepath.Join("files", key(f.Path)), f, false) }
+}
+
+// Recovery keeps the state of a document that has changes which are not
+// written. id tells the documents of this session apart.
+func (s *Store) Recovery(id int, f *File) {
+	s.jobs <- func() {
+		if s.lock == nil {
+			if err := s.begin(); err != nil {
+				s.fail(err)
+				return
+			}
+		}
+		name := filepath.Join("recovery", key(f.Path)+"-"+s.session+"-"+hex.EncodeToString(binary.AppendUvarint(nil, uint64(id))))
+		if !s.write(name, f, true) {
+			return
+		}
+		if old := s.names[id]; old != "" && old != name {
+			os.Remove(filepath.Join(s.dir, old)) // it has another path now
+		}
+		s.names[id] = name
+	}
+}
+
+// Forget removes what Recovery kept.
+func (s *Store) Forget(id int) {
+	s.jobs <- func() {
+		if name := s.names[id]; name != "" {
+			os.Remove(filepath.Join(s.dir, name))
+			delete(s.names, id)
+		}
+	}
+}
+
+// begin marks the session as running.
+func (s *Store) begin() error {
+	dir := filepath.Join(s.dir, "sessions")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, "")
+	if err != nil {
+		return err
+	}
+	// On a file system that has no locks, the worst is that another session
+	// offers to recover what is still open in this one.
+	_ = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
+	s.lock, s.session = f, filepath.Base(f.Name())
+	return nil
+}
+
+// running reports whether a session is, and removes its mark if not.
+func (s *Store) running(session string) bool {
+	if s.lock != nil && session == s.session {
+		return true
+	}
+	name := filepath.Join(s.dir, "sessions", session)
+	f, err := os.OpenFile(name, os.O_RDWR, 0)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); errors.Is(err, syscall.EWOULDBLOCK) {
+		return true
+	}
+	os.Remove(name)
+	return false
+}
+
+func (s *Store) write(name string, f *File, must bool) bool {
+	path := filepath.Join(s.dir, name)
+	err := func() error {
+		data, err := f.encode(must)
+		if err != nil {
+			return err
+		}
+		// For no one else to read: it has text that was in the files.
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			return err
+		}
+		tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
+		if err != nil {
+			return err
+		}
+		_, err = tmp.Write(data)
+		if e := tmp.Close(); err == nil {
+			err = e
+		}
+		if err == nil {
+			err = os.Rename(tmp.Name(), path)
+		}
+		if err != nil {
+			os.Remove(tmp.Name())
+		}
+		return err
+	}()
+	if err != nil {
+		s.fail(err)
+	}
+	return err == nil
+}
+
+// Found is what there is about a file.
+type Found struct {
+	// Last is from when it was last closed or written, or nil.
+	Last *File
+	// Lost is from sessions that ended with changes not written, newest
+	// first.
+	Lost []*File
+	// Elsewhere is set if a session that is running has changes to it.
+	Elsewhere bool
+
+	names []string // the files that Lost came from
+}
+
+// Load returns what is kept about a path.
+func (s *Store) Load(path string) Found {
+	var out Found
+	ch := make(chan struct{})
+	s.jobs <- func() {
+		defer close(ch)
+		k := key(path)
+		out.Last = s.read(filepath.Join("files", k))
+		entries, _ := os.ReadDir(filepath.Join(s.dir, "recovery"))
+		for _, e := range entries {
+			rest, ok := strings.CutPrefix(e.Name(), k+"-")
+			if !ok {
+				continue
+			}
+			session, _, _ := strings.Cut(rest, "-")
+			if s.running(session) {
+				if session != s.session {
+					out.Elsewhere = true
+				}
+				continue
+			}
+			name := filepath.Join("recovery", e.Name())
+			if f := s.read(name); f != nil && f.Full {
+				out.Lost = append(out.Lost, f)
+				out.names = append(out.names, name)
+			}
+		}
+		slices.SortFunc(out.Lost, func(a, b *File) int { return b.Time.Compare(a.Time) })
+	}
+	<-ch
+	return out
+}
+
+// Drop removes the files that Lost came from, once the changes in them are
+// kept in some other way.
+func (s *Store) Drop(f Found) {
+	if len(f.names) == 0 {
+		return
+	}
+	s.jobs <- func() {
+		for _, name := range f.names {
+			os.Remove(filepath.Join(s.dir, name))
+		}
+	}
+}
+
+// read returns nil for a file that is not there or makes no sense: losing the
+// state must never keep a file from being opened.
+func (s *Store) read(name string) *File {
+	data, err := os.ReadFile(filepath.Join(s.dir, name))
+	if err != nil {
+		return nil
+	}
+	f, err := decode(data)
+	if err != nil {
+		return nil
+	}
+	return f
+}
+
+// prune removes the state of files that have not been open for long.
+func (s *Store) prune() {
+	dir := filepath.Join(s.dir, "files")
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > keepFor {
+			os.Remove(filepath.Join(dir, e.Name()))
+		}
+	}
+}
