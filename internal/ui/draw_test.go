@@ -75,7 +75,7 @@ func TestDraw(t *testing.T) {
    2     two 漢字
    1 three
 
- NOR  file           2:5  50%
+ NORMAL  file        2:5  50%
 `)
 	if c := s.Cursor(); c.X != 9 || c.Y != 1 || c.Shape != term.BlockCursor {
 		t.Errorf("cursor is %+v", c)
@@ -85,7 +85,7 @@ func TestDraw(t *testing.T) {
 	if c := s.Cursor(); c.X != 10 || c.Shape != term.BarCursor {
 		t.Errorf("cursor is %+v when inserting", c)
 	}
-	if !strings.Contains(s.String(), "INS  file [+]") {
+	if !strings.Contains(s.String(), "INSERT  file [+]") {
 		t.Errorf("status line in\n%s", s)
 	}
 	keys(t, ed, "esc", ":", "w", "q")
@@ -105,12 +105,12 @@ func TestDrawSplits(t *testing.T) {
    1 one       │   1 one
    1 漢字漢字漢│   2 漢字漢字漢
    2 three     │   1 three
-               │      file  50%
+               │         file
                │   1 one
                │   2 漢字漢字漢
                │   1 three
                │
-      file     │ NOR  file  50%
+         file  │ NORMAL  file
 `)
 	if c := s.Cursor(); c.X != 21 || c.Y != 5 {
 		t.Errorf("cursor is %+v", c)
