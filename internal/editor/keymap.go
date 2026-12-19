@@ -52,7 +52,7 @@ var normalKeys = [][2]string{
 	{"g g", "goto_file_start"}, {"g e", "goto_last_line"},
 	{"g h", "goto_line_start"}, {"g l", "goto_line_end"}, {"g s", "goto_first_nonblank"},
 	{"g t", "goto_window_top"}, {"g c", "goto_window_centre"}, {"g b", "goto_window_bottom"},
-	{"g n", "next_buffer"}, {"g p", "previous_buffer"}, {"g a", "last_accessed_buffer"},
+	{"g n", "next_buffer"}, {"g p", "previous_buffer"}, {"g a", "last_accessed_buffer"}, {"g w", "goto_word"},
 	{"g '", "goto_last_position"},
 	{"] p", "next_paragraph"}, {"[ p", "previous_paragraph"},
 

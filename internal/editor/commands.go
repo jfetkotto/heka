@@ -254,6 +254,7 @@ func init() {
 		{"jump_forward", "Go forward again after going back", func(e *Editor) { e.goBack(-e.times()) }},
 		{"save_jump", "Add this place to the jumps", func(e *Editor) { e.view.jumps.push(e.here()); e.say("added to the jumps") }},
 		{"jump_picker", "Choose a jump to go back to", (*Editor).pickJump},
+		{"goto_word", "Go to a word in sight by typing the letters shown on it", (*Editor).gotoWord},
 		{"set_mark", "Mark this place with a character", func(e *Editor) { e.onChar = e.setMark }},
 		{"goto_mark", "Go to the place marked with a character", func(e *Editor) { e.onChar = e.goToMark }},
 		{"remove_mark", "Remove the mark on this line, the last set if there are several", (*Editor).removeMarkHere},

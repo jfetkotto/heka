@@ -34,6 +34,7 @@ type look struct {
 	border                    term.Style
 	picked, match             term.Style // in a picker
 	mark                      term.Style // in the gutter
+	label                     term.Style // of words to go to
 	shapes                    map[editor.Mode]term.CursorShape
 }
 
@@ -92,16 +93,21 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 	l.match = t.Style("special")
 	l.match.Bg = 0
 	l.match.Attrs |= term.Bold
-	// Themes made for other editors have none for marks, but for the labels
-	// that some jump to, which are letters to go to as well.
-	mark := l.match
-	for _, scope := range []string{"ui.virtual.jump-label", "ui.gutter.mark"} {
+	// own returns a style that is for the scope itself.
+	own := func(scope string, otherwise term.Style) term.Style {
 		parent := scope[:strings.LastIndexByte(scope, '.')]
 		if s, ok := t.Find(scope); ok && s != t.Style(parent) {
-			mark = s
+			return s.Over(l.text)
 		}
+		return otherwise
 	}
-	l.mark = mark.Over(l.text)
+	// Labels are read amid text of every colour, so they need one that hardly
+	// any of it has.
+	l.label = term.Style{Fg: l.err.Fg, Attrs: term.Bold}.Over(l.text)
+	l.label = own("ui.virtual.jump-label", l.label)
+	// Themes made for other editors have none for marks, but those are letters
+	// to go to as well.
+	l.mark = own("ui.gutter.mark", l.label)
 	return l
 }
 
@@ -149,6 +155,11 @@ func draw(s *term.Screen, ed *editor.Editor, l *look) {
 			continue // there is no room for it
 		}
 		drawText(s, ed, l, v)
+		if v == ed.View() {
+			for _, label := range ed.Labels() {
+				s.Text(v.X+v.Gutter+label.Column-v.Left(), v.Y+label.Line-v.Top(), v.X+v.W, label.Keys, l.label)
+			}
+		}
 		drawStatus(s, ed, l, v)
 		if x := v.X + v.W; x < w {
 			for y := range v.H {
