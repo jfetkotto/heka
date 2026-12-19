@@ -40,12 +40,16 @@ an entry such as a field or a case, `c` for a comment and `T` for a test. `mi`
 and `ma` also take `w` and `W` for a word, `p` for a paragraph, any bracket or
 quote, and `m` for the nearest pair.
 
+Without a file, `heka` shows a menu to find one, to open the last one again and
+so on. Its keys are beside it, and all others do what they always do.
+
 ## Finding files
 
 `space f` lists the files of the project: the git repository that heka was
 started in, without what git ignores, or the directory if it is in none.
 `space F` lists those below the working directory only. `space b` lists the open
-buffers, with the one to go back to first.
+buffers, with the one to go back to first, and `space o` the files of earlier
+sessions.
 
 | Key | |
 |---|---|

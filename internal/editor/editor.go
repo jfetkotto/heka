@@ -62,6 +62,7 @@ type Editor struct {
 	marks     map[rune]*place
 	labels    []Label             // shown while onChar waits for what they say
 	charHints []Hint              // what onChar can be given, if that is worth saying
+	start     *startMenu          // or nil
 	going     bool                // through the jumps, which is not one itself
 	histories map[string][]string // what was entered in prompts, by label
 
@@ -276,6 +277,8 @@ func (e *Editor) key(k term.KeyEvent) {
 	case e.picker != nil:
 		e.pickerKey(k)
 		return
+	case e.starting() && e.idle() && e.startKey(k):
+		return
 	case e.prompt != nil:
 		e.prompt.key(e, k)
 		return
@@ -357,6 +360,9 @@ func (e *Editor) settle() {
 		// Only insert mode has cursors between characters.
 		v.sel = v.sel.Transform(func(r edit.Range) edit.Range { return r.Block(v.doc.text) })
 		v.doc.history.Checkpoint()
+	}
+	if !e.starting() {
+		e.start = nil // it does not come back
 	}
 	e.layout()
 	v.follow(e.cursor(v))

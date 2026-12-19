@@ -26,6 +26,12 @@ func RGB(r, g, b uint8) Color {
 	return exactColor | Color(r)<<16 | Color(g)<<8 | Color(b)
 }
 
+// RGB returns the parts of an exact colour. ok is false for one that the
+// terminal decides.
+func (c Color) RGB() (r, g, b uint8, ok bool) {
+	return uint8(c >> 16), uint8(c >> 8), uint8(c), c&^0xffffff == exactColor
+}
+
 func (c Color) uv() color.Color {
 	switch c &^ 0xffffff {
 	case paletteColor:
