@@ -26,6 +26,8 @@ type Editor struct {
 	PersistentUndo  bool `toml:"persistent-undo"`
 
 	AutoPairs bool `toml:"auto-pairs"`
+	// KeyHints shows what can follow the keys typed so far of a command.
+	KeyHints bool `toml:"key-hints"`
 
 	CursorShape CursorShape `toml:"cursor-shape"`
 	Statusline  Statusline  `toml:"statusline"`
@@ -63,6 +65,7 @@ func Default() Config {
 			RestorePosition: true,
 			PersistentUndo:  true,
 			AutoPairs:       true,
+			KeyHints:        true,
 			CursorShape: CursorShape{
 				Normal: Shape(term.BlockCursor),
 				Select: Shape(term.UnderlineCursor),

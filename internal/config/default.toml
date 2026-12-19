@@ -16,6 +16,9 @@ persistent-undo = true
 # Type the closing bracket or quote along with the opening one.
 auto-pairs = true
 
+# Show what can follow the keys typed so far of a command, such as space or g.
+key-hints = true
+
 # The shape of the cursor in each mode: block, bar or underline.
 [editor.cursor-shape]
 normal = "block"

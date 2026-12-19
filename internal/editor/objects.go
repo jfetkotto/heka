@@ -157,6 +157,7 @@ func nearObject(tree *syntax.Tree, kind string, size, at int, back bool) (out sy
 // selectObject selects the object that the next key stands for.
 func (e *Editor) selectObject(around bool) {
 	n := e.times()
+	e.charHints = objectHints()
 	e.onChar = func(c rune) {
 		f := e.objectFor(c, around, n)
 		if f == nil {

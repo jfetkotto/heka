@@ -58,6 +58,7 @@ func Run(paths []string) (err error) {
 		RestorePosition: cfg.Editor.RestorePosition,
 		PersistentUndo:  cfg.Editor.PersistentUndo,
 		AutoPairs:       cfg.Editor.AutoPairs,
+		KeyHints:        cfg.Editor.KeyHints,
 		Themes:          themes,
 	})
 	// Whatever else ends this, a panic included, must not lose changes.

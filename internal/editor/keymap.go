@@ -11,6 +11,7 @@ import (
 type keyNode struct {
 	command *Command
 	next    map[term.Key]*keyNode
+	order   []term.Key // of next, as they were bound
 }
 
 // bind makes a sequence of keys, with spaces between them, run a command.
@@ -27,12 +28,9 @@ func (n *keyNode) bind(keys, command string) error {
 		if n.next == nil {
 			n.next, n.command = map[term.Key]*keyNode{}, nil
 		}
-		if n.next[k] == nil {
-			n.next[k] = &keyNode{}
-		}
-		n = n.next[k]
+		n = n.add(k)
 	}
-	n.command, n.next = c, nil
+	n.command, n.next, n.order = c, nil, nil
 	return nil
 }
 

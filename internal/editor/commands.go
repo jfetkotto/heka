@@ -256,7 +256,7 @@ func init() {
 		{"jump_picker", "Choose a jump to go back to", (*Editor).pickJump},
 		{"goto_word", "Go to a word in sight by typing the letters shown on it", (*Editor).gotoWord},
 		{"set_mark", "Mark this place with a character", func(e *Editor) { e.onChar = e.setMark }},
-		{"goto_mark", "Go to the place marked with a character", func(e *Editor) { e.onChar = e.goToMark }},
+		{"goto_mark", "Go to the place marked with a character", func(e *Editor) { e.onChar, e.charHints = e.goToMark, e.markHints() }},
 		{"remove_mark", "Remove the mark on this line, the last set if there are several", (*Editor).removeMarkHere},
 		{"mark_picker", "Choose a mark to go to", (*Editor).pickMark},
 		{"command_palette", "Choose a command", (*Editor).pickCommand},

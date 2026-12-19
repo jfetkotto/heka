@@ -80,7 +80,7 @@ func (e *Editor) HandleMouse(m term.MouseEvent) {
 // leaveKeys forgets a command that was typed in part.
 func (e *Editor) leaveKeys() {
 	e.status = ""
-	e.onChar, e.labels, e.node, e.pending, e.count = nil, nil, nil, nil, 0
+	e.onChar, e.labels, e.charHints, e.node, e.pending, e.count = nil, nil, nil, nil, nil, 0
 }
 
 // wheel scrolls a view, whether or not it is the one keys go to.
