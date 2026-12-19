@@ -1,0 +1,230 @@
+package ui
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/jfetkotto/heka/internal/config"
+	"github.com/jfetkotto/heka/internal/editor"
+	"github.com/jfetkotto/heka/internal/term"
+	"github.com/jfetkotto/heka/internal/text"
+)
+
+// statusColours are the styles of the sections in one mode.
+type statusColours struct {
+	outer  term.Style // a and z
+	middle term.Style // b and y
+	inner  term.Style // c and x
+}
+
+// newStatusColours returns the colours for a mode. Themes of Helix have no
+// style for the middle sections, as it has no such thing. Those get the colour
+// of the mode for their text.
+func newStatusColours(t *config.Theme, mode, status term.Style) statusColours {
+	middle := t.Style("ui.statusline.section").Over(status)
+	if middle == status && mode.Bg != status.Bg {
+		middle.Fg = mode.Bg
+		if contrast(mode.Fg, status.Bg) > contrast(mode.Bg, status.Bg) {
+			middle.Fg = mode.Fg // some have a faint background with strong text
+		}
+	}
+	return statusColours{mode, middle, status}
+}
+
+// contrast returns how far apart two colours are in brightness, or 0 if that
+// is for the terminal to decide.
+func contrast(a, b term.Color) int {
+	bright := func(c term.Color) (int, bool) {
+		r, g, b, ok := c.RGB()
+		return 2*int(r) + 5*int(g) + int(b), ok
+	}
+	x, ok1 := bright(a)
+	y, ok2 := bright(b)
+	if !ok1 || !ok2 {
+		return 0
+	}
+	return max(x-y, y-x)
+}
+
+// components has what each component shows, which can be nothing.
+var components = map[config.Component]func(*editor.Editor, *editor.View) string{
+	"mode": func(ed *editor.Editor, v *editor.View) string { return modeOf(ed, v).String() },
+	"file": func(_ *editor.Editor, v *editor.View) string {
+		if v.Doc().Modified() {
+			return v.Doc().Name() + " [+]"
+		}
+		return v.Doc().Name()
+	},
+	"keys": func(ed *editor.Editor, v *editor.View) string {
+		if v != ed.View() {
+			return ""
+		}
+		return ed.Pending()
+	},
+	"recording": func(ed *editor.Editor, v *editor.View) string {
+		if ed.Recording() == 0 || v != ed.View() {
+			return ""
+		}
+		return "[" + string(ed.Recording()) + "]"
+	},
+	"selections": func(_ *editor.Editor, v *editor.View) string {
+		if v.Selection().Len() == 1 {
+			return ""
+		}
+		return fmt.Sprintf("%d/%d sels", v.Selection().PrimaryIndex()+1, v.Selection().Len())
+	},
+	"language":    func(_ *editor.Editor, v *editor.View) string { return v.Doc().Language() },
+	"line-ending": func(_ *editor.Editor, v *editor.View) string { return v.Doc().LineEnding() },
+	"indent":      func(_ *editor.Editor, v *editor.View) string { return v.Doc().Indentation() },
+	"position": func(ed *editor.Editor, v *editor.View) string {
+		at := statusCursor(ed, v)
+		return fmt.Sprintf("%d:%d", v.Doc().Text().Line(at)+1, editor.Column(v.Doc().Text(), at)+1)
+	},
+	"percent": func(ed *editor.Editor, v *editor.View) string {
+		t := v.Doc().Text()
+		return fmt.Sprintf("%d%%", 100*(t.Line(statusCursor(ed, v))+1)/t.Lines())
+	},
+	"lines": func(_ *editor.Editor, v *editor.View) string { return fmt.Sprintf("%d lines", v.Doc().Text().Lines()) },
+}
+
+func modeOf(ed *editor.Editor, v *editor.View) editor.Mode {
+	if v == ed.View() {
+		return ed.Mode()
+	}
+	return editor.Normal
+}
+
+func statusCursor(ed *editor.Editor, v *editor.View) int {
+	return cursorOf(v.Doc().Text(), v.Selection().Primary(), modeOf(ed, v) == editor.Insert)
+}
+
+// piece is a part of the line that has one style.
+type piece struct {
+	text  string
+	style term.Style
+	// filled is set for a separator that leads from one colour to another.
+	filled bool
+	// mode is set for what only the view in use shows.
+	mode bool
+}
+
+// section is a list of components in one style.
+type section struct {
+	show  []config.Component
+	style term.Style
+}
+
+// pieces returns what one side of the line has in it. inner is the style of
+// what is between the two sides.
+func (l *look) pieces(ed *editor.Editor, v *editor.View, sections []section, inner term.Style, right bool) []piece {
+	filled, thin := l.statusline.SectionSeparators.Left, l.statusline.ComponentSeparators.Left
+	if right {
+		filled, thin = l.statusline.SectionSeparators.Right, l.statusline.ComponentSeparators.Right
+	}
+	var out []piece
+	// between adds the separator between two styles. The shape is always that
+	// of the one nearer to the end of the line.
+	between := func(a, b term.Style) {
+		if a.Bg == b.Bg {
+			out = append(out, piece{text: thin, style: l.separatorOn(a, b)})
+			return
+		}
+		if right {
+			a, b = b, a
+		}
+		style := term.Style{Fg: a.Bg, Bg: b.Bg}
+		if a.Bg == 0 {
+			// The terminal's background cannot be asked for as a foreground.
+			style = term.Style{Fg: b.Bg, Attrs: term.Reverse}
+		}
+		out = append(out, piece{text: filled, style: style, filled: true})
+	}
+	var last *term.Style
+	for i := range sections {
+		style := sections[i].style
+		for _, c := range sections[i].show {
+			s := components[c](ed, v)
+			if s == "" {
+				continue
+			}
+			switch {
+			case last != nil:
+				between(*last, style)
+			case right && style.Bg != inner.Bg:
+				between(inner, style)
+			}
+			out = append(out, piece{text: " " + s + " ", style: style, mode: c == "mode"})
+			last = &style
+		}
+	}
+	if last != nil && !right && last.Bg != inner.Bg {
+		between(*last, inner)
+	}
+	return out
+}
+
+// separatorOn returns the style of a thin separator between two parts with one
+// background.
+func (l *look) separatorOn(a, b term.Style) term.Style {
+	if a == b && a.Bg != l.status.Bg {
+		return a // the style for separators is made for the line itself
+	}
+	s := l.statusSeparator
+	s.Bg = a.Bg
+	return s
+}
+
+func widthOf(pieces []piece) int {
+	n := 0
+	for _, p := range pieces {
+		n += text.Width(p.text)
+	}
+	return n
+}
+
+func drawStatus(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
+	y, end := v.Y+v.H-1, v.X+v.W
+	focused := v == ed.View()
+	c := l.modes[modeOf(ed, v)]
+	line := l.statusline
+	a, b, cc := section{line.A, c.outer}, section{line.B, c.middle}, section{line.C, c.inner}
+	xx, yy, z := section{line.X, c.inner}, section{line.Y, c.middle}, section{line.Z, c.outer}
+
+	// What does not fit goes, the least important first.
+	var left, right []piece
+	for _, drop := range []*section{nil, &xx, &b, &yy, &z} {
+		if drop != nil {
+			drop.show = nil
+		}
+		left = l.pieces(ed, v, []section{a, b, cc}, c.inner, false)
+		right = l.pieces(ed, v, []section{xx, yy, z}, c.inner, true)
+		if widthOf(left)+widthOf(right) <= v.W {
+			break
+		}
+	}
+
+	fill := c.inner
+	if !focused {
+		// Everything stays where it is in the view in use, so that nothing
+		// jumps when going from one to the other.
+		fill = l.statusInactive
+		for _, side := range [][]piece{left, right} {
+			for i := range side {
+				p := &side[i]
+				afterMode := i > 0 && side[i-1].mode
+				if p.style = fill; p.mode || p.filled || afterMode {
+					p.text = strings.Repeat(" ", text.Width(p.text))
+				}
+			}
+		}
+	}
+	s.Fill(v.X, y, v.W, 1, fill)
+	x := v.X
+	for _, p := range left {
+		x = s.Text(x, y, end, p.text, p.style)
+	}
+	x = end - widthOf(right)
+	for _, p := range right {
+		x = s.Text(x, y, end, p.text, p.style)
+	}
+}

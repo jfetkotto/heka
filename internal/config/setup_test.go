@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -12,7 +13,7 @@ func TestSetup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := Load(dir); err != nil || got != Default() {
+	if got, err := Load(dir); err != nil || !reflect.DeepEqual(got, Default()) {
 		t.Errorf("the file gives %+v %v, want the defaults", got, err)
 	}
 	if err := os.WriteFile(path, []byte("theme = 'mine'\n"), 0o644); err != nil {
@@ -33,7 +34,7 @@ func TestSetupHasEverySetting(t *testing.T) {
 	if err := decode(defaultFile, &c); err != nil {
 		t.Fatal(err)
 	}
-	if c != Default() {
+	if !reflect.DeepEqual(c, Default()) {
 		t.Errorf("got %+v, want %+v", c, Default())
 	}
 }

@@ -74,6 +74,42 @@ select = "underline"
 insert = "bar"
 ```
 
+### Status line
+
+It has sections as lualine has: `a`, `b` and `c` on the left and `x`, `y` and
+`z` on the right, where `a` and `z` have the colour of the mode. Each is a list
+of what to show: `file`, `indent`, `keys` (those typed so far of a command),
+`language`, `line-ending`, `lines`, `mode`, `percent`, `position`, `recording`
+and `selections`. These are the defaults:
+
+```toml
+[editor.statusline]
+a = ["mode"]
+b = []
+c = ["file"]
+x = ["keys", "recording", "selections", "language"]
+y = ["position"]
+z = ["percent"]
+section-separators = "none"
+component-separators = "bar"
+```
+
+Section separators go where the colour changes, and component separators between
+things of one colour. Both can be:
+
+| Name | Symbols |
+|---|---|
+| `none` | |
+| `bar` `dot` `slash` | `│` `·` `/` |
+| `block` | `▌` `▐`, or `▏` `▕` between components |
+| `arrow` `round` `slant` | the powerline shapes, which need a [Nerd Font](https://www.nerdfonts.com) |
+
+or symbols of your own: `"»"`, or one for each side as in `"» «"`.
+
+Sections `b` and `y` have the style `ui.statusline.section` of the theme, and
+the thin separators `ui.statusline.separator`. Without the first, they have the
+background of the status line and text in the colour of the mode.
+
 These themes come with heka, most in several variants: catppuccin, everforest,
 github, gruvbox, gruvbox material, kanagawa, nord, rose pine, seoul256,
 tokyonight and zenbones. Type

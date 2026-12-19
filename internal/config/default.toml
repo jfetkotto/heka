@@ -21,3 +21,22 @@ auto-pairs = true
 normal = "block"
 select = "underline"
 insert = "bar"
+
+# What the status line shows. Sections a, b and c are on the left, x, y and z on
+# the right, and a and z have the colour of the mode. There are: file, indent,
+# keys, language, line-ending, lines, mode, percent, position, recording and
+# selections.
+[editor.statusline]
+a = ["mode"]
+b = []
+c = ["file"]
+x = ["keys", "recording", "selections", "language"]
+y = ["position"]
+z = ["percent"]
+
+# What goes between sections, where their colours differ, and between other
+# things. There are none, bar, block, dot and slash, and for a Nerd Font also
+# arrow, round and slant. Or give a symbol, or two with a space between them:
+# one for the left side and one for the right.
+section-separators = "none"
+component-separators = "bar"

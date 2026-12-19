@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"fmt"
 	"strconv"
 
 	"github.com/jfetkotto/heka/internal/config"
@@ -26,7 +25,9 @@ type look struct {
 	ownCursor                 bool // whether the theme has a style for it
 	status, statusInactive    term.Style
 	separator                 term.Style
-	modes                     map[editor.Mode]term.Style
+	statusSeparator           term.Style
+	statusline                config.Statusline
+	modes                     map[editor.Mode]statusColours
 	message, err, prompt      term.Style
 	menu, menuChosen          term.Style
 	shapes                    map[editor.Mode]term.CursorShape
@@ -37,8 +38,9 @@ type scopeStyle struct {
 	ok    bool
 }
 
-func newLook(t *config.Theme, shape config.CursorShape) *look {
-	l := &look{theme: t, scopes: map[string]scopeStyle{}, shapes: map[editor.Mode]term.CursorShape{
+func newLook(t *config.Theme, cfg config.Editor) *look {
+	shape := cfg.CursorShape
+	l := &look{theme: t, statusline: cfg.Statusline, scopes: map[string]scopeStyle{}, shapes: map[editor.Mode]term.CursorShape{
 		editor.Normal: term.CursorShape(shape.Normal),
 		editor.Select: term.CursorShape(shape.Select),
 		editor.Insert: term.CursorShape(shape.Insert),
@@ -59,10 +61,10 @@ func newLook(t *config.Theme, shape config.CursorShape) *look {
 	}
 	l.status, l.statusInactive = over("ui.statusline"), over("ui.statusline.inactive")
 	l.separator = over("ui.window")
-	l.modes = map[editor.Mode]term.Style{
-		editor.Normal: t.Style("ui.statusline.normal").Over(l.status),
-		editor.Select: t.Style("ui.statusline.select").Over(l.status),
-		editor.Insert: t.Style("ui.statusline.insert").Over(l.status),
+	l.statusSeparator = over("ui.statusline.separator")
+	l.modes = map[editor.Mode]statusColours{}
+	for mode, scope := range map[editor.Mode]string{editor.Normal: "normal", editor.Select: "select", editor.Insert: "insert"} {
+		l.modes[mode] = newStatusColours(t, t.Style("ui.statusline."+scope).Over(l.status), l.status)
 	}
 	l.message, l.err, l.prompt = l.text, over("error"), over("ui.prompt")
 	l.menu = over("ui.menu")
@@ -303,45 +305,6 @@ func cursorOf(t text.Rope, r edit.Range, insert bool) int {
 		return r.Head
 	}
 	return r.Cursor(t)
-}
-
-func drawStatus(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
-	d, x, y, end := v.Doc(), v.X, v.Y+v.H-1, v.X+v.W
-	focused := v == ed.View()
-	mode, style := editor.Normal, l.statusInactive
-	if focused {
-		mode, style = ed.Mode(), l.status
-	}
-	s.Fill(x, y, v.W, 1, style)
-	if focused {
-		x = s.Text(x, y, end, " "+mode.String()+" ", l.modes[mode])
-	} else {
-		x += len(" NOR ")
-	}
-	left := " " + d.Name()
-	if d.Modified() {
-		left += " [+]"
-	}
-	t := d.Text()
-	cursor := cursorOf(t, v.Selection().Primary(), mode == editor.Insert)
-	line := t.Line(cursor)
-	right := fmt.Sprintf("%d:%d  %d%% ", line+1, editor.Column(t, cursor)+1, 100*(line+1)/t.Lines())
-	if lang := d.Language(); lang != "" {
-		right = lang + "  " + right
-	}
-	if n := v.Selection().Len(); n > 1 {
-		right = fmt.Sprintf("%d/%d sels  %s", v.Selection().PrimaryIndex()+1, n, right)
-	}
-	if r := ed.Recording(); r != 0 && focused {
-		right = "[" + string(r) + "]  " + right
-	}
-	if p := ed.Pending(); p != "" && focused {
-		right = p + "  " + right
-	}
-	x = s.Text(min(x, end), y, end, left, style)
-	if from := end - text.Width(right); from > x {
-		s.Text(from, y, end, right, style)
-	}
 }
 
 func drawMessage(s *term.Screen, ed *editor.Editor, l *look, y, w int) {
