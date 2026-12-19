@@ -21,12 +21,51 @@ type Prompt struct {
 	// before going up.
 	back  int
 	typed string
+
+	// complete returns what the line could go on as, each to replace what is
+	// there from an offset on. It can be nil.
+	complete func(line string) (from int, items []string)
+	items    []string
+	from     int
+	chosen   int    // of the items, counting from 1, or 0
+	stem     string // the line before one was chosen
 }
 
 // Line returns what has been typed, and the offset of the cursor in it.
 func (p *Prompt) Line() (line string, cursor int) { return p.line, p.at }
 
+// Menu returns what the line could go on as, and which of them is chosen, or
+// -1.
+func (p *Prompt) Menu() (items []string, chosen int) { return p.items, p.chosen - 1 }
+
+// refresh finds anew what the line could go on as.
+func (p *Prompt) refresh() {
+	p.items, p.chosen, p.stem = nil, 0, p.line
+	if p.complete != nil {
+		p.from, p.items = p.complete(p.line)
+	}
+}
+
+// choose goes through the items, and past the last back to what was typed.
+func (p *Prompt) choose(by int) {
+	if len(p.items) == 0 {
+		return
+	}
+	n := len(p.items) + 1
+	p.chosen = (p.chosen + by + n) % n
+	line := p.stem
+	if p.chosen > 0 {
+		line = p.stem[:p.from] + p.items[p.chosen-1]
+	}
+	p.put(line, len(line))
+}
+
 func (p *Prompt) set(e *Editor, line string, at int) {
+	p.put(line, at)
+	p.refresh()
+}
+
+func (p *Prompt) put(line string, at int) {
 	p.line, p.at = line, at
 	if p.changed != nil {
 		p.changed(line)
@@ -78,6 +117,10 @@ func (p *Prompt) key(e *Editor, k term.KeyEvent) {
 	case "C-k":
 		cut(p.at, len(p.line))
 		p.at = len(p.line)
+	case "tab":
+		p.choose(1)
+	case "S-tab":
+		p.choose(-1)
 	case "up", "C-p":
 		p.recall(e, 1)
 	case "down", "C-n":

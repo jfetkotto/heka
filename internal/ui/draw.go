@@ -23,6 +23,7 @@ type look struct {
 	separator                 term.Style
 	modes                     map[editor.Mode]term.Style
 	message, err, prompt      term.Style
+	menu, menuChosen          term.Style
 	shapes                    map[editor.Mode]term.CursorShape
 }
 
@@ -54,6 +55,11 @@ func newLook(t *config.Theme, shape config.CursorShape) *look {
 		editor.Insert: t.Style("ui.statusline.insert").Over(l.status),
 	}
 	l.message, l.err, l.prompt = l.text, over("error"), over("ui.prompt")
+	l.menu = over("ui.menu")
+	l.menuChosen = t.Style("ui.menu.selected").Over(l.menu)
+	if l.menuChosen == l.menu || l.menu.Attrs&term.Reverse != 0 {
+		l.menuChosen.Attrs ^= term.Reverse // or it could not be told apart
+	}
 	return l
 }
 
@@ -78,6 +84,42 @@ func draw(s *term.Screen, ed *editor.Editor, l *look) {
 		}
 	}
 	drawMessage(s, ed, l, h-1, w)
+	if p := ed.Prompt(); p != nil {
+		items, chosen := p.Menu()
+		drawMenu(s, l, items, chosen, h-1, w)
+	}
+}
+
+// menuRows is the most that a menu covers of the text, which is what a theme
+// is judged by.
+const menuRows = 10
+
+// drawMenu shows the items in columns above row y. If there are too many, it
+// shows as many as fit around the chosen one.
+func drawMenu(s *term.Screen, l *look, items []string, chosen, y, w int) {
+	rows := min(menuRows, y/2)
+	if len(items) == 0 || rows == 0 {
+		return
+	}
+	width := 0
+	for _, it := range items {
+		width = max(width, text.Width(it)+2)
+	}
+	width = min(width, w)
+	columns := w / width
+	rows = min(rows, (len(items)+columns-1)/columns)
+	page := rows * columns
+	first := max(chosen, 0) / page * page
+	s.Fill(0, y-rows, w, rows, l.menu)
+	for i := first; i < min(first+page, len(items)); i++ {
+		x, row := (i-first)/rows*width, y-rows+(i-first)%rows
+		style := l.menu
+		if i == chosen {
+			style = l.menuChosen
+			s.Fill(x, row, width, 1, style)
+		}
+		s.Text(x+1, row, x+width, items[i], style)
+	}
 }
 
 func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {

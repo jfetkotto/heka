@@ -73,9 +73,18 @@ type Options struct {
 	RestorePosition bool
 	// PersistentUndo keeps the history of a file for the next time.
 	PersistentUndo bool
-	// SetTheme is what :theme does, or nil. With no name it returns an error
-	// that lists the names.
-	SetTheme func(name string) error
+	// Themes is what :theme chooses from, or nil.
+	Themes Themes
+}
+
+// Themes are the looks that the screen can have. The editor only knows their
+// names.
+type Themes interface {
+	Names() []string
+	Current() string
+	// Use changes to another theme, or leaves things as they are if there is
+	// an error.
+	Use(name string) error
 }
 
 // New returns an editor with an empty document. What is to be kept about

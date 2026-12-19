@@ -57,11 +57,18 @@ func init() {
 			return nil
 		}},
 		{[]string{"reload", "rl"}, "Read the file again, as a change that can be undone", true, (*Editor).reload},
-		{[]string{"theme"}, "Use another theme", false, func(e *Editor, arg string, _ bool) error {
-			if e.options.SetTheme == nil {
+		{[]string{"theme"}, "Choose a theme: tab goes through them, and shows each", false, func(e *Editor, arg string, _ bool) error {
+			themes := e.options.Themes
+			if themes == nil {
 				return errors.New("there are no themes")
 			}
-			return e.options.SetTheme(arg)
+			if arg != "" {
+				if err := themes.Use(arg); err != nil {
+					return err
+				}
+			}
+			e.say("theme is %s (theme = %q in config.toml keeps it)", themes.Current(), themes.Current())
+			return nil
 		}},
 		{[]string{"recover"}, "Go to the changes that were not written when heka last ended", false, func(e *Editor, _ string, _ bool) error { return e.recover() }},
 		{[]string{"buffer-next", "bn"}, "Go to the next buffer", false, func(e *Editor, _ string, _ bool) error { e.cycle(1); return nil }},
@@ -77,7 +84,69 @@ func init() {
 }
 
 func (e *Editor) promptCommand() {
-	e.prompt = &Prompt{Label: ":", done: func(line string) { e.fail(e.runTyped(line)) }}
+	p := &Prompt{
+		Label:    ":",
+		complete: e.completeTyped,
+		done:     func(line string) { e.fail(e.runTyped(line)) },
+	}
+	if themes := e.options.Themes; themes != nil {
+		// A theme shows while its name is there, and goes when it is not.
+		before := themes.Current()
+		back := func() {
+			if themes.Current() != before {
+				_ = themes.Use(before)
+			}
+		}
+		p.changed = func(line string) {
+			name, arg, _ := strings.Cut(strings.TrimSpace(line), " ")
+			if name != "theme" || themes.Use(strings.TrimSpace(arg)) != nil {
+				back()
+			}
+		}
+		p.cancel = back
+	}
+	e.prompt = p
+	p.refresh()
+}
+
+// completeTyped returns what a line could go on as: the names of commands, or
+// of themes after :theme. They replace what is there from an offset on.
+func (e *Editor) completeTyped(line string) (from int, items []string) {
+	name, arg, inArg := strings.Cut(line, " ")
+	if !inArg {
+		for _, c := range typedCommands {
+			items = append(items, c.names[0])
+		}
+		slices.Sort(items)
+		// An alias such as :bc is not in the name it stands for.
+		for _, c := range typedCommands {
+			if slices.Contains(c.names[1:], name) {
+				return 0, []string{c.names[0]}
+			}
+		}
+		return 0, matching(items, name)
+	}
+	if name == "theme" && e.options.Themes != nil {
+		return len(name) + 1, matching(e.options.Themes.Names(), strings.TrimLeft(arg, " "))
+	}
+	return 0, nil
+}
+
+// matching returns the names that have part in them, those that start with it
+// first. Case and the kind of separator do not count.
+func matching(names []string, part string) []string {
+	plain := func(s string) string { return strings.NewReplacer("-", "_", " ", "_").Replace(strings.ToLower(s)) }
+	part = plain(part)
+	var first, rest []string
+	for _, n := range names {
+		switch i := strings.Index(plain(n), part); {
+		case i == 0:
+			first = append(first, n)
+		case i > 0:
+			rest = append(rest, n)
+		}
+	}
+	return append(first, rest...)
 }
 
 // runTyped runs a line from the : prompt.

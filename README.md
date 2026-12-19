@@ -49,5 +49,14 @@ select = "underline"
 insert = "bar"
 ```
 
-Themes are files in `~/.config/heka/themes`, in the format of Helix: a theme
-made for Helix or Mitos works when copied there. `:theme name` tries one.
+More than 200 themes come with heka, among them the variants of catppuccin,
+everforest, gruvbox, nord, rose pine, seoul256, tokyonight and zenbones. Type
+`:theme ` and go through them with tab and shift-tab: each shows at once, enter
+takes it and escape goes back. Typing part of a name narrows them down.
+
+Your own go in `~/.config/heka/themes`, in the format of Helix: a theme made
+for Helix or Mitos works when copied there. One with the name of a theme that
+comes with heka replaces it, and can inherit from it by the same name.
+
+Where the themes come from, and their licences, is in
+[internal/config/themes](internal/config/themes/README.md).
