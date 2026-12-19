@@ -198,12 +198,12 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 	if v != ed.View() {
 		// Only one view has the terminal's cursor. In others the primary one
 		// is drawn like the rest.
-		cursor, primary = -1, edit.Point(-1)
+		cursor = -1
+		if !v.Preview {
+			primary = edit.Point(-1)
+		}
 	}
 	ranges := sel.Ranges()
-	if v.Preview {
-		ranges = nil
-	}
 	from := t.LineStart(v.Top())
 	styles := l.styles(v.Doc(), from, t.LineStart(min(v.Top()+v.H-1, t.Lines())))
 

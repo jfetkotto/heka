@@ -249,6 +249,7 @@ func init() {
 		{"file_picker", "Choose a file of the project to open", func(e *Editor) { e.pickFileFrom(true) }},
 		{"file_picker_in_current_directory", "Choose a file below the working directory to open", func(e *Editor) { e.pickFileFrom(false) }},
 		{"buffer_picker", "Choose an open buffer", (*Editor).pickBuffer},
+		{"global_search", "Search the files of the project for a regex", (*Editor).grep},
 		{"command_palette", "Choose a command", (*Editor).pickCommand},
 		{"command_mode", "Type a command", (*Editor).promptCommand},
 		{"suspend", "Suspend the editor", func(e *Editor) { e.suspend = true }},

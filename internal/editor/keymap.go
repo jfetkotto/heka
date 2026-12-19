@@ -99,7 +99,7 @@ var normalKeys = [][2]string{
 	{".", "repeat_change"}, {"Q", "record_macro"}, {"q", "replay_macro"},
 
 	{"/", "search"}, {"?", "search_back"}, {"n", "search_next"}, {"N", "search_prev"}, {"*", "search_selection"},
-	{"space f", "file_picker"}, {"space F", "file_picker_in_current_directory"}, {"space b", "buffer_picker"}, {"space ?", "command_palette"},
+	{"space f", "file_picker"}, {"space F", "file_picker_in_current_directory"}, {"space b", "buffer_picker"}, {"space ?", "command_palette"}, {"space /", "global_search"},
 	{":", "command_mode"}, {"C-z", "suspend"},
 }
 

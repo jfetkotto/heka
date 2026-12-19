@@ -122,8 +122,7 @@ Done, but for the exit below, which takes some weeks of use to tell.
 
 ### M4: Navigation and interface
 
-- File picker, buffer picker, command palette (done).
-- Live grep with preview (`rg` if present, a Go fallback if not).
+- File picker, buffer picker, command palette, live grep with preview (done).
 - Undo tree picker (`space u`): every state with its branch, age and a summary of its change, and which one is saved. The preview is a diff against the current text. Enter jumps to the state, escape changes nothing. `edit.History` needs a way to list its revisions and to give the text of one without going to it.
 - Jumplist, key hints.
 - Bufferline, indent guides, rulers, tab rendering.

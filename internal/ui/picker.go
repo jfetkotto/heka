@@ -67,13 +67,13 @@ func drawPicker(s *term.Screen, ed *editor.Editor, l *look, p *editor.Picker) {
 			s.Fill(x0+1, y0+3+i, p.ListW, 1, style)
 		}
 		end := divider - 1
-		if w := text.Width(r.Detail); w > 0 && w < p.ListW/2 {
+		if w := min(text.Width(r.Detail), p.ListW/2); w > 0 {
 			dim := style
 			dim.Fg = l.number.Fg
-			s.Text(end-w, y0+3+i, end, r.Detail, dim)
+			drawItem(s, end-w, y0+3+i, end, r.Detail, true, nil, dim, dim)
 			end -= w + 2
 		}
-		drawItem(s, x0+2, y0+3+i, end, r.Item, p.Paths, p.Places(r.Item), style, l.match.Over(style))
+		drawItem(s, x0+2, y0+3+i, end, r.Item, p.Paths, r.Places, style, l.match.Over(style))
 	}
 	if note := p.Note(); note != "" {
 		s.Fill(x0+1, y1-1, p.ListW, 1, l.text)
@@ -85,6 +85,11 @@ func drawPicker(s *term.Screen, ed *editor.Editor, l *look, p *editor.Picker) {
 	}
 	if v, note := p.Preview(); v != nil {
 		drawText(s, ed, l, v)
+		name := v.Doc().Name()
+		from := max(x1-2-text.Width(name), divider+3)
+		s.Text(from-1, y0, x1, " ", l.border)
+		drawItem(s, from, y0, x1-2, name, true, nil, l.border, l.border)
+		s.Set(x1-2, y0, " ", l.border)
 	} else {
 		s.Text(divider+2, y0+1, x1, note, l.number)
 	}

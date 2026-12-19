@@ -27,7 +27,7 @@ func TestPalette(t *testing.T) {
 	e := newTest(t, "#[a|]#")
 	feed(t, e, "<space>?^vsplit")
 	if r, _ := e.picker.Rows(); len(r) != 1 || !strings.HasSuffix(r[0].Item, "Split the view side by side") || r[0].Detail != "C-w v, C-w C-v" {
-		t.Errorf("there is %q", r)
+		t.Errorf("there is %+v", r)
 	}
 	feed(t, e, "<C-u>:vsplit<ret>")
 	if len(e.views) != 2 {
@@ -39,6 +39,6 @@ func TestPalette(t *testing.T) {
 	}
 	feed(t, e, "<esc><space>?^insert_newline")
 	if r, _ := e.picker.Rows(); len(r) != 0 {
-		t.Errorf("there is %q, which is for insert mode", r)
+		t.Errorf("there is %+v, which is for insert mode", r)
 	}
 }

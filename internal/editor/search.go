@@ -5,7 +5,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/jfetkotto/heka/internal/edit"
 )
@@ -14,7 +13,7 @@ import (
 // upper-case letter in it, and ^ and $ match at every line.
 func compile(pattern string) (*regexp.Regexp, error) {
 	flags := "(?m)"
-	if strings.IndexFunc(unescaped(pattern), unicode.IsUpper) < 0 {
+	if !hasUpper(pattern) {
 		flags = "(?im)"
 	}
 	re, err := regexp.Compile(flags + pattern)
