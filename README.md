@@ -16,6 +16,30 @@ go run . file ...
 
 The keys are much like those of Helix. `:w` writes and `:q` quits.
 
+## Syntax
+
+Go, SystemVerilog, TOML, YAML, Markdown, JSON, Tcl and Bash are highlighted and
+indented. Their structure can also be selected:
+
+| Keys | What they do |
+|---|---|
+| `A-o` `A-i` | expand the selection to the syntax around it, and shrink it again |
+| `A-n` `A-p` | select the next or previous piece of syntax |
+| `mi` `ma` and a letter | select inside or around an object |
+| `]` `[` and a letter | go to the next or previous object |
+| `mm` | go to the matching bracket, or from `begin` to `end` |
+| `ms(` `mr([` `md(` | add, replace or delete a pair around the selection |
+| `C-c` | make lines comments, or undo that |
+| `C-a` `C-x` | add to a number, also one like `8'h0f`, or subtract |
+| `.` | make the last change again |
+| `Q` `q` | record keys, or replay them; `"a` before either picks a register |
+
+The letters are `f` for a function or task, `t` for a type, class or module, `a`
+for a parameter, argument or port, `b` for a block, `i` for an instance, `e` for
+an entry such as a field or a case, `c` for a comment and `T` for a test. `mi`
+and `ma` also take `w` and `W` for a word, `p` for a paragraph, any bracket or
+quote, and `m` for the nearest pair.
+
 ## What is kept between sessions
 
 A file opens where the cursor last was in it, and its undo history is still
@@ -42,6 +66,7 @@ theme = "default" # the terminal's own colours
 [editor]
 restore-position = true # if false, g ' still goes there
 persistent-undo = true
+auto-pairs = true # type brackets and quotes in twos
 
 [editor.cursor-shape] # block, bar or underline
 normal = "block"
