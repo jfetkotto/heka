@@ -85,8 +85,8 @@ hint = { fg = "hint" }
 "ui.popup" = { bg = "bg-menu", fg = "border-highlight" }
 "ui.selection" = { bg = "bg-selection" }
 "ui.selection.primary" = { bg = "bg-selection" }
-"ui.statusline" = { bg = "bg-menu", fg = "fg-dark" }
-"ui.statusline.inactive" = { bg = "bg-menu", fg = "fg-gutter" }
+"ui.statusline" = { fg = "fg-dark" }
+"ui.statusline.inactive" = { fg = "fg-gutter" }
 "ui.statusline.normal" = { bg = "blue", fg = "bg", modifiers = ["bold"] }
 "ui.statusline.insert" = { bg = "light-green", fg = "bg", modifiers = ["bold"] }
 "ui.statusline.select" = { bg = "magenta", fg = "bg", modifiers = ["bold"] }

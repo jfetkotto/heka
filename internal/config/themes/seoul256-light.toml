@@ -43,6 +43,9 @@ inherits = "seoul256-dark"
 "ui.selection" = { bg = "yellow2" }
 "ui.selection.primary" = { bg = "cyan1" }
 
+"ui.statusline" = { fg = "magenta2" }
+"ui.statusline.inactive" = { fg = "gray6" }
+
 "ui.text" = { fg = "black1" }
 
 "ui.help" = { fg = "black1", bg = "white" }

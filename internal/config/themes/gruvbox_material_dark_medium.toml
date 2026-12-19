@@ -88,8 +88,8 @@ warning = "yellow"
 "ui.popup" = { fg = "fg1", bg = "bg2" }
 "ui.popup.info" = { "fg" = "grey1", bg = "bg0" }
 "ui.selection" = { bg = "bg2" }
-"ui.statusline" = { fg = "fg1", bg = "bg1" }
-"ui.statusline.inactive" = { fg = "grey1", bg = "bg1" }
+"ui.statusline" = { fg = "fg1" }
+"ui.statusline.inactive" = { fg = "grey1" }
 "ui.statusline.insert" = { fg = "bg0", bg = "green" }
 "ui.statusline.normal" = { fg = "bg0", bg = "grey2" }
 "ui.statusline.select" = { fg = "bg0", bg = "red" }

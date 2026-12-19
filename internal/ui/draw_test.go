@@ -276,3 +276,15 @@ func TestDrawMenu(t *testing.T) {
 		}
 	}
 }
+
+// The status lines of all themes that come with heka go with the text.
+func TestStatusBackground(t *testing.T) {
+	for _, name := range config.Themes("") {
+		l := lookOf("", name)
+		for what, s := range map[string]term.Style{"status line": l.status, "inactive status line": l.statusInactive} {
+			if s.Bg != l.text.Bg || s.Attrs&term.Reverse != 0 {
+				t.Errorf("%s: the %s has a background of its own", name, what)
+			}
+		}
+	}
+}

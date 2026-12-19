@@ -24,7 +24,7 @@ inherits = "kanagawa"
 "ui.virtual.inlay-hint.type" = { fg = "dragonAqua", modifiers = ["dim"] }
 "ui.virtual.jump-label" = { fg = "dragonRed", modifiers = ["bold"] }
 
-"ui.statusline" = { fg = "oldWhite", bg = "dragonBlack0" }
+"ui.statusline" = { fg = "oldWhite" }
 
 "ui.bufferline" = { fg = "oldWhite", bg = "dragonBlack0" }
 "ui.bufferline.active" = { fg = "oldWhite", bg = "dragonBlack0" }

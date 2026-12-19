@@ -19,8 +19,8 @@
 "ui.virtual.jump-label" = { fg = "lotusRed", modifiers = ["bold"] }
 "ui.virtual.whitespace" = { fg = "lotusWhite2" }
 
-"ui.statusline" = { fg = "lotusInk0", bg = "lotusWhite2" }
-"ui.statusline.inactive" = { fg = "lotusInk1", bg = "lotusWhite2" }
+"ui.statusline" = { fg = "lotusInk0" }
+"ui.statusline.inactive" = { fg = "lotusInk1" }
 "ui.statusline.normal" = { fg = "lotusWhite2", bg = "lotusBlue1", modifiers = ["bold"] }
 "ui.statusline.insert" = { fg = "lotusWhite2", bg = "lotusBrightGreen", modifiers = ["bold"] }
 "ui.statusline.select" = { fg = "lotusWhite2", bg = "lotusBrightViolet", modifiers = ["bold"] }

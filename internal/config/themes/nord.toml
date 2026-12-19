@@ -119,8 +119,8 @@
 "ui.highlight" = { fg = "nord8", bg = "nord2" }
 
 # Statusline
-"ui.statusline" = { bg = "nord1" }
-"ui.statusline.inactive" = { fg = "nord8", bg = "nord1" }
+"ui.statusline" = {}
+"ui.statusline.inactive" = { fg = "nord8" }
 "ui.statusline.insert" = { fg = "nord1", bg = "nord6" }
 "ui.statusline.normal" = { fg = "nord1", bg = "nord8" }
 "ui.statusline.select" = { fg = "nord1", bg = "nord7" }

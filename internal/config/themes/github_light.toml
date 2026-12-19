@@ -46,7 +46,7 @@ label = "scale.red.5"
 "ui.background.separator" = { fg = "fg.subtle" }
 "ui.linenr" = { fg = "fg.subtle" }
 "ui.linenr.selected" = { fg = "fg.default" }
-"ui.statusline" = { fg = "fg.muted", bg = "neutral.subtle" }
+"ui.statusline" = { fg = "fg.muted" }
 "ui.statusline.active" = { fg = "fg.default", bg = "canvas.default", underline = { color = "scale.coral.3", style = "line" } }
 "ui.statusline.normal" = { fg = "fg.default", bg = "accent.muted" }
 "ui.statusline.insert" = { fg = "fg.default", bg = "attention.muted" }
