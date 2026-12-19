@@ -1,0 +1,115 @@
+package editor
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/jfetkotto/heka/internal/term"
+)
+
+// keyNode is a place in a tree of keys: either a command, or more keys.
+type keyNode struct {
+	command *Command
+	next    map[term.Key]*keyNode
+}
+
+// bind makes a sequence of keys, with spaces between them, run a command.
+func (n *keyNode) bind(keys, command string) error {
+	c, ok := commands[command]
+	if !ok {
+		return fmt.Errorf("no such command: %s", command)
+	}
+	for _, name := range strings.Fields(keys) {
+		k, err := term.ParseKey(name)
+		if err != nil {
+			return err
+		}
+		if n.next == nil {
+			n.next, n.command = map[term.Key]*keyNode{}, nil
+		}
+		if n.next[k] == nil {
+			n.next[k] = &keyNode{}
+		}
+		n = n.next[k]
+	}
+	n.command, n.next = c, nil
+	return nil
+}
+
+// normalKeys are the keys of normal and select mode. Motions look at the
+// mode themselves, so that the two need not be kept alike by hand.
+var normalKeys = [][2]string{
+	{"h", "move_char_left"}, {"left", "move_char_left"},
+	{"l", "move_char_right"}, {"right", "move_char_right"},
+	{"j", "move_line_down"}, {"down", "move_line_down"},
+	{"k", "move_line_up"}, {"up", "move_line_up"},
+	{"w", "next_word_start"}, {"b", "prev_word_start"}, {"e", "next_word_end"},
+	{"W", "next_long_word_start"}, {"B", "prev_long_word_start"}, {"E", "next_long_word_end"},
+	{"f", "find_char"}, {"t", "find_till_char"}, {"F", "find_char_back"}, {"T", "find_till_char_back"},
+	{"A-.", "repeat_find"},
+	{"home", "goto_line_start"}, {"end", "goto_line_end"},
+	{"G", "goto_line"},
+	{"g g", "goto_file_start"}, {"g e", "goto_last_line"},
+	{"g h", "goto_line_start"}, {"g l", "goto_line_end"}, {"g s", "goto_first_nonblank"},
+	{"g t", "goto_window_top"}, {"g c", "goto_window_centre"}, {"g b", "goto_window_bottom"},
+	{"g n", "next_buffer"}, {"g p", "previous_buffer"}, {"g a", "last_accessed_buffer"},
+	{"] p", "next_paragraph"}, {"[ p", "previous_paragraph"},
+
+	{"C-d", "half_page_down"}, {"C-u", "half_page_up"},
+	{"C-f", "page_down"}, {"C-b", "page_up"}, {"pagedown", "page_down"}, {"pageup", "page_up"},
+	{"z z", "align_view_centre"}, {"z c", "align_view_centre"}, {"z t", "align_view_top"}, {"z b", "align_view_bottom"},
+	{"z j", "scroll_down"}, {"z k", "scroll_up"},
+
+	{"v", "select_mode"}, {"esc", "normal_mode"},
+	{"x", "extend_line_below"}, {"X", "extend_to_line_bounds"},
+	{"%", "select_all"},
+	{"s", "select_regex"}, {"S", "split_selection"}, {"A-s", "split_selection_on_newline"},
+	{"C", "copy_selection_on_next_line"}, {"A-C", "copy_selection_on_prev_line"},
+	{",", "keep_primary_selection"}, {"A-,", "remove_primary_selection"},
+	{";", "collapse_selection"}, {"A-;", "flip_selections"}, {"A-:", "ensure_selections_forward"},
+	{"(", "rotate_selections_backward"}, {")", "rotate_selections_forward"},
+	{"_", "trim_selections"},
+
+	{"i", "insert_mode"}, {"a", "append_mode"},
+	{"I", "insert_at_line_start"}, {"A", "insert_at_line_end"},
+	{"o", "open_below"}, {"O", "open_above"},
+	{"d", "delete_selection"}, {"A-d", "delete_selection_noyank"},
+	{"c", "change_selection"}, {"A-c", "change_selection_noyank"},
+	{"y", "yank"}, {"p", "paste_after"}, {"P", "paste_before"}, {"R", "replace_with_yanked"},
+	{"space y", "yank_to_clipboard"}, {"space p", "paste_clipboard_after"}, {"space P", "paste_clipboard_before"},
+	{"space R", "replace_with_clipboard"},
+	{"\"", "select_register"},
+	{"r", "replace"}, {"~", "switch_case"}, {"`", "switch_to_lowercase"}, {"A-`", "switch_to_uppercase"},
+	{">", "indent"}, {"<", "unindent"}, {"J", "join_selections"},
+	{"u", "undo"}, {"U", "redo"}, {"A-u", "earlier"}, {"A-U", "later"},
+
+	{"/", "search"}, {"?", "search_back"}, {"n", "search_next"}, {"N", "search_prev"}, {"*", "search_selection"},
+	{":", "command_mode"}, {"C-z", "suspend"},
+}
+
+var insertKeys = [][2]string{
+	{"esc", "normal_mode"},
+	{"ret", "insert_newline"}, {"C-j", "insert_newline"}, {"tab", "insert_tab"},
+	{"backspace", "delete_char_backward"}, {"C-h", "delete_char_backward"}, {"S-backspace", "delete_char_backward"},
+	{"del", "delete_char_forward"}, {"C-d", "delete_char_forward"},
+	{"C-w", "delete_word_backward"}, {"A-backspace", "delete_word_backward"}, {"A-d", "delete_word_forward"},
+	{"C-u", "kill_to_line_start"}, {"C-k", "kill_to_line_end"},
+	{"C-r", "insert_register"}, {"C-s", "commit_undo_checkpoint"},
+	{"left", "move_char_left"}, {"right", "move_char_right"}, {"up", "move_line_up"}, {"down", "move_line_down"},
+	{"home", "goto_line_start"}, {"end", "goto_line_end"}, {"pageup", "page_up"}, {"pagedown", "page_down"},
+}
+
+func defaultKeymap() map[Mode]*keyNode {
+	normal, insert := &keyNode{}, &keyNode{}
+	for _, m := range []struct {
+		node *keyNode
+		keys [][2]string
+	}{{normal, normalKeys}, {insert, insertKeys}} {
+		for _, b := range m.keys {
+			if err := m.node.bind(b[0], b[1]); err != nil {
+				panic(err) // a mistake in the tables above
+			}
+		}
+	}
+	return map[Mode]*keyNode{Normal: normal, Select: normal, Insert: insert}
+}

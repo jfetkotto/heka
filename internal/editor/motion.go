@@ -1,0 +1,253 @@
+package editor
+
+import (
+	"unicode"
+
+	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/text"
+)
+
+// charClass is what words are told apart by.
+type charClass int
+
+const (
+	endOfLine charClass = iota
+	space
+	wordChar
+	punctuation
+)
+
+func classify(c rune) charClass {
+	switch {
+	case c == '\n' || c == '\r':
+		return endOfLine
+	case unicode.IsSpace(c):
+		return space
+	case c == '_' || unicode.IsLetter(c) || unicode.IsDigit(c) || unicode.IsMark(c):
+		return wordChar
+	}
+	return punctuation
+}
+
+// wordMotion is where a word motion stops.
+type wordMotion struct {
+	back bool
+	// starts is set to stop before the first character of a word, in the
+	// direction gone, and clear to stop after its last.
+	starts bool
+	// long takes a word to be anything between spaces.
+	long bool
+}
+
+// moveWord returns the range that n word motions select from the block cursor
+// of r. Only the last of the words is in it. At the end of the text there is
+// nowhere to go, and r stays as it is.
+func moveWord(t text.Rope, r edit.Range, m wordMotion, n int) edit.Range {
+	w := wordWalk{t, m}
+	if _, size := w.ahead(r.Head); size == 0 {
+		return r
+	}
+	at := r.Cursor(t)
+	out := edit.Range{Anchor: at, Head: t.NextGrapheme(at)}
+	if m.back {
+		out = out.Flip()
+	}
+	for range n {
+		next := w.step(out)
+		if next == out {
+			break
+		}
+		out = next
+	}
+	return out
+}
+
+// wordWalk reads a text in the direction of a word motion, so that the rules
+// need to be written for one direction only. It reads no more than it passes,
+// as the text can be large and a motion is made with every key press.
+type wordWalk struct {
+	t text.Rope
+	m wordMotion
+}
+
+// ahead returns the class of the character that comes after off in the direction
+// gone, and how far to go to pass it, which is 0 at the end of the text.
+func (w wordWalk) ahead(off int) (charClass, int) {
+	if w.m.back {
+		c, size := w.t.RuneBefore(off)
+		return w.class(c), -size
+	}
+	c, size := w.t.Rune(off)
+	return w.class(c), size
+}
+
+// behind returns the class of the character that was passed to get to off, and
+// whether there is one.
+func (w wordWalk) behind(off int) (charClass, bool) {
+	read := w.t.RuneBefore
+	if w.m.back {
+		read = w.t.Rune
+	}
+	c, size := read(off)
+	return w.class(c), size > 0
+}
+
+func (w wordWalk) class(c rune) charClass {
+	class := classify(c)
+	if w.m.long && class == punctuation {
+		return wordChar
+	}
+	return class
+}
+
+// stop reports whether off is a place for the motion to end at: the edge of a
+// word, or of a line.
+func (w wordWalk) stop(off int) bool {
+	passed, ok := w.behind(off)
+	next, size := w.ahead(off)
+	if !ok || size == 0 || passed == next {
+		return false
+	}
+	if w.m.starts {
+		return next != space
+	}
+	return passed != space || next == endOfLine
+}
+
+// skipLineEnds returns the first place from off on that is not before a line
+// ending. Words are looked for from there, so that empty lines are no stops.
+func (w wordWalk) skipLineEnds(off int) int {
+	for {
+		class, size := w.ahead(off)
+		if size == 0 || class != endOfLine {
+			return off
+		}
+		off += size
+	}
+}
+
+// nextStop returns the nearest stop after off, or the end of the text.
+func (w wordWalk) nextStop(off int) int {
+	for {
+		_, size := w.ahead(off)
+		off += size
+		if size == 0 || w.stop(off) {
+			return off
+		}
+	}
+}
+
+// step returns the range after one more motion.
+func (w wordWalk) step(r edit.Range) edit.Range {
+	from := w.skipLineEnds(r.Head)
+	if w.startsAfresh(from) {
+		r.Anchor = from
+	}
+	r.Head = w.nextStop(from)
+	return r
+}
+
+// startsAfresh reports whether a motion from off selects from there on, and
+// leaves out what was selected before. It does not in the middle of a word, the
+// first part of which is to stay selected.
+func (w wordWalk) startsAfresh(off int) bool {
+	passed, ok := w.behind(off)
+	if ok && passed == endOfLine {
+		return true
+	}
+	_, size := w.ahead(off)
+	return size != 0 && (!ok || w.stop(off))
+}
+
+// findChar returns the offset of the nth c after the grapheme at from, or
+// before it. With till it is the place beside it that is nearer.
+func findChar(t text.Rope, from int, c rune, back, till bool, n int) (int, bool) {
+	ahead, at, sign := t.Rune, t.NextGrapheme(from), 1
+	if back {
+		ahead, at, sign = t.RuneBefore, from, -1
+	}
+	if till {
+		// Not the one right beside the cursor, or it would never move on.
+		if _, size := ahead(at); size > 0 {
+			at += sign * size
+		}
+	}
+	for {
+		got, size := ahead(at)
+		if size == 0 {
+			return 0, false
+		}
+		if got == c {
+			if n--; n == 0 {
+				break
+			}
+		}
+		at += sign * size
+	}
+	_, size := ahead(at)
+	switch {
+	case back && till:
+		return at, true
+	case back:
+		return at - size, true
+	case till:
+		return t.PrevGrapheme(at), true
+	}
+	return at, true
+}
+
+// blank reports whether a line has nothing but spaces.
+func blank(t text.Rope, line int) bool {
+	a, b := t.LineStart(line), t.LineEnd(line)
+	return len(leadingSpace(t, a, b)) == b-a
+}
+
+// startsParagraph reports whether a line is the first of a paragraph, which is
+// a run of lines that are not blank.
+func startsParagraph(t text.Rope, line int) bool {
+	return !blank(t, line) && (line == 0 || blank(t, line-1))
+}
+
+// nextParagraph returns the first line of the nth paragraph that begins after
+// line. If there are not that many it is the line after the last, so that the
+// motion goes to the end of the text.
+func nextParagraph(t text.Rope, line, n int) int {
+	for l := line + 1; l < t.Lines(); l++ {
+		if startsParagraph(t, l) {
+			if n--; n == 0 {
+				return l
+			}
+		}
+	}
+	return t.Lines()
+}
+
+// prevParagraph returns the first line of the nth paragraph back that begins
+// before line. The one that line is in counts, so that the motion goes to the
+// start of it first. If there are not that many it is the first line of all.
+func prevParagraph(t text.Rope, line, n int) int {
+	for l := line - 1; l > 0; l-- {
+		if startsParagraph(t, l) {
+			if n--; n == 0 {
+				return l
+			}
+		}
+	}
+	return 0
+}
+
+// lines returns the first and last line that a range is on. The end of a line
+// that is selected does not bring in the next one.
+func lines(t text.Rope, r edit.Range) (first, last int) {
+	first = t.Line(r.From())
+	if r.Empty() {
+		return first, first
+	}
+	return first, t.Line(t.PrevGrapheme(r.To()))
+}
+
+// wholeLines returns the range from the start of a line to the end of
+// another, its line ending included.
+func wholeLines(t text.Rope, first, last int) edit.Range {
+	return edit.Range{Anchor: t.LineStart(first), Head: t.LineStart(last + 1)}
+}

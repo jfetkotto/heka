@@ -1,0 +1,282 @@
+package editor
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jfetkotto/heka/internal/edit"
+)
+
+// typedCommand is a command for the : prompt. The name can be given with a !
+// to force it, where that means something.
+type typedCommand struct {
+	names []string
+	doc   string
+	force bool // whether it can have a !
+	run   func(e *Editor, arg string, force bool) error
+}
+
+var typedCommands []typedCommand
+
+func init() {
+	typedCommands = []typedCommand{
+		{[]string{"write", "w"}, "Write to the file, or to one with another name", true, (*Editor).write},
+		{[]string{"quit", "q"}, "Leave the editor", true, func(e *Editor, _ string, force bool) error { return e.leave(force) }},
+		{[]string{"write-quit", "wq", "x"}, "Write and leave the editor", true, func(e *Editor, arg string, force bool) error {
+			if err := e.write(arg, force); err != nil {
+				return err
+			}
+			return e.leave(false)
+		}},
+		{[]string{"write-all", "wa"}, "Write all files that have changes", true, func(e *Editor, _ string, force bool) error { return e.writeAll(force) }},
+		{[]string{"quit-all", "qa"}, "Leave the editor", true, func(e *Editor, _ string, force bool) error { return e.leave(force) }},
+		{[]string{"write-quit-all", "wqa", "xa"}, "Write all files that have changes and leave the editor", true, func(e *Editor, _ string, force bool) error {
+			if err := e.writeAll(force); err != nil {
+				return err
+			}
+			return e.leave(false)
+		}},
+		{[]string{"open", "o", "edit", "e"}, "Open a file", false, func(e *Editor, arg string, _ bool) error {
+			if arg == "" {
+				return errors.New("which file?")
+			}
+			return e.Open(expandHome(arg))
+		}},
+		{[]string{"new", "n"}, "Open an empty document", false, func(e *Editor, _ string, _ bool) error {
+			d := newDocument()
+			e.docs = append(e.docs, d)
+			e.show(d)
+			return nil
+		}},
+		{[]string{"reload", "rl"}, "Read the file again, as a change that can be undone", true, (*Editor).reload},
+		{[]string{"buffer-next", "bn"}, "Go to the next buffer", false, func(e *Editor, _ string, _ bool) error { e.cycle(1); return nil }},
+		{[]string{"buffer-previous", "bp"}, "Go to the previous buffer", false, func(e *Editor, _ string, _ bool) error { e.cycle(-1); return nil }},
+		{[]string{"buffer-close", "bc"}, "Close the buffer", true, func(e *Editor, _ string, force bool) error { return e.closeBuffer(force) }},
+		{[]string{"earlier", "ear"}, "Go back by a number of changes, or by a time such as 5m", false, func(e *Editor, arg string, _ bool) error {
+			return e.travelBy(arg, (*edit.History).Earlier, (*edit.History).EarlierBy)
+		}},
+		{[]string{"later", "lat"}, "Go forward by a number of changes, or by a time such as 5m", false, func(e *Editor, arg string, _ bool) error {
+			return e.travelBy(arg, (*edit.History).Later, (*edit.History).LaterBy)
+		}},
+	}
+}
+
+func (e *Editor) promptCommand() {
+	e.prompt = &Prompt{Label: ":", done: func(line string) { e.fail(e.runTyped(line)) }}
+}
+
+// runTyped runs a line from the : prompt.
+func (e *Editor) runTyped(line string) error {
+	line = strings.TrimSpace(line)
+	if line == "" {
+		return nil
+	}
+	if n, err := strconv.Atoi(line); err == nil {
+		e.gotoLine(n)
+		return nil
+	}
+	name, arg, _ := strings.Cut(line, " ")
+	name, force := strings.CutSuffix(name, "!")
+	for _, c := range typedCommands {
+		if slices.Contains(c.names, name) {
+			if force && !c.force {
+				return fmt.Errorf("%s cannot be forced with a !, use it without", name)
+			}
+			return c.run(e, strings.TrimSpace(arg), force)
+		}
+	}
+	return fmt.Errorf("no such command: %s", name)
+}
+
+func expandHome(path string) string {
+	if rest, ok := strings.CutPrefix(path, "~/"); ok {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, rest)
+		}
+	}
+	return path
+}
+
+// write saves the document. With a path it takes that as its name, unless
+// there is such a file already.
+func (e *Editor) write(arg string, force bool) error {
+	d := e.view.doc
+	if arg != "" {
+		path, err := filepath.Abs(expandHome(arg))
+		if err != nil {
+			return err
+		}
+		if path != d.path {
+			if _, err := os.Lstat(path); err == nil && !force {
+				return fmt.Errorf("%s exists: use :w! to replace it", arg)
+			}
+			was, disk := d.path, d.disk
+			d.path, d.disk = path, diskState{}
+			if err := e.save(d, force); err != nil {
+				d.path, d.disk = was, disk
+				return err
+			}
+			return nil
+		}
+	}
+	return e.save(d, force)
+}
+
+func (e *Editor) save(d *Document, force bool) error {
+	e.endLastLine(d)
+	err := d.save(force)
+	if errors.Is(err, errChanged) {
+		return fmt.Errorf("%w: use :w! to write over that, or :reload! to take it", err)
+	}
+	if err != nil {
+		return err
+	}
+	e.say("%s written, %d lines", d.Name(), lastLine(d.text)+1)
+	return nil
+}
+
+// endLastLine adds the line ending that a text file ends with, if it is
+// missing.
+func (e *Editor) endLastLine(d *Document) {
+	n := d.text.Len()
+	if n == 0 || d.text.Byte(n-1) == '\n' {
+		return
+	}
+	c, err := edit.NewChangeSet(n, edit.Change{From: n, To: n, Text: d.eol})
+	if err != nil {
+		panic(err) // the end of the text is always in it
+	}
+	d.history.Checkpoint()
+	if d == e.view.doc {
+		e.apply(c, e.view.sel.Map(c))
+	} else {
+		after := d.sel.Map(c)
+		d.history.Record(e.now(), d.text, c, d.sel, after)
+		d.text, d.sel = c.Apply(d.text), after
+		d.version++
+	}
+	d.history.Checkpoint()
+}
+
+func (e *Editor) writeAll(force bool) error {
+	n := 0
+	for _, d := range e.docs {
+		if d.Modified() {
+			if err := e.save(d, force); err != nil {
+				return fmt.Errorf("%s: %w", d.Name(), err)
+			}
+			n++
+		}
+	}
+	e.say("%d file(s) written", n)
+	return nil
+}
+
+// leave quits, unless that would lose changes.
+func (e *Editor) leave(force bool) error {
+	if !force {
+		var names []string
+		for _, d := range e.docs {
+			if d.Modified() {
+				names = append(names, d.Name())
+			}
+		}
+		if len(names) > 0 {
+			return fmt.Errorf("not written: %s (use :wqa to write, or :q! to lose the changes)", strings.Join(names, ", "))
+		}
+	}
+	e.quit = true
+	return nil
+}
+
+func (e *Editor) closeBuffer(force bool) error {
+	d := e.view.doc
+	if d.Modified() && !force {
+		return fmt.Errorf("%s is not written: use :bc! to lose the changes", d.Name())
+	}
+	if len(e.docs) == 1 {
+		e.docs = append(e.docs, newDocument())
+	}
+	i := slices.Index(e.docs, d)
+	next := e.docs[(i+1)%len(e.docs)]
+	if slices.Contains(e.docs, e.last) && e.last != d {
+		next = e.last
+	}
+	e.show(next)
+	e.docs = slices.Delete(e.docs, i, i+1)
+	e.last = nil
+	return nil
+}
+
+// reload takes the text from the file. It is a change like any other, so
+// what was there can be had back by undoing.
+func (e *Editor) reload(_ string, force bool) error {
+	d := e.view.doc
+	if d.path == "" {
+		return errors.New("the document has no file")
+	}
+	if d.Modified() && !force {
+		return errors.New("there are changes that are not written: use :reload! to replace them")
+	}
+	fresh, err := openDocument(d.path)
+	if err != nil {
+		return err
+	}
+	if !fresh.disk.exists {
+		return errors.New("the file no longer exists")
+	}
+	d.history.Checkpoint()
+	e.changeLines(difference(d.text.String(), fresh.text.String()))
+	d.disk = fresh.disk
+	d.eol, d.indent = fresh.eol, fresh.indent
+	d.history.MarkSaved()
+	e.say("%s read again", d.Name())
+	return nil
+}
+
+// difference returns the change from a to b as the one part between what is
+// the same at both ends, which keeps the cursor in place for most edits.
+func difference(a, b string) []edit.Change {
+	start := 0
+	for start < min(len(a), len(b)) && a[start] == b[start] {
+		start++
+	}
+	for start > 0 && start < len(a) && !startsChar(a[start]) || start > 0 && start < len(b) && !startsChar(b[start]) {
+		start--
+	}
+	end := 0
+	for end < min(len(a), len(b))-start && a[len(a)-1-end] == b[len(b)-1-end] {
+		end++
+	}
+	for end > 0 && !startsChar(a[len(a)-end]) {
+		end--
+	}
+	if start+end == len(a) && len(a) == len(b) {
+		return nil
+	}
+	return []edit.Change{{From: start, To: len(a) - end, Text: b[start : len(b)-end]}}
+}
+
+func startsChar(b byte) bool { return b&0xc0 != 0x80 }
+
+func (e *Editor) travelBy(arg string,
+	steps func(*edit.History, int) (edit.Transaction, bool),
+	by func(*edit.History, time.Duration) (edit.Transaction, bool),
+) error {
+	f := func(h *edit.History) (edit.Transaction, bool) { return steps(h, 1) }
+	if n, err := strconv.Atoi(arg); err == nil && n > 0 {
+		f = func(h *edit.History) (edit.Transaction, bool) { return steps(h, n) }
+	} else if d, err := time.ParseDuration(arg); err == nil && d > 0 {
+		f = func(h *edit.History) (edit.Transaction, bool) { return by(h, d) }
+	} else if arg != "" {
+		return fmt.Errorf("%q is neither a number of changes nor a time such as 30s, 5m or 1h", arg)
+	}
+	e.travel("there is no other state that way", f)
+	return nil
+}

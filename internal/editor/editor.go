@@ -1,0 +1,385 @@
+// Package editor is the editor without its screen: the documents, what is
+// selected in them, and what each key does.
+//
+// One goroutine owns an Editor and everything in it.
+package editor
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/term"
+	"github.com/jfetkotto/heka/internal/text"
+)
+
+// Mode is what keys do at the moment.
+type Mode int
+
+const (
+	Normal Mode = iota
+	Select      // as Normal, but motions extend the selection
+	Insert
+)
+
+func (m Mode) String() string { return [...]string{"NOR", "SEL", "INS"}[m] }
+
+// Clipboard is the system's clipboard.
+type Clipboard interface {
+	Copy(text string) error
+	Paste() (string, error)
+}
+
+// Editor is the whole state of the editor.
+type Editor struct {
+	docs []*Document
+	// view is the one that keys go to. There is only one until there are
+	// splits, but nothing below counts on that.
+	view  *View
+	views []*View
+	last  *Document // the one shown before this one
+
+	mode    Mode
+	keymap  map[Mode]*keyNode
+	node    *keyNode // where the keys so far have led, or nil
+	pending []term.Key
+	count   int             // typed before a command, or 0
+	onChar  func(char rune) // takes the next character typed, if set
+
+	registers registers
+	findLast  func(*Editor) // repeats the last f, t, F or T
+	prompt    *Prompt
+	histories map[string][]string // what was entered in prompts, by label
+
+	status    string
+	statusErr bool
+
+	now     func() time.Time
+	quit    bool
+	suspend bool
+}
+
+// New returns an editor with an empty document.
+func New(clip Clipboard) *Editor {
+	e := &Editor{
+		keymap:    defaultKeymap(),
+		registers: registers{values: map[rune][]string{}, clip: clip},
+		histories: map[string][]string{},
+		now:       time.Now,
+	}
+	d := newDocument()
+	e.docs = []*Document{d}
+	e.view = &View{doc: d}
+	e.views = []*View{e.view}
+	return e
+}
+
+// Open shows a file, reading it if it is not open already.
+func (e *Editor) Open(path string) error {
+	d, err := openDocument(path)
+	if err != nil {
+		return err
+	}
+	for _, o := range e.docs {
+		if o.path == d.path {
+			e.show(o)
+			return nil
+		}
+	}
+	// The empty document there was to begin with has served its purpose.
+	if len(e.docs) == 1 && e.docs[0].path == "" && e.docs[0].text.Len() == 0 && !e.docs[0].Modified() {
+		e.docs = nil
+	}
+	e.docs = append(e.docs, d)
+	e.show(d)
+	if !d.disk.exists {
+		e.say("%s is a new file", d.Name())
+	}
+	return nil
+}
+
+// show puts a document in the view, where it was when last seen.
+func (e *Editor) show(d *Document) {
+	v := e.view
+	if v.doc == d {
+		return
+	}
+	v.doc.sel, v.doc.top = v.sel, v.top
+	e.last = v.doc
+	v.doc, v.top, v.left = d, d.top, 0
+	e.setSelection(v, d.sel)
+	e.mode = Normal
+}
+
+// View returns the view that keys go to.
+func (e *Editor) View() *View { return e.view }
+
+// Mode returns the mode.
+func (e *Editor) Mode() Mode { return e.mode }
+
+// Docs returns the open documents.
+func (e *Editor) Docs() []*Document { return e.docs }
+
+// Prompt returns the prompt being typed in, or nil.
+func (e *Editor) Prompt() *Prompt { return e.prompt }
+
+// Status returns the message to show, and whether it is an error.
+func (e *Editor) Status() (msg string, isErr bool) { return e.status, e.statusErr }
+
+// Pending returns the keys typed so far of a command that takes several.
+func (e *Editor) Pending() string {
+	var sb strings.Builder
+	if e.count > 0 {
+		fmt.Fprint(&sb, e.count)
+	}
+	for _, k := range e.pending {
+		sb.WriteString(k.String())
+	}
+	return sb.String()
+}
+
+// Quit reports whether to leave the editor.
+func (e *Editor) Quit() bool { return e.quit }
+
+// TakeSuspend reports, once, that the process is to be suspended.
+func (e *Editor) TakeSuspend() bool {
+	s := e.suspend
+	e.suspend = false
+	return s
+}
+
+func (e *Editor) say(format string, args ...any) {
+	e.status, e.statusErr = fmt.Sprintf(format, args...), false
+}
+
+func (e *Editor) fail(err error) {
+	if err != nil {
+		e.status, e.statusErr = err.Error(), true
+	}
+}
+
+// Resize sets how many lines and columns of text the view has room for.
+func (e *Editor) Resize(width, height int) {
+	e.view.width, e.view.height = max(width, 1), max(height, 1)
+	e.view.follow(e.cursor(e.view))
+}
+
+// setSelection changes the selection by anything but moving up and down.
+func (e *Editor) setSelection(v *View, s edit.Selection) {
+	v.sel, v.goals = s, nil
+}
+
+// headOf returns where motions of a range start from.
+func (e *Editor) headOf(t text.Rope, r edit.Range) int {
+	if e.mode == Insert {
+		return r.Head
+	}
+	return r.Cursor(t)
+}
+
+// moveTo returns a range with its cursor moved to off. Select mode keeps the
+// anchor where it is.
+func (e *Editor) moveTo(t text.Rope, r edit.Range, off int) edit.Range {
+	return r.MoveCursor(t, off, e.mode == Select)
+}
+
+// HandleKey does what a key does.
+func (e *Editor) HandleKey(k term.KeyEvent) {
+	e.status = ""
+	defer e.settle()
+	switch {
+	case e.prompt != nil:
+		e.prompt.key(e, k)
+		return
+	case e.onChar != nil:
+		f := e.onChar
+		e.onChar, e.pending = nil, nil
+		switch {
+		case k.Key == term.Key{Code: term.KeyEnter}:
+			f('\n')
+		case k.Key == term.Key{Code: term.KeyTab}:
+			f('\t')
+		case k.Text != "":
+			f([]rune(k.Text)[0])
+		}
+		if e.onChar == nil {
+			e.count = 0
+		}
+		return
+	}
+
+	if e.mode != Insert && e.node == nil && k.Mod == 0 && (k.Code >= '1' && k.Code <= '9' || k.Code == '0' && e.count > 0) {
+		e.count = min(e.count*10+int(k.Code-'0'), 1_000_000)
+		return
+	}
+	node := e.node
+	if node == nil {
+		node = e.keymap[e.mode]
+	}
+	next := node.next[k.Key]
+	switch {
+	case next == nil:
+		if e.mode == Insert && e.node == nil && k.Text != "" {
+			e.insertText(k.Text)
+		}
+	case next.next != nil:
+		e.node = next
+		e.pending = append(e.pending, k.Key)
+		return
+	default:
+		e.node = nil
+		e.pending = append(e.pending, k.Key) // shown if it wants a character
+		next.command.run(e)
+		if e.onChar != nil {
+			return
+		}
+	}
+	e.node, e.pending, e.count = nil, nil, 0
+}
+
+// HandlePaste takes text pasted through the terminal, which is never a
+// command.
+func (e *Editor) HandlePaste(s string) {
+	defer e.settle()
+	if e.prompt != nil {
+		e.prompt.insert(e, strings.ReplaceAll(s, "\n", " "))
+		return
+	}
+	e.onChar, e.node, e.pending, e.count = nil, nil, nil, 0
+	s = e.withEOL(s)
+	if e.mode == Insert {
+		e.insertText(s)
+	} else {
+		e.paste([]string{s}, pasteAfter)
+	}
+}
+
+// settle brings everything into order after something was done.
+func (e *Editor) settle() {
+	v := e.view
+	if e.mode != Insert {
+		// Only insert mode has cursors between characters.
+		v.sel = v.sel.Transform(func(r edit.Range) edit.Range { return r.Block(v.doc.text) })
+		v.doc.history.Checkpoint()
+	}
+	v.follow(e.cursor(v))
+}
+
+// runs returns the count typed, or 1.
+func (e *Editor) times() int { return max(e.count, 1) }
+
+// apply makes a change to the view's document, with the selection there is to
+// be afterwards.
+func (e *Editor) apply(c edit.ChangeSet, after edit.Selection) {
+	v := e.view
+	if !c.Empty() {
+		v.doc.history.Record(e.now(), v.doc.text, c, v.sel, after)
+	}
+	e.put(edit.Transaction{Changes: c, Selection: after})
+}
+
+// put makes a change that the history knows of already.
+func (e *Editor) put(t edit.Transaction) {
+	v := e.view
+	if !t.Changes.Empty() {
+		v.doc.text = t.Changes.Apply(v.doc.text)
+		v.doc.version++
+		for _, o := range e.views {
+			if o != v && o.doc == v.doc {
+				e.setSelection(o, o.sel.Map(t.Changes))
+			}
+		}
+	}
+	e.setSelection(v, t.Selection)
+}
+
+// change makes one change for each range. f gives the change for a range,
+// and the range to select where its text starts at a new offset. The changes
+// must be in the order of the ranges.
+func (e *Editor) change(f func(i int, r edit.Range) (edit.Change, func(at int) edit.Range)) {
+	v := e.view
+	ranges := v.sel.Ranges()
+	changes := make([]edit.Change, len(ranges))
+	after := make([]edit.Range, len(ranges))
+	moved := 0 // how far the changes so far have moved what is after them
+	for i, r := range ranges {
+		c, sel := f(i, r)
+		changes[i] = c
+		after[i] = sel(c.From + moved)
+		moved += len(c.Text) - (c.To - c.From)
+	}
+	c, err := edit.NewChangeSet(v.doc.text.Len(), changes...)
+	if err != nil {
+		e.fail(err)
+		return
+	}
+	e.apply(c, edit.Select(v.sel.PrimaryIndex(), after...))
+}
+
+// changeLines makes changes that do not go with the ranges one to one. The
+// selection moves along with the text.
+func (e *Editor) changeLines(changes []edit.Change) {
+	v := e.view
+	c, err := edit.NewChangeSet(v.doc.text.Len(), changes...)
+	if err != nil {
+		e.fail(err)
+		return
+	}
+	e.apply(c, v.sel.Map(c))
+}
+
+// withEOL returns s with the line endings of the document.
+func (e *Editor) withEOL(s string) string {
+	if e.view.doc.eol == "\r\n" {
+		return strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\n", "\r\n")
+	}
+	return s
+}
+
+// registers hold what was yanked, one value for each range there was.
+type registers struct {
+	values map[rune][]string
+	chosen rune // by ", for the next command, or 0
+	clip   Clipboard
+}
+
+const (
+	defaultRegister   = '"'
+	searchRegister    = '/'
+	blackHole         = '_'
+	clipboardRegister = '+'
+)
+
+// take returns the register to use, and forgets that it was chosen.
+func (r *registers) take() rune {
+	name := r.chosen
+	r.chosen = 0
+	if name == 0 {
+		return defaultRegister
+	}
+	return name
+}
+
+func (r *registers) write(name rune, values []string) error {
+	if name == blackHole {
+		return nil
+	}
+	r.values[name] = values
+	if name == clipboardRegister {
+		return r.clip.Copy(strings.Join(values, "\n"))
+	}
+	return nil
+}
+
+func (r *registers) read(name rune) []string {
+	if name == clipboardRegister {
+		// If it still holds what was last copied from here, the values are
+		// known one by one. If it cannot be read, that is the best there is.
+		s, err := r.clip.Paste()
+		if err == nil && s != strings.Join(r.values[name], "\n") {
+			return []string{s}
+		}
+	}
+	return r.values[name]
+}
