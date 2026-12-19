@@ -44,7 +44,8 @@ quote, and `m` for the nearest pair.
 
 `space f` lists the files of the project: the git repository that heka was
 started in, without what git ignores, or the directory if it is in none.
-`space F` lists those below the working directory only.
+`space F` lists those below the working directory only. `space b` lists the open
+buffers, with the one to go back to first.
 
 | Key | |
 |---|---|

@@ -3,7 +3,6 @@ package editor
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -38,12 +37,15 @@ func arrive(t *testing.T, e *Editor) {
 }
 
 func rows(e *Editor) string {
-	items, chosen := e.picker.Rows()
-	items = slices.Clone(items)
-	if chosen >= 0 && chosen < len(items) {
-		items[chosen] = ">" + items[chosen]
+	var out []string
+	rows, chosen := e.picker.Rows()
+	for i, r := range rows {
+		if i == chosen {
+			r.Item = ">" + r.Item
+		}
+		out = append(out, r.Item+r.Detail)
 	}
-	return strings.Join(items, " ")
+	return strings.Join(out, " ")
 }
 
 func TestFilePicker(t *testing.T) {
@@ -185,5 +187,39 @@ func TestPickerInMacro(t *testing.T) {
 	feed(t, e, "q")
 	if got := e.view.doc.Name(); got != "two" {
 		t.Errorf("%s is open", got)
+	}
+}
+
+func TestBufferPicker(t *testing.T) {
+	project(t, "a=1", "b=2\n2\n", "c=3")
+	e := newTest(t, "#[x|]#")
+	e.Resize(100, 20)
+	for _, f := range []string{"a", "b", "c"} {
+		if err := e.Open(f); err != nil {
+			t.Fatal(err)
+		}
+		feed(t, e, "l")
+	}
+	for _, c := range []struct{ keys, rows, then string }{
+		{"<space>b", ">b a [scratch] c", "b"}, // and <ret>
+		{"ix<esc><space>b", ">c a [scratch] b[+]", "c"},
+		{"<space>bscr", ">[scratch]", "[scratch]"},
+		{"<space>b<up>", "c b[+] a >[scratch]", "[scratch]"},
+	} {
+		feed(t, e, c.keys)
+		if got := rows(e); got != c.rows {
+			t.Errorf("%s gives %q, want %q", c.keys, got, c.rows)
+		}
+		if v, _ := e.picker.Preview(); v == nil {
+			t.Errorf("%s has no preview", c.keys)
+		}
+		feed(t, e, "<ret>")
+		if got := e.view.doc.Name(); got != c.then {
+			t.Errorf("%s goes to %s, want %s", c.keys, got, c.then)
+		}
+	}
+	feed(t, e, "<space>ba<C-s>")
+	if len(e.views) != 2 || e.view.doc.Name() != "a" {
+		t.Errorf("%d views, with %s", len(e.views), e.view.doc.Name())
 	}
 }

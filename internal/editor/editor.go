@@ -40,6 +40,7 @@ type Editor struct {
 	views  []*View   // all that are in splits
 	w, h   int       // the space there is for them
 	last   *Document // the one shown before this one
+	seen   int       // counts up whenever another one is shown
 
 	mode    Mode
 	keymap  map[Mode]*keyNode
@@ -334,6 +335,10 @@ func (e *Editor) pasted(s string) {
 // settle brings everything into order after something was done.
 func (e *Editor) settle() {
 	v := e.view
+	if v.doc.seen != e.seen || e.seen == 0 {
+		e.seen++
+		v.doc.seen = e.seen
+	}
 	if e.mode != Insert {
 		// Only insert mode has cursors between characters.
 		v.sel = v.sel.Transform(func(r edit.Range) edit.Range { return r.Block(v.doc.text) })
