@@ -99,7 +99,7 @@ Go files parse cleanly: 5.0 / 0.13 for 4,319 lines, 108 / 0.38 for 110,076.
 
 Done: the terminal layer, files, buffers, modes, motions, registers, undo,
 search, the prompt, line numbers, a plain statusline, and what is kept between
-sessions (the position, the undo tree and recovery), and themes. The mouse works, and splits came early, from M4. Left:
+sessions (the position, the undo tree and recovery), and themes, with those of Helix built in and browsed with :theme. The mouse works, and splits came early, from M4. Left:
 the check on tmux 2.7.
 
 - Open, edit, save (atomic write that keeps mode and symlinks; detect changes on disk), several buffers, normal/insert/select modes.

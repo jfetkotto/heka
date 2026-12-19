@@ -9,6 +9,8 @@
 "ui.statusline.inactive" = { fg = "gray", modifiers = ["reversed"] }
 "ui.window" = "gray"
 "ui.prompt" = "blue"
+"ui.menu" = { modifiers = ["reversed"] }
+"ui.menu.selected" = { modifiers = ["bold"] }
 
 "error" = "red"
 "warning" = "yellow"

@@ -246,3 +246,33 @@ func BenchmarkKey(b *testing.B) {
 		})
 	}
 }
+
+func TestDrawMenu(t *testing.T) {
+	ed := open(t, "one\n")
+	s := term.NewScreen(44, 12)
+	keys(t, ed, ":", "b", "u", "tab")
+	draw(s, ed, plainLook)
+	got := strings.Split(s.String(), "\n")
+	if l := strings.TrimRight(got[10], " "); !strings.Contains(l, "buffer-") {
+		t.Errorf("menu is %q", l)
+	}
+	if !strings.HasPrefix(got[11], ":buffer-close") {
+		t.Errorf("prompt is %q", got[11])
+	}
+	chosen := 0
+	for y := range 11 {
+		for x := range 44 {
+			if s.Cell(x, y).Style == plainLook.menuChosen {
+				chosen++
+			}
+		}
+	}
+	if want := len(" buffer-previous "); chosen != want {
+		t.Errorf("%d cells are chosen, want %d", chosen, want)
+	}
+	for w := range 30 {
+		for h := range 14 {
+			draw(term.NewScreen(w, h), ed, plainLook)
+		}
+	}
+}

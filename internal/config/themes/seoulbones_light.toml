@@ -1,0 +1,217 @@
+# seoulbones_light
+# Ported from the Ghostty theme "Seoulbones Light"
+# (/Applications/Ghostty.app/Contents/Resources/ghostty/themes/Seoulbones Light)
+# Upstream: https://github.com/mcchrish/zenbones.nvim (seoulbones)
+#
+# Terminal palette colors are used verbatim; the extra background shades
+# (bg_light, bg_status, bg_cursorline, bg_border, gray_dim) are derived to give
+# the UI chrome depth Helix needs but a 16-color palette does not provide.
+
+# --- syntax -----------------------------------------------------------------
+
+"attribute" = "wood"
+
+"type" = "sky"
+"type.builtin" = "sky"
+"type.parameter" = { fg = "sky", modifiers = ["italic"] }
+"type.enum.variant" = "wood"
+"constructor" = "water"
+
+"constant" = "wood"
+"constant.builtin" = { fg = "wood", modifiers = ["bold"] }
+"constant.character" = "leaf"
+"constant.character.escape" = { fg = "sky_dk", modifiers = ["bold"] }
+"constant.numeric" = "wood"
+
+"string" = "leaf"
+"string.regexp" = "sky_dk"
+"string.special" = { fg = "leaf_dk", modifiers = ["underlined"] }
+
+"comment" = { fg = "gray", modifiers = ["italic"] }
+"comment.block.documentation" = { fg = "gray", modifiers = ["italic"] }
+
+"variable" = "blossom"
+"variable.builtin" = { fg = "blossom_dk", modifiers = ["italic"] }
+"variable.parameter" = { fg = "blossom", modifiers = ["italic"] }
+"variable.other.member" = "water_dk"
+
+"label" = "rose_dk"
+
+"punctuation" = "fg_dim"
+"punctuation.delimiter" = "fg_dim"
+"punctuation.bracket" = "fg_dim"
+"punctuation.special" = "rose"
+
+"keyword" = { fg = "rose", modifiers = ["bold"] }
+"keyword.control" = { fg = "rose", modifiers = ["bold"] }
+"keyword.control.conditional" = { fg = "rose", modifiers = ["bold"] }
+"keyword.control.repeat" = { fg = "rose", modifiers = ["bold"] }
+"keyword.control.import" = { fg = "rose_dk", modifiers = ["bold"] }
+"keyword.control.return" = { fg = "rose", modifiers = ["bold"] }
+"keyword.control.exception" = { fg = "rose_dk", modifiers = ["bold"] }
+"keyword.operator" = "rose"
+"keyword.directive" = "blossom_dk"
+"keyword.function" = { fg = "rose", modifiers = ["bold"] }
+"keyword.storage" = { fg = "rose", modifiers = ["bold"] }
+
+"operator" = "rose_dk"
+"special" = "water"
+
+"function" = { fg = "water", modifiers = ["bold"] }
+"function.builtin" = { fg = "water_dk", modifiers = ["bold"] }
+"function.method" = { fg = "water", modifiers = ["bold"] }
+"function.macro" = "sky_dk"
+"function.special" = "sky_dk"
+
+"tag" = "water"
+"namespace" = "sky"
+"module" = "sky"
+
+# --- markup -----------------------------------------------------------------
+
+"markup.heading" = { fg = "water", modifiers = ["bold"] }
+"markup.heading.marker" = "gray"
+"markup.heading.1" = { fg = "rose", modifiers = ["bold"] }
+"markup.heading.2" = { fg = "wood", modifiers = ["bold"] }
+"markup.heading.3" = { fg = "leaf", modifiers = ["bold"] }
+"markup.heading.4" = { fg = "sky", modifiers = ["bold"] }
+"markup.heading.5" = { fg = "water", modifiers = ["bold"] }
+"markup.heading.6" = { fg = "blossom", modifiers = ["bold"] }
+"markup.list" = "rose_dk"
+"markup.list.checked" = { fg = "leaf_dk", modifiers = ["bold"] }
+"markup.list.unchecked" = "gray"
+"markup.bold" = { modifiers = ["bold"] }
+"markup.italic" = { modifiers = ["italic"] }
+"markup.strikethrough" = { modifiers = ["crossed_out"] }
+"markup.link" = "water_dk"
+"markup.link.url" = { fg = "water_dk", modifiers = ["underlined"] }
+"markup.link.label" = "blossom"
+"markup.link.text" = "water"
+"markup.quote" = { fg = "gray", modifiers = ["italic"] }
+"markup.raw" = "leaf_dk"
+"markup.raw.inline" = "leaf_dk"
+"markup.raw.block" = "leaf_dk"
+
+# --- diff -------------------------------------------------------------------
+
+"diff.plus" = "leaf_dk"
+"diff.plus.gutter" = "leaf_dk"
+"diff.minus" = "rose_dk"
+"diff.minus.gutter" = "rose_dk"
+"diff.delta" = "water_dk"
+"diff.delta.gutter" = "water_dk"
+
+# --- ui ---------------------------------------------------------------------
+
+"ui.background" = { fg = "fg", bg = "bg" }
+"ui.background.separator" = { fg = "bg_border" }
+
+"ui.text" = { fg = "fg" }
+"ui.text.focus" = { fg = "fg", bg = "bg_sel_dim", modifiers = ["bold"] }
+"ui.text.inactive" = { fg = "gray" }
+"ui.text.directory" = { fg = "water" }
+"ui.text.info" = { fg = "fg" }
+
+"ui.cursor" = { fg = "bg", bg = "fg_dim" }
+"ui.cursor.primary" = { fg = "bg", bg = "fg" }
+"ui.cursor.match" = { fg = "wood_dk", bg = "bg_sel", modifiers = ["bold"] }
+"ui.cursor.primary.normal" = { fg = "bg", bg = "fg" }
+"ui.cursor.primary.insert" = { fg = "bg", bg = "leaf_dk" }
+"ui.cursor.primary.select" = { fg = "bg", bg = "blossom_dk" }
+
+"ui.cursorline.primary" = { bg = "bg_cursorline" }
+"ui.cursorline.secondary" = { bg = "bg_cursorline" }
+"ui.cursorcolumn.primary" = { bg = "bg_cursorline" }
+"ui.cursorcolumn.secondary" = { bg = "bg_cursorline" }
+
+"ui.selection" = { bg = "bg_sel_dim" }
+"ui.selection.primary" = { bg = "bg_sel" }
+
+"ui.gutter" = { bg = "bg" }
+"ui.gutter.selected" = { bg = "bg_cursorline" }
+"ui.linenr" = { fg = "gray_dim" }
+"ui.linenr.selected" = { fg = "fg", bg = "bg_cursorline", modifiers = ["bold"] }
+
+"ui.statusline" = { fg = "fg", bg = "bg_status" }
+"ui.statusline.inactive" = { fg = "gray", bg = "bg_status" }
+"ui.statusline.normal" = { fg = "bg", bg = "water", modifiers = ["bold"] }
+"ui.statusline.insert" = { fg = "bg", bg = "leaf_dk", modifiers = ["bold"] }
+"ui.statusline.select" = { fg = "bg", bg = "blossom_dk", modifiers = ["bold"] }
+"ui.statusline.separator" = { fg = "bg_border", bg = "bg_status" }
+
+"ui.bufferline" = { fg = "gray", bg = "bg_status" }
+"ui.bufferline.active" = { fg = "fg", bg = "bg", modifiers = ["bold"] }
+"ui.bufferline.background" = { bg = "bg_status" }
+
+"ui.popup" = { fg = "fg", bg = "bg_light" }
+"ui.popup.info" = { fg = "fg", bg = "bg_light" }
+"ui.window" = { fg = "bg_border", bg = "bg_light" }
+"ui.help" = { fg = "fg", bg = "bg_light" }
+
+"ui.menu" = { fg = "fg", bg = "bg_light" }
+"ui.menu.selected" = { fg = "bg", bg = "water", modifiers = ["bold"] }
+"ui.menu.scroll" = { fg = "gray", bg = "bg_status" }
+
+"ui.picker.header" = { fg = "gray", modifiers = ["bold"] }
+"ui.picker.header.column" = { fg = "gray" }
+"ui.picker.header.column.active" = { fg = "water", modifiers = ["bold"] }
+
+"ui.virtual" = { fg = "gray_dim" }
+"ui.virtual.ruler" = { bg = "bg_cursorline" }
+"ui.virtual.whitespace" = { fg = "gray_dim" }
+"ui.virtual.indent-guide" = { fg = "gray_dim" }
+"ui.virtual.inlay-hint" = { fg = "gray", modifiers = ["italic"] }
+"ui.virtual.inlay-hint.parameter" = { fg = "gray", modifiers = ["italic"] }
+"ui.virtual.inlay-hint.type" = { fg = "gray", modifiers = ["italic"] }
+"ui.virtual.jump-label" = { fg = "rose_dk", modifiers = ["bold"] }
+"ui.virtual.wrap" = { fg = "gray_dim" }
+
+"ui.highlight" = { bg = "bg_sel" }
+"ui.highlight.frameline" = { bg = "bg_sel" }
+"ui.debug.breakpoint" = { fg = "rose_dk" }
+"ui.debug.active" = { fg = "wood_dk" }
+
+# --- diagnostics ------------------------------------------------------------
+
+"error" = { fg = "rose_dk" }
+"warning" = { fg = "wood_dk" }
+"info" = { fg = "water_dk" }
+"hint" = { fg = "sky_dk" }
+
+"diagnostic.error" = { underline = { color = "rose_dk", style = "curl" } }
+"diagnostic.warning" = { underline = { color = "wood_dk", style = "curl" } }
+"diagnostic.info" = { underline = { color = "water_dk", style = "curl" } }
+"diagnostic.hint" = { underline = { color = "sky_dk", style = "curl" } }
+"diagnostic.unnecessary" = { modifiers = ["dim"] }
+"diagnostic.deprecated" = { modifiers = ["crossed_out"] }
+
+# --- palette ----------------------------------------------------------------
+
+[palette]
+# backgrounds / foregrounds
+bg = "#e2e2e2"            # ghostty: background, palette 0
+bg_light = "#ececec"      # derived: popups, menus, help
+bg_status = "#d5d5d5"     # derived: statusline, bufferline
+bg_cursorline = "#dadada"  # derived
+bg_sel = "#cccccc"        # ghostty: selection-background
+bg_sel_dim = "#d7d7d7"    # derived: secondary selections
+bg_border = "#c2c2c2"     # derived: window separators
+
+fg = "#555555"            # ghostty: foreground, palette 7
+fg_dim = "#777777"        # ghostty: palette 15
+gray = "#a5a0a1"          # ghostty: palette 8
+gray_dim = "#bdbabb"      # derived: whitespace, indent guides
+
+# accents
+rose = "#dc5284"          # palette 1
+rose_dk = "#be3c6d"       # palette 9
+leaf = "#628562"          # palette 2
+leaf_dk = "#487249"       # palette 10
+wood = "#c48562"          # palette 3
+wood_dk = "#a76b48"       # palette 11
+water = "#0084a3"         # palette 4
+water_dk = "#006f89"      # palette 12
+blossom = "#896788"       # palette 5
+blossom_dk = "#7f4c7e"    # palette 13
+sky = "#008586"           # palette 6
+sky_dk = "#006f70"        # palette 14

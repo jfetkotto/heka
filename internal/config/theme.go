@@ -89,18 +89,15 @@ func LoadTheme(dir, name string) (*Theme, error) {
 // under it. A scope replaces the inherited one whole, but a palette adds to
 // the inherited palette.
 func readTheme(dir, name string, seen []string) (map[string]any, error) {
-	if slices.Contains(seen, name) {
+	if n := len(seen); slices.Contains(seen[:max(n-1, 0)], name) {
 		return nil, fmt.Errorf("theme %s inherits from itself", name)
 	}
 	if strings.ContainsAny(name, `/\`) {
 		return nil, fmt.Errorf("%q is not the name of a theme", name)
 	}
-	data, err := os.ReadFile(filepath.Join(dir, "themes", name+".toml"))
-	if errors.Is(err, fs.ErrNotExist) {
-		if data, err = builtin.ReadFile("themes/" + name + ".toml"); err != nil {
-			return nil, fmt.Errorf("there is no theme %s in %s", name, filepath.Join(dir, "themes"))
-		}
-	}
+	// A user's theme that inherits from its own name means the one it hides.
+	hidden := len(seen) > 0 && seen[len(seen)-1] == name
+	data, err := themeFile(dir, name, hidden)
 	if err != nil {
 		return nil, err
 	}
@@ -132,12 +129,38 @@ func readTheme(dir, name string, seen []string) (map[string]any, error) {
 	return base, nil
 }
 
-// Themes returns the names of the themes there are.
+// builtinDirs are where the themes that come with heka are.
+var builtinDirs = []string{"themes", "themes/helix"}
+
+// themeFile returns the file of a theme: the user's, unless hidden is set, or
+// else the one that comes with heka.
+func themeFile(dir, name string, hidden bool) ([]byte, error) {
+	if dir != "" && !hidden {
+		data, err := os.ReadFile(filepath.Join(dir, "themes", name+".toml"))
+		if !errors.Is(err, fs.ErrNotExist) {
+			return data, err
+		}
+	}
+	for _, d := range builtinDirs {
+		if data, err := builtin.ReadFile(d + "/" + name + ".toml"); err == nil {
+			return data, nil
+		}
+	}
+	return nil, fmt.Errorf("there is no theme %s", name)
+}
+
+// Themes returns the names of all the themes there are, the user's included.
 func Themes(dir string) []string {
 	names := map[string]bool{}
-	own, _ := os.ReadDir(filepath.Join(dir, "themes"))
-	ours, _ := builtin.ReadDir("themes")
-	for _, e := range append(own, ours...) {
+	var files []fs.DirEntry
+	if dir != "" {
+		files, _ = os.ReadDir(filepath.Join(dir, "themes"))
+	}
+	for _, d := range builtinDirs {
+		ours, _ := builtin.ReadDir(d)
+		files = append(files, ours...)
+	}
+	for _, e := range files {
 		if name, ok := strings.CutSuffix(e.Name(), ".toml"); ok {
 			names[name] = true
 		}

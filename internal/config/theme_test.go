@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -60,23 +61,63 @@ clear = "#01020380"
 	if _, ok := th.Find("ui"); ok {
 		t.Error("found a scope there is none for")
 	}
-	if got := Themes(dir); len(got) != 3 || got[0] != "base" {
-		t.Errorf("themes are %v", got)
+	names := Themes(dir)
+	for _, name := range []string{"base", "child", "default", "nord", "zenbones"} {
+		if !slices.Contains(names, name) {
+			t.Errorf("%s is not among the themes", name)
+		}
 	}
 }
 
 func TestThemeErrors(t *testing.T) {
 	dir := t.TempDir()
-	writeTheme(t, dir, "loop", `inherits = "loop"`)
+	writeTheme(t, dir, "loop", `inherits = "loop2"`)
+	writeTheme(t, dir, "loop2", `inherits = "loop"`)
+	writeTheme(t, dir, "self", `inherits = "self"`)
 	writeTheme(t, dir, "colour", `comment = "nocolour"`)
 	writeTheme(t, dir, "syntax", "a = 1\nb =\n")
 	writeTheme(t, dir, "orphan", `inherits = "none"`)
 	for name, want := range map[string]string{
-		"loop": "itself", "colour": `comment: "nocolour"`, "syntax": "syntax.toml:2", "orphan": "no theme none", "../x": "not the name",
+		"loop": "itself", "self": "no theme self", "colour": `comment: "nocolour"`, "syntax": "syntax.toml:2", "orphan": "no theme none", "../x": "not the name",
 	} {
 		if _, err := LoadTheme(dir, name); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", name, err, want)
 		}
+	}
+}
+
+// All that come with heka must load, and have what tells text and selection
+// apart.
+func TestBuiltinThemes(t *testing.T) {
+	names := Themes("")
+	for _, name := range names {
+		th, err := LoadTheme("", name)
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		if _, ok := th.Find("ui.selection"); !ok {
+			t.Errorf("%s has no style for the selection", name)
+		}
+	}
+	if len(names) < 200 {
+		t.Errorf("only %d themes", len(names))
+	}
+}
+
+func TestChangeBuiltinTheme(t *testing.T) {
+	dir := t.TempDir()
+	writeTheme(t, dir, "nord", "inherits = \"nord\"\ncomment = \"red\"\n")
+	mine, err := LoadTheme(dir, "nord")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nord, err := LoadTheme("", "nord")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mine.Style("comment").Fg != term.Palette(1) || mine.Style("keyword") != nord.Style("keyword") {
+		t.Error("it should be nord with red comments")
 	}
 }
 
