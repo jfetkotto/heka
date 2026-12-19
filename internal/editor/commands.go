@@ -265,6 +265,12 @@ func init() {
 			e.gotoAnswer("references", "reference", "References", map[string]any{"context": map[string]any{"includeDeclaration": true}})
 		}},
 		{"hover", "Show what this is", (*Editor).showHover},
+		{"goto_next_diagnostic", "Go to the next error, or whatever else was found", func(e *Editor) { e.gotoDiagnostic(false) }},
+		{"goto_prev_diagnostic", "Go to the previous error, or whatever else was found", func(e *Editor) { e.gotoDiagnostic(true) }},
+		{"goto_last_diagnostic", "Go to the last error, or whatever else was found", func(e *Editor) { e.gotoEndDiagnostic(true) }},
+		{"goto_first_diagnostic", "Go to the first error, or whatever else was found", func(e *Editor) { e.gotoEndDiagnostic(false) }},
+		{"diagnostics_picker", "Choose from the errors and warnings in this file", (*Editor).pickDiagnostic},
+		{"workspace_diagnostics_picker", "Choose from the errors and warnings in the project", (*Editor).pickProjectDiagnostic},
 		{"symbol_picker", "Choose a symbol of this file", (*Editor).pickSymbol},
 		{"workspace_symbol_picker", "Choose a symbol of the project", (*Editor).pickWorkspaceSymbol},
 		{"set_mark", "Mark this place with a character", func(e *Editor) { e.onChar = e.setMark }},

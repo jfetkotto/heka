@@ -1,12 +1,15 @@
 package ui
 
 import (
+	"cmp"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/jfetkotto/heka/internal/config"
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/editor"
+	"github.com/jfetkotto/heka/internal/lsp"
 	"github.com/jfetkotto/heka/internal/term"
 	"github.com/jfetkotto/heka/internal/text"
 )
@@ -36,6 +39,8 @@ type look struct {
 	rulers                    config.Rulers
 	tabSymbol                 string // or "" for none
 	guide, ruler, whitespace  term.Color
+	found                     config.Diagnostics
+	severities                [lsp.Hint + 1]severityStyle
 	modes                     map[editor.Mode]statusColours
 	message, err, prompt      term.Style
 	menu, menuChosen          term.Style
@@ -46,6 +51,13 @@ type look struct {
 	label                     term.Style // of words to go to
 	logos                     []logo     // made when they are first shown
 	shapes                    map[editor.Mode]term.CursorShape
+}
+
+// severityStyle is how something found by a server looks.
+type severityStyle struct {
+	symbol string
+	plain  term.Style // of the symbol and the message
+	under  term.Style // goes over the text
 }
 
 type scopeStyle struct {
@@ -69,6 +81,25 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 	}
 	l.guide, l.ruler = l.virtual("ui.virtual.indent-guide"), l.virtual("ui.virtual.ruler")
 	l.whitespace = l.virtual("ui.virtual.whitespace")
+	l.found = cfg.Diagnostics
+	for sev, symbol := range map[lsp.Severity]string{lsp.Error: l.found.Error, lsp.Warning: l.found.Warning, lsp.Info: l.found.Info, lsp.Hint: l.found.Hint} {
+		st := severityStyle{symbol: symbol}
+		if s, ok := t.Find("diagnostic." + sev.String()); ok {
+			st.under = s
+		}
+		plain, _ := t.Find(sev.String())
+		if plain.Fg == 0 {
+			plain.Fg = st.under.UnderlineColor // some themes have only this
+		}
+		if plain.Fg == 0 {
+			plain.Fg = term.Palette(map[lsp.Severity]uint8{lsp.Error: 1, lsp.Warning: 3, lsp.Info: 4, lsp.Hint: 6}[sev])
+		}
+		st.plain = plain.Over(l.text)
+		if st.under == (term.Style{}) {
+			st.under = term.Style{Underline: term.CurlUnderline, UnderlineColor: plain.Fg}
+		}
+		l.severities[sev] = st
+	}
 	// These go over the text, whatever its style.
 	l.selected, l.primarySelected = t.Style("ui.selection"), t.Style("ui.selection.primary")
 	l.cursor = t.Style("ui.cursor")
@@ -164,6 +195,30 @@ func (l *look) styles(d *editor.Document, from, to int) []term.Style {
 			}
 		}
 	}
+	if l.found.Underline {
+		for _, f := range worstLast(d.Diagnostics()) {
+			style := l.severities[f.Severity].under
+			for _, tag := range []struct {
+				set   bool
+				scope string
+			}{{f.Unnecessary, "diagnostic.unnecessary"}, {f.Deprecated, "diagnostic.deprecated"}} {
+				if s, ok := l.theme.Find(tag.scope); ok && tag.set && s != l.theme.Style("diagnostic") {
+					style = style.Over(s)
+				}
+			}
+			for i := max(f.From-from, 0); i < min(f.To, to)-from; i++ {
+				out[i] = style.Over(out[i])
+			}
+		}
+	}
+	return out
+}
+
+// worstLast returns what was found with the worst at the end, for it to be
+// drawn over the rest.
+func worstLast(list []editor.Diagnostic) []editor.Diagnostic {
+	out := slices.Clone(list)
+	slices.SortStableFunc(out, func(a, b editor.Diagnostic) int { return cmp.Compare(b.Severity, a.Severity) })
 	return out
 }
 
@@ -279,6 +334,12 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 	styles := l.styles(v.Doc(), from, t.LineStart(min(v.Top()+v.H-1, t.Lines())))
 
 	marks := ed.Marks(v.Doc())
+	found := map[int]lsp.Severity{} // by line
+	if l.found.Gutter {
+		for _, f := range worstLast(v.Doc().Diagnostics()) {
+			found[t.Line(f.From)] = f.Severity
+		}
+	}
 	for row := range v.H - 1 {
 		line := v.Top() + row
 		if line >= t.Lines() {
@@ -292,7 +353,14 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 			}
 			drawNumber(s, l, v.X+v.Gutter, v.Y+row, line, current)
 			if name, ok := marks[line]; ok {
-				drawMark(s, l, v.X, v.Y+row, name)
+				// It shows what was found as well, by its colour.
+				style := l.mark
+				if sev := found[line]; sev != 0 {
+					style = l.severities[sev].plain
+				}
+				drawMark(s, v.X, v.Y+row, name, style)
+			} else if sev := found[line]; sev != 0 {
+				s.Set(v.X, v.Y+row, l.severities[sev].symbol, l.severities[sev].plain)
 			}
 		}
 		// Past the line's end is drawn too, since a cursor can be there.
@@ -323,12 +391,12 @@ func drawNumber(s *term.Screen, l *look, x0, y, line, current int) {
 }
 
 // drawMark shows a mark in the first column, which line numbers leave free.
-func drawMark(s *term.Screen, l *look, x, y int, name rune) {
+func drawMark(s *term.Screen, x, y int, name rune, style term.Style) {
 	mark := string(name)
 	if text.Width(mark) != 1 {
 		mark = "•" // there is no room for it
 	}
-	s.Set(x, y, mark, l.mark)
+	s.Set(x, y, mark, style)
 }
 
 // lineView is a line of text and where on the screen it goes.
@@ -444,6 +512,9 @@ func drawMessage(s *term.Screen, ed *editor.Editor, l *look, y, w int) {
 	}
 	msg, isErr := ed.Status()
 	style := l.message
+	if f, ok := ed.DiagnosticHere(); ok && msg == "" && l.found.Message {
+		msg, style = f.Text(), l.severities[f.Severity].plain
+	}
 	if isErr {
 		style = l.err
 	}

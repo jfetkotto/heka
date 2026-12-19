@@ -444,6 +444,7 @@ func (e *Editor) put(t edit.Transaction) {
 func (e *Editor) changeDoc(d *Document, c edit.ChangeSet) {
 	old := d.text
 	d.change(c)
+	d.changeDiagnostics(old, c)
 	d.tellChange(old, c)
 	e.movePlaces(d, c)
 	for _, v := range e.views {

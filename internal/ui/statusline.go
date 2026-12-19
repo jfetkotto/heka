@@ -6,6 +6,7 @@ import (
 
 	"github.com/jfetkotto/heka/internal/config"
 	"github.com/jfetkotto/heka/internal/editor"
+	"github.com/jfetkotto/heka/internal/lsp"
 	"github.com/jfetkotto/heka/internal/term"
 	"github.com/jfetkotto/heka/internal/text"
 )
@@ -44,6 +45,7 @@ var components = map[config.Component]func(*editor.Editor, *editor.View) string{
 		}
 		return fmt.Sprintf("%d/%d sels", v.Selection().PrimaryIndex()+1, v.Selection().Len())
 	},
+	"diagnostics": func(*editor.Editor, *editor.View) string { return "" }, // it has several colours: see counts
 	"language":    func(_ *editor.Editor, v *editor.View) string { return v.Doc().Language() },
 	"line-ending": func(_ *editor.Editor, v *editor.View) string { return v.Doc().LineEnding() },
 	"indent":      func(_ *editor.Editor, v *editor.View) string { return v.Doc().Indentation() },
@@ -111,8 +113,11 @@ func (l *look) pieces(ed *editor.Editor, v *editor.View, sections []section, inn
 	for i := range sections {
 		style, first := sections[i].style, true
 		for _, c := range sections[i].show {
-			s := components[c](ed, v)
-			if s == "" {
+			s, counts := components[c](ed, v), []piece(nil)
+			if c == "diagnostics" {
+				counts = l.counts(v.Doc(), style)
+			}
+			if s == "" && counts == nil {
 				continue
 			}
 			switch {
@@ -123,12 +128,37 @@ func (l *look) pieces(ed *editor.Editor, v *editor.View, sections []section, inn
 			case right:
 				between(inner, style)
 			}
-			out = append(out, piece{text: " " + s + " ", style: style, mode: c == "mode"})
+			if counts != nil {
+				out = append(out, counts...)
+			} else {
+				out = append(out, piece{text: " " + s + " ", style: style, mode: c == "mode"})
+			}
 			last, first = &style, false
 		}
 	}
 	if last != nil && !right {
 		between(*last, inner)
+	}
+	return out
+}
+
+// counts returns how many things of each severity were found, in their colours.
+func (l *look) counts(d *editor.Document, section term.Style) []piece {
+	var n [lsp.Hint + 1]int
+	for _, f := range d.Diagnostics() {
+		n[f.Severity]++
+	}
+	var out []piece
+	for sev := lsp.Error; sev <= lsp.Hint; sev++ {
+		if n[sev] == 0 {
+			continue
+		}
+		style := section
+		style.Fg = l.severities[sev].plain.Fg
+		out = append(out, piece{text: " " + l.severities[sev].symbol, style: style}, piece{text: fmt.Sprintf(" %d", n[sev]), style: section})
+	}
+	if out != nil {
+		out = append(out, piece{text: " ", style: section})
 	}
 	return out
 }

@@ -31,7 +31,7 @@ func defaultStatusline() Statusline {
 		A: []Component{"mode"},
 		B: []Component{},
 		C: []Component{"file"},
-		X: []Component{"keys", "recording", "selections", "language"},
+		X: []Component{"keys", "recording", "selections", "diagnostics", "language"},
 		Y: []Component{"position"},
 		Z: []Component{"percent"},
 	}
@@ -42,7 +42,7 @@ type Component string
 
 // Components are all there are.
 var Components = []Component{
-	"file", "indent", "keys", "language", "line-ending", "lines", "mode", "percent", "position", "recording", "selections",
+	"diagnostics", "file", "indent", "keys", "language", "line-ending", "lines", "mode", "percent", "position", "recording", "selections",
 }
 
 // check returns an error for a component that there is none of.

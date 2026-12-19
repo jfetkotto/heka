@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/lsp"
 	"github.com/jfetkotto/heka/internal/picker"
 	"github.com/jfetkotto/heka/internal/term"
 )
@@ -26,15 +27,16 @@ type Picker struct {
 	Paths  bool
 	prompt *Prompt
 
-	items   []string
-	details []string // more about each item, which is not searched, or nil
-	graph   []string // how the items hang together, or nil
-	pattern picker.Pattern
-	matches []int // indexes of items, the best first
-	chosen  int   // of the matches
-	top     int   // the first match shown
-	loading bool
-	note    string // what went wrong with the list, or ""
+	items      []string
+	details    []string       // more about each item, which is not searched, or nil
+	graph      []string       // how the items hang together, or nil
+	severities []lsp.Severity // of each item, or nil
+	pattern    picker.Pattern
+	matches    []int // indexes of items, the best first
+	chosen     int   // of the matches
+	top        int   // the first match shown
+	loading    bool
+	note       string // what went wrong with the list, or ""
 
 	// Where it is on the screen, with its border. The first row in that is
 	// what is typed, the second a line, and the rest the list. The list has
@@ -100,6 +102,9 @@ func (p *Picker) Rows() (rows []Row, chosen int) {
 		if p.details != nil {
 			r.Detail = p.details[i]
 		}
+		if p.severities != nil {
+			r.Severity = p.severities[i]
+		}
 		if p.graph != nil && p.prompt.line == "" { // or the rows would not join up
 			r.Graph = p.graph[i]
 		}
@@ -119,8 +124,9 @@ func (p *Picker) Rows() (rows []Row, chosen int) {
 // Row is an item, and what else there is to say of it.
 type Row struct {
 	Item, Detail string
-	Graph        string // goes before the item
-	Places       []int  // the offsets in Item of what was typed
+	Graph        string       // goes before the item
+	Severity     lsp.Severity // or 0
+	Places       []int        // the offsets in Item of what was typed
 }
 
 // rows returns how many items there is room for.

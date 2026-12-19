@@ -76,6 +76,13 @@ func (e *Editor) showHover() {
 		}
 		blocks := hoverBlocks(said)
 		return func(e *Editor) {
+			found := e.diagnosticsAt()
+			for i := len(found) - 1; i >= 0; i-- {
+				if len(blocks) > 0 {
+					blocks = append([]block{{rule: true}}, blocks...)
+				}
+				blocks = append([]block{foundBlock(found[i])}, blocks...)
+			}
 			if len(blocks) == 0 {
 				e.say("there is nothing to say about this")
 				return
@@ -83,6 +90,16 @@ func (e *Editor) showHover() {
 			e.hover = &Hover{blocks: blocks}
 		}, nil
 	}})
+}
+
+// foundBlock returns all of a message, which the last line of the screen can have
+// no room for.
+func foundBlock(d Diagnostic) block {
+	b := block{spans: []HoverSpan{{d.Severity.String(), d.Severity.String()}, {": " + strings.ReplaceAll(d.Message, "\t", "    "), ""}}}
+	if d.Code != "" {
+		b.spans = append(b.spans, HoverSpan{" [" + d.Code + "]", "comment"})
+	}
+	return b
 }
 
 // placeHover gives the box its place: below the cursor, or above if there is
