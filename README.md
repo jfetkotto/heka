@@ -160,6 +160,25 @@ select = "underline"
 insert = "bar"
 ```
 
+### Buffer line
+
+With more than one file open, the first row shows all of them, and `[+]` beside
+those with changes that are not written. `g n` and `g p` go to the next and the
+previous one, and a click on one goes to it.
+
+```toml
+[editor.bufferline]
+show = "multiple" # or "always", or "never"
+section-separators = "none"
+component-separators = "bar"
+```
+
+The separators can be all that those of the status line below can. Section
+separators go on both sides of the file in view, if the theme gives it another
+background than the rest, and component separators between the others. The
+styles are `ui.bufferline`, `ui.bufferline.active` and
+`ui.bufferline.background`.
+
 ### Status line
 
 It has sections as lualine has: `a`, `b` and `c` on the left and `x`, `y` and

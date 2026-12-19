@@ -59,7 +59,11 @@ func Run(paths []string) (err error) {
 		PersistentUndo:  cfg.Editor.PersistentUndo,
 		AutoPairs:       cfg.Editor.AutoPairs,
 		KeyHints:        cfg.Editor.KeyHints,
-		Themes:          themes,
+		Tabs: map[config.ShowBufferline]editor.ShowTabs{
+			config.BufferlineAlways:   editor.TabsAlways,
+			config.BufferlineMultiple: editor.TabsMultiple,
+		}[cfg.Editor.Bufferline.Show],
+		Themes: themes,
 	})
 	// Whatever else ends this, a panic included, must not lose changes.
 	defer func() {
@@ -139,7 +143,7 @@ func loop(t *term.Terminal, ed *editor.Editor, themes *themes) error {
 		case s := <-end:
 			return fmt.Errorf("ended by a signal (%v): changes that were not written can be recovered", s)
 		case ev := <-t.Events():
-			handle(t, ed, ev)
+			handle(t, ed, themes.look, ev)
 			if ed.Quit() {
 				return nil
 			}
@@ -174,7 +178,7 @@ func loop(t *term.Terminal, ed *editor.Editor, themes *themes) error {
 	}
 }
 
-func handle(t *term.Terminal, ed *editor.Editor, ev term.Event) {
+func handle(t *term.Terminal, ed *editor.Editor, l *look, ev term.Event) {
 	switch ev := ev.(type) {
 	case term.ResizeEvent:
 		t.Resize(ev.W, ev.H)
@@ -183,6 +187,12 @@ func handle(t *term.Terminal, ed *editor.Editor, ev term.Event) {
 	case term.KeyEvent:
 		ed.HandleKey(ev)
 	case term.MouseEvent:
+		if ev.Y == 0 && ev.Action == term.MousePress && ev.Button == term.LeftButton {
+			if d := l.tabAt(ev.X); d != nil {
+				ed.PressTab(d)
+				return
+			}
+		}
 		ed.HandleMouse(ev)
 	case term.PasteEvent:
 		ed.HandlePaste(string(ev))

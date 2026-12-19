@@ -128,7 +128,8 @@ Done, but for the exit below, which takes some weeks of use to tell.
 - Key hints (done).
 - Start screen with the logo, which is an image in terminals with the kitty
   graphics protocol, and recent files (done).
-- Bufferline, indent guides, rulers, tab rendering.
+- Bufferline, with the separators of the status line (done).
+- Indent guides, rulers, tab rendering.
 - **Exit:** a multi-file refactor without leaving the editor.
 
 ### M5: LSP, reaching daily driver

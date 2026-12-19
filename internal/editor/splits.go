@@ -76,7 +76,8 @@ func (v *View) place(x, y, w, h int) {
 // layout places all the views.
 func (e *Editor) layout() {
 	if e.w > 0 {
-		e.splits.layout(0, 0, e.w, e.h)
+		tabs := e.tabRows()
+		e.splits.layout(0, tabs, e.w, e.h-tabs)
 	}
 }
 

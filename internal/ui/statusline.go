@@ -105,12 +105,7 @@ func (l *look) pieces(ed *editor.Editor, v *editor.View, sections []section, inn
 		if right {
 			a, b = b, a
 		}
-		style := term.Style{Fg: a.Bg, Bg: b.Bg}
-		if a.Bg == 0 {
-			// The terminal's background cannot be asked for as a foreground.
-			style = term.Style{Fg: b.Bg, Attrs: term.Reverse}
-		}
-		out = append(out, piece{text: filled, style: style, filled: true})
+		out = append(out, piece{text: filled, style: leading(a, b), filled: true})
 	}
 	var last *term.Style
 	for i := range sections {
@@ -136,6 +131,16 @@ func (l *look) pieces(ed *editor.Editor, v *editor.View, sections []section, inn
 		between(*last, inner)
 	}
 	return out
+}
+
+// leading returns the style of a shape that leads from the background of a to
+// that of b.
+func leading(a, b term.Style) term.Style {
+	if a.Bg == 0 {
+		// The terminal's background cannot be asked for as a foreground.
+		return term.Style{Fg: b.Bg, Attrs: term.Reverse}
+	}
+	return term.Style{Fg: a.Bg, Bg: b.Bg}
 }
 
 // separatorOn returns the style of a thin separator in a section.
