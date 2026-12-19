@@ -16,6 +16,11 @@ persistent-undo = true
 # Type the closing bracket or quote along with the opening one.
 auto-pairs = true
 
+# Remove spaces and tabs at the ends of lines, and blank lines at the end of the
+# file, when it is written. Patches stay as they are, and so do two spaces after
+# text in Markdown, which are a line break there.
+trim-whitespace = true
+
 # Show what can follow the keys typed so far of a command, such as space or g.
 key-hints = true
 
