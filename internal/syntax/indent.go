@@ -67,6 +67,18 @@ func (l *Language) Comment() (before, after string) {
 	return y.blockComment[0], y.blockComment[1]
 }
 
+// Level returns a level of indentation as most code in the language has it,
+// for files that have none yet.
+func (l *Language) Level() string {
+	switch l.Name {
+	case "go":
+		return "\t"
+	case "tcl":
+		return "    "
+	}
+	return "  "
+}
+
 // Quotes returns the quotes that text is put between.
 func (l *Language) Quotes() string {
 	y := layouts[l.Name]

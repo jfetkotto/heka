@@ -249,6 +249,23 @@ func TestDetect(t *testing.T) {
 	}
 }
 
+func TestDefaultIndent(t *testing.T) {
+	for _, c := range []struct{ name, text, indent string }{
+		{"a.sv", "", "  "},
+		{"a.yaml", "a: 1\n", "  "},
+		{"a.go", "", "\t"},
+		{"a.sv", "module a;\n\twire b;\n", "\t"},
+		{"a.sv", "module a;\n    wire b;\n", "    "},
+		{"a", "", "\t"},
+	} {
+		file := filepath.Join(t.TempDir(), c.name)
+		writeTestFile(t, file, c.text, 0o644)
+		if got := openTest(t, file).view.doc.indent; got != c.indent {
+			t.Errorf("%s with %q: %q, want %q", c.name, c.text, got, c.indent)
+		}
+	}
+}
+
 func TestDifference(t *testing.T) {
 	for _, c := range [][2]string{
 		{"", ""}, {"a", "a"}, {"", "a"}, {"a", ""}, {"aa", "aaa"}, {"aaa", "aa"},
