@@ -13,48 +13,60 @@ import (
 )
 
 const usage = `usage: heka [file ...]
-       heka setup             write a config file with the default settings
-       heka setup --update    add the settings that the config file does not have
+       heka setup           write a config file with the default settings
+       heka setup update    add the settings that the config file does not have
        heka version
+       heka help
 
-In the editor, :q quits and :w writes the file.
+In the editor, :q quits and :w writes the file. To open a file with the name of
+a command, write it as ./setup.
 `
 
 func main() {
-	args := os.Args[1:]
-	if len(args) == 2 && args[0] == "setup" && args[1] == "--update" {
-		if err := update(os.Stdout); err != nil {
-			fmt.Fprintln(os.Stderr, "heka:", err)
-			os.Exit(1)
-		}
-		return
-	}
-	if len(args) == 1 {
-		switch args[0] {
-		case "version":
-			fmt.Println("heka", version.String())
-			return
-		case "setup":
-			if err := setup(); err != nil {
-				fmt.Fprintln(os.Stderr, "heka:", err)
-				os.Exit(1)
-			}
-			return
-		case "-h", "--help":
-			fmt.Print(usage)
-			return
-		}
-	}
-	if len(args) > 0 && args[0] == "--" {
-		args = args[1:]
-	} else if len(args) > 0 && strings.HasPrefix(args[0], "-") {
-		fmt.Fprint(os.Stderr, usage)
+	run, err := command(os.Args[1:])
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "heka: %v\n\n%s", err, usage)
 		os.Exit(2)
 	}
-	if err := ui.Run(args); err != nil {
+	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "heka:", err)
 		os.Exit(1)
 	}
+}
+
+// command returns what the arguments ask for. Commands are plain words. The
+// only options are those that people try with any program: -h and --help, and --
+// before the names of files.
+func command(args []string) (run func() error, err error) {
+	if len(args) == 0 {
+		return func() error { return ui.Run(nil) }, nil
+	}
+	show := func(s string) func() error {
+		return func() error { _, err := fmt.Print(s); return err }
+	}
+	first, rest := args[0], args[1:]
+	switch first {
+	case "setup":
+		if len(rest) == 1 && rest[0] == "update" {
+			return func() error { return update(os.Stdout) }, nil
+		}
+		run = setup
+	case "version":
+		run = show("heka " + version.String() + "\n")
+	case "help", "-h", "--help":
+		run = show(usage)
+	case "--":
+		return func() error { return ui.Run(rest) }, nil
+	default:
+		if strings.HasPrefix(first, "-") {
+			return nil, fmt.Errorf("there is no %s", first)
+		}
+		return func() error { return ui.Run(args) }, nil
+	}
+	if len(rest) > 0 {
+		return nil, fmt.Errorf("there is no %s %s", first, strings.Join(rest, " "))
+	}
+	return run, nil
 }
 
 func setup() error {

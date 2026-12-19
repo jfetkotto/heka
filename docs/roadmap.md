@@ -145,7 +145,7 @@ Done, but for the exit below, which takes some weeks of use to tell.
 ### M6: Git basics, release v0.1.0
 
 - Diff gutter against HEAD, branch in the statusline, `]g` hunk jumps, reset hunk, changed-file picker. Uses the `git` binary for repository data and an in-process line diff for the live gutter.
-- `heka --health`, README, tutorial file, release workflow.
+- `heka health`, README, tutorial file, release workflow.
 - **Exit, the daily driver gate:** two weeks of SystemVerilog and Go work without falling back to Helix or Mitos. Keep a list of each fallback; that list is the M7 backlog.
 
 ### M7 and beyond
