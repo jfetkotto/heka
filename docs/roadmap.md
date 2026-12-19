@@ -127,8 +127,6 @@ Done, but for the exit below, which takes some weeks of use to tell.
 - Jumplist and marks, each with a picker (done).
 - Key hints (done).
 - Start screen with the logo, and recent files (done).
-- Perhaps later: the logo as a real image, where the terminal has the kitty
-  graphics protocol.
 - Bufferline, indent guides, rulers, tab rendering.
 - **Exit:** a multi-file refactor without leaving the editor.
 
