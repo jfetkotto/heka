@@ -11,7 +11,7 @@ import (
 // Object is a part of a text that has a meaning, such as a function, with what
 // is inside it. A comment is inside the run of comments that it is in.
 type Object struct {
-	From, To           int
+	From, To             int
 	InsideFrom, InsideTo int
 }
 
