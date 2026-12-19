@@ -16,7 +16,7 @@ func update(t *testing.T, in string) (Updated, string) {
 	if err := os.WriteFile(path, []byte(in), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	u, err := Update(dir)
+	u, err := Update(dir, "config.toml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func sameNames(a, b []string) bool {
 
 func TestUpdateWithoutFile(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "heka")
-	if u, err := Update(dir); err != nil || !u.Created {
+	if u, err := Update(dir, "config.toml"); err != nil || !u.Created {
 		t.Errorf("there is %+v, %v", u, err)
 	}
 	if c, err := Load(dir); err != nil || !reflect.DeepEqual(c, Default()) {
@@ -164,7 +164,7 @@ func TestUpdateWithoutFile(t *testing.T) {
 	if err := os.WriteFile(path, []byte("theme = \n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Update(dir); err == nil || !strings.Contains(err.Error(), "config.toml:1: ") {
+	if _, err := Update(dir, "config.toml"); err == nil || !strings.Contains(err.Error(), "config.toml:1: ") {
 		t.Errorf("a broken file gives %v", err)
 	}
 	if data, _ := os.ReadFile(path); string(data) != "theme = \n" {

@@ -16,7 +16,7 @@ func TestConfigCommands(t *testing.T) {
 	if err := th.Use("default"); err != nil {
 		t.Fatal(err)
 	}
-	ed := editor.New(noClipboard{}, nil, settings{th}.options(config.Default().Editor))
+	ed := editor.New(noClipboard{}, nil, settings{th}.options(config.Default().Editor, config.Languages{}))
 	ed.Resize(80, 20)
 	run := func(line string) (message string, isErr bool) {
 		t.Helper()

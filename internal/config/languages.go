@@ -1,0 +1,96 @@
+package config
+
+import (
+	_ "embed"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+
+	"github.com/jfetkotto/heka/internal/syntax"
+)
+
+//go:embed languages.toml
+var languagesFile []byte
+
+// Languages is what languages.toml can have in it.
+type Languages struct {
+	Server map[string]Server `toml:"server"`
+}
+
+// Server is a language server.
+type Server struct {
+	Enable    bool           `toml:"enable"`
+	Command   []string       `toml:"command"`
+	Languages []string       `toml:"languages"`
+	Roots     []string       `toml:"roots"`
+	Settings  map[string]any `toml:"settings"`
+}
+
+// DefaultLanguages returns the settings there are without a file.
+func DefaultLanguages() Languages {
+	var l Languages
+	if err := decode(languagesFile, &l); err != nil {
+		panic(err) // it comes with heka
+	}
+	return l
+}
+
+// LoadLanguages reads languages.toml in a directory. What it says of a server
+// that heka knows is on top of the defaults. As with Load, the settings can be
+// used also with an error.
+func LoadLanguages(dir string) (Languages, error) {
+	data, err := os.ReadFile(filepath.Join(dir, "languages.toml"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return DefaultLanguages(), nil
+	}
+	if err != nil {
+		return DefaultLanguages(), err
+	}
+	l, err := parseLanguages(data)
+	if err != nil {
+		return DefaultLanguages(), fmt.Errorf("languages.toml:%w", err)
+	}
+	return l, nil
+}
+
+func parseLanguages(data []byte) (Languages, error) {
+	l := Languages{}
+	if err := decode(data, &l); err != nil {
+		return l, err
+	}
+	// Again, now to see what is not given: a new server is there to be used, and
+	// one that heka knows has the rest of its settings already.
+	all := DefaultLanguages()
+	for name := range l.Server {
+		if _, ok := all.Server[name]; !ok {
+			all.Server[name] = Server{Enable: true}
+		}
+	}
+	if err := decode(data, &all); err != nil {
+		return all, err
+	}
+	return all, all.check()
+}
+
+// check finds what is wrong with values that have the right type.
+func (l Languages) check() error {
+	for _, name := range slices.Sorted(maps.Keys(l.Server)) {
+		s := l.Server[name]
+		if len(s.Command) == 0 || s.Command[0] == "" {
+			return fmt.Errorf(" server.%s has no command", name)
+		}
+		if len(s.Languages) == 0 {
+			return fmt.Errorf(" server.%s has no languages", name)
+		}
+		for _, lang := range s.Languages {
+			if syntax.Lookup(lang) == nil {
+				return fmt.Errorf(" server.%s: there is no language %q", name, lang)
+			}
+		}
+	}
+	return nil
+}

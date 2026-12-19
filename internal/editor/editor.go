@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/lsp"
 	"github.com/jfetkotto/heka/internal/state"
 	"github.com/jfetkotto/heka/internal/term"
 	"github.com/jfetkotto/heka/internal/text"
@@ -73,6 +74,7 @@ type Editor struct {
 	options  Options
 	storeBad bool // whether it was said that keeping state fails
 
+	servers  servers
 	messages chan Message
 
 	now     func() time.Time
@@ -94,16 +96,19 @@ type Options struct {
 	KeyHints bool
 	// Tabs is when the open documents show above the views.
 	Tabs ShowTabs
+	// Servers are the language servers there are.
+	Servers []lsp.Server
 	// Themes is what :theme chooses from, or nil.
 	Themes Themes
 	// Settings is where all of these come from, or nil.
 	Settings Settings
 }
 
-// Settings are the user's, in a file.
+// Settings are the user's, in files.
 type Settings interface {
-	// File returns the path of the file, which is there.
-	File() (string, error)
+	// File returns the path of the file for a part of them, config or
+	// languages, which is there.
+	File(part string) (string, error)
 	// Reload reads them again. If there is an error, those in use are still
 	// right.
 	Reload() (Options, error)
@@ -168,6 +173,7 @@ func (e *Editor) Open(path string) error {
 	e.findPlaces(d)
 	e.show(d)
 	e.parse(d)
+	e.attach(d)
 	switch {
 	case d.unsaved > 0 || d.found.Elsewhere:
 		e.sayFound(d)
@@ -415,6 +421,7 @@ func (e *Editor) put(t edit.Transaction) {
 func (e *Editor) changeDoc(d *Document, c edit.ChangeSet) {
 	old := d.text
 	d.change(c)
+	d.tellChange(old, c)
 	e.movePlaces(d, c)
 	for _, v := range e.views {
 		if v.doc != d {

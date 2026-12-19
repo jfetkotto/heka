@@ -1,0 +1,19 @@
+# The language servers of heka. A server that is not installed is left out.
+
+# command is the program and its arguments, and languages what it is for: go,
+# systemverilog, toml, yaml, markdown, json, tcl and bash. roots are the files
+# that the top directory of a project has: the first that is found in or above
+# the directory of a file is where the server works. What is in a table
+# [server.gopls.settings] goes to the server.
+[server.gopls]
+enable = true
+command = ["gopls"]
+languages = ["go"]
+roots = ["go.work", "go.mod"]
+
+# The server for SystemVerilog, also for Verilog.
+[server.sigils]
+enable = true
+command = ["sigils"]
+languages = ["systemverilog"]
+roots = [".sigils.yaml"]

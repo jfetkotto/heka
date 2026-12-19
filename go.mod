@@ -11,6 +11,7 @@ require (
 	github.com/clipperhouse/uax29/v2 v2.7.0
 	github.com/odvcencio/gotreesitter v1.0.0-rc.2
 	github.com/pelletier/go-toml/v2 v2.4.3
+	github.com/sourcegraph/jsonrpc2 v0.2.5
 	golang.org/x/sys v0.47.0
 )
 

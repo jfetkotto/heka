@@ -3,18 +3,22 @@ package ui
 import (
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/jfetkotto/heka/internal/config"
 	"github.com/jfetkotto/heka/internal/editor"
+	"github.com/jfetkotto/heka/internal/lsp"
+	"github.com/jfetkotto/heka/internal/syntax"
 )
 
 // settings lets the editor open the config file and read it again.
 type settings struct{ themes *themes }
 
 // options returns what the editor has to know of the settings.
-func (s settings) options(c config.Editor) editor.Options {
+func (s settings) options(c config.Editor, l config.Languages) editor.Options {
 	return editor.Options{
 		RestorePosition: c.RestorePosition,
 		PersistentUndo:  c.PersistentUndo,
@@ -25,28 +29,50 @@ func (s settings) options(c config.Editor) editor.Options {
 			config.BufferlineAlways:   editor.TabsAlways,
 			config.BufferlineMultiple: editor.TabsMultiple,
 		}[c.Bufferline.Show],
+		Servers:  servers(l),
 		Themes:   s.themes,
 		Settings: s,
 	}
 }
 
-// File returns the path of config.toml. If there is none it is made first, for
-// all the settings to be there to see.
-func (s settings) File() (string, error) {
+// servers returns the language servers to use, always in the same order.
+func servers(l config.Languages) []lsp.Server {
+	var out []lsp.Server
+	for _, name := range slices.Sorted(maps.Keys(l.Server)) {
+		s := l.Server[name]
+		if !s.Enable {
+			continue
+		}
+		langs := make([]string, len(s.Languages))
+		for i, lang := range s.Languages {
+			langs[i] = syntax.Lookup(lang).Name // it can be another name of it
+		}
+		out = append(out, lsp.Server{Name: name, Command: s.Command, Languages: langs, Roots: s.Roots, Settings: s.Settings})
+	}
+	return out
+}
+
+// File returns the path of config.toml or languages.toml. If it is not there it
+// is made first, for all the settings to be there to see.
+func (s settings) File(part string) (string, error) {
 	if s.themes.dir == "" {
 		return "", errors.New("there is no place for settings: HOME is not set")
 	}
-	path := filepath.Join(s.themes.dir, "config.toml")
+	path := filepath.Join(s.themes.dir, part+".toml")
 	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-		return config.Setup(s.themes.dir)
+		return config.Setup(s.themes.dir, part+".toml")
 	}
 	return path, nil
 }
 
-// Reload reads config.toml again, and the theme with it. If either has a
+// Reload reads the settings again, and the theme with them. If any has a
 // mistake everything stays as it was.
 func (s settings) Reload() (editor.Options, error) {
 	cfg, err := config.Load(s.themes.dir)
+	if err != nil {
+		return editor.Options{}, err
+	}
+	langs, err := config.LoadLanguages(s.themes.dir)
 	if err != nil {
 		return editor.Options{}, err
 	}
@@ -55,5 +81,5 @@ func (s settings) Reload() (editor.Options, error) {
 		return editor.Options{}, err
 	}
 	*s.themes = *next
-	return s.options(cfg.Editor), nil
+	return s.options(cfg.Editor, langs), nil
 }
