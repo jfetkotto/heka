@@ -89,7 +89,7 @@ Go files parse cleanly: 5.0 / 0.13 for 4,319 lines, 108 / 0.38 for 110,076.
 - Resize, suspend, resume and restore after a panic all work.
 - **Not checked:** real tmux 2.7 over ssh. Do this on a RHEL 8 host before M2 ends.
 
-### M1: Core library, no UI
+### M1: Core library, no UI (done)
 
 - `text` and `edit`: rope, selections (merge, normalise, primary), transactions (apply, invert, compose, map), history.
 - Fuzz the rope against a plain `[]byte`. Property tests: `invert(apply(x)) == x`, and compose equals applying in sequence.
