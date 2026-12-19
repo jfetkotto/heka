@@ -80,6 +80,13 @@ func init() {
 			}
 		}},
 		{"goto_last_line", "Go to the last line", func(e *Editor) { e.gotoLine(lastLine(e.view.doc.text) + 1) }},
+		{"goto_last_position", "Go to where the cursor was when the file was last closed", func(e *Editor) {
+			if d := e.view.doc; d.hasLast {
+				e.setSelection(e.view, edit.Select(0, e.moveTo(d.text, e.view.sel.Primary(), d.last.Primary().Head)))
+			} else {
+				e.fail(errors.New("it is not known where the cursor was last"))
+			}
+		}},
 		{"goto_window_top", "Go to the top of the window", func(e *Editor) { e.gotoWindow(0) }},
 		{"goto_window_centre", "Go to the centre of the window", func(e *Editor) { e.gotoWindow(e.view.height / 2) }},
 		{"goto_window_bottom", "Go to the bottom of the window", func(e *Editor) { e.gotoWindow(e.view.height - 1) }},

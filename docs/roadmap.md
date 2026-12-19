@@ -36,6 +36,7 @@ main.go
 internal/text      rope, graphemes, display width, UTF-16 conversion
 internal/edit      Range, Selection, ChangeSet, Transaction, History
 internal/editor    Document, View, split tree, modes, registers, commands, keymap, macros
+internal/state     what is kept between sessions: position, undo tree, recovery
 internal/syntax    Parser interface, gotreesitter backend, queries, textobjects, indent
 internal/lsp       JSON-RPC client, protocol types in use, server lifecycle
 internal/git       HEAD blob, line diff, hunks, branch, status
@@ -97,15 +98,16 @@ Go files parse cleanly: 5.0 / 0.13 for 4,319 lines, 108 / 0.38 for 110,076.
 ### M2: Usable editor
 
 Done: the terminal layer, files, buffers, modes, motions, registers, undo,
-search, the prompt, line numbers and a plain statusline. Left: the view tree,
-themes, mouse, the recovery file, and the check on tmux 2.7.
+search, the prompt, line numbers, a plain statusline, and what is kept between
+sessions (the position, the undo tree and recovery). Left: the view tree,
+themes, mouse, and the check on tmux 2.7.
 
 - Open, edit, save (atomic write that keeps mode and symlinks; detect changes on disk), several buffers, normal/insert/select modes.
 - Word, line, find-char and paragraph motions; `x`, `%`, `s`, `S`, `C`, `,`, `;`; registers; undo tree (`u`/`U` along a branch, `alt-u`/`alt-U` and `:earlier`/`:later` through every state); `/` search; `:` prompt.
 - View tree that allows splits from the start, even though split commands come in M4.
 - Line numbers, statusline, themes, cursor shapes, mouse, bracketed paste, termcompat.
 - Clipboard: pbcopy/wl-copy/xclip locally, OSC 52 over ssh. Paste over ssh falls back to the internal register, since many terminals refuse OSC 52 reads.
-- Recovery file on panic or SIGHUP, so a dropped ssh session loses nothing.
+- Between sessions (`internal/state`): reopen a file where the cursor last was, undo edits made before it was closed, and recover what was not written after a crash, a kill or SIGHUP, so a dropped ssh session loses nothing. The undo tree is stored with the text it belongs to, so a change made by something else becomes one more step in it.
 - **Exit:** edit commit messages and notes in heka.
 
 ### M3: Syntax and fluent editing

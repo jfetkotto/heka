@@ -21,7 +21,7 @@ func open(t *testing.T, s string) *editor.Editor {
 	if err := os.WriteFile("file", []byte(s), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	ed := editor.New(noClipboard{})
+	ed := editor.New(noClipboard{}, nil, editor.Options{})
 	if err := ed.Open(filepath.Join(".", "file")); err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func BenchmarkKey(b *testing.B) {
 			if err := os.WriteFile("file", []byte(strings.Repeat("\tassign data_o = valid_i ? data_i : '0;\n", 50_000)), 0o644); err != nil {
 				b.Fatal(err)
 			}
-			ed := editor.New(noClipboard{})
+			ed := editor.New(noClipboard{}, nil, editor.Options{})
 			if err := ed.Open("file"); err != nil {
 				b.Fatal(err)
 			}

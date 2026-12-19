@@ -2,18 +2,35 @@
 package ui
 
 import (
+	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
+	"github.com/jfetkotto/heka/internal/config"
 	"github.com/jfetkotto/heka/internal/editor"
+	"github.com/jfetkotto/heka/internal/state"
 	"github.com/jfetkotto/heka/internal/term"
 )
 
-// frameTime is the least time between two frames. Keys that come quicker, as
-// when one is held down, share a frame.
-const frameTime = 8 * time.Millisecond
+const (
+	// frameTime is the least time between two frames. Keys that come quicker,
+	// as when one is held down, share a frame.
+	frameTime = 8 * time.Millisecond
+	// recoveryTime is the most that can be lost if the process is killed.
+	recoveryTime = time.Second
+)
 
 // Run edits the files until the user quits.
 func Run(paths []string) (err error) {
+	cfg, cfgErr := loadConfig()
+	var store *state.Store
+	if dir, err := state.DefaultDir(); err == nil {
+		store = state.Open(dir)
+		defer store.Close()
+	}
+
 	t, err := term.Open()
 	if err != nil {
 		return err
@@ -25,31 +42,79 @@ func Run(paths []string) (err error) {
 		}
 	}()
 
-	ed := editor.New(t.Clipboard())
+	ed := editor.New(t.Clipboard(), store, editor.Options{
+		RestorePosition: cfg.Editor.RestorePosition,
+		PersistentUndo:  cfg.Editor.PersistentUndo,
+	})
+	// Whatever else ends this, a panic included, must not lose changes.
+	defer func() {
+		if ed.Quit() {
+			ed.Close()
+		} else {
+			ed.KeepRecovery()
+		}
+		if store != nil {
+			store.Sync() // before anything that a dead terminal could hold up
+		}
+	}()
+	if err := openAll(ed, paths); err != nil {
+		return err
+	}
+	if cfgErr != nil {
+		ed.Fail(cfgErr)
+	}
+	return loop(t, ed)
+}
+
+func loadConfig() (config.Config, error) {
+	dir, err := config.Dir()
+	if err != nil {
+		return config.Default(), err
+	}
+	return config.Load(dir)
+}
+
+// openAll opens the files and shows the first of them.
+func openAll(ed *editor.Editor, paths []string) error {
+	if len(paths) == 0 {
+		ed.RestoreScratch()
+	}
 	for _, p := range paths {
 		if err := ed.Open(p); err != nil {
 			return err
 		}
 	}
 	if len(paths) > 1 {
-		if err := ed.Open(paths[0]); err != nil {
-			return err
-		}
+		return ed.Open(paths[0])
 	}
+	return nil
+}
+
+func loop(t *term.Terminal, ed *editor.Editor) error {
+	// SIGHUP is what a dropped connection gives.
+	end := make(chan os.Signal, 1)
+	signal.Notify(end, syscall.SIGHUP, syscall.SIGTERM)
+	defer signal.Stop(end)
 
 	var drawn time.Time
-	var due <-chan time.Time // set when there is something to draw later
+	var due, keep <-chan time.Time // set when there is something to do later
 	for {
 		select {
+		case s := <-end:
+			return fmt.Errorf("ended by a signal (%v): changes that were not written can be recovered", s)
 		case ev := <-t.Events():
 			handle(t, ed, ev)
 			if ed.Quit() {
 				return nil
 			}
 			if ed.TakeSuspend() {
+				ed.KeepRecovery()
 				if err := t.Suspend(); err != nil {
 					return err
 				}
+			}
+			if keep == nil && ed.NeedsRecovery() {
+				keep = time.After(recoveryTime)
 			}
 			if wait := frameTime - time.Since(drawn); wait > 0 {
 				if due == nil {
@@ -57,6 +122,9 @@ func Run(paths []string) (err error) {
 				}
 				continue
 			}
+		case <-keep:
+			keep = nil
+			ed.KeepRecovery()
 		case <-due:
 		}
 		due = nil

@@ -1,0 +1,82 @@
+// Package config reads the user's settings.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/pelletier/go-toml/v2"
+)
+
+// Config is what config.toml can have in it.
+type Config struct {
+	Editor Editor `toml:"editor"`
+}
+
+// Editor has the settings of the editor itself.
+type Editor struct {
+	RestorePosition bool `toml:"restore-position"`
+	PersistentUndo  bool `toml:"persistent-undo"`
+}
+
+// Default returns the settings there are without a file.
+func Default() Config {
+	return Config{Editor: Editor{RestorePosition: true, PersistentUndo: true}}
+}
+
+// Dir returns the directory the settings are in.
+func Dir() (string, error) {
+	if dir := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(dir) {
+		return filepath.Join(dir, "heka"), nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	// Not what macOS has for this, but where terminal programs are looked for.
+	return filepath.Join(home, ".config", "heka"), nil
+}
+
+// Load reads config.toml in a directory. The settings can be used also with
+// an error, when they are the defaults: the editor is needed to mend the file.
+func Load(dir string) (Config, error) {
+	path := filepath.Join(dir, "config.toml")
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Default(), nil
+	}
+	if err != nil {
+		return Default(), err
+	}
+	c := Default()
+	if err := decode(data, &c); err != nil {
+		return Default(), fmt.Errorf("config.toml:%w", err)
+	}
+	return c, nil
+}
+
+// decode reads TOML, and takes a key it does not know for a mistake. Errors
+// start with the line.
+func decode(data []byte, v any) error {
+	d := toml.NewDecoder(strings.NewReader(string(data)))
+	d.DisallowUnknownFields()
+	err := d.Decode(v)
+	var unknown *toml.StrictMissingError
+	var bad *toml.DecodeError
+	switch {
+	case errors.As(err, &unknown) && len(unknown.Errors) > 0:
+		e := unknown.Errors[0]
+		line, _ := e.Position()
+		return fmt.Errorf("%d: no such setting: %s", line, strings.Join(e.Key(), "."))
+	case errors.As(err, &bad):
+		line, _ := bad.Position()
+		return fmt.Errorf("%d: %s", line, strings.TrimPrefix(bad.Error(), "toml: "))
+	case err != nil:
+		return fmt.Errorf(" %w", err)
+	}
+	return nil
+}

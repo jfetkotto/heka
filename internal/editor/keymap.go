@@ -53,6 +53,7 @@ var normalKeys = [][2]string{
 	{"g h", "goto_line_start"}, {"g l", "goto_line_end"}, {"g s", "goto_first_nonblank"},
 	{"g t", "goto_window_top"}, {"g c", "goto_window_centre"}, {"g b", "goto_window_bottom"},
 	{"g n", "next_buffer"}, {"g p", "previous_buffer"}, {"g a", "last_accessed_buffer"},
+	{"g '", "goto_last_position"},
 	{"] p", "next_paragraph"}, {"[ p", "previous_paragraph"},
 
 	{"C-d", "half_page_down"}, {"C-u", "half_page_up"},
