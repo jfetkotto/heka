@@ -7,7 +7,7 @@ the only things fetched are grammars, from the projects that make them.
 |---|---|---|
 | Languages: names of files, comments, quotes, indentation | `internal/syntax/languages.toml` | by hand |
 | The nine languages that heka treats specially | `internal/syntax/language.go` | by hand |
-| Queries: highlights, injections, text objects | `internal/syntax/queries/` | by hand |
+| Queries: highlights, injections, text objects, folds | `internal/syntax/queries/` | by hand |
 | Grammars that heka converts: repository, commit, licence | `internal/syntax/sources.toml` | by hand and by `./import` |
 | Their scanners, ported from C | `internal/syntax/scanners/` | by hand |
 | All other grammars | gotreesitter, at the version in `go.mod` | with `go get` |

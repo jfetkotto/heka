@@ -67,6 +67,7 @@ func (p parsed) apply(e *Editor) {
 		s.tree, s.since = p.tree, s.sinceAsked
 	}
 	e.parse(p.doc) // if it has changed meanwhile
+	e.startSyntaxFolds(p.doc)
 }
 
 // structure returns the tree of the text as it is now, or nil. Commands that

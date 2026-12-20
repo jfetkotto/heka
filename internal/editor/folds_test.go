@@ -298,3 +298,59 @@ func TestMarkFold(t *testing.T) {
 	feed(t, e, "zRzM")
 	wantStatus(t, e, "there is nothing to fold here")
 }
+
+func TestSyntaxFolds(t *testing.T) {
+	const in = "package a\n\nfunc f(\n\ta int,\n) {\n\tif a {\n\t\tb()\n\t} else {\n\t\tc()\n\t}\n}\nvar x = y{\n\t1,\n}\n"
+	e := foldTest(t, "a.go", in)
+	e.options.Folding.Syntax = true
+	all := rowsOf(e)
+	feed(t, e, "7Gzc")
+	wantRows(t, e, "package a||func f(|a int,|) {|if a {+1|} else {|c()|}|}|var x = y{|1,|}")
+	feed(t, e, "jzc") // the else
+	wantRows(t, e, "package a||func f(|a int,|) {|if a {+1|} else {+2|}|var x = y{|1,|}")
+	feed(t, e, "zc")
+	wantRows(t, e, "package a||func f(|a int,|) {+6|var x = y{|1,|}")
+	feed(t, e, "zc") // all of the function, as its parameters would hide nothing more
+	wantRows(t, e, "package a||func f(+8|var x = y{|1,|}")
+	wantAt(t, e, "a.go:3:1")
+	feed(t, e, "zc")
+	wantStatus(t, e, "there is nothing to fold here")
+	feed(t, e, "zO")
+	wantRows(t, e, all)
+	feed(t, e, "zM")
+	wantRows(t, e, "package a||func f(+8|var x = y{+2")
+	feed(t, e, "zR")
+	wantRows(t, e, all)
+	e.options.Folding.Syntax = false
+	feed(t, e, "zM")
+	wantStatus(t, e, "there is nothing to fold here")
+}
+
+// What is closed to begin with waits for the parser, and not if one types meanwhile.
+func TestStartFolds(t *testing.T) {
+	const in = "package a\n\n// {{{ x\nvar a = 1\n// }}}\nfunc f() {\n\tg()\n}\n"
+	for _, c := range []struct {
+		start StartClosed
+		keys  string
+		want  string
+	}{
+		{CloseNone, "", "package a||// {{{ x|var a = 1|// }}}|func f() {|g()|}"},
+		{CloseMarkers, "", "package a||// {{{ x+2|func f() {|g()|}"},
+		{CloseAll, "", "package a||// {{{ x+2|func f() {+2"},
+		{CloseAll, "ix<esc>", "xpackage a||// {{{ x+2|func f() {|g()|}"},
+	} {
+		project(t, "a.go="+in)
+		e := newTest(t, "#[|]#")
+		e.options.Folding = allFolds
+		e.options.Folding.Syntax, e.options.Folding.StartClosed = true, c.start
+		e.Resize(40, 20)
+		if err := e.Open("a.go"); err != nil {
+			t.Fatal(err)
+		}
+		feed(t, e, c.keys)
+		d := e.view.doc
+		parsed{doc: d, lang: d.syntax.lang, tree: d.syntax.lang.Parse(d.text, nil, unchanged(d.text.Len()))}.apply(e)
+		e.settle()
+		wantRows(t, e, c.want)
+	}
+}

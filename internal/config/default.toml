@@ -113,11 +113,13 @@ symbol = "■"
 # Folding hides lines that belong together but for the first: z a closes and opens
 # one, z M and z R all. With markers, those are what is between two comments that
 # have these in them, as in // {{{ name and // }}}. z f puts them around the
-# selected lines. start-closed is what is closed in a file that is opened: none,
+# selected lines. syntax folds what the grammar of the language says belongs
+# together, such as functions and blocks. start-closed is what is closed in a file that is opened: none,
 # markers or all.
 [editor.folding]
 markers = true
 marker = ["{{{", "}}}"]
+syntax = true
 start-closed = "markers"
 symbol = "⋯"
 
