@@ -93,7 +93,7 @@ func servers(l config.Languages) []lsp.Server {
 		for i, lang := range s.Languages {
 			langs[i] = syntax.Lookup(lang).Name // it can be another name of it
 		}
-		out = append(out, lsp.Server{Name: name, Command: s.Command, Languages: langs, Roots: s.Roots, Settings: s.Settings})
+		out = append(out, lsp.Server{Name: name, Command: s.Command, Languages: langs, Roots: s.Roots, Settings: s.Settings, Optional: s.Known})
 	}
 	return out
 }

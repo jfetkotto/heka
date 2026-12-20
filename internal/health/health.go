@@ -4,6 +4,7 @@ package health
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -302,8 +303,17 @@ func said(name string, args ...string) (string, error) {
 
 func (r *report) servers(l config.Languages) {
 	r.title("Language servers")
+	others := 0
 	for _, name := range slices.Sorted(maps.Keys(l.Server)) {
-		r.server(name, l.Server[name])
+		s := l.Server[name]
+		if _, err := exec.LookPath(s.Command[0]); s.Known && err != nil {
+			others++
+			continue
+		}
+		r.server(name, s)
+	}
+	if others > 0 {
+		r.say(plain, "", fmt.Sprintf("%d others that heka knows are not installed", others))
 	}
 	for _, name := range slices.Sorted(maps.Keys(l.Language)) {
 		if f := l.Language[name].Formatter; len(f) > 0 {
@@ -320,6 +330,37 @@ func (r *report) server(name string, s config.Server) {
 		return
 	}
 	r.program(name, s.Command[0], about)
+}
+
+// start runs a server to see whether it answers, as a program can be there and not work.
+func (r *report) start(name string, s config.Server, root string) {
+	if _, err := exec.LookPath(s.Command[0]); err != nil {
+		return
+	}
+	const enough = 20 * time.Second
+	ready, exited := make(chan struct{}, 1), make(chan error, 1)
+	began := time.Now()
+	c, err := lsp.Start(lsp.Server{Name: name, Command: s.Command, Settings: s.Settings}, root, new(lsp.Log), lsp.Events{
+		Ready:      func() { ready <- struct{}{} },
+		Exited:     func(err error) { exited <- err },
+		Notified:   func(string, json.RawMessage) {},
+		Asked:      func(_ string, _ json.RawMessage, reply func(any)) { reply(nil) },
+		Registered: func(bool) {},
+	})
+	if err != nil {
+		r.say(bad, "", "it does not start: "+err.Error())
+		return
+	}
+	select {
+	case <-ready:
+		r.say(good, "", fmt.Sprintf("it answers after %s, in %s", time.Since(began).Round(10*time.Millisecond), short(root)))
+	case err := <-exited:
+		r.say(bad, "", fmt.Sprintf("it ends before it answers: %v", err), strings.Join(s.Command, " ")+" may say why")
+		return
+	case <-time.After(enough):
+		r.say(bad, "", fmt.Sprintf("it does not answer in %s", enough))
+	}
+	c.Stop(2 * time.Second)
 }
 
 // program says where one is.
@@ -388,7 +429,7 @@ func (r *report) language(l *syntax.Language, c config.Languages, about string) 
 		found = true
 		r.server(name, s)
 		if s.Enable {
-			fmt.Fprintf(r.w, "    %-14s %s\n", "", r.style("2", "it would work in "+short(lsp.Server{Roots: s.Roots}.Root(file))))
+			r.start(name, s, lsp.Server{Roots: s.Roots}.Root(file))
 		}
 	}
 	if !found {

@@ -79,6 +79,13 @@ func (m serverExited) apply(e *Editor) {
 	if e.servers.running[s.key] != s {
 		return
 	}
+	if !s.ready && s.conf.Optional {
+		// What has the name of it can be something else, such as what rustup puts there for
+		// programs that it could install.
+		s.client = nil
+		e.say("%s does not start: see :lsp-log", s.key.name)
+		return
+	}
 	s.client, s.ready = nil, false
 	now := e.now()
 	s.crashes = append(slices.DeleteFunc(s.crashes, func(t time.Time) bool { return now.Sub(t) > crashTime }), now)
@@ -156,6 +163,7 @@ func (e *Editor) startServer(conf lsp.Server, key serverKey, crashes []time.Time
 	if err != nil {
 		e.servers.log.Add(key.name, "not started: %v", err)
 		switch {
+		case conf.Optional && errors.Is(err, exec.ErrNotFound):
 		case !errors.Is(err, exec.ErrNotFound):
 			e.fail(fmt.Errorf("%s does not start: %w", key.name, err))
 		case !e.servers.missing[conf.Command[0]]:
