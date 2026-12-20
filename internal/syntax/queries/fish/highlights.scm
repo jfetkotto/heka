@@ -1,0 +1,113 @@
+; From Mitos, under the Mozilla Public License 2.0, without comments.
+; Changed: 2 patterns, for nodes that the grammar heka uses does not have.
+[
+  "&&"
+  "||"
+  "|"
+  "&|"
+  "2>|"
+  "&"
+  ".."
+  "!"
+  (direction)
+  (stream_redirect)
+] @operator
+[
+  "not"
+  "and"
+  "or"
+] @keyword.operator
+(if_statement
+  [
+    "if"
+    "end"
+  ] @keyword.control.conditional)
+(switch_statement
+  [
+    "switch"
+    "end"
+  ] @keyword.control.conditional)
+(case_clause
+  "case" @keyword.control.conditional)
+(else_clause
+  "else" @keyword.control.conditional)
+(else_if_clause
+  [
+    "else"
+    "if"
+  ] @keyword.control.conditional)
+(while_statement
+  [
+    "while"
+    "end"
+  ] @keyword.control.repeat)
+(for_statement
+  [
+    "for"
+    "end"
+  ] @keyword.control.repeat)
+(begin_statement
+  [
+    "begin"
+    "end"
+  ] @keyword.control.repeat)
+[
+  "in"
+  (break)
+  (continue)
+] @keyword
+"return" @keyword.control.return
+[
+  "["
+  "]"
+  "{"
+  "}"
+  "("
+  ")"
+] @punctuation.bracket
+"," @punctuation.delimiter
+(command
+  name: (word) @function)
+(command
+  name: (word) @function.builtin
+  (#match? @function.builtin "^test$")
+  argument: (word) @operator
+  (#match? @operator "^(!?=|-[a-zA-Z]+)$"))
+(command
+  name: (word) @punctuation.bracket
+  (#match? @punctuation.bracket "^\\[$")
+  argument: (word) @operator
+  (#match? @operator "^(!?=|-[a-zA-Z]+)$"))
+(command
+  argument: [(word) @variable.parameter])
+(command
+  name: [(word) @function.builtin])
+(function_definition
+  [
+    "function"
+    "end"
+  ] @keyword.function)
+(function_definition
+  name: [
+    (word)
+    (concatenation)
+  ] @function.definition)
+(function_definition
+  option: [
+    (word)
+    (concatenation
+      (word))
+  ] @variable.parameter
+  (#match? @variable.parameter "^-"))
+[
+  (double_quote_string)
+  (single_quote_string)
+] @string
+(escape_sequence) @constant.character.escape
+(variable_name) @variable
+(variable_expansion) @constant
+(integer) @constant.numeric.integer
+(float) @constant.numeric.float
+(comment) @comment
+((word) @constant.builtin.boolean
+  (#match? @constant.builtin.boolean "^(true|false)$"))

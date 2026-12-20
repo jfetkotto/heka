@@ -1,0 +1,655 @@
+The grammars in heka, all as gotreesitter has converted them, and their licences.
+The texts of the licences are in the files next to this one.
+
+ada: MIT
+  https://github.com/briot/tree-sitter-ada at dd5fa4cdb3aba91abc687aa68fb1431396fce6a6
+  Copyright (c) 2023 Emmanuel Briot
+
+agda: MIT
+  https://github.com/tree-sitter/tree-sitter-agda at e8d47a6987effe34d5595baf321d82d3519a8527
+  Copyright (c) 2018 LUA Ting-Gan
+
+astro: MIT
+  https://github.com/virchau13/tree-sitter-astro at 213f6e6973d9b456c6e50e86f19f66877e7ef0ee
+  Copyright (c) 2022 Vir Chaudhury
+
+authzed: MIT
+  https://github.com/mleonidas/tree-sitter-authzed at 83e5c26a8687eb4688fe91d690c735cc3d21ad81
+
+awk: MIT
+  https://github.com/Beaglefoot/tree-sitter-awk at 34bbdc7cce8e803096f47b625979e34c1be38127
+  Copyright (c) 2021 Stanislav Chernov
+
+bash: MIT
+  https://github.com/tree-sitter/tree-sitter-bash at a06c2e4415e9bc0346c6b86d401879ffb44058f7
+  Copyright (c) 2017 Max Brunsfeld
+
+bass: MIT
+  https://github.com/vito/tree-sitter-bass at 28dc7059722be090d04cd751aed915b2fee2f89a
+  Copyright (c) 2022-2023 Alex Suraci <suraci.alex@gmail.com>, Amaan Qureshi <amaanq12@gmail.com>
+
+beancount: MIT
+  https://github.com/polarmutex/tree-sitter-beancount at c8a9780610dbe8ade4888045b1f2caa7a0a9d8aa
+  Copyright (c) 2023 PolarMutex
+
+bibtex: MIT
+  https://github.com/latex-lsp/tree-sitter-bibtex at 8d04ed27b3bc7929f14b7df9236797dab9f3fa66
+  Copyright (c) 2020 Patrick Förster
+
+bicep: MIT
+  https://github.com/amaanq/tree-sitter-bicep at bff59884307c0ab009bd5e81afd9324b46a6c0f9
+  Copyright (c) 2023 Amaan Qureshi <amaanq12@gmail.com>
+
+bitbake: MIT
+  https://github.com/amaanq/tree-sitter-bitbake at a5d04fdb5a69a02b8fa8eb5525a60dfb5309b73b
+  Copyright (c) 2023 Amaan Qureshi <amaanq12@gmail.com>
+
+blade: MIT
+  https://github.com/EmranMR/tree-sitter-blade at b5291d1ba207a8ebb8383b2ecb8a8a6535210a50
+  Copyright (c) 2023 Emran Mashhadi Ramezan
+
+c: MIT
+  https://github.com/tree-sitter/tree-sitter-c at b780e47fc780ddc8da13afa35a3f4ed5c157823d
+  Copyright (c) 2014 Max Brunsfeld
+
+c_sharp: MIT
+  https://github.com/tree-sitter/tree-sitter-c-sharp at 9150f7d56bb47f1a809fa23623f1ba1413e93fa9
+  Copyright (c) 2014-2023 Max Brunsfeld, Damien Guard, Amaan Qureshi, and contributors.
+
+cairo: MIT
+  https://github.com/amaanq/tree-sitter-cairo at 6238f609bea233040fe927858156dee5515a0745
+  Copyright (c) 2023 Amaan Qureshi <amaanq12@gmail.com>, Blaž Hrastnik <blaz@mxxn.io>, Scott Piriou
+
+capnp: MIT
+  https://github.com/amaanq/tree-sitter-capnp at 7b0883c03e5edd34ef7bcf703194204299d7099f
+  Copyright (c) 2023 Amaan Qureshi <amaanq12@gmail.com>
+
+circom: MIT
+  https://github.com/Decurity/tree-sitter-circom at 02150524228b1e6afef96949f2d6b7cc0aaf999e
+  Copyright (c) 2024 Decurity
+
+clojure: CC0-1.0
+  https://github.com/sogaiu/tree-sitter-clojure at e43eff80d17cf34852dcd92ca5e6986d23a7040f
+
+cmake: MIT
+  https://github.com/uyha/tree-sitter-cmake at 58993af75218bc99a1f5a04c832a5937e7c422cb
+  Copyright (c) 2025 Uy Ha
+
+comment: MIT
+  https://github.com/stsewd/tree-sitter-comment at 66272d2b6c73fb61157541b69dd0a7ce7b42a5ad
+  Copyright (c) 2021 Santos Gallegos
+
+commonlisp: MIT
+  https://github.com/theHamsta/tree-sitter-commonlisp at 32323509b3d9fe96607d151c2da2c9009eb13a2f
+  Copyright (c) 2021 Stephan Seitz
+
+cpon: MIT
+  https://github.com/amaanq/tree-sitter-cpon at 594289eadfec719198e560f9d7fd243c4db678d5
+  Copyright (c) 2022 Fanda Vacek <fvacek@elektroline.cz>, Amaan Qureshi <amaanq12@gmail.com>
+
+cpp: MIT
+  https://github.com/tree-sitter/tree-sitter-cpp at c009222808634c1014f82438d4883753516a2c24
+  Copyright (c) 2014 Max Brunsfeld
+
+crystal: MIT
+  https://github.com/keidax/tree-sitter-crystal at 51ad1411de9414b4600227553bb70953c352a627
+  Copyright (c) 2021 Gabriel Holodak
+
+css: MIT
+  https://github.com/tree-sitter/tree-sitter-css at dda5cfc5722c429eaba1c910ca32c2c0c5bb1a3f
+  Copyright (c) 2018 Max Brunsfeld
+
+csv: MIT
+  https://github.com/amaanq/tree-sitter-csv at f6bf6e35eb0b95fbadea4bb39cb9709507fcb181
+  Copyright (c) 2023 Amaan Qureshi <amaanq12@gmail.com>
+
+cue: MIT
+  https://github.com/eonpatapon/tree-sitter-cue at be0f609c73cc2929811a9bce0ed90ca71ea87604
+  Copyright (c) 2018-2021 Jean-Philippe Braun <eon@patapon.info>, Amaan Qureshi <amaanq12@gmail.com>
+
+cylc: MIT
+  https://github.com/elliotfontaine/tree-sitter-cylc at 6d1d81137112299324b526477ce1db989ab58fb8
+  Copyright (c) 2024 Elliot Fontaine <elliot.fontaine@gmail.com>
+
+d: MIT
+  https://github.com/gdamore/tree-sitter-d at 64f27931b4e6fdd75af1102c79bacbca68a8dacc
+
+dart: MIT
+  https://github.com/UserNobody14/tree-sitter-dart at be07cf7118d3dba06236a3f19541685a68209934
+  Copyright (c) 2020-2023 UserNobody14 and others
+
+devicetree: MIT
+  https://github.com/joelspadin/tree-sitter-devicetree at e685f1f6ac1702b046415efb476444167d63e41a
+  Copyright (c) 2020 Joel Spadin
+
+dhall: MIT
+  https://github.com/jbellerb/tree-sitter-dhall at 62013259b26ac210d5de1abf64cf1b047ef88000
+  Copyright (c) 2022 jae beller
+
+diff: MIT
+  https://github.com/the-mikedavis/tree-sitter-diff at 2520c3f934b3179bb540d23e0ef45f75304b5fed
+  Copyright (c) 2021 Michael Davis
+
+djot: MIT
+  https://github.com/treeman/tree-sitter-djot at 74fac1f53c6d52aeac104b6874e5506be6d0cfe6
+  Copyright (c) 2024 Jonas Hietala
+
+dockerfile: MIT
+  https://github.com/camdencheek/tree-sitter-dockerfile at 971acdd908568b4531b0ba28a445bf0bb720aba5
+  Copyright (c) 2021 Camden Cheek
+
+dot: MIT
+  https://github.com/rydesun/tree-sitter-dot at 80327abbba6f47530edeb0df9f11bd5d5c93c14d
+  Copyright (c) 2021 rydesun
+
+dtd: MIT
+  https://github.com/tree-sitter-grammars/tree-sitter-xml at 5000ae8f22d11fbe93939b05c1e37cf21117162d
+  Copyright (c) 2023 ObserverOfTime
+
+earthfile: MIT
+  https://github.com/glehmann/tree-sitter-earthfile at 5baef88717ad0156fd29a8b12d0d8245bb1096a8
+  Copyright (c) 2024 Gaëtan Lehmann
+
+ebnf: MIT
+  https://github.com/RubixDev/ebnf at 8e635b0b723c620774dfb8abf382a7f531894b40
+  Copyright (c) 2022 RubixDev
+
+eex: MIT
+  https://github.com/connorlay/tree-sitter-eex at f742f2fe327463335e8671a87c0b9b396905d1d1
+
+elisp: MIT
+  https://github.com/Wilfred/tree-sitter-elisp at 29b4e49275f4a947ce17c8533bc20a1f97768c70
+  Copyright (c) 2021 Wilfred Hughes
+
+elixir: MIT
+  https://github.com/elixir-lang/tree-sitter-elixir at 4b0c7118760af58a2e7081bbc8396e136f820b37
+  Copyright (c) 2018-2021 Max Brunsfeld (src/, except scanner.cc which tree-sitter-cli generates)
+  Copyright (c) 2021 Anantha Kumaran (test/corpus/ fragments)
+
+elm: MIT
+  https://github.com/elm-tooling/tree-sitter-elm at e1e8fea161a1e66f3997855d316be2a43e4e956f
+  Copyright (c) 2018 Kolja Lampe
+
+embedded_template: MIT
+  https://github.com/tree-sitter/tree-sitter-embedded-template at 3499d85f0a0d937c507a4a65368f2f63772786e1
+  Copyright (c) 2018 Max Brunsfeld
+
+erlang: Apache-2.0
+  https://github.com/WhatsApp/tree-sitter-erlang at 6ba4c762eb3065495e3db85697ffeecdf364ce35
+
+fennel: CC0-1.0
+  https://github.com/alexmozaidze/tree-sitter-fennel at 3f0f6b24d599e92460b969aabc4f4c5a914d15a0
+
+fidl: Apache-2.0
+  https://github.com/google/tree-sitter-fidl at 0a8910f293268e27ff554357c229ba172b0eaed2
+
+fish: Unlicense
+  https://github.com/ram02z/tree-sitter-fish at fa2143f5d66a9eb6c007ba9173525ea7aaafe788
+
+forth: MIT
+  https://github.com/AlexanderBrevig/tree-sitter-forth at 360ef13f8c609ec6d2e80782af69958b84e36cd0
+  Copyright (c) 2023 AlexanderBrevig
+
+fortran: MIT
+  https://github.com/stadelmanma/tree-sitter-fortran at 2880b7aab4fb7cc618de1ef3d4c6d93b2396c031
+
+fsharp: MIT
+  https://github.com/ionide/tree-sitter-fsharp at b576ecf7ced09c0cd74a39618694512dcfc6c110
+  Copyright (c) 2023 Nikolaj Sidorenco
+
+gdscript: MIT
+  https://github.com/PrestonKnopp/tree-sitter-gdscript at 89e66b6bdc002ab976283f277cbb48b780c5d0e9
+  Copyright (c) 2016 Max Brunsfeld
+
+git_config: MIT
+  https://github.com/the-mikedavis/tree-sitter-git-config at 0fbc9f99d5a28865f9de8427fb0672d66f9d83a5
+  Copyright (c) 2022 Michael Davis
+
+git_rebase: MIT
+  https://github.com/the-mikedavis/tree-sitter-git-rebase at bff4b66b44b020d918d67e2828eada1974a966aa
+  Copyright (c) 2021 Michael Davis
+
+gitattributes: MIT
+  https://github.com/tree-sitter-grammars/tree-sitter-gitattributes at 1b7af09d45b579f9f288453b95ad555f1f431645
+  Copyright (c) 2022 ObserverOfTime
+
+gitcommit: WTFPL
+  https://github.com/gbprod/tree-sitter-gitcommit at a716678c0f00645fed1e6f1d0eb221481dbd6f6d
+
+gitignore: MIT
+  https://github.com/shunsambongi/tree-sitter-gitignore at f4685bf11ac466dd278449bcfe5fd014e94aa504
+  Copyright (c) 2022 shunsambongi
+
+gleam: Apache-2.0
+  https://github.com/gleam-lang/tree-sitter-gleam at 6ea757f7eb8d391dbf24dbb9461990757946dd5e
+
+glsl: MIT
+  https://github.com/tree-sitter-grammars/tree-sitter-glsl at 24a6c8ef698e4480fecf8340d771fbcb5de8fbb4
+  Copyright (c) 2014 Max Brunsfield
+  Copyright (c) 2021 Stephan Seitz
+
+gn: MIT
+  https://github.com/tree-sitter-grammars/tree-sitter-gn at bc06955bc1e3c9ff8e9b2b2a55b38b94da923c05
+  Copyright (c) 2023 Amaan Qureshi <amaanq12@gmail.com>
+
+go: MIT
+  https://github.com/tree-sitter/tree-sitter-go at 2346a3ab1bb3857b48b29d779a1ef9799a248cd7
+  Copyright (c) 2014 Max Brunsfeld
+
+godot_resource: MIT
+  https://github.com/PrestonKnopp/tree-sitter-godot-resource at 302c1895f54bf74d53a08572f7b26a6614209adc
+  Copyright (c) 2021 Preston Knopp
+
+gomod: MIT
+  https://github.com/camdencheek/tree-sitter-go-mod at 2e886870578eeba1927a2dc4bd2e2b3f598c5f9a
+  Copyright (c) 2021 Camden Cheek
+
+graphql: MIT
+  https://github.com/bkegley/tree-sitter-graphql at 5e66e961eee421786bdda8495ed1db045e06b5fe
+  Copyright (c) 2021 bkegley
+
+groovy: MIT
+  https://github.com/murtaza64/tree-sitter-groovy at a88865a3301a538e2060af5b401f4f431f71406e
+  Copyright (c) 2024 Murtaza Javaid
+
+hare: MIT
+  https://github.com/tree-sitter-grammars/tree-sitter-hare at eed7ddf6a66b596906aa8ca3d40521b8278adc6f
+  Copyright (c) 2023 Amaan Qureshi <amaanq12@gmail.com>
+
+haskell: MIT
+  https://github.com/tree-sitter/tree-sitter-haskell at 0975ef72fc3c47b530309ca93937d7d143523628
+  Copyright (c) 2014 Max Brunsfeld
+
+haxe: MIT
+  https://github.com/vantreeseba/tree-sitter-haxe at f2a2394d9ca7a6099f78d8b0d178530e7c9a8e26
+  Copyright © `2022` `Benjamin Van Treese`
+
+hcl: Apache-2.0
+  https://github.com/tree-sitter-grammars/tree-sitter-hcl at 64ad62785d442eb4d45df3a1764962dafd5bc98b
+
+heex: MIT
+  https://github.com/phoenixframework/tree-sitter-heex at b5a7cb5f74dc695a9ff5f04919f872ebc7a895e9
+  Copyright (c) 2022 Connor Lay
+
+html: MIT
+  https://github.com/tree-sitter/tree-sitter-html at 73a3947324f6efddf9e17c0ea58d454843590cc0
+  Copyright (c) 2014 Max Brunsfeld
+
+hurl: Apache-2.0
+  https://github.com/pfeiferj/tree-sitter-hurl at 597efbd7ce9a814bb058f48eabd055b1d1e12145
+
+hyprlang: MIT
+  https://github.com/tree-sitter-grammars/tree-sitter-hyprlang at 22723f25f3faf329863d952c9601b492afd971c9
+  Copyright (c) 2024 LIOKA Ranarison Fiderana
+
+ini: Apache-2.0
+  https://github.com/justinmk/tree-sitter-ini at e4018b5176132b4f3c5d6e61cea383f42288d0f5
+
+janet: CC0-1.0
+  https://github.com/sogaiu/tree-sitter-janet-simple at d183186995204314700be3e9e0a48053ea16b350
+
+java: MIT
+  https://github.com/tree-sitter/tree-sitter-java at e10607b45ff745f5f876bfa3e94fbcc6b44bdc11
+  Copyright (c) 2017 Ayman Nadeem
+
+javascript: MIT
+  https://github.com/tree-sitter/tree-sitter-javascript at 58404d8cf191d69f2674a8fd507bd5776f46cb11
+  Copyright (c) 2014 Max Brunsfeld
+
+jinja2: Apache-2.0
+  https://github.com/dbt-labs/tree-sitter-jinja2 at a82ed374f4cb58a1358dd6b26a7157bde1bca3b7
+
+jsdoc: MIT
+  https://github.com/tree-sitter/tree-sitter-jsdoc at 658d18dcdddb75c760363faa4963427a7c6b52db
+  Copyright (c) 2018 Max Brunsfeld <maxbrunsfeld@gmail.com>
+
+json: MIT
+  https://github.com/tree-sitter/tree-sitter-json at 254c42a6476413b776221e03982ac8ae159eeb72
+  Copyright (c) 2014 Max Brunsfeld
+
+json5: MIT
+  https://github.com/Joakker/tree-sitter-json5 at 248b8564567087d7866be76569b182f6dd7e14e9
+  Copyright (c) 2021 Joaquín Andrés León Ulloa
+
+jsonnet: MIT
+  https://github.com/sourcegraph/tree-sitter-jsonnet at ddd075f1939aed8147b7aa67f042eda3fce22790
+  Copyright (c) 2022 Sourcegraph
+
+julia: MIT
+  https://github.com/tree-sitter/tree-sitter-julia at e0f9dcd180fdcfcfa8d79a3531e11d99e79321d3
+  Copyright (c) 2018 Max Brunsfeld, GitHub
+
+just: Apache-2.0
+  https://github.com/IndianBoy42/tree-sitter-just at 60df3d5b3fda2a22fdb3621226cafab50b763663
+
+kconfig: MIT
+  https://github.com/amaanq/tree-sitter-kconfig at 9ac99fe4c0c27a35dc6f757cef534c646e944881
+  Copyright (c) 2023 Amaan Qureshi <amaanq12@gmail.com>
+
+kdl: MIT
+  https://github.com/tree-sitter-grammars/tree-sitter-kdl at b37e3d58e5c5cf8d739b315d6114e02d42e66664
+  Copyright (c) 2023 Amaan Qureshi <amaanq12@gmail.com>, Andrew Hlynskyi <ahlincq@gmail.com>
+
+kotlin: MIT
+  https://github.com/fwcd/tree-sitter-kotlin at 1852ea17b7f60fb3f9d84e0b1555d56b46b39fb1
+  Copyright (c) 2019 fwcd
+
+ledger: MIT
+  https://github.com/cbarrete/tree-sitter-ledger at 96c92d4908a836bf8f661166721c98439f8afb80
+  Copyright (c) 2022 Cédric Barreteau
+
+less: MIT
+  https://github.com/rhino1998/tree-sitter-less at 2bd739e106a3485bca210cf7b6d25ba09fd10dff
+  Copyright (c) 2018 Max Brunsfeld
+
+linkerscript: MIT
+  https://github.com/amaanq/tree-sitter-linkerscript at f99011a3554213b654985a4b0a65b3b032ec4621
+  Copyright (c) 2023 Amaan Qureshi <amaanq12@gmail.com>
+
+llvm: MIT
+  https://github.com/benwilliamgraham/tree-sitter-llvm at 2914786ae6774d4c4e25a230f4afe16aa68fe1c1
+  Copyright (c) 2022 Benjamin Graham
+
+lua: MIT
+  https://github.com/tree-sitter-grammars/tree-sitter-lua at 10fe0054734eec83049514ea2e718b2a56acd0c9
+  Copyright (c) 2021 Munif Tanjim
+
+luau: MIT
+  https://github.com/tree-sitter-grammars/tree-sitter-luau at a8914d6c1fc5131f8e1c13f769fa704c9f5eb02f
+  Copyright (c) 2023 Amaan Qureshi <amaanq12@gmail.com>
+
+make: MIT
+  https://github.com/tree-sitter-grammars/tree-sitter-make at 70613f3d812cbabbd7f38d104d60a409c4008b43
+  Copyright (c) 2021 Alexandre A. Muller
+
+markdown: MIT
+  https://github.com/tree-sitter-grammars/tree-sitter-markdown at a0a00f817d02412bd92c54d316f164d827b57b5c
+  Copyright (c) 2021 Matthias Deiml
+
+markdown_inline: MIT
+  https://github.com/tree-sitter-grammars/tree-sitter-markdown at f969cd3ae3f9fbd4e43205431d0ae286014c05b5
+  Copyright (c) 2021 Matthias Deiml
+
+matlab: MIT
+  https://github.com/acristoffers/tree-sitter-matlab at 574dde565caddf8cf44eec7df3cb89eb96053ed7
+  Copyright (c) 2023 Álan Crístoffer
+
+mermaid: MIT
+  https://github.com/monaqa/tree-sitter-mermaid at 90ae195b31933ceb9d079abfa8a3ad0a36fee4cc
+  Copyright (c) 2022 Mogami Shinichi
+
+meson: MIT
+  https://github.com/tree-sitter-grammars/tree-sitter-meson at c84f3540624b81fc44067030afce2ff78d6ede05
+  Copyright (c) 2023 Decodertalkers
+
+mojo: MIT
+  https://github.com/whistlebee/tree-sitter-mojo at c307dab71a43add26b4715f14e2d6de2a42e6007
+  Copyright (c) 2026
+
+move: Apache-2.0
+  https://github.com/aptos-labs/tree-sitter-move-on-aptos at 12906b341de7cef81cf03d7d91dae51d8a9299e7
+  Copyright © Aptos Foundation
+
+nginx: MIT
+  https://github.com/opa-oz/tree-sitter-nginx at 47ade644d754cce57974aac44d2c9450e823d4f4
+  Copyright (c) 2024 Vladimir Levin
+
+nickel: MIT
+  https://github.com/nickel-lang/tree-sitter-nickel at b5b6cc3bc7b9ea19f78fed264190685419cd17a8
+  Copyright (c) Modus Create LLC and its affiliates
+
+nim: MPL-2.0
+  https://github.com/alaviss/tree-sitter-nim at 9b4ede21a6ca866d29263f6b66c070961bc622b4
+  Copyright (c) 2022-2023 Leorize <leorize+oss@disroot.org>
+
+nix: MIT
+  https://github.com/nix-community/tree-sitter-nix at 17f290c8b5104d9aba8a1ba7383a2ca83c3d14c4
+  Copyright (c) 2019 Charles Strahan
+
+nushell: MIT
+  https://github.com/nushell/tree-sitter-nu at bb3f533e5792260291945e1f329e1f0a779def6e
+  Copyright (c) 2019 - 2022 The Nushell Project Developers
+
+ocaml: MIT
+  https://github.com/tree-sitter/tree-sitter-ocaml at 3b2e14e0697d405c9aa0beddfa09b71f45abc504
+  Copyright (c) 2020 Max Brunsfeld and Pieter Goetschalckx
+
+odin: MIT
+  https://github.com/tree-sitter-grammars/tree-sitter-odin at d2ca8efb4487e156a60d5bd6db2598b872629403
+  Copyright (c) 2023 Amaan Qureshi <amaanq12@gmail.com>
+
+org: MIT
+  https://github.com/emiasims/tree-sitter-org at 64cfbc213f5a83da17632c95382a5a0a2f3357c1
+  Copyright (c) 2021-2022 Emilia Simmons
+
+pascal: MIT
+  https://github.com/Isopod/tree-sitter-pascal at 042119eca2e18a60e56317fb06ee3ba5c32cb447
+  Copyright (c) 2018 Benjamin Gray
+
+pem: MIT
+  https://github.com/ObserverOfTime/tree-sitter-pem at e525b177a229b1154fd81bc0691f943028d9e685
+  Copyright (c) 2022 ObserverOfTime
+
+perl: MIT
+  https://github.com/tree-sitter-perl/tree-sitter-perl at 8917c6e94b30f30670f008979309e2cbfc54400f
+  Copyright 2025 Avishai "Veesh" Goldman
+
+php: MIT
+  https://github.com/tree-sitter/tree-sitter-php at 3fda2fb9577166c6399834917f9844f30370beea
+  Copyright (c) 2017 Josh Vera, GitHub
+  Copyright (c) 2019 Max Brunsfeld, Amaan Qureshi, Christian Frøystad, Caleb White
+
+pkl: Apache-2.0
+  https://github.com/apple/tree-sitter-pkl at a02fc36f6001a22e7fdf35eaabbadb7b39c74ba5
+  Copyright © 2024 Apple Inc. and the Pkl project authors
+
+powershell: MIT
+  https://github.com/airbus-cert/tree-sitter-powershell at b03e6b0e39692037a98e37a26f0a969b2c46fbc1
+  Copyright (c) 2023 Airbus CERT
+
+prisma: MIT
+  https://github.com/victorhqc/tree-sitter-prisma at 3556b2c1f20ec9ac91e92d32c43d9d2a0ca3cc49
+  Copyright © 2022 Victor Quiroz
+
+prolog: ISC
+  https://github.com/Rukiza/tree-sitter-prolog at c246cf2bf36590a3cb4de380205376d3c46208e8
+  Copyright (c) 2021 Shane Brewer
+
+properties: MIT
+  https://github.com/tree-sitter-grammars/tree-sitter-properties at 6310671b24d4e04b803577b1c675d765cbd5773b
+  Copyright (c) 2023 ObserverOfTime
+
+proto: MIT
+  https://github.com/treywood/tree-sitter-proto at e9f6b43f6844bd2189b50a422d4e2094313f6aa3
+  Copyright (c) 2021 Mitchell Hashimoto
+
+pug: MIT
+  https://github.com/zealot128/tree-sitter-pug at 13e9195370172c86a8b88184cc358b23b677cc46
+  Copyright (c) 2021 Florian Proksch
+
+puppet: MIT
+  https://github.com/tree-sitter-grammars/tree-sitter-puppet at 15f192929b7d317f5914de2b4accd37b349182a6
+  Copyright (c) 2023 Amaan Qureshi <amaanq12@gmail.com>
+
+purescript: MIT
+  https://github.com/postsolar/tree-sitter-purescript at f541f95ffd6852fbbe88636317c613285bc105af
+  Copyright (c) 2014 Max Brunsfeld
+  Copyright (c) 2023 Maskhjarna, postsolar
+
+python: MIT
+  https://github.com/tree-sitter/tree-sitter-python at 26855eabccb19c6abf499fbc5b8dc7cc9ab8bc64
+  Copyright (c) 2016 Max Brunsfeld
+
+ql: MIT
+  https://github.com/tree-sitter/tree-sitter-ql at 1fd627a4e8bff8c24c11987474bd33112bead857
+  Copyright (c) 2019-2024 GitHub, Inc.
+
+r: MIT
+  https://github.com/r-lib/tree-sitter-r at 58a22794466c0fc15b0d3b40531db751593721e8
+  Copyright (c) 2025 tree-sitter-r authors
+
+regex: MIT
+  https://github.com/tree-sitter/tree-sitter-regex at b2ac15e27fce703d2f37a79ccd94a5c0cbe9720b
+  Copyright (c) 2014 Max Brunsfeld
+
+rego: MIT
+  https://github.com/FallenAngel97/tree-sitter-rego at ddd39af81fe8b0288102a7cb97959dfce723e0f3
+  Copyright (c) 2022 Oleksii Demennikov
+
+requirements: MIT
+  https://github.com/tree-sitter-grammars/tree-sitter-requirements at caeb2ba854dea55931f76034978de1fd79362939
+  Copyright (c) 2022 ObserverOfTime
+
+rescript: MIT
+  https://github.com/rescript-lang/tree-sitter-rescript at 43c2f1f35024918d415dc933d4cc534d6419fedf
+  Copyright (c) 2021 Victor Nakoryakov
+
+robot: ISC
+  https://github.com/Hubro/tree-sitter-robot at 278958ff2fc44732833f717ee864c9fe4dae6e11
+  Copyright (c) 2022 Tomas Sandven
+
+ron: Apache-2.0 OR MIT
+  https://github.com/amaanq/tree-sitter-ron at 78938553b93075e638035f624973083451b29055
+  Copyright (c) 2023 Amaan Qureshi <amaanq12@gmail.com>, Marius Cobzarenco <marius@reinfer.io>
+
+rst: MIT
+  https://github.com/stsewd/tree-sitter-rst at 4e562e1598b95b93db4f3f64fe40ddefbc677a15
+  Copyright (c) 2020 Santos Gallegos
+
+ruby: MIT
+  https://github.com/tree-sitter/tree-sitter-ruby at ad907a69da0c8a4f7a943a7fe012712208da6dee
+  Copyright (c) 2016 Rob Rix
+
+rust: MIT
+  https://github.com/tree-sitter/tree-sitter-rust at 77a3747266f4d621d0757825e6b11edcbf991ca5
+  Copyright (c) 2017 Maxim Sokolov
+
+scala: MIT
+  https://github.com/tree-sitter/tree-sitter-scala at db390f312a54b04b13790e1767bfac32665c17ac
+  Copyright (c) 2018 Max Brunsfeld and GitHub
+
+scheme: MIT
+  https://github.com/6cdh/tree-sitter-scheme at b5c701148501fa056302827442b5b4956f1edc03
+  Copyright (c) 2022 6cdh
+
+scss: MIT
+  https://github.com/tree-sitter-grammars/tree-sitter-scss at 2ef6d42e3ad7a8208900f9346f4529806ae0f9f9
+  Copyright (c) 2024 Amaan Qureshi <amaanq12@gmail.com>
+
+smithy: MIT
+  https://github.com/indoorvivants/tree-sitter-smithy at ec4fe14586f2b0a1bc65d6db17f8d8acd8a90433
+  Copyright (c) 2022 Anton Sviridov and contributors
+
+solidity: MIT
+  https://github.com/JoranHonig/tree-sitter-solidity at 048fe686cb1fde267243739b8bdbec8fc3a55272
+  Copyright (c) 2020 Joran Honig
+
+sql: MIT
+  https://github.com/m-novikov/tree-sitter-sql at 587f30d184b058450be2a2330878210c5f33b3f9
+  Copyright (c) 2021 Maksim Novikov
+
+ssh_config: MIT
+  https://github.com/tree-sitter-grammars/tree-sitter-ssh-config at 71d2693deadaca8cdc09e38ba41d2f6042da1616
+  Copyright (c) 2023 ObserverOfTime
+
+svelte: MIT
+  https://github.com/tree-sitter-grammars/tree-sitter-svelte at ae5199db47757f785e43a14b332118a5474de1a2
+  Copyright (c) 2024 Amaan Qureshi <amaanq12@gmail.com>
+
+swift: MIT
+  https://github.com/alex-pinkus/tree-sitter-swift at 171fa3bc343233fe07f5e17205aaada33d778825
+  Copyright (c) 2021 alex-pinkus
+
+tablegen: MIT
+  https://github.com/amaanq/tree-sitter-tablegen at b1170880c61355aaf38fc06f4af7d3c55abdabc4
+  Copyright (c) 2023 Sebastian Neubauer <flakebi@t-online.de>, Amaan Qureshi <amaanq12@gmail.com>
+
+tcl: MIT
+  https://github.com/tree-sitter-grammars/tree-sitter-tcl at 8f11ac7206a54ed11210491cee1e0657e2962c47
+  Copyright (c) 2022 Lewis Russell
+
+teal: MIT
+  https://github.com/euclidianAce/tree-sitter-teal at 05d276e737055e6f77a21335b7573c9d3c091e2f
+  Copyright (c) 2024 The tree-sitter-teal maintainers
+
+templ: MIT
+  https://github.com/vrischmann/tree-sitter-templ at 1c6db04effbcd7773c826bded9783cbc3061bd55
+  Copyright (c) 2023 Vincent Rischmann <vincent@rischmann.fr>
+
+textproto: ISC
+  https://github.com/PorterAtGoogle/tree-sitter-textproto at 568471b80fd8793d37ed01865d8c2208a9fefd1b
+  Copyright 2024 Porter Matteo Haet
+
+thrift: MIT
+  https://github.com/duskmoon314/tree-sitter-thrift at 68fd0d80943a828d9e6f49c58a74be1e9ca142cf
+  Copyright (c) 2023 Amaan Qureshi <amaanq12@gmail.com>, Campbell He <kp.campbell.he@duskmoon314.com>
+
+tlaplus: MIT
+  https://github.com/tlaplus-community/tree-sitter-tlaplus at add40814fda369f6efd989977b2c498aaddde984
+  Copyright 2020 Andrew Helwer
+
+todotxt: MIT
+  https://github.com/arnarg/tree-sitter-todotxt at 3937c5cd105ec4127448651a21aef45f52d19609
+  Copyright (c) 2022 Arnar
+
+toml: MIT
+  https://github.com/tree-sitter/tree-sitter-toml at 342d9be207c2dba869b9967124c679b5e6fd0ebe
+  Copyright (c) Ika <ikatyang@gmail.com> (https://github.com/ikatyang)
+
+tsx: MIT
+  https://github.com/tree-sitter/tree-sitter-typescript at 75b3874edb2dc714fb1fd77a32013d0f8699989f
+  Copyright (c) 2017 Max Brunsfeld
+
+twig: WTFPL
+  https://github.com/gbprod/tree-sitter-twig at 7195ee573ab5c3b3bb0e91b042e6f83ac1b11104
+
+typescript: MIT
+  https://github.com/tree-sitter/tree-sitter-typescript at 75b3874edb2dc714fb1fd77a32013d0f8699989f
+  Copyright (c) 2017 Max Brunsfeld
+
+typst: MIT
+  https://github.com/uben0/tree-sitter-typst at 46cf4ded12ee974a70bf8457263b67ad7ee0379d
+  Copyright (c) 2023 Gerbais-Nief Eddie
+
+uxntal: MIT
+  https://github.com/amaanq/tree-sitter-uxntal at ad9b638b914095320de85d59c49ab271603af048
+  Copyright (c) 2023 Amaan Qureshi <amaanq12@gmail.com>
+
+v: MIT
+  https://github.com/vlang/v-analyzer at 9cf6a37689f06b17d170dec644ace81eb8eab280
+  Copyright (c) 2023 V Open Source Community Association (VOSCA)
+
+vhdl: MIT
+  https://github.com/jpt13653903/tree-sitter-vhdl at a09b8dc58b59abf959e798849f12bc473b07bbb2
+  Copyright (c) 2024 John-Philip Taylor
+
+vue: MIT
+  https://github.com/tree-sitter-grammars/tree-sitter-vue at ce8011a414fdf8091f4e4071752efc376f4afb08
+  Copyright (c) 2024 Amaan Qureshi <amaanq12@gmail.com>
+
+wat: Apache-2.0 WITH LLVM-exception
+  https://github.com/wasm-lsp/tree-sitter-wasm at 2ca28a9f9d709847bf7a3de0942a84e912f59088
+
+wgsl: MIT
+  https://github.com/szebniok/tree-sitter-wgsl at 40259f3c77ea856841a4e0c4c807705f3e4a2b65
+  Copyright (c) 2021 Konrad Bochnia
+
+xml: MIT
+  https://github.com/tree-sitter-grammars/tree-sitter-xml at 5000ae8f22d11fbe93939b05c1e37cf21117162d
+  Copyright (c) 2023 ObserverOfTime
+
+yaml: MIT
+  https://github.com/tree-sitter-grammars/tree-sitter-yaml at a1c4812a73ec5e089de8e441fdea3a921e8d5079
+  Copyright (c) 2024 tree-sitter-grammars contributors
+  Copyright (c) 2019-2021 Ika
+
+yuck: MIT
+  https://github.com/Philipp-M/tree-sitter-yuck at e877f6ade4b77d5ef8787075141053631ba12318
+  Copyright (c) 2023 Philipp Mildenberger, Amaan Qureshi <amaanq12@gmail.com>
+
+zig: MIT
+  https://github.com/tree-sitter-grammars/tree-sitter-zig at 6479aa13f32f701c383083d8b28360ebd682fb7d
+  Copyright (c) 2024 Amaan Qureshi <amaanq12@gmail.com>
+
+lean: MIT
+  a part of gotreesitter, see gotreesitter.txt

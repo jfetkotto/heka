@@ -143,61 +143,66 @@ func paint(t *Tree, from, to int) []string {
 }
 
 // Parsing after an edit has to give what parsing afresh gives.
-func TestIncremental(t *testing.T) {
+func TestIncremental(t *testing.T) { testIncremental(t, samples) }
+
+func testIncremental(t *testing.T, samples map[string]string) {
 	inserts := []string{"x", "(", ")", "{", "}", "\"", "\n", " ", "// ", "# ", "漢", "if ", "*", "`"}
 	for lang, src := range samples {
-		l := Lookup(lang)
-		r := rand.New(rand.NewPCG(1, 2))
-		src = strings.Repeat(src, 3)
-		now := text.New(src)
-		tree := l.Parse(now, nil, edit.ChangeSet{})
-		bad, edits := 0, 100
-		if !l.reuses {
-			edits = 5 // each is a fresh parse anyway
-		}
-		for range edits {
-			var changes []edit.Change
-			at := 0
-			for range 1 + r.IntN(2) {
-				if at = now.NextGrapheme(at + r.IntN(now.Len()-at+1)); at >= now.Len() {
-					break
+		t.Run(lang, func(t *testing.T) {
+			t.Parallel()
+			l := Lookup(lang)
+			r := rand.New(rand.NewPCG(1, 2))
+			src = strings.Repeat(src, 3)
+			now := text.New(src)
+			tree := l.Parse(now, nil, edit.ChangeSet{})
+			bad, edits := 0, 100
+			if !l.reuses {
+				edits = 5 // each is a fresh parse anyway
+			}
+			for range edits {
+				var changes []edit.Change
+				at := 0
+				for range 1 + r.IntN(2) {
+					if at = now.NextGrapheme(at + r.IntN(now.Len()-at+1)); at >= now.Len() {
+						break
+					}
+					to := at
+					if r.IntN(3) == 0 {
+						to = now.NextGrapheme(at)
+					}
+					changes = append(changes, edit.Change{From: at, To: to, Text: inserts[r.IntN(len(inserts))]})
+					at = to
 				}
-				to := at
-				if r.IntN(3) == 0 {
-					to = now.NextGrapheme(at)
+				c, err := edit.NewChangeSet(now.Len(), changes...)
+				if err != nil {
+					t.Fatal(err)
 				}
-				changes = append(changes, edit.Change{From: at, To: to, Text: inserts[r.IntN(len(inserts))]})
-				at = to
+				before := paint(tree, 0, now.Len())
+				next := c.Apply(now)
+				got := l.Parse(next, tree, c)
+				want := l.Parse(next, nil, edit.ChangeSet{})
+				if (got == nil) != (want == nil) {
+					t.Fatalf("%s: one parses and the other does not", lang)
+				}
+				if got == nil {
+					continue
+				}
+				if !slices.Equal(paint(got, 0, next.Len()), paint(want, 0, next.Len())) {
+					bad++
+				}
+				if !slices.Equal(before, paint(tree, 0, now.Len())) {
+					t.Fatalf("%s: parsing changed the old tree", lang)
+				}
+				if r.IntN(10) == 0 { // and start again, or it is all errors
+					now, tree = text.New(src), l.Parse(text.New(src), nil, edit.ChangeSet{})
+				} else {
+					now, tree = next, got
+				}
 			}
-			c, err := edit.NewChangeSet(now.Len(), changes...)
-			if err != nil {
-				t.Fatal(err)
+			if bad > 0 {
+				t.Errorf("%s: %d of %d edits give something else than a fresh parse", lang, bad, edits)
 			}
-			before := paint(tree, 0, now.Len())
-			next := c.Apply(now)
-			got := l.Parse(next, tree, c)
-			want := l.Parse(next, nil, edit.ChangeSet{})
-			if (got == nil) != (want == nil) {
-				t.Fatalf("%s: one parses and the other does not", lang)
-			}
-			if got == nil {
-				continue
-			}
-			if !slices.Equal(paint(got, 0, next.Len()), paint(want, 0, next.Len())) {
-				bad++
-			}
-			if !slices.Equal(before, paint(tree, 0, now.Len())) {
-				t.Fatalf("%s: parsing changed the old tree", lang)
-			}
-			if r.IntN(10) == 0 { // and start again, or it is all errors
-				now, tree = text.New(src), l.Parse(text.New(src), nil, edit.ChangeSet{})
-			} else {
-				now, tree = next, got
-			}
-		}
-		if bad > 0 {
-			t.Errorf("%s: %d of %d edits give something else than a fresh parse", lang, bad, edits)
-		}
+		})
 	}
 }
 
@@ -205,7 +210,9 @@ func TestDetect(t *testing.T) {
 	for _, c := range [][3]string{
 		{"/a/b.go", "", "go"}, {"x.svh", "", "systemverilog"}, {"x.v", "", "systemverilog"}, {"README.md", "", "markdown"},
 		{"run", "#!/bin/sh -e", "bash"}, {"run", "#!/usr/bin/env bash", "bash"}, {"run", "#!/usr/bin/env -S bash -e", "bash"},
-		{"run", "#!/usr/bin/tclsh8.6", "tcl"}, {"run", "#!/usr/bin/python3", ""}, {"run", "#!", ""}, {"", "", ""}, {".bashrc", "", "bash"},
+		{"run", "#!/usr/bin/tclsh8.6", "tcl"}, {"run", "#!/usr/bin/python3", "python"}, {"run", "#!/usr/bin/nothing", ""}, {"run", "#!", ""}, {"", "", ""}, {".bashrc", "", "bash"},
+		{"/a/Makefile", "", "make"}, {"/a/CMakeLists.txt", "", "cmake"}, {"a.txt", "", ""}, {"/a/.git/config", "", "git-config"}, {"/a/config", "", ""},
+		{"Dockerfile", "", "dockerfile"}, {"docker-compose.yml", "", "yaml"}, {"a.py", "", "python"}, {"a.rs", "", "rust"}, {"a.c", "", "c"}, {"a.tsx", "", "tsx"},
 	} {
 		got := ""
 		if l := Detect(c[0], c[1]); l != nil {

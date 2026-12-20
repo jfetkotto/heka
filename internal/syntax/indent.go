@@ -1,6 +1,7 @@
 package syntax
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"unicode"
@@ -32,6 +33,8 @@ type layout struct {
 	cases bool
 	// colons is set if a line that ends with a colon does.
 	colons bool
+	// keys is set if a word with a colon after it is only a name, as in do: x.
+	keys bool
 }
 
 var layouts = map[string]*layout{
@@ -55,9 +58,20 @@ var layouts = map[string]*layout{
 	"markdown": {pairs: "\"`", blockComment: [2]string{"<!--", "-->"}},
 }
 
+// wordLayouts are the languages of those imported where more than brackets says
+// how to indent. Only words that mean nothing else are here: one that also ends
+// other things, or stands after a condition, would do more harm than good.
+var wordLayouts = map[string]*layout{
+	"python": {colons: true}, "starlark": {colons: true}, "mojo": {colons: true}, "gdscript": {colons: true}, "nim": {colons: true},
+	"lua":    {opens: strings.Fields("then do function else repeat"), closes: strings.Fields("end else elseif until")},
+	"luau":   {opens: strings.Fields("then do function else repeat"), closes: strings.Fields("end else elseif until")},
+	"elixir": {opens: strings.Fields("do fn else rescue catch after"), closes: strings.Fields("end else rescue catch after"), keys: true},
+	"make":   {colons: true},
+}
+
 // Comment returns what goes before and after a line to make it a comment.
 func (l *Language) Comment() (before, after string) {
-	y := layouts[l.Name]
+	y := l.layout
 	if y == nil {
 		return "", ""
 	}
@@ -70,18 +84,12 @@ func (l *Language) Comment() (before, after string) {
 // Level returns a level of indentation as most code in the language has it,
 // for files that have none yet.
 func (l *Language) Level() string {
-	switch l.Name {
-	case "go":
-		return "\t"
-	case "tcl":
-		return "    "
-	}
-	return "  "
+	return cmp.Or(l.level, "  ")
 }
 
 // Quotes returns the quotes that text is put between.
 func (l *Language) Quotes() string {
-	y := layouts[l.Name]
+	y := l.layout
 	if y == nil {
 		return ""
 	}
@@ -102,7 +110,13 @@ func wordRune(c rune) bool {
 }
 
 // scan finds the brackets in a line, leaving out those in text and comments.
-func (y *layout) scan(s string) (out []bracket) {
+func (y *layout) scan(s string) []bracket {
+	out, _ := y.read(s)
+	return out
+}
+
+// read also returns where a comment starts that goes on to the end of the line.
+func (y *layout) read(s string) (out []bracket, end int) {
 	blocked := false // by a word in unless
 	last := ""       // the word before
 	command := true  // whether a command can start here
@@ -112,11 +126,11 @@ func (y *layout) scan(s string) (out []bracket) {
 		rest := s[i:]
 		switch {
 		case y.comment != "" && strings.HasPrefix(rest, y.comment) && (y.comment != "#" || before == 0 || unicode.IsSpace(before)):
-			return out
+			return out, i
 		case y.blockComment[0] != "" && strings.HasPrefix(rest, y.blockComment[0]):
 			end := strings.Index(rest, y.blockComment[1])
 			if end < 0 {
-				return out
+				return out, i
 			}
 			size = end + len(y.blockComment[1])
 		case strings.ContainsRune(y.quotes, c):
@@ -138,6 +152,9 @@ func (y *layout) scan(s string) (out []bracket) {
 				break
 			}
 			blocked = blocked || slices.Contains(y.unless, w)
+			if y.keys && strings.HasPrefix(rest[size:], ":") {
+				break
+			}
 			opens := slices.Contains(y.opens, w) && (!blocked || slices.Contains(y.always, w)) &&
 				(w != "interface" || last != "virtual")
 			closes := slices.Contains(y.closes, w)
@@ -161,7 +178,7 @@ func (y *layout) scan(s string) (out []bracket) {
 		before = c
 		i += size
 	}
-	return out
+	return out, len(s)
 }
 
 // split matches the brackets of a line with each other, and returns those
@@ -226,12 +243,13 @@ func (y *layout) base(t text.Rope, line int, s string) (ws string, open bool) {
 func (l *Language) Indent(t text.Rope, at int, level string) string {
 	line := t.Line(at)
 	s := t.Text(t.LineStart(line), at)
-	y := layouts[l.Name]
+	y := l.layout
 	if y == nil || strings.TrimSpace(s) == "" {
 		return space(s)
 	}
 	ws, open := y.base(t, line, s)
-	body := strings.TrimSpace(s)
+	_, end := y.read(s)
+	body := strings.TrimSpace(s[:end])
 	if y.colons {
 		// What is in a list item lines up with its text.
 		for strings.HasPrefix(body, "- ") {
@@ -258,7 +276,7 @@ func (l *Language) Indent(t text.Rope, at int, level string) string {
 func (l *Language) Closes(t text.Rope, at int, word bool) (string, bool) {
 	line := t.Line(at)
 	s := t.Text(t.LineStart(line), at)
-	y := layouts[l.Name]
+	y := l.layout
 	if y == nil {
 		return "", false
 	}
@@ -287,7 +305,7 @@ func (l *Language) Closes(t text.Rope, at int, word bool) (string, bool) {
 
 // StartsClosing reports whether a line starts with what closes an earlier one.
 func (l *Language) StartsClosing(t text.Rope, line int) bool {
-	y := layouts[l.Name]
+	y := l.layout
 	if y == nil {
 		return false
 	}

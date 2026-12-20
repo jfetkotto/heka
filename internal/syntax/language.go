@@ -3,9 +3,11 @@
 package syntax
 
 import (
+	"cmp"
 	"embed"
 	"fmt"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -25,8 +27,12 @@ import (
 type Language struct {
 	Name string
 
+	id      string   // what language servers call it, if not by its name
 	names   []string // other names, as in Markdown code blocks
-	files   []string // patterns for the names of files, without directory
+	pattern string   // matches such names, or ""
+	files   []string // patterns for the names of files, some with the directory
+	level   string   // of indentation, or "" for two spaces
+	layout  *layout  // or nil if there is nothing to know
 	shebang string   // what starts the names of its interpreters
 	load    func() (*ts.Language, error)
 	// reuses is set if an edit is parsed quickly because what did not change
@@ -56,8 +62,9 @@ func packaged(f func() *ts.Language) func() (*ts.Language, error) {
 	return func() (*ts.Language, error) { return f(), nil }
 }
 
-var languages = []*Language{
-	{Name: "go", names: []string{"golang"}, files: []string{"*.go"}, load: packaged(golang.Language), reuses: true},
+// byHand are the languages that are more than imported.
+var byHand = []*Language{
+	{Name: "go", level: "\t", names: []string{"golang"}, files: []string{"*.go"}, load: packaged(golang.Language), reuses: true},
 	{Name: "systemverilog", names: []string{"sv", "verilog"}, files: []string{"*.sv", "*.svh", "*.v", "*.vh", "*.svi", "*.sva", "*.vp", "*.svp"},
 		load: func() (*ts.Language, error) { return ts.LoadLanguage(systemVerilogTables) }},
 	{Name: "toml", files: []string{"*.toml", "Cargo.lock"}, load: packaged(toml.Language), reuses: true},
@@ -65,32 +72,72 @@ var languages = []*Language{
 	{Name: "markdown", names: []string{"md"}, files: []string{"*.md", "*.markdown"}, load: packaged(markdown.Language), reuses: true},
 	{Name: "markdown.inline", load: packaged(markdown_inline.Language), reuses: true},
 	{Name: "json", names: []string{"jsonc"}, files: []string{"*.json", "*.jsonc", "*.hjson", "flake.lock"}, load: packaged(json.Language), reuses: true},
-	{Name: "tcl", files: []string{"*.tcl", "*.sdc", "*.xdc", "*.upf", "*.do", "*.tm"}, shebang: "tclsh", load: packaged(tcl.Language), reuses: true},
+	{Name: "tcl", level: "    ", files: []string{"*.tcl", "*.sdc", "*.xdc", "*.upf", "*.do", "*.tm"}, shebang: "tclsh", load: packaged(tcl.Language), reuses: true},
 	{Name: "bash", names: []string{"sh", "shell", "zsh"}, files: []string{"*.sh", "*.bash", "*.zsh", "*.ksh", ".bashrc", ".bash_*", ".profile", ".zshrc", ".zshenv", ".envrc", "PKGBUILD"},
+		id:      "shellscript",
 		shebang: "sh bash dash ksh zsh", load: packaged(bash.Language), reuses: true},
 }
+
+// languages are all that there are, those by hand first: what two claim is theirs.
+var languages = func() []*Language {
+	for _, l := range byHand {
+		l.layout = layouts[l.Name]
+		l.files = append(l.files, moreFiles[l.Name]...)
+	}
+	for _, l := range imported {
+		if w := wordLayouts[l.Name]; w != nil {
+			l.layout.opens, l.layout.closes, l.layout.colons, l.layout.keys = w.opens, w.closes, w.colons, w.keys
+		}
+	}
+	return slices.Concat(byHand, imported)
+}()
 
 // Lookup returns the language with a name, or nil.
 func Lookup(name string) *Language {
 	name = strings.ToLower(name)
+	if name == "" {
+		return nil
+	}
 	for _, l := range languages {
-		if l.Name == name || slices.Contains(l.names, name) {
+		if l.Name == name || l.id == name || slices.Contains(l.names, name) {
+			return l
+		}
+	}
+	for _, l := range languages {
+		if l.pattern == "" {
+			continue
+		}
+		if ok, err := regexp.MatchString("^(?:"+l.pattern+")$", name); ok && err == nil {
 			return l
 		}
 	}
 	return nil
 }
 
+// ID returns the name that language servers have for the language.
+func (l *Language) ID() string { return cmp.Or(l.id, l.Name) }
+
 // Detect returns the language of a file by its name, or else by its first
 // line, or nil.
 func Detect(file, firstLine string) *Language {
-	base := path.Base(file)
+	// What names the file itself says more than what only says how it ends.
+	var byEnding *Language
 	for _, l := range languages {
 		for _, p := range l.files {
-			if ok, _ := path.Match(p, base); ok {
-				return l
+			ending := strings.HasPrefix(p, "*.") && !strings.ContainsRune(p, '/')
+			if ending && byEnding != nil {
+				continue
+			}
+			if ok, _ := path.Match(p, lastOf(file, strings.Count(p, "/"))); ok {
+				if !ending {
+					return l
+				}
+				byEnding = l
 			}
 		}
+	}
+	if byEnding != nil {
+		return byEnding
 	}
 	line, ok := strings.CutPrefix(firstLine, "#!")
 	if !ok {
@@ -110,6 +157,19 @@ func Detect(file, firstLine string) *Language {
 		}
 	}
 	return nil
+}
+
+// lastOf returns the end of a path: the name, with so many directories before it.
+func lastOf(file string, dirs int) string {
+	for i := len(file) - 1; i >= 0; i-- {
+		if file[i] == '/' {
+			if dirs == 0 {
+				return file[i+1:]
+			}
+			dirs--
+		}
+	}
+	return file
 }
 
 // get loads the grammar the first time, which takes up to a tenth of a second.
