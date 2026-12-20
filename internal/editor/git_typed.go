@@ -358,6 +358,7 @@ func (e *Editor) replaceText(d, fresh *Document) {
 		}
 	}
 	d.disk, d.eol, d.mixed, d.indent = fresh.disk, fresh.eol, fresh.mixed, fresh.indent
+	d.diskSum = fresh.diskSum
 	d.encoding, d.encoded = fresh.encoding, fresh.encoded
 	d.history.MarkSaved()
 }
