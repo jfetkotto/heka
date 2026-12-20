@@ -96,6 +96,7 @@ func init() {
 		{[]string{"config-open"}, "Open the file with the settings", false, func(e *Editor, _ string, _ bool) error { return e.openConfig("config") }},
 		{[]string{"languages-open"}, "Open the file with the settings of language servers", false, func(e *Editor, _ string, _ bool) error { return e.openConfig("languages") }},
 		{[]string{"config-reload"}, "Use the settings as they are now in config.toml and languages.toml", false, func(e *Editor, _ string, _ bool) error { return e.reloadConfig() }},
+		{[]string{"toggle-inlay-hints"}, "Show what the language server has to add to the text, or hide it", false, func(e *Editor, _ string, _ bool) error { e.toggleInlayHints(); return nil }},
 		{[]string{"lsp-log"}, "Show what the language servers said", false, func(e *Editor, _ string, _ bool) error { return e.showLog() }},
 		{[]string{"lsp-restart"}, "Start the language servers again", false, func(e *Editor, _ string, _ bool) error { return e.restartServers() }},
 		{[]string{"lsp-stop"}, "Stop the language servers", false, func(e *Editor, _ string, _ bool) error {
@@ -157,6 +158,7 @@ func (e *Editor) reloadConfig() error {
 	if !e.configureServers(servers, options.Servers) {
 		_ = e.restartServers() // that there is none for what is open is no error here
 	}
+	e.newUpkeep()
 	e.say("settings read again")
 	return nil
 }

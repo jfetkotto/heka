@@ -33,7 +33,7 @@ func TestLanguages(t *testing.T) {
 	if s := l.Server["x"]; !s.Enable || len(s.Command) != 2 {
 		t.Errorf("x is %+v", s)
 	}
-	if DefaultLanguages().Server["gopls"].Settings != nil {
+	if _, ok := DefaultLanguages().Server["gopls"].Settings["staticcheck"]; ok {
 		t.Error("the defaults have changed")
 	}
 	for in, want := range map[string]string{
@@ -63,7 +63,7 @@ func TestUpdateLanguages(t *testing.T) {
 		t.Fatal(err)
 	}
 	u, err := Update(dir, "languages.toml")
-	if err != nil || len(u.Added) != 12 || len(u.Unknown) > 0 || u.Invalid != nil {
+	if err != nil || len(u.Added) != 16 || len(u.Unknown) > 0 || u.Invalid != nil {
 		t.Errorf("there is %+v, %v", u, err)
 	}
 	l, err := LoadLanguages(dir)
@@ -72,5 +72,18 @@ func TestUpdateLanguages(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(path); !isIn(in, string(data)) {
 		t.Errorf("something is lost in\n%s", data)
+	}
+}
+
+// What one sets for a server goes with what heka has for it.
+func TestServerSettings(t *testing.T) {
+	l, err := parseLanguages([]byte("[server.gopls.settings]\nstaticcheck = true\n[server.gopls.settings.hints]\nparameterNames = false\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := l.Server["gopls"].Settings
+	hints, _ := s["hints"].(map[string]any)
+	if s["staticcheck"] != true || s["semanticTokens"] != true || hints["parameterNames"] != false || hints["constantValues"] != true {
+		t.Errorf("there is %v", s)
 	}
 }

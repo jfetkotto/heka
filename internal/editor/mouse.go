@@ -114,5 +114,5 @@ func (e *Editor) wheel(v *View, lines int) {
 func (v *View) offsetAt(x, y int) int {
 	t := v.doc.text
 	line := max(min(v.top+y-v.Y, lastLine(t)), 0)
-	return atColumn(t, line, max(x-v.X-v.Gutter, 0)+v.left)
+	return v.doc.atShownColumn(line, max(x-v.X-v.Gutter, 0)+v.left)
 }

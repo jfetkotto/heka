@@ -111,7 +111,7 @@ func (v *View) follow(cursor int) {
 	}
 	v.top = max(min(v.top, t.Lines()-1), 0)
 
-	col := Column(t, cursor)
+	col := v.doc.shownColumn(cursor)
 	if col < v.width {
 		v.left = 0
 	} else if col < v.left {

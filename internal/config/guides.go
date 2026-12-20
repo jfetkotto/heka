@@ -50,6 +50,14 @@ type Completion struct {
 	Snippets      bool `toml:"snippets"`
 }
 
+// InlayHints is what to show in the text of what a language server knows about it.
+type InlayHints struct {
+	Show       bool `toml:"show"`
+	Parameters bool `toml:"parameters"`
+	Types      bool `toml:"types"`
+	Length     int  `toml:"length"`
+}
+
 // check returns an error for a symbol that does not fit in one cell, as
 // everything after it on the screen would move, and for a ruler that is
 // nowhere.
@@ -76,6 +84,9 @@ func (e *Editor) check() error {
 	}
 	if e.Completion.Length < 1 {
 		return fmt.Errorf("editor.completion.length: %d is too little, it takes 1 at least", e.Completion.Length)
+	}
+	if e.InlayHints.Length < 1 {
+		return fmt.Errorf("editor.inlay-hints.length: %d is too little, it takes 1 at least", e.InlayHints.Length)
 	}
 	return e.Statusline.check()
 }

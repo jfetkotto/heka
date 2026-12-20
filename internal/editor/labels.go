@@ -77,17 +77,21 @@ func (e *Editor) wordsInSight() []Label {
 	for line := v.top; line < min(v.top+v.height, t.Lines()); line++ {
 		col, start, startCol, chars := 0, -1, 0, 0
 		end := t.LineEnd(line)
+		hints, shift := v.doc.lineHints(line), 0 // which take up columns too
 		for at := t.LineStart(line); ; {
 			inWord := false
 			next := at
-			if at < end && col < v.left+v.width {
+			for ; len(hints) > 0 && hints[0].At <= at; hints = hints[1:] {
+				shift += hints[0].Width
+			}
+			if at < end && col+shift < v.left+v.width {
 				next = t.NextGrapheme(at)
 				c, _ := utf8.DecodeRuneInString(t.Text(at, next))
 				inWord = classify(c) == wordChar
 			}
 			switch {
 			case inWord && start < 0:
-				start, startCol, chars = at, col, 1
+				start, startCol, chars = at, col+shift, 1
 			case inWord:
 				chars++
 			case start >= 0:

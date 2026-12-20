@@ -224,6 +224,7 @@ func init() {
 		{"unindent", "Take a level of indentation off the lines", (*Editor).unindentLines},
 		{"increment", "Add to the number", func(e *Editor) { e.increment(e.times()) }},
 		{"decrement", "Subtract from the number", func(e *Editor) { e.increment(-e.times()) }},
+		{"accept_inlay_hints", "Write the inlay hints in the selection into the text", (*Editor).acceptInlayHints},
 		{"toggle_comments", "Make the lines comments, or take that away", (*Editor).toggleComments},
 		{"join_selections", "Join the lines", (*Editor).joinLines},
 		{"repeat_change", "Make the last change again", (*Editor).repeatChange},

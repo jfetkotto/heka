@@ -123,7 +123,7 @@ func (e *Editor) placeHover() {
 		h.H = min(h.H, above)
 		h.Y = row - h.H
 	}
-	h.X = max(min(v.X+v.Gutter+Column(v.doc.text, at)-v.left, e.w-h.W), 0)
+	h.X = max(min(v.X+v.Gutter+v.doc.shownColumn(at)-v.left, e.w-h.W), 0)
 	h.scroll(0)
 }
 

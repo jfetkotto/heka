@@ -39,6 +39,7 @@ type look struct {
 	rulers                    config.Rulers
 	tabSymbol                 string // or "" for none
 	guide, ruler, whitespace  term.Color
+	inlays                    [lsp.InlayParameter + 1]term.Style // by kind, over the text
 	found                     config.Diagnostics
 	severities                [lsp.Hint + 1]severityStyle
 	modes                     map[editor.Mode]statusColours
@@ -82,6 +83,17 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 	}
 	l.guide, l.ruler = l.virtual("ui.virtual.indent-guide"), l.virtual("ui.virtual.ruler")
 	l.whitespace = l.virtual("ui.virtual.whitespace")
+	for kind, scope := range []string{"ui.virtual.inlay-hint", "ui.virtual.inlay-hint.type", "ui.virtual.inlay-hint.parameter"} {
+		st, _ := t.Find(scope)
+		if st == t.Style("ui.virtual") {
+			st, _ = t.Find("comment") // there is none for them
+			st.Bg = 0
+		}
+		l.inlays[kind] = st.Over(l.text)
+		if l.inlays[kind] == l.text {
+			l.inlays[kind].Attrs |= term.Dim // it must not pass for text
+		}
+	}
 	l.found = cfg.Diagnostics
 	for sev, symbol := range map[lsp.Severity]string{lsp.Error: l.found.Error, lsp.Warning: l.found.Warning, lsp.Info: l.found.Info, lsp.Hint: l.found.Hint} {
 		st := severityStyle{symbol: symbol}
@@ -380,7 +392,7 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		for len(ranges) > 0 && ranges[0].To() < start {
 			ranges = ranges[1:]
 		}
-		drawLine(s, l, lineView{t, start, end, v.Left(), v.X + v.Gutter, v.X + v.W, v.Y + row, styles[start-from:]}, ranges, primary, cursor, mode)
+		drawLine(s, l, lineView{t, start, end, v.Left(), v.X + v.Gutter, v.X + v.W, v.Y + row, styles[start-from:], v.Doc().InlayHints(start, t.LineEnd(line))}, ranges, primary, cursor, mode)
 		if l.guides.Show {
 			drawGuides(s, l, v, row, indentOf(t, line))
 		}
@@ -419,13 +431,26 @@ type lineView struct {
 	left       int          // the first display column shown
 	x0, x1, y  int          // the columns it has, up to x1, and the row
 	styles     []term.Style // of each byte
+	hints      []editor.InlayHint
 }
 
 func drawLine(s *term.Screen, look *look, l lineView, ranges []edit.Range, primary edit.Range, cursor int, mode editor.Mode) {
 	insert, shape := mode == editor.Insert, look.shapes[mode]
-	col := 0
+	col, shift := 0, 0 // shift is what the hints so far take up
 	for at := l.start; ; {
-		x := l.x0 + col - l.left
+		// What is typed goes before a hint on what is there already, so that is
+		// where the cursor shows.
+		before := -1
+		for ; len(l.hints) > 0 && l.hints[0].At <= at; l.hints = l.hints[1:] {
+			h := l.hints[0]
+			x := l.x0 + col + shift - l.left
+			if insert && !h.Ahead && before < 0 {
+				before = x
+			}
+			drawInlay(s, h, x, l, look.inlays[min(max(h.Kind, 0), lsp.InlayParameter)])
+			shift += h.Width
+		}
+		x := l.x0 + col + shift - l.left
 		if x >= l.x1 {
 			return
 		}
@@ -456,6 +481,9 @@ func drawLine(s *term.Screen, look *look, l lineView, ranges []edit.Range, prima
 			if shape == term.BlockCursor && look.ownCursor {
 				over, isCursor = look.primaryCursor, true
 			} else {
+				if before >= l.x0 {
+					x = before
+				}
 				s.SetCursor(term.Cursor{X: x, Y: l.y, Shape: shape})
 			}
 		}
@@ -500,6 +528,20 @@ func drawLine(s *term.Screen, look *look, l lineView, ranges []edit.Range, prima
 		}
 		col += width
 		at = next
+	}
+}
+
+// drawInlay shows as much of a hint as is in view.
+func drawInlay(s *term.Screen, h editor.InlayHint, x int, l lineView, style term.Style) {
+	t := text.New(h.Text)
+	for at := 0; at < t.Len() && x < l.x1; {
+		next := t.NextGrapheme(at)
+		g := t.Text(at, next)
+		w := text.Width(g)
+		if x >= l.x0 && x+w <= l.x1 {
+			s.Set(x, l.y, g, style)
+		}
+		x, at = x+w, next
 	}
 }
 

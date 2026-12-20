@@ -7,8 +7,10 @@ import (
 	"testing"
 
 	"github.com/jfetkotto/heka/internal/config"
+	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/editor"
 	"github.com/jfetkotto/heka/internal/term"
+	"github.com/jfetkotto/heka/internal/text"
 )
 
 var plainLook = lookOf("", "")
@@ -396,6 +398,35 @@ func TestDrawHints(t *testing.T) {
 	for w := range 130 {
 		for h := range 20 {
 			draw(term.NewScreen(w, h), ed, plainLook)
+		}
+	}
+}
+
+func TestDrawInlay(t *testing.T) {
+	const line = "a := f(1)"
+	hints := []editor.InlayHint{{At: 1, Text: " int", Width: 4}, {At: 7, Text: "é: ", Width: 3, Ahead: true}, {At: 9, Text: "!", Width: 1}}
+	draw := func(left, cursor int, mode editor.Mode) (string, int) {
+		s := term.NewScreen(12, 1)
+		s.Clear(plainLook.text)
+		styles := make([]term.Style, len(line))
+		at := edit.Point(cursor)
+		drawLine(s, plainLook, lineView{text.New(line), 0, len(line), left, 0, 12, 0, styles, hints}, []edit.Range{at}, at, cursor, mode)
+		return strings.TrimRight(s.String(), "\n"), s.Cursor().X
+	}
+	for _, c := range []struct {
+		left, cursor int
+		mode         editor.Mode
+		want         string
+		x            int
+	}{
+		{0, 0, editor.Normal, "a int := f(é", 0},
+		{0, 1, editor.Normal, "a int := f(é", 5},
+		{0, 1, editor.Insert, "a int := f(é", 1}, // what is typed goes before it
+		{3, 7, editor.Insert, "nt := f(é: 1", 11},
+		{6, 9, editor.Insert, ":= f(é: 1)!", 10},
+	} {
+		if got, x := draw(c.left, c.cursor, c.mode); got != c.want || x != c.x {
+			t.Errorf("%+v is %q with the cursor at %d", c, got, x)
 		}
 	}
 }

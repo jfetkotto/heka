@@ -104,6 +104,9 @@ type Options struct {
 	TrimWhitespace bool
 	// KeyHints shows what can follow the keys typed so far of a command.
 	KeyHints bool
+	// SemanticHighlighting has colours from what language servers know of names.
+	SemanticHighlighting bool
+	InlayHints           InlayOptions
 	// Tabs is when the open documents show above the views.
 	Tabs ShowTabs
 	// Languages are the settings for each, by name.
@@ -327,6 +330,7 @@ func (e *Editor) Resize(w, h int) {
 	}
 	e.settlePicker()
 	e.placeBoxes()
+	e.keepUp()
 }
 
 // setSelection changes the selection by anything but moving up and down.
@@ -472,6 +476,7 @@ func (e *Editor) settle() {
 	e.askNext()
 	e.settlePicker()
 	e.placeBoxes()
+	e.keepUp()
 }
 
 // placeBoxes gives what is shown beside the cursor its place.

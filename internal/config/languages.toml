@@ -11,6 +11,17 @@ command = ["gopls"]
 languages = ["go"]
 roots = ["go.work", "go.mod"]
 
+# gopls has neither semantic tokens nor inlay hints unless told to.
+[server.gopls.settings]
+semanticTokens = true
+
+# More of these are assignVariableTypes, compositeLiteralFields,
+# compositeLiteralTypes, ignoredError and rangeVariableTypes.
+[server.gopls.settings.hints]
+constantValues = true
+functionTypeParameters = true
+parameterNames = true
+
 # The server for SystemVerilog, also for Verilog.
 [server.sigils]
 enable = true

@@ -361,11 +361,19 @@ func (c *Client) initialize() {
 					"resolveSupport":           map[string]any{"properties": []string{"edit"}},
 					"codeActionLiteralSupport": map[string]any{"codeActionKind": map[string]any{"valueSet": []string{"", "quickfix", "refactor", "source", "source.organizeImports"}}},
 				},
+				"semanticTokens": map[string]any{
+					"requests":   map[string]any{"range": true, "full": map[string]any{"delta": true}},
+					"tokenTypes": tokenTypes, "tokenModifiers": tokenModifiers, "formats": []string{"relative"},
+					"overlappingTokenSupport": false, "multilineTokenSupport": false, "serverCancelSupport": true, "augmentsSyntaxTokens": true,
+				},
+				"inlayHint":      map[string]any{"resolveSupport": map[string]any{"properties": []string{"textEdits"}}},
 				"hover":          map[string]any{"contentFormat": []string{"markdown", "plaintext"}},
 				"documentSymbol": map[string]any{"hierarchicalDocumentSymbolSupport": true},
 			},
 			"workspace": map[string]any{
 				"configuration": true, "workspaceFolders": true, "symbol": map[string]any{"dynamicRegistration": true}, "applyEdit": true, "executeCommand": map[string]any{"dynamicRegistration": true},
+				"semanticTokens":         map[string]any{"refreshSupport": true},
+				"inlayHint":              map[string]any{"refreshSupport": true},
 				"didChangeConfiguration": map[string]any{"dynamicRegistration": true},
 				"didChangeWatchedFiles":  map[string]any{"dynamicRegistration": true, "relativePatternSupport": true},
 				"fileOperations": map[string]any{
@@ -529,6 +537,9 @@ func (h handler) Handle(_ context.Context, _ *jsonrpc2.Conn, r *jsonrpc2.Request
 			return
 		}
 	}
+	if strings.HasSuffix(r.Method, "/refresh") && !c.isStopping() {
+		c.events.Notified(r.Method, params) // all that it wants is to be asked again
+	}
 	result, err := c.answer(r.Method, params)
 	c.put(message{send: func(ctx context.Context) error {
 		if err != nil {
@@ -566,7 +577,7 @@ func (c *Client) answer(method string, params json.RawMessage) (any, *jsonrpc2.E
 			return nil, &jsonrpc2.Error{Code: jsonrpc2.CodeInvalidParams, Message: err.Error()}
 		}
 		return nil, nil
-	case "window/workDoneProgress/create", "window/showMessageRequest":
+	case "window/workDoneProgress/create", "window/showMessageRequest", "workspace/semanticTokens/refresh", "workspace/inlayHint/refresh":
 		return nil, nil
 	}
 	return nil, &jsonrpc2.Error{Code: jsonrpc2.CodeMethodNotFound, Message: "heka has no " + method}

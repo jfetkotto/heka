@@ -21,7 +21,7 @@ import (
 const arg = "run-as-language-server"
 
 // Command returns what runs the server from a test whose TestMain calls Main.
-// The modes are utf8, unprepared (no prepareRename), full (whole texts only), crash (at once), deaf (never
+// The modes are utf8, tokens (has semantic tokens and inlay hints), unprepared (no prepareRename), full (whole texts only), crash (at once), deaf (never
 // reads or answers after the start) and stubborn (does not end when asked to). hover= is followed by what it says to
 // that, and publish= by what it finds when something is opened.
 func Command(modes ...string) []string {
@@ -33,7 +33,7 @@ func Main() {
 	if len(os.Args) < 2 || os.Args[1] != arg {
 		return
 	}
-	s := &server{docs: map[string]*doc{}, modes: map[string]bool{}, answers: map[string]json.RawMessage{}, asked: map[string]json.RawMessage{}}
+	s := &server{docs: map[string]*doc{}, modes: map[string]bool{}, answers: map[string]json.RawMessage{}, asked: map[string]json.RawMessage{}, counts: map[string]int{}}
 	for _, m := range os.Args[2:] {
 		s.modes[m] = true
 		if found, ok := strings.CutPrefix(m, "publish="); ok {
@@ -84,6 +84,7 @@ type server struct {
 	modes     map[string]bool
 	answers   map[string]json.RawMessage // by method, as test/answers has set them
 	asked     map[string]json.RawMessage // the last parameters, by method
+	counts    map[string]int             // how often it was asked, by method
 	cancelled int
 	publish   json.RawMessage // what it finds when something is opened, or nil
 }
@@ -128,6 +129,13 @@ func (s *server) handle(ctx context.Context, conn *jsonrpc2.Conn, r *jsonrpc2.Re
 		caps["codeActionProvider"] = map[string]any{"resolveProvider": true}
 		caps["completionProvider"] = map[string]any{"triggerCharacters": []string{"."}, "resolveProvider": true}
 		caps["signatureHelpProvider"] = map[string]any{"triggerCharacters": []string{"(", ","}}
+		if s.modes["tokens"] {
+			caps["semanticTokensProvider"] = map[string]any{
+				"legend": map[string]any{"tokenTypes": []string{"variable", "parameter", "type", "keyword", "lifetime"}, "tokenModifiers": []string{"declaration", "readonly"}},
+				"full":   map[string]any{"delta": true}, "range": true,
+			}
+			caps["inlayHintProvider"] = map[string]any{"resolveProvider": true}
+		}
 		if s.modes["utf8"] {
 			caps["positionEncoding"] = "utf-8"
 		}
@@ -217,6 +225,8 @@ func (s *server) handle(ctx context.Context, conn *jsonrpc2.Conn, r *jsonrpc2.Re
 		_ = conn.Notify(ctx, "textDocument/publishDiagnostics", r.Params)
 	case "test/asked":
 		return s.asked, nil
+	case "test/counts":
+		return s.counts, nil
 	case "test/slow":
 		time.Sleep(100 * time.Millisecond)
 	case "$/cancelRequest":
@@ -229,7 +239,11 @@ func (s *server) handle(ctx context.Context, conn *jsonrpc2.Conn, r *jsonrpc2.Re
 		if r.Params != nil {
 			s.asked[r.Method] = *r.Params
 		}
-		if a := s.answers[r.Method]; strings.HasPrefix(string(a), `"error`) {
+		s.counts[r.Method]++
+		if a := s.answers[r.Method]; string(a) == `"later"` {
+			delete(s.answers, r.Method)
+			return nil, &jsonrpc2.Error{Code: -32801, Message: "content modified"}
+		} else if strings.HasPrefix(string(a), `"error`) {
 			return nil, errors.New("something is wrong")
 		} else if a != nil {
 			return a, nil
