@@ -148,6 +148,7 @@ func (s *server) handle(ctx context.Context, conn *jsonrpc2.Conn, r *jsonrpc2.Re
 			caps["inlayHintProvider"] = map[string]any{"resolveProvider": true}
 		}
 		caps["linkedEditingRangeProvider"], caps["selectionRangeProvider"] = s.modes["linked"], s.modes["linked"]
+		caps["foldingRangeProvider"] = s.modes["folds"]
 		if s.modes["utf8"] {
 			caps["positionEncoding"] = "utf-8"
 		}

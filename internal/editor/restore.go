@@ -163,6 +163,9 @@ func (e *Editor) file(d *Document, full bool) *state.File {
 		Path: d.path, Time: e.now(),
 		Line: line, Column: at - d.text.LineStart(line), Row: max(row, 0),
 	}
+	if e.options.Folding.Remember {
+		f.Folded, f.Folds = true, d.foldsKept()
+	}
 	if full {
 		f.Full, f.Text, f.Selection, f.History = true, d.text, sel, d.history.Snapshot()
 	}

@@ -2,14 +2,21 @@ package editor
 
 import (
 	"cmp"
+	"hash/fnv"
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/lsp"
+	"github.com/jfetkotto/heka/internal/state"
 	"github.com/jfetkotto/heka/internal/syntax"
 	"github.com/jfetkotto/heka/internal/text"
 )
+
+// foldLimit is how long to wait for a server to say what can be folded.
+const foldLimit = 2 * time.Second
 
 // FoldingOptions is what can be folded, and how.
 type FoldingOptions struct {
@@ -18,6 +25,8 @@ type FoldingOptions struct {
 	Marker  [2]string
 	// Syntax folds what the grammar of the language says belongs together.
 	Syntax bool
+	// Remember closes what was closed when the file was last open.
+	Remember bool
 	// StartClosed is what is closed in a file that is opened.
 	StartClosed StartClosed
 }
@@ -47,6 +56,10 @@ type folded struct {
 	// opened is set until the syntax of a text that was just opened is known, if its
 	// folds are to be closed then.
 	opened bool
+	// served are those that a server gave for the version after it.
+	served        []fold
+	servedVersion int
+	failed        error // why it gave none
 }
 
 // hiddenRun is lines next to each other that do not show.
@@ -272,18 +285,43 @@ func (e *Editor) closes(d *Document, folds []fold) {
 // something after that.
 func (e *Editor) foldable(d *Document) []fold {
 	var out []fold
-	if o := e.options.Folding; o.Markers {
-		out = append(out, d.markerFolds(o.Marker)...)
-	}
-	if tree := d.foldTree(e.options.Folding); tree != nil {
+	o := e.options.Folding
+	if tree := d.foldTree(o); tree != nil {
 		for _, f := range tree.Folds() {
 			if f, ok := d.foldLines(f.From, f.To); ok {
 				out = append(out, f)
 			}
 		}
 	}
-	slices.SortFunc(out, func(a, b fold) int { return cmp.Or(cmp.Compare(a.first, b.first), cmp.Compare(b.last, a.last)) })
-	return slices.Compact(out)
+	if o.Markers {
+		out = append(out, d.markerFolds(o.Marker)...)
+	}
+	return sortFolds(out)
+}
+
+func sortFolds(all []fold) []fold {
+	slices.SortFunc(all, func(a, b fold) int { return cmp.Or(cmp.Compare(a.first, b.first), cmp.Compare(b.last, a.last)) })
+	return slices.Compact(all)
+}
+
+// folds returns what can be folded in the document in view. If the language has no
+// grammar, a server can know.
+func (e *Editor) folds() []fold {
+	d := e.view.doc
+	out := e.foldable(d)
+	if e.options.Folding.Syntax && d.structure() == nil {
+		out = sortFolds(append(out, e.servedFolds()...))
+	}
+	return out
+}
+
+// noFold says that there is none, unless that is as a server did not answer.
+func (e *Editor) noFold(s string) {
+	if err := e.view.doc.folded.failed; err != nil {
+		e.fail(err)
+		return
+	}
+	e.say("%s", s)
 }
 
 func (d *Document) foldTree(o FoldingOptions) *syntax.Tree {
@@ -291,6 +329,44 @@ func (d *Document) foldTree(o FoldingOptions) *syntax.Tree {
 		return nil
 	}
 	return d.structure()
+}
+
+// servedFolds returns the folds that a server knows of, for a text whose grammar has
+// none. It is a key that asks for them, so it waits for the answer.
+func (e *Editor) servedFolds() []fold {
+	d := e.view.doc
+	f := &d.folded
+	if f.served != nil && f.servedVersion == d.version {
+		return f.served
+	}
+	f.failed = nil
+	s, err := e.serverFor("foldingRange", "folding")
+	if err != nil {
+		return nil
+	}
+	version := d.version
+	answer, err := e.waitFor(s, "textDocument/foldingRange", map[string]any{"textDocument": map[string]any{"uri": d.uri}}, foldLimit)
+	if err != nil {
+		f.failed = err
+		return nil
+	}
+	ranges, err := lsp.ParseFolds(answer)
+	if err != nil || d.version != version || s.client == nil {
+		return nil
+	}
+	enc := s.client.Encoding()
+	out := []fold{}
+	for _, r := range ranges {
+		from, to := enc.Offset(d.text, r.Start), enc.Offset(d.text, r.End)
+		if from >= to {
+			continue
+		}
+		if f, ok := d.foldLines(from, to); ok {
+			out = append(out, f)
+		}
+	}
+	f.served, f.servedVersion = out, version
+	return out
 }
 
 // foldLines returns the lines that a part of the text folds, if there is more than
@@ -386,9 +462,23 @@ func (d *Document) markerFolds(marker [2]string) []fold {
 	return out
 }
 
-// startFolds closes what is to be closed in a document that was just opened.
+// startFolds closes what is to be closed in a document that was just opened: what was
+// closed the last time, or what the options say if there was none.
 func (e *Editor) startFolds(d *Document) {
 	o := e.options.Folding
+	if o.Remember {
+		last := d.found.Last
+		if lost := d.found.Lost; len(lost) > 0 && (last == nil || lost[0].Time.After(last.Time)) {
+			last = lost[0]
+		}
+		if last != nil && last.Folded {
+			line := d.text.Line(d.sel.Primary().Cursor(d.text))
+			row := line - d.top
+			e.closes(d, d.keptFolds(last.Folds))
+			d.top = (&View{doc: d}).step(line, -row) // as many rows above it as there were
+			return
+		}
+	}
 	if o.StartClosed == CloseNone {
 		return
 	}
@@ -420,7 +510,7 @@ func (v *View) closedAt(line int) *fold {
 
 // foldsAt returns the folds that a line is in, the smallest first.
 func (e *Editor) foldsAt(line int) []fold {
-	out := slices.DeleteFunc(e.foldable(e.view.doc), func(f fold) bool { return !f.has(line) })
+	out := slices.DeleteFunc(e.folds(), func(f fold) bool { return !f.has(line) })
 	slices.SortStableFunc(out, func(a, b fold) int { return cmp.Compare(a.last-a.first, b.last-b.first) })
 	return out
 }
@@ -440,14 +530,70 @@ func (e *Editor) closeFold(deep bool) {
 		}
 	}
 	if f == nil {
-		e.say("there is nothing to fold here")
+		e.noFold("there is nothing to fold here")
 		return
 	}
 	folds := []fold{*f}
 	if deep {
-		folds = slices.DeleteFunc(e.foldable(d), func(x fold) bool { return x.first < f.first || x.last > f.last })
+		folds = slices.DeleteFunc(e.folds(), func(x fold) bool { return x.first < f.first || x.last > f.last })
 	}
 	e.closes(d, folds)
+}
+
+// foldsKept returns the closed folds as they are kept between sessions.
+func (d *Document) foldsKept() (out []state.Fold) {
+	t := d.text
+	for _, p := range d.folded.closed {
+		if a, b := t.Line(p.from), t.Line(p.to); a < b {
+			out = append(out, state.Fold{Line: a, Count: b - a + 1, First: d.sum(a, a), Last: d.sum(b, b), All: d.sum(a, b)})
+		}
+	}
+	slices.SortFunc(out, func(a, b state.Fold) int { return cmp.Compare(a.Line, b.Line) })
+	return out
+}
+
+// sum tells some lines from others.
+func (d *Document) sum(first, last int) uint64 {
+	h := fnv.New64a()
+	h.Write([]byte(d.text.Text(d.text.LineStart(first), d.text.LineEnd(last))))
+	return h.Sum64()
+}
+
+// keptFolds finds those that were closed in the text as it is now. One whose first
+// and last line are not where they should be is looked for elsewhere, but then all of it
+// has to be the same, as many folds can start and end alike.
+func (d *Document) keptFolds(kept []state.Fold) (out []fold) {
+	if len(kept) == 0 {
+		return nil
+	}
+	lines := make([]uint64, d.text.Lines())
+	at := map[uint64][]int{}
+	for i := range lines {
+		lines[i] = d.sum(i, i)
+		at[lines[i]] = append(at[lines[i]], i)
+	}
+	away := func(a, b int) int { return max(a-b, b-a) }
+	moved := 0 // what is before one mostly moved all that follow
+	for _, k := range kept {
+		best, want := -1, k.Line+moved
+		fits := func(line int) bool {
+			end := line + k.Count - 1
+			return k.Count > 1 && line >= 0 && end < len(lines) && lines[line] == k.First && lines[end] == k.Last
+		}
+		if fits(want) {
+			out = append(out, fold{want, want + k.Count - 1})
+			continue
+		}
+		for _, line := range at[k.First] {
+			if fits(line) && d.sum(line, line+k.Count-1) == k.All && (best < 0 || away(line, want) < away(best, want)) {
+				best = line
+			}
+		}
+		if best >= 0 {
+			out, moved = append(out, fold{best, best + k.Count - 1}), best-k.Line
+		}
+	}
+	return out
 }
 
 // openFold opens the fold that is closed at the cursor, or that with all there is in
@@ -484,9 +630,9 @@ func (e *Editor) toggleFold() {
 func (e *Editor) openAllFolds() { e.view.doc.folded.set(nil) }
 
 func (e *Editor) closeAllFolds() {
-	all := e.foldable(e.view.doc)
+	all := e.folds()
 	if len(all) == 0 {
-		e.say("there is nothing to fold here")
+		e.noFold("there is nothing to fold here")
 		return
 	}
 	e.closes(e.view.doc, all)
@@ -497,14 +643,14 @@ func (e *Editor) closeAllFolds() {
 func (e *Editor) gotoFold(back bool) {
 	v, line := e.view, e.foldLine()
 	var starts []int
-	for _, f := range e.foldable(v.doc) {
+	for _, f := range e.folds() {
 		if v.head(f.first) == f.first && (back && f.first < line || !back && f.first > line) {
 			starts = append(starts, f.first)
 		}
 	}
 	starts = slices.Compact(starts)
 	if len(starts) == 0 {
-		e.say("there is no other fold")
+		e.noFold("there is no other fold")
 		return
 	}
 	i := min(e.times(), len(starts)) - 1
