@@ -354,3 +354,88 @@ func TestStartFolds(t *testing.T) {
 		wantRows(t, e, c.want)
 	}
 }
+
+func TestRememberFolds(t *testing.T) {
+	const in = "a\n// {{{\nb\n// }}}\nc\n// {{{\nd\n// }}}\ne\n"
+	dir, file := setup(t, in)
+	file += ".go"
+	writeTestFile(t, file, in, 0o644)
+	o := allOn
+	o.Folding = allFolds
+	o.Folding.Remember = true
+	again := func(want string) session {
+		t.Helper()
+		s := start(t, dir, o, file)
+		s.settle()
+		wantRows(t, s.Editor, want)
+		return s
+	}
+	s := again("a|// {{{+2|c|// {{{+2|e") // not seen before
+	feed(t, s.Editor, "jzoG")
+	s.close()
+	s = again("a|// {{{|b|// }}}|c|// {{{+2|e")
+	wantStatus(t, s.Editor, "")
+	s.close()
+
+	// The second one is found where it now is, and not the first that looks the same.
+	writeTestFile(t, file, "new\n"+in, 0o644)
+	s = again("new|a|// {{{|b|// }}}|c|// {{{+2|e")
+	s.close()
+	// One that is not what it was is open.
+	writeTestFile(t, file, strings.Replace(in, "d\n", "d\nd\n", 1), 0o644)
+	s = again("a|// {{{|b|// }}}|c|// {{{|d|d|// }}}|e")
+	s.close()
+
+	// None closed is remembered too, and it can be turned off.
+	writeTestFile(t, file, in, 0o644)
+	s = again("a|// {{{|b|// }}}|c|// {{{|d|// }}}|e")
+	s.close()
+	o.Folding.Remember = false
+	s = again("a|// {{{+2|c|// {{{+2|e")
+	feed(t, s.Editor, "zR")
+	s.close()
+	s = again("a|// {{{+2|c|// {{{+2|e")
+	s.close()
+}
+
+// The rows above the cursor are as many as before.
+func TestRestoreFoldedPosition(t *testing.T) {
+	dir, file := setup(t, strings.Repeat("{{{\nx\nx\n}}}\n", 100))
+	o := allOn
+	o.Folding = allFolds
+	o.Folding.Remember = true
+	s := start(t, dir, o, file)
+	feed(t, s.Editor, "50jzz")
+	top, at := s.view.top, s.cursor(s.view)
+	s.close()
+	s = start(t, dir, o, file)
+	s.settle()
+	if s.view.top != top || s.cursor(s.view) != at || top != 4*(50-s.view.height/2) && top != 4*(50-(s.view.height-1)/2) {
+		t.Errorf("the top is line %d and the cursor at %d, want %d and %d", s.view.top, s.cursor(s.view), top, at)
+	}
+	s.close()
+}
+
+func TestServerFolds(t *testing.T) {
+	project(t, "go.mod=", "a.go=package a\n", "a.zz=one {\n  two\n} else {\n  three\n}\nfour\n")
+	server := testServer("folds")
+	e := withServers(t, server)
+	e.options.Folding = allFolds
+	e.options.Folding.Syntax = true
+	e.Resize(100, 30)
+	feed(t, e, ":open a.go<ret>")
+	until(t, e, "ready", allReady(e))
+	s := e.view.doc.servers[0]
+	answer(s, "textDocument/foldingRange", `[{"startLine":0,"endLine":2,"endCharacter":0},{"startLine":2,"endLine":4},{"startLine":3,"endLine":3},{"startLine":90,"endLine":95}]`)
+	feed(t, e, "zM") // it is not asked, as the grammar is to know
+	wantStatus(t, e, "there is nothing to fold here")
+	d := e.view.doc
+	d.syntax = structure{}
+	feed(t, e, "%done {<ret>  two<ret>} else {<ret>  three<ret>}<ret>four<esc>zR")
+	feed(t, e, "%d")
+	e.HandlePaste("one {\n  two\n} else {\n  three\n}\nfour\n")
+	feed(t, e, "ggzM")
+	wantRows(t, e, "one {+1|} else {+2|four")
+	feed(t, e, "zR3Gzc")
+	wantRows(t, e, "one {|two|} else {+2|four")
+}

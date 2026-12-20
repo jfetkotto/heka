@@ -34,12 +34,24 @@ type File struct {
 	// it, and the row of the window. They are for when there is no Full.
 	Line, Column, Row int
 
+	// Folds are those that are closed, if Folded says that this is known.
+	Folded bool
+	Folds  []Fold
+
 	// Full is set if the rest is there too. Text is the text in effect in the
 	// history, and not always what was saved.
 	Full      bool
 	Text      text.Rope
 	Selection edit.Selection
 	History   edit.History
+}
+
+// Fold is some lines that do not show but for the first. The first, the last and all
+// of them are kept as sums of what is in them, to find them again in a file that has
+// changed.
+type Fold struct {
+	Line, Count      int // the first line, and how many there are
+	First, Last, All uint64
 }
 
 const (
@@ -55,6 +67,12 @@ const (
 
 // encode returns what to write. With must the text is in it whatever its
 // size.
+// What a state file has after the place of the cursor.
+const (
+	hasText = 1 << iota
+	hasFolds
+)
+
 func (f *File) encode(must bool) ([]byte, error) {
 	full := f.Full && (must || f.Text.Len() <= maxSize)
 	var rest []byte
@@ -72,13 +90,30 @@ func (f *File) encode(must bool) ([]byte, error) {
 	for _, n := range []int{f.Line, f.Column, f.Row} {
 		b = binary.AppendUvarint(b, uint64(n))
 	}
+	// This byte was only ever 0 or 1 in older versions. They take any other for 0, and
+	// so do without what can be undone.
+	var has byte
 	if full {
-		b = append(b, 1)
+		has |= hasText
+	}
+	if f.Folded {
+		has |= hasFolds
+	}
+	b = append(b, has)
+	if f.Folded {
+		b = binary.AppendUvarint(b, uint64(len(f.Folds)))
+		for _, x := range f.Folds {
+			b = binary.AppendUvarint(b, uint64(x.Line))
+			b = binary.AppendUvarint(b, uint64(x.Count))
+			b = binary.BigEndian.AppendUint64(b, x.First)
+			b = binary.BigEndian.AppendUint64(b, x.Last)
+			b = binary.BigEndian.AppendUint64(b, x.All)
+		}
+	}
+	if full {
 		b = binary.AppendUvarint(b, uint64(f.Text.Len()))
 		b = append(b, f.Text.String()...)
 		b = append(b, rest...)
-	} else {
-		b = append(b, 0)
 	}
 
 	var out bytes.Buffer
@@ -144,8 +179,22 @@ func decode(data []byte) (*File, error) {
 	if bad || len(b) == 0 {
 		return nil, errFormat
 	}
-	f.Full = b[0] == 1
+	f.Full, f.Folded = b[0]&hasText != 0, b[0]&hasFolds != 0
 	b = b[1:]
+	if f.Folded {
+		for range number() {
+			x := Fold{Line: number(), Count: number()}
+			if bad || len(b) < 24 {
+				return nil, errFormat
+			}
+			x.First, x.Last, x.All = binary.BigEndian.Uint64(b), binary.BigEndian.Uint64(b[8:]), binary.BigEndian.Uint64(b[16:])
+			b = b[24:]
+			f.Folds = append(f.Folds, x)
+		}
+		if bad {
+			return nil, errFormat
+		}
+	}
 	if !f.Full {
 		return f, nil
 	}

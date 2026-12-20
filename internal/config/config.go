@@ -109,7 +109,7 @@ func Default() Config {
 			InlayHints:   InlayHints{Show: true, Parameters: true, Types: true, Length: 30},
 
 			ColourPreviews: ColourPreviews{Show: true, Symbol: "■"},
-			Folding:        Folding{Markers: true, Marker: []string{"{{{", "}}}"}, Syntax: true, StartClosed: CloseMarkers, Symbol: "⋯"},
+			Folding:        Folding{Markers: true, Marker: []string{"{{{", "}}}"}, Syntax: true, StartClosed: CloseMarkers, Remember: true, Symbol: "⋯"},
 		},
 	}
 }

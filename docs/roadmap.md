@@ -145,7 +145,7 @@ Done, but for the exit below, which takes some weeks of use to tell.
    3. Diagnostics that are asked for (document and workspace), related places of a diagnostic.
    4. Formatting of a selection and while typing, linked editing, selection ranges where there is no syntax tree.
    5. Call and type hierarchy, document links, and what inlay hints say and link to when one asks.
-   6. Folding, which the editor itself has to learn first.
+   6. Folding: between markers, by the grammar, and by a server where there is none (done).
    7. The rest of completion: defaults of a list, insert or replace, commit characters, label details, edits that come late.
 
    Left out, as there is nothing in heka for them to act on: inline values (they need a debugger), notebooks and monikers (for indexers). Code lenses are left out by choice.

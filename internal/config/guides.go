@@ -74,6 +74,7 @@ type Folding struct {
 	Marker      []string    `toml:"marker"`
 	Syntax      bool        `toml:"syntax"`
 	StartClosed StartClosed `toml:"start-closed"`
+	Remember    bool        `toml:"remember"`
 	Symbol      string      `toml:"symbol"`
 }
 

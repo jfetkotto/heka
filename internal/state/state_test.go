@@ -3,6 +3,7 @@ package state
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -45,6 +46,31 @@ func TestSaveAndLoad(t *testing.T) {
 	})
 	if err != nil {
 		t.Error(err)
+	}
+}
+
+func TestFolds(t *testing.T) {
+	for _, full := range []bool{false, true} {
+		for _, folds := range [][]Fold{nil, {{Line: 3, Count: 200, First: 1 << 63, Last: 7, All: 9}, {Line: 900, Count: 2}}} {
+			f := sample("/a", "hello", 5)
+			f.Full, f.Folded, f.Folds = full, true, folds
+			data, err := f.encode(false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := decode(data)
+			if err != nil || got.Full != full || !got.Folded || !slices.Equal(got.Folds, folds) || full && got.Text.String() != "hello" {
+				t.Errorf("loaded %+v, %v", got, err)
+			}
+		}
+	}
+	// One from before there were folds does not say that none are closed.
+	data, err := sample("/a", "hello", 5).encode(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := decode(data); err != nil || got.Folded || !got.Full {
+		t.Errorf("loaded %+v, %v", got, err)
 	}
 }
 
