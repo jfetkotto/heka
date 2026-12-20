@@ -48,6 +48,7 @@ type Completion struct {
 	Documentation bool `toml:"documentation"`
 	SignatureHelp bool `toml:"signature-help"`
 	Snippets      bool `toml:"snippets"`
+	Paths         bool `toml:"paths"`
 }
 
 // InlayHints is what to show in the text of what a language server knows about it.

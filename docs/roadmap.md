@@ -137,7 +137,7 @@ Done, but for the exit below, which takes some weeks of use to tell.
 1. Client lifecycle, root markers (`.sigils.yaml`, `go.mod`), incremental sync, crash restart, log view.
 2. Diagnostics: gutter, underline, statusline counts, picker, `]d`.
 3. Goto definition/declaration/references, hover, document and workspace symbols.
-4. Completion with the snippet engine, signature help. Loads user snippets in the existing `verilog.json` format.
+4. Completion with the snippet engine, signature help. Loads user snippets in the existing `verilog.json` format. Paths too, with environment variables left as typed.
 5. Rename and workspace edits, format on save, code actions (organise imports).
 6. Everything else in LSP 3.17. heka supports the protocol, not only what gopls and sigils have of it: what those lack is tested with the fake server in `internal/lsp/lsptest`.
    1. Foundations: dynamic registration, watched files, changed settings, progress, questions and documents that a server shows, renaming and deleting files, `willSave`, file operations, workspace folders.

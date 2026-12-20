@@ -138,6 +138,8 @@ type CompletionOptions struct {
 	SignatureHelp bool
 	// Snippets has those of the user in the menu.
 	Snippets bool
+	// Paths has the names of files in the menu, and environment variables.
+	Paths bool
 }
 
 // LanguageOptions is what to do with the files of a language.

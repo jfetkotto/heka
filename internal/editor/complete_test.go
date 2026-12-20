@@ -10,7 +10,7 @@ import (
 	"github.com/jfetkotto/heka/internal/snippet"
 )
 
-var allHelp = CompletionOptions{Auto: true, Length: 2, Documentation: true, SignatureHelp: true, Snippets: true}
+var allHelp = CompletionOptions{Auto: true, Length: 2, Documentation: true, SignatureHelp: true, Snippets: true, Paths: true}
 
 // offered lists what there is to choose from, with the chosen one in brackets.
 func offered(e *Editor) string {
