@@ -15,6 +15,23 @@ type Object struct {
 	InsideFrom, InsideTo int
 }
 
+// HasObjects reports whether the language can have objects of a kind, which is what its
+// query looks for.
+func (l *Language) HasObjects(kind string) bool {
+	g := l.get()
+	return g != nil && g.hasObjects(kind)
+}
+
+// HasObjects reports whether the text can have objects of a kind, in its own language or
+// in one that a part of it is in.
+func (t *Tree) HasObjects(kind string) bool {
+	return t.gram.hasObjects(kind) || slices.ContainsFunc(t.inner, func(l layer) bool { return l.tree.HasObjects(kind) })
+}
+
+func (g *grammar) hasObjects(kind string) bool {
+	return g.objects != nil && slices.Contains(g.objects.CaptureNames(), kind+".around")
+}
+
 // Objects returns the objects of a kind that overlap a part of the text, in
 // the order they start. The kinds are function, class, parameter, block,
 // instance, entry, comment and test.

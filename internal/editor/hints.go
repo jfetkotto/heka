@@ -27,20 +27,24 @@ func (e *Editor) Hints() (typed string, hints []Hint) {
 	case e.onChar != nil:
 		return typed, e.charHints
 	case e.node != nil:
-		return typed, e.node.hints()
+		return typed, e.node.hints(e.view.doc)
 	}
 	return "", nil
 }
 
 // hints returns what the keys of a node do, in the order they were bound.
-// Keys that do the same share a hint.
-func (n *keyNode) hints() []Hint {
+// Keys that do the same share a hint, and those that can do nothing in the document
+// have none.
+func (n *keyNode) hints(d *Document) []Hint {
 	var out []Hint
 	at := map[*Command]int{}
 	for _, k := range n.order {
 		next := n.next[k]
 		if next.command == nil {
 			out = append(out, Hint{k.String(), cmp.Or(next.name, "more keys")})
+			continue
+		}
+		if !d.offers(next.command.Name) {
 			continue
 		}
 		if i, ok := at[next.command]; ok {
@@ -62,10 +66,14 @@ func (n *keyNode) add(k term.Key) *keyNode {
 	return n.next[k]
 }
 
-func objectHints() []Hint {
+// objectHints returns what can be selected inside and around, as far as the languages of
+// the document have it.
+func (d *Document) objectHints() []Hint {
 	out := []Hint{{"w", "Word"}, {"W", "Word, with punctuation"}, {"p", "Paragraph"}}
 	for _, k := range objectKinds {
-		out = append(out, Hint{string(k.key), k.label})
+		if d.hasObjects(k.name) {
+			out = append(out, Hint{string(k.key), k.label})
+		}
 	}
 	return append(out, Hint{"m", "Nearest pair"}, Hint{"( { \"", "This pair, or any other"})
 }

@@ -369,6 +369,7 @@ func init() {
 		}},
 	}
 	for _, k := range objectKinds {
+		objectOf["goto_next_"+k.name], objectOf["goto_prev_"+k.name] = k.name, k.name
 		commandList = append(commandList,
 			Command{"goto_next_" + k.name, "Go to next " + strings.ToLower(k.label), func(e *Editor) { e.gotoObject(k.name, false) }},
 			Command{"goto_prev_" + k.name, "Go to previous " + strings.ToLower(k.label), func(e *Editor) { e.gotoObject(k.name, true) }})

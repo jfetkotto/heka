@@ -396,7 +396,7 @@ func TestDrawHints(t *testing.T) {
 		t.Error("they are still there")
 	}
 	keys(t, ed, "m", "i")
-	if typed, h := ed.Hints(); typed != "m i" || len(h) < 10 {
+	if typed, h := ed.Hints(); typed != "m i" || len(h) != 5 { // those of any text
 		t.Errorf("after %s there are %v", typed, h)
 	}
 	keys(t, ed, "p", "M", "x", "'")

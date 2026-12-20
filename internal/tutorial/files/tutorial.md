@@ -837,6 +837,9 @@ is, and not only how it looks. Open `shapes.go` again, and try these:
 - `alt-o` selects what is around the selection: a name, then the call that
   it is in, then the line, and so on. `alt-i` goes back
 
+There are more. Press `m i`, or `]`, and wait: the menu has those that the
+language of the file knows, so it is not the same for each.
+
 Try it: move a function. Go to a line inside "perimeter", press `m a f`,
 and then `X`, which makes whole lines of what is selected. Press `d`, go
 to the end with `g e`, and press `p`. With `u` twice it is back where it

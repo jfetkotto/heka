@@ -24,6 +24,21 @@ var objectKinds = []struct {
 	{'i', "instance", "Module instance"}, {'e', "entry", "Entry in list or map"}, {'c', "comment", "Comment"}, {'T', "test", "Test"},
 }
 
+// objectOf has the kind of object that a command goes to, by its name.
+var objectOf = map[string]string{}
+
+// offers reports whether a command is worth a line where keys and commands are listed. One
+// that goes to a kind of object is not if the languages of the document have none.
+func (d *Document) offers(command string) bool {
+	kind, ok := objectOf[command]
+	return !ok || d.hasObjects(kind)
+}
+
+func (d *Document) hasObjects(kind string) bool {
+	s := &d.syntax
+	return s.lang != nil && (s.lang.HasObjects(kind) || s.tree != nil && s.tree.HasObjects(kind))
+}
+
 // growth is one step of expanding the selection.
 type growth struct {
 	before, after edit.Selection
@@ -163,6 +178,9 @@ func (e *Editor) gotoObject(kind string, back bool) {
 	if tree == nil {
 		return
 	}
+	if e.sayNoObjects(kind) {
+		return
+	}
 	n, found := e.times(), false
 	e.transform(func(t text.Rope, r edit.Range) edit.Range {
 		for range n {
@@ -191,6 +209,20 @@ func (e *Editor) gotoObject(kind string, back bool) {
 	}
 }
 
+// sayNoObjects reports whether the document cannot have objects of a kind, and says so.
+func (e *Editor) sayNoObjects(kind string) bool {
+	d := e.view.doc
+	if d.hasObjects(kind) {
+		return false
+	}
+	for _, k := range objectKinds {
+		if k.name == kind {
+			e.say("heka knows no %s in %s", strings.ToLower(k.label), d.Language())
+		}
+	}
+	return true
+}
+
 // nearObject returns the first object that starts after an offset, or the last
 // one that starts before it. It looks at more and more of the text, as going
 // through all of it takes a while for a large file.
@@ -217,7 +249,7 @@ func nearObject(tree *syntax.Tree, kind string, size, at int, back bool) (out sy
 // selectObject selects the object that the next key stands for.
 func (e *Editor) selectObject(around bool) {
 	n := e.times()
-	e.charHints = objectHints()
+	e.charHints = e.view.doc.objectHints()
 	e.onChar = func(c rune) {
 		f := e.objectFor(c, around, n)
 		if f == nil {
@@ -249,7 +281,7 @@ func (e *Editor) objectFor(c rune, around bool, n int) func(text.Rope, edit.Rang
 			continue
 		}
 		tree := e.structure()
-		if tree == nil {
+		if tree == nil || e.sayNoObjects(k.name) {
 			return nil
 		}
 		return func(t text.Rope, r edit.Range) (edit.Range, bool) {

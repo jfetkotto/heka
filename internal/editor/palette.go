@@ -69,8 +69,8 @@ func (e *Editor) pickCommand() {
 	slices.SortFunc(list, func(a, b Command) int { return cmp.Compare(a.Name, b.Name) })
 	for _, c := range list {
 		keys := normal[c.Name]
-		if c.Name == "command_palette" || len(keys) == 0 && len(insert[c.Name]) > 0 {
-			continue // it is open, or the command is for typing text
+		if c.Name == "command_palette" || len(keys) == 0 && len(insert[c.Name]) > 0 || !e.view.doc.offers(c.Name) {
+			continue // it is open, the command is for typing text, or it can do nothing here
 		}
 		slices.SortFunc(keys, func(a, b string) int {
 			return cmp.Or(cmp.Compare(len(a), len(b)), cmp.Compare(a, b))
