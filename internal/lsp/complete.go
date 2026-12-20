@@ -49,8 +49,8 @@ type Completion struct {
 }
 
 // afterName matches what can stand right after a name: parameters, also those that are
-// types, and what some servers have after a space. []T and <-chan T are types.
-var afterName = regexp.MustCompile(`^($|[(?!\s]|<[^-]|\[\pL)`)
+// types. []T and <-chan T are types themselves.
+var afterName = regexp.MustCompile(`^($|[(?!]|<[^-]|\[\pL)`)
 
 var completionKinds = []string{"", "text", "method", "function", "constructor", "field", "variable", "class", "interface", "module",
 	"property", "unit", "value", "enum", "keyword", "snippet", "color", "file", "reference", "folder", "enum member", "constant",
@@ -191,12 +191,11 @@ func parseCompletion(data json.RawMessage, defaults completionDefaults) (Complet
 		Edits: p.Edits, Commit: p.Commit, Command: p.Command, Preselect: p.Preselect,
 		Deprecated: p.Deprecated || slices.Contains(p.Tags, deprecated), Raw: data,
 	}
-	if strings.HasPrefix(p.Details.Detail, " ") && c.Signature != "" {
-		c.Signature = " " + c.Signature // the server's way to keep it off the name
-	}
 	if !afterName.MatchString(c.Signature) {
-		// A type, as gopls has it there, which would look like more of the name.
+		// A type, as gopls has it there, is easier to read in a column.
 		c.Signature, c.Origin = "", strings.TrimSpace(c.Signature+"  "+c.Origin)
+	} else if c.Signature != "" && strings.HasPrefix(p.Details.Detail, " ") {
+		c.Signature = " " + c.Signature // the server's way to keep it off the name
 	}
 	if p.Kind > 0 && p.Kind < len(completionKinds) {
 		c.Kind = completionKinds[p.Kind]

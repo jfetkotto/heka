@@ -121,7 +121,7 @@ func TestLabelDetails(t *testing.T) {
 		{"[T any](x T)", "", "[T any](x T)", ""},
 		{"<T>(x)", "", "<T>(x)", ""},
 		{" (use a::b)", "", " (use a::b)", ""},
-		{" as b", "", " as b", ""},
+		{" struct{...}", "", "", "struct{...}"},
 		{"", "fmt", "", "fmt"},
 		{"struct{...}", "", "", "struct{...}"},
 		{"struct{...}", "pkg", "", "struct{...}  pkg"},
