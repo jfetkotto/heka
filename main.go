@@ -10,6 +10,7 @@ import (
 
 	"github.com/jfetkotto/heka/internal/config"
 	"github.com/jfetkotto/heka/internal/health"
+	"github.com/jfetkotto/heka/internal/tutorial"
 	"github.com/jfetkotto/heka/internal/ui"
 	"github.com/jfetkotto/heka/internal/version"
 )
@@ -19,6 +20,8 @@ const usage = `usage: heka [file ...]
        heka setup update    add the settings that the config files do not have
        heka health          say what works here, and what is missing
        heka health go       the same for a language, or for a file
+       heka tutorial        learn heka by using it, from where you left off
+       heka tutorial restart
        heka version
        heka help
 
@@ -59,6 +62,10 @@ func command(args []string) (run func() error, err error) {
 		if len(rest) <= 1 {
 			return func() error { return health.Report(os.Stdout, strings.Join(rest, "")) }, nil
 		}
+	case "tutorial":
+		if len(rest) == 0 || len(rest) == 1 && rest[0] == "restart" {
+			return func() error { return learn(len(rest) > 0) }, nil
+		}
 	case "version":
 		run = show("heka " + version.String() + "\n")
 	case "help", "-h", "--help":
@@ -75,6 +82,22 @@ func command(args []string) (run func() error, err error) {
 		return nil, fmt.Errorf("there is no %s %s", first, strings.Join(rest, " "))
 	}
 	return run, nil
+}
+
+// learn opens the tutorial, in its own directory for the lists of files to be about that.
+func learn(restart bool) error {
+	dir, err := tutorial.Dir()
+	if err != nil {
+		return err
+	}
+	path, err := tutorial.Write(dir, restart)
+	if err != nil {
+		return err
+	}
+	if err := os.Chdir(dir); err != nil {
+		return err
+	}
+	return ui.Run([]string{path})
 }
 
 func setup() error {

@@ -1,0 +1,45 @@
+// Package main is for lessons 18 and 19 of the tutorial. It is a real
+// program, for a small firm of undertakers.
+package main
+
+import "fmt"
+
+// rectangle is a shape with four corners.
+type rectangle struct {
+	width  int
+	height int
+}
+
+// area returns how much velvet a lid takes.
+func area(r rectangle) int {
+	return r.width * r.height
+}
+
+// perimeter returns how much salt keeps a spirit inside.
+func perimeter(r rectangle) int {
+	sides := r.width + r.height
+	return 2 * sides
+}
+
+// describe says something that the family can be told.
+func describe(name string, r rectangle) string {
+	if r.width == r.height {
+		return fmt.Sprintf("%s is a square", name)
+	}
+	return fmt.Sprintf("%s is %d wide", name, r.width)
+}
+
+func main() {
+	coffin := rectangle{width: 80, height: 200}
+	fmt.Println(describe("the coffin", coffin))
+	fmt.Println(area(coffin), perimeter(coffin), colours[0])
+}
+
+// colours to choose from {{{
+var colours = []string{
+	"black",
+	"a darker black",
+	"a colour that has been seen only once",
+}
+
+// }}}

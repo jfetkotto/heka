@@ -145,6 +145,9 @@ type Options struct {
 	Snippets []snippet.Entry
 	// Themes is what :theme chooses from, or nil.
 	Themes Themes
+	// Tutorial returns the path of the tutorial, which is there then. It is nil if there
+	// is none.
+	Tutorial func() (string, error)
 	// Settings is where all of these come from, or nil.
 	Settings Settings
 }
