@@ -24,6 +24,10 @@ trim-whitespace = true
 # Show what can follow the keys typed so far of a command, such as space or g.
 key-hints = true
 
+# Colour names by what they stand for, as the language server knows it: a
+# parameter and a type can look the same to the syntax alone.
+semantic-highlighting = true
+
 # Lines in the indentation, one for each level.
 [editor.indent-guides]
 show = true
@@ -66,6 +70,17 @@ documentation = true
 # Show the parameters of the function whose arguments are being typed.
 signature-help = true
 snippets = true
+
+# What the language server has to add to the text, shown in it but not a part of
+# it: the names of parameters before what is given for them, types that are not
+# written, and such. :toggle-inlay-hints hides and shows them, and space i writes
+# those at the cursor into the text, if the server lets it. length is how many
+# columns one can have. Which there are is up to the server: see languages.toml.
+[editor.inlay-hints]
+show = true
+parameters = true
+types = true
+length = 30
 
 # The shape of the cursor in each mode: block, bar or underline.
 [editor.cursor-shape]

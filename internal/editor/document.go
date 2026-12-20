@@ -37,6 +37,7 @@ type Document struct {
 
 	diagnostics []Diagnostic // in the order of the text
 	past        []past       // the last versions that the servers were told of
+	upkeep      []*upkeep    // what they are asked for as long as it is in view
 
 	home string // the project that it was opened from, if a server led there
 
@@ -75,6 +76,9 @@ func newDocument() *Document {
 func (d *Document) change(c edit.ChangeSet) {
 	d.text = c.Apply(d.text)
 	d.syntax.change(c)
+	for _, u := range d.upkeep {
+		u.change(c)
+	}
 	d.last = d.last.Map(c)
 	d.version++
 }

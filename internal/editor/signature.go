@@ -141,7 +141,7 @@ func (e *Editor) placeSignature() {
 	if t.Line(at) != t.Line(head) {
 		at = head
 	}
-	h.X = max(min(v.X+v.Gutter+Column(t, at)-v.left-1, e.w-h.W), 0)
+	h.X = max(min(v.X+v.Gutter+v.doc.shownColumn(at)-v.left-1, e.w-h.W), 0)
 }
 
 // changeAhead keeps what is shown about the cursor with the text it is about.

@@ -62,6 +62,7 @@ func (m serverReady) apply(e *Editor) {
 			s.client.Open(d.snapshot())
 		}
 	}
+	e.keepUp()
 }
 
 type serverExited struct {
@@ -122,6 +123,9 @@ func (e *Editor) startServer(conf lsp.Server, key serverKey, crashes []time.Time
 				if m, err := lsp.ParseMessage(params); err == nil {
 					send(serverSays{s, m})
 				}
+				return
+			case "workspace/semanticTokens/refresh", "workspace/inlayHint/refresh":
+				send(outdated{s, method == "workspace/inlayHint/refresh"})
 				return
 			case "textDocument/publishDiagnostics":
 			default:
@@ -188,6 +192,7 @@ func (e *Editor) detach(d *Document) {
 			s.client.Close(d.uri)
 		}
 	}
+	d.dropUpkeep(nil)
 	d.servers, d.diagnostics, d.past = nil, nil, nil
 }
 

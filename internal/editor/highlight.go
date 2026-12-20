@@ -89,8 +89,30 @@ func (d *Document) Language() string {
 	return d.syntax.lang.Name
 }
 
-// Highlights returns what is in a part of the text, in the order to draw it.
+// Highlights returns what is in a part of the text, in the order to draw it:
+// by its syntax, and over that what the language servers know of the names.
 func (d *Document) Highlights(from, to int) []syntax.Span {
+	spans := d.syntaxIn(from, to)
+	named := d.named(from, to)
+	if len(named) == 0 {
+		return spans
+	}
+	// What the syntax takes each byte for, to see if a server knows better.
+	scopes := make([]string, max(to-from, 0))
+	for _, s := range spans {
+		for i := s.From; i < s.To; i++ {
+			scopes[i-from] = s.Scope
+		}
+	}
+	for _, t := range named {
+		if scope := tokenScope(t, scopes[t.From-from]); scope != "" {
+			spans = append(spans, syntax.Span{From: t.From, To: t.To, Scope: scope})
+		}
+	}
+	return spans
+}
+
+func (d *Document) syntaxIn(from, to int) []syntax.Span {
 	s := &d.syntax
 	if s.tree == nil {
 		return nil

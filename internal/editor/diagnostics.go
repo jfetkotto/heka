@@ -118,8 +118,9 @@ func (d *Document) changeDiagnostics(old text.Rope, c edit.ChangeSet) {
 	d.past = append(d.past, past{d.version - 1, old, c})
 }
 
-// undiagnose forgets what a server found.
+// undiagnose forgets what a server found, and all else it said.
 func (d *Document) undiagnose(s *server) {
+	d.dropUpkeep(s)
 	d.diagnostics = slices.DeleteFunc(d.diagnostics, func(o Diagnostic) bool { return o.server == s })
 }
 

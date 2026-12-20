@@ -414,7 +414,7 @@ func (e *Editor) placeCompletion() {
 		c.H = max(min(c.H, below), 0)
 		c.Y = row + 1
 	}
-	c.X = max(min(v.X+v.Gutter+Column(t, min(c.start, at))-v.left-1, e.w-c.W), 0)
+	c.X = max(min(v.X+v.Gutter+v.doc.shownColumn(min(c.start, at))-v.left-1, e.w-c.W), 0)
 	if c.chosen >= 0 {
 		c.top = max(min(c.top, c.chosen), c.chosen-c.H+1)
 	}

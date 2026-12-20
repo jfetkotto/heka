@@ -93,14 +93,16 @@ type registered struct {
 }
 
 func (r registered) apply(e *Editor) {
-	if !r.reopen || !r.s.ready || r.s.client == nil {
+	if !r.s.ready || r.s.client == nil {
 		return
 	}
 	for _, d := range e.docs {
-		if slices.Contains(d.servers, r.s) {
+		if slices.Contains(d.servers, r.s) && r.reopen {
 			r.s.client.Open(d.snapshot())
 		}
+		d.dropUpkeep(r.s) // there can be another way to ask
 	}
+	e.keepUp()
 }
 
 // userQuestion is something for the user to choose.

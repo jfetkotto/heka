@@ -164,7 +164,7 @@ func (e *Editor) focusTowards(dx, dy int) {
 	v := e.view
 	t := v.doc.text
 	cursor := e.cursor(v)
-	x := v.X + min(v.Gutter+Column(t, cursor)-v.left, max(v.W-1, 0))
+	x := v.X + min(v.Gutter+v.doc.shownColumn(cursor)-v.left, max(v.W-1, 0))
 	y := v.Y + t.Line(cursor) - v.top
 	switch {
 	case dx < 0:

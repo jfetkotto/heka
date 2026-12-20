@@ -37,7 +37,7 @@ type Unknown struct {
 var (
 	// header is the line that a table starts with.
 	header = regexp.MustCompile(`^[ \t]*\[[ \t]*([A-Za-z0-9_.-]+)[ \t]*\][ \t]*(#.*)?$`)
-	setter = regexp.MustCompile(`^([a-z-]+) = `)
+	setter = regexp.MustCompile(`^([A-Za-z-]+) = `)
 )
 
 // entry is a setting in the default file, with the comment above it.

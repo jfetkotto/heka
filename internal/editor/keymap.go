@@ -55,7 +55,7 @@ var normalKeys = [][2]string{
 	{"g d", "goto_definition"}, {"g D", "goto_declaration"}, {"g y", "goto_type_definition"}, {"g i", "goto_implementation"}, {"g r", "goto_references"},
 	{"] d", "goto_next_diagnostic"}, {"[ d", "goto_prev_diagnostic"}, {"] D", "goto_last_diagnostic"}, {"[ D", "goto_first_diagnostic"},
 	{"space d", "diagnostics_picker"}, {"space D", "workspace_diagnostics_picker"},
-	{"space r", "rename_symbol"}, {"space a", "code_action"},
+	{"space r", "rename_symbol"}, {"space a", "code_action"}, {"space i", "accept_inlay_hints"},
 	{"space k", "hover"}, {"space s", "symbol_picker"}, {"space S", "workspace_symbol_picker"},
 	{"] p", "next_paragraph"}, {"[ p", "previous_paragraph"},
 

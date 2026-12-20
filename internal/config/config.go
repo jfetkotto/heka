@@ -31,6 +31,8 @@ type Editor struct {
 	TrimWhitespace bool `toml:"trim-whitespace"`
 	// KeyHints shows what can follow the keys typed so far of a command.
 	KeyHints bool `toml:"key-hints"`
+	// SemanticHighlighting has colours from what language servers know of names.
+	SemanticHighlighting bool `toml:"semantic-highlighting"`
 
 	CursorShape CursorShape `toml:"cursor-shape"`
 	Bufferline  Bufferline  `toml:"bufferline"`
@@ -41,6 +43,7 @@ type Editor struct {
 	VisibleTabs  VisibleTabs  `toml:"visible-tabs"`
 	Diagnostics  Diagnostics  `toml:"diagnostics"`
 	Completion   Completion   `toml:"completion"`
+	InlayHints   InlayHints   `toml:"inlay-hints"`
 }
 
 // CursorShape has the shape of the cursor in each mode.
@@ -77,6 +80,9 @@ func Default() Config {
 			AutoPairs:       true,
 			TrimWhitespace:  true,
 			KeyHints:        true,
+
+			SemanticHighlighting: true,
+
 			CursorShape: CursorShape{
 				Normal: Shape(term.BlockCursor),
 				Select: Shape(term.UnderlineCursor),
@@ -90,6 +96,7 @@ func Default() Config {
 			VisibleTabs:  VisibleTabs{Symbol: "→"},
 			Diagnostics:  Diagnostics{Gutter: true, Underline: true, Message: true, Error: "●", Warning: "●", Info: "●", Hint: "●"},
 			Completion:   Completion{Auto: true, Length: 2, Documentation: true, SignatureHelp: true, Snippets: true},
+			InlayHints:   InlayHints{Show: true, Parameters: true, Types: true, Length: 30},
 		},
 	}
 }

@@ -26,6 +26,10 @@ func (s settings) options(c config.Editor, l config.Languages, snippets []snippe
 		AutoPairs:       c.AutoPairs,
 		TrimWhitespace:  c.TrimWhitespace,
 		KeyHints:        c.KeyHints,
+
+		SemanticHighlighting: c.SemanticHighlighting,
+		InlayHints:           editor.InlayOptions(c.InlayHints),
+
 		Tabs: map[config.ShowBufferline]editor.ShowTabs{
 			config.BufferlineAlways:   editor.TabsAlways,
 			config.BufferlineMultiple: editor.TabsMultiple,
