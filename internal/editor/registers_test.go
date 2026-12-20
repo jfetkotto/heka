@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -18,19 +19,25 @@ func hinted(e *Editor) string {
 func TestSeeRegisters(t *testing.T) {
 	e := newTest(t, "#[one|]#\ntwo\n\tthree\n")
 	e.options.KeyHints = true
-	clip := &fakeClipboard{}
-	e.registers.clip = clip
 	feed(t, e, "<space>\"")
 	wantStatus(t, e, "the registers are empty")
 
 	feed(t, e, "\"ayjx\"by2x\"cyggC\"dy,")
-	clip.text = "from elsewhere"
+	e.registers.clip = &fakeClipboard{text: "from elsewhere"}
 	feed(t, e, "ggQrzlQ\"")
-	want := "+=the system clipboard|@=(macro) rzl|a=one|b=two|c=(2 lines) two|d=(2 selections) o"
+	if got := hinted(e); !strings.HasPrefix(got, "+=…|") {
+		t.Errorf("before the clipboard was read it says %s", got)
+	}
+	read := func() {
+		until(t, e, "reads the clipboard", func() bool { return !strings.Contains(hinted(e), "+=…") })
+	}
+	read()
+	want := "+=from elsewhere|@=(macro) rzl|a=one|b=two|c=(2 lines) two|d=(2 selections) o"
 	if got := hinted(e); got != want {
 		t.Errorf("after \" it says\n%s\nwant\n%s", got, want)
 	}
 	feed(t, e, "<esc>i<C-r>")
+	read()
 	if got := hinted(e); got != strings.Replace(want, "@=(macro) rzl|", "", 1) {
 		t.Errorf("while typing it says %s", got)
 	}
@@ -47,6 +54,32 @@ func TestSeeRegisters(t *testing.T) {
 	feed(t, e, "<down><down><down><down>")
 	if v, note := e.picker.Preview(); v == nil || v.doc.text.String() != "two\n\tthree\n" {
 		t.Errorf("the preview is %v, %q", v, note)
+	}
+}
+
+func TestClipboardHint(t *testing.T) {
+	for _, c := range []struct {
+		clip fakeClipboard
+		copy bool
+		want string
+	}{
+		{fakeClipboard{}, false, "+=(empty)"},
+		{fakeClipboard{err: errors.New("no")}, false, "+=(empty)"},
+		{fakeClipboard{err: errors.New("no")}, true, "+=(2 selections) a"}, // the last that is known
+		{fakeClipboard{}, true, "+=(2 selections) a"},
+		{fakeClipboard{text: "one two three four five six seven eight"}, false, "+=one two three four five six…"},
+	} {
+		e := newTest(t, "#[a|]#\nb\n")
+		e.options.KeyHints = true
+		e.registers.clip = &c.clip
+		if c.copy {
+			feed(t, e, "C<space>y")
+		}
+		feed(t, e, "\"")
+		until(t, e, "reads the clipboard", func() bool { return hinted(e) != "+=…" })
+		if got := hinted(e); got != c.want {
+			t.Errorf("it says %s, want %s", got, c.want)
+		}
 	}
 }
 
