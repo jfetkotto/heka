@@ -11,7 +11,6 @@ the only things fetched are grammars, from the projects that make them.
 | Grammars that heka converts: repository, commit, licence | `internal/syntax/sources.toml` | by hand and by `./import` |
 | Their scanners, ported from C | `internal/syntax/scanners/` | by hand |
 | All other grammars | gotreesitter, at the version in `go.mod` | with `go get` |
-| SystemVerilog | the commit in `scripts/update-systemverilog.sh` | by hand, then run it |
 | `imported.go`, `converted/`, `licenses/`, `testdata/samples.txt` | `internal/syntax/` | only by `./import` |
 
 `licenses/GRAMMARS.txt` lists the repository and commit of every grammar, also of
@@ -52,8 +51,7 @@ To put back the old commits, use the `checked` ones, or `git checkout sources.to
 ## gotreesitter
 
 `go get github.com/odvcencio/gotreesitter@VERSION`, then `go run ./import DIR`, which
-finds the queries that do not fit any more. Change the version in
-`scripts/update-systemverilog.sh` too, and run that.
+finds the queries that do not fit any more.
 
 ## Adding a language
 

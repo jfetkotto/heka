@@ -21,8 +21,7 @@ const sourcesFile = "sources.toml"
 
 const sourcesHead = `# The grammars that heka converts, and where they are from.
 # docs/updating-grammars.md says how to update and add them. All others are those of
-# gotreesitter, at the version in go.mod, and SystemVerilog, which has
-# scripts/update-systemverilog.sh.
+# gotreesitter, at the version in go.mod.
 #
 # To be changed by hand: git, rev, subpath, licence (what a person has found it to
 # be under) and scanner-of. ./import writes the rest: checked is the rev that the
@@ -104,7 +103,14 @@ func (p pin) fetch(dir string) error {
 		}
 	}
 	// Also if it was there, as the files can have been changed since.
-	_, err := git("-C", dir, "checkout", "-q", "--force", "--detach", p.Rev)
+	if _, err := git("-C", dir, "checkout", "-q", "--force", "--detach", p.Rev); err != nil {
+		return err
+	}
+	// Some have their tests in a repository of their own.
+	if link, err := git("-C", dir, "ls-tree", "HEAD", "test"); err != nil || !strings.HasPrefix(link, "160000 ") {
+		return err
+	}
+	_, err := git("-C", dir, "submodule", "update", "-q", "--init", "--force", "--depth", "1", "--", "test")
 	return err
 }
 
@@ -123,6 +129,9 @@ type checked struct {
 // problems compares what is found with what a person has looked at, and says what
 // has to be looked at again.
 func (g *grammarPin) problems(now checked) []string {
+	if g.Checked == "" {
+		return []string{"it is new, so read its licence, and port its scanner if it has one"}
+	}
 	var out []string
 	if now.licence != g.LicenceSum {
 		out = append(out, "its licence files have changed")
@@ -241,7 +250,7 @@ func licenceSum(dir, subpath string) (string, error) {
 // changes returns a command that shows what is new in a grammar, after getting
 // the commit that was used before.
 func (g *grammarPin) changes(dir string) string {
-	if g.Checked == "" || g.Checked == g.Rev {
+	if g.Checked == "" || g.Checked == g.Rev { // it is new, or what is written down was changed
 		return "see " + dir
 	}
 	if err := (pin{g.Git, g.Checked}).get(dir); err != nil {
