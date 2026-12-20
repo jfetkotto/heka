@@ -1,5 +1,4 @@
 ; From Mitos, under the Mozilla Public License 2.0, without comments.
-; Changed: 2 patterns, for nodes that the grammar heka uses does not have.
 [
   (comment)
   (extra_text)
@@ -64,3 +63,5 @@
 (try_statement
   (else_statement
     "ELSE" @keyword.control.exception))
+(variable_key) @variable.other.member
+(python_string) @string

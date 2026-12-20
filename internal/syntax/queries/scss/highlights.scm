@@ -1,6 +1,9 @@
 ; From Mitos, under the Mozilla Public License 2.0, without comments.
-; Changed: 4 patterns, for nodes that the grammar heka uses does not have.
-[(comment)] @comment
+; Changed: 3 patterns, for nodes that the grammar heka uses does not have.
+[
+  (comment)
+  (js_comment)
+] @comment
 [
   "~"
   ">"

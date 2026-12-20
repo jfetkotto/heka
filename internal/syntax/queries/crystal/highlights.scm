@@ -188,3 +188,9 @@
 ] @type
 (constant
   "::" @punctuation.delimiter)
+[ (char) (string) (heredoc_content) ] @string
+(symbol) @string.special.symbol
+(command) @string.special
+(regex) @string.regexp
+[ (char_escape_sequence) (string_escape_sequence) (regex_escape_sequence) ] @constant.character.escape
+[ "private" "protected" ] @keyword

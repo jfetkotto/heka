@@ -1,5 +1,4 @@
 ; From Mitos, under the Mozilla Public License 2.0, without comments.
-; Changed: 5 patterns, for nodes that the grammar heka uses does not have.
 [
   (comment)
   (multiline_comment)
@@ -25,7 +24,11 @@
   "..."
   ":"
 ] @operator
-["=" "!cond"] @function
+[
+  "="
+  "!cond"
+  (operator_keyword)
+] @function
 [
   "true"
   "false"
@@ -34,8 +37,17 @@
 (var) @variable
 (template_arg
   (identifier) @variable.parameter)
+(_
+  argument: (value
+    (identifier) @variable.parameter))
 (type) @type
 "code" @type.builtin
+(number) @constant.numeric.integer
+[
+  (string_string)
+  (code_string)
+] @string
+(preprocessor) @keyword.directive
 [
   "class"
   "field"

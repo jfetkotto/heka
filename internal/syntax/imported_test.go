@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/text"
@@ -37,7 +38,11 @@ func TestImported(t *testing.T) {
 				t.Errorf("%s is not what its name finds", name)
 				return
 			}
+			start := time.Now()
 			tree := l.Parse(text.New(src), nil, edit.ChangeSet{})
+			if d := time.Since(start); d > 20*time.Second {
+				t.Errorf("%s takes %v to load, a query may be too hard", name, d)
+			}
 			if tree == nil {
 				t.Errorf("%s does not parse", name)
 				return

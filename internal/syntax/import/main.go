@@ -2,11 +2,15 @@
 // file is in, how its comments look, and the queries for its syntax tree. Run it
 // in internal/syntax, with a copy of the source of Mitos:
 //
-//	go run ./import ~/src/mitos
+//	go run ./import ~/src/mitos ~/src/grammars
+//
+// The other directory is for the sources of grammars, which it fetches if they
+// are not there. Those in licences.go it converts, and the others are taken from
+// gotreesitter.
 //
 // It leaves alone the languages that are written by hand in language.go, but for
-// more names of files. The grammars come from gotreesitter and can be of other
-// versions than those the queries are for, so what does not fit is left out.
+// more names of files. The grammars of gotreesitter can be of other versions than
+// those the queries are for, so what does not fit is left out.
 package main
 
 import (
@@ -78,21 +82,22 @@ type mitosLanguage struct {
 
 func main() {
 	log.SetFlags(0)
-	if len(os.Args) != 2 {
-		log.Fatal("usage: go run ./import MITOS")
+	if len(os.Args) != 3 {
+		log.Fatal("usage: go run ./import MITOS GRAMMARS")
 	}
-	if err := run(os.Args[1]); err != nil {
+	if err := run(os.Args[1], os.Args[2]); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func run(mitos string) error {
+func run(mitos, cache string) error {
 	data, err := os.ReadFile(filepath.Join(mitos, "languages.toml"))
 	if err != nil {
 		return err
 	}
 	var all struct {
 		Language []mitosLanguage `toml:"language"`
+		Grammar  []source        `toml:"grammar"`
 	}
 	if err := toml.Unmarshal(data, &all); err != nil {
 		return err
@@ -101,16 +106,62 @@ func run(mitos string) error {
 	imports := map[string]string{}
 	files := map[string][]string{}
 	var missing []string
+	if err := os.MkdirAll("converted", 0o755); err != nil {
+		return err
+	}
+	type result struct {
+		lang         *ts.Language
+		load, sample string
+	}
+	done := map[string]result{}
+	var notices strings.Builder
+	for _, s := range all.Grammar {
+		if converted[s.Name] == "" {
+			continue
+		}
+		dir, err := s.fetch(cache)
+		if err != nil {
+			return err
+		}
+		lang, silent, err := s.convert(dir)
+		if err != nil {
+			return err
+		}
+		if lang == nil {
+			log.Printf("%-20s has no scanner yet", s.Name)
+			continue
+		}
+		passed, sample := s.test(dir, lang)
+		log.Printf("%-20s %s", s.Name, passed)
+		scan := "nil"
+		if from := borrowed[s.Name]; from != "" {
+			imports[from] = packageName(from)
+			scan = imports[from] + ".Language"
+		}
+		load := fmt.Sprintf("converted(%q, %s", s.Name, scan)
+		for _, i := range silent {
+			load += fmt.Sprintf(", %d", i)
+		}
+		done[s.Name] = result{lang, load + ")", cmp.Or(sample, ownSamples[s.Name])}
+		notice, err := s.licence(dir)
+		if err != nil {
+			return err
+		}
+		notices.WriteString(notice)
+	}
 	for _, l := range all.Language {
 		g := l.Grammar
 		if g == "" {
 			g = l.Name
 		}
-		if o := otherName[g]; o != "" {
+		made, isMade := done[g]
+		if o := otherName[g]; o != "" && !isMade {
 			g = o
 		}
-		g = strings.ReplaceAll(g, "-", "_")
-		if to := byHand[l.Name]; to != "" || slices.Contains(folded, g) {
+		if !isMade {
+			g = strings.ReplaceAll(g, "-", "_")
+		}
+		if to := byHand[l.Name]; to != "" || slices.Contains(folded, g) && !isMade {
 			if to == "" {
 				to = g
 			}
@@ -119,9 +170,16 @@ func run(mitos string) error {
 		}
 		var lang *ts.Language
 		own := "" // the query that comes with the grammar
-		if entry := grammars.DetectLanguageByName(g); g == "lean" {
+		if entry := grammars.DetectLanguageByName(g); isMade {
+			lang = made.lang
+		} else if g == "lean" {
 			lang, own = lean.Language(), lean.HighlightQuery // not in the list of all
 		} else if entry == nil || entry.Name != g || slices.Contains(copyleft, g) {
+			if why := refused[l.Grammar]; why != "" {
+				l.Name += " (" + why + ")"
+			} else if why := refused[l.Name]; why != "" {
+				l.Name += " (" + why + ")"
+			}
 			missing = append(missing, l.Name)
 			continue
 		} else if lang, own = entry.Language(), entry.HighlightQuery; lang == nil {
@@ -133,7 +191,11 @@ func run(mitos string) error {
 		}
 		log.Printf("%-20s %s", l.Name, kept)
 
-		imports[g] = packageName(g)
+		load, reuses, sample := made.load, false, made.sample
+		if !isMade {
+			imports[g] = packageName(g)
+			load, reuses, sample = fmt.Sprintf("packaged(%s.Language)", imports[g]), !slices.Contains(afresh, g), grammars.ParseSmokeSample(g)
+		}
 		fmt.Fprintf(&list, "\t{Name: %q, ", l.Name)
 		if id := cmp.Or(l.ID, ids[l.Name], l.Name); id != l.Name {
 			fmt.Fprintf(&list, "id: %q, ", id)
@@ -158,8 +220,8 @@ func run(mitos string) error {
 		if a, b := block(l.Block); a != "" {
 			y = fmt.Sprintf("blockComment: [2]string{%q, %q}, ", a, b) + y
 		}
-		fmt.Fprintf(&list, "layout: &layout{%s}, load: packaged(%s.Language), reuses: %v},\n", y, imports[g], !slices.Contains(afresh, g))
-		fmt.Fprintf(&samples, "=== %s ===\n%s\n", l.Name, strings.TrimRight(grammars.ParseSmokeSample(g), "\n"))
+		fmt.Fprintf(&list, "layout: &layout{%s}, load: %s, reuses: %v},\n", y, load, reuses)
+		fmt.Fprintf(&samples, "=== %s ===\n%s\n", l.Name, strings.TrimRight(sample, "\n"))
 	}
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		slices.Sort(files[name])
@@ -185,7 +247,7 @@ func run(mitos string) error {
 	if err := os.WriteFile("testdata/samples.txt", samples.Bytes(), 0o644); err != nil {
 		return err
 	}
-	if err := writeNotices(slices.Sorted(maps.Keys(imports))); err != nil {
+	if err := writeNotices(slices.Sorted(maps.Keys(imports)), notices.String()); err != nil {
 		return err
 	}
 	log.Printf("%d languages, no grammar for: %s", bytes.Count(list.Bytes(), []byte("{Name:")), strings.Join(missing, " "))
@@ -282,7 +344,17 @@ func importQueries(mitos, name, g, own string, lang *ts.Language) (string, error
 		if err != nil {
 			return "", err
 		}
+		fix := adapted[name]
+		if fix.names != nil {
+			src = fix.names.Replace(src)
+		}
+		if file == "highlights.scm" {
+			src += fix.added
+		}
 		all := patterns(src)
+		if fix.without != "" {
+			all = slices.DeleteFunc(all, func(p string) bool { return strings.Contains(p, fix.without) })
+		}
 		var kept []string
 		changed := 0
 		if fits(strings.Join(all, "\n"), lang) {

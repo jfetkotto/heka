@@ -1,5 +1,11 @@
 ; From Mitos, under the Mozilla Public License 2.0, without comments.
-; Changed: 3 patterns, for nodes that the grammar heka uses does not have.
+[
+  (NAME)
+  (SYMBOLNAME)
+] @variable
+(section
+  .
+  (NAME) @namespace)
 [
   "="
   "+="
@@ -146,4 +152,5 @@
   "{"
   "}"
 ] @punctuation.bracket
+(INT) @constant.numeric.integer
 (comment) @comment

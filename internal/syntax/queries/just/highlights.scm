@@ -1,15 +1,14 @@
-; From the grammar just, under its licence, with the names of scopes changed.
-(boolean) @constant.builtin.boolean
-(escape_sequence) @constant.character.escape
-(shebang) @keyword.directive
-(numeric_error) @_error
+; From Mitos, under the Mozilla Public License 2.0, without comments.
 [
   "export"
   "import"
+  "unexport"
 ] @keyword.control.import
-"mod" @namespace
+"mod" @keyword.directive
 [
   "alias"
+  "assert"
+  "eager"
   "set"
   "shell"
 ] @keyword
@@ -20,38 +19,65 @@
 (value
   (identifier) @variable)
 (alias
-  left: (identifier) @variable)
+  alias_name: (identifier) @function)
 (assignment
-  left: (identifier) @variable)
-(recipe_header
+  name: (identifier) @variable)
+(shell_variable_name) @variable
+(unexport
+  name: (identifier) @variable)
+(function
   name: (identifier) @function)
-(dependency
+(recipe
   name: (identifier) @function)
-(dependency_expression
+(recipe_dependency
   name: (identifier) @function)
 (function_call
-  name: (identifier) @function)
-(parameter
+  name: (identifier) @function.builtin.call)
+(attribute_named_parameter
   name: (identifier) @variable.parameter)
-(module
+(function_decl_parameters
+  (identifier) @variable.parameter)
+(recipe_parameter
+  name: (identifier) @variable.parameter)
+(mod
   name: (identifier) @namespace)
+(module_path
+  name: (identifier) @namespace)
+(mod
+  (path) @string.special.path)
+(import
+  (path) @string.special.path)
+(shebang_line) @keyword.directive
+(shebang_line
+  (shebang_shell) @string.special)
+(shell_expanded_string
+  [
+    (expansion_short_start)
+    (expansion_long_start)
+    (expansion_long_middle)
+    (expansion_long_end)
+  ] @punctuation.special)
 [
-  ":="
-  "?"
-  "=="
-  "!="
-  "=~"
-  "@"
-  "="
-  "$"
-  "*"
-  "+"
-  "&&"
-  "@-"
-  "-@"
   "-"
-  "/"
+  "-@"
   ":"
+  ":="
+  "!"
+  "!="
+  "!~"
+  "?"
+  "@-"
+  "@"
+  "*"
+  "/"
+  "&&"
+  "+"
+  "++"
+  "="
+  "=="
+  "=~"
+  "||"
+  "$"
 ] @operator
 "," @punctuation.delimiter
 [
@@ -64,49 +90,23 @@
   "{{"
   "}}"
 ] @punctuation.bracket
-[ "`" "```" ] @punctuation.special
+[
+  "`"
+  "```"
+] @punctuation.special
+(setting
+  (boolean) @constant.builtin.boolean)
 [
   (string)
   (external_command)
 ] @string
-(comment) @_spell @comment
+[
+  (escape_sequence)
+  (escape_variable_end)
+] @constant.character.escape
+(comment) @comment.line
 (setting
-  left: (identifier) @keyword
-  (#any-of? @keyword
-    "allow-duplicate-recipes"
-    "allow-duplicate-variables"
-    "dotenv-filename"
-    "dotenv-load"
-    "dotenv-path"
-    "dotenv-required"
-    "export"
-    "fallback"
-    "ignore-comments"
-    "positional-arguments"
-    "shell"
-    "shell-interpreter"
-    "tempdir"
-    "windows-powershell"
-    "windows-shell"
-    "working-directory"))
+  name: (_) @keyword.function)
 (attribute
-  (identifier) @attribute
-  (#any-of? @attribute
-    "confirm"
-    "doc"
-    "extension"
-    "group"
-    "linux"
-    "macos"
-    "metadata"
-    "no-cd"
-    "no-exit-message"
-    "no-quiet"
-    "openbsd"
-    "parallel"
-    "positional-arguments"
-    "private"
-    "script"
-    "unix"
-    "windows"
-    "working-directory"))
+  name: (identifier) @attribute)
+(numeric_error) @error
