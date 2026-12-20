@@ -678,12 +678,18 @@ func (r *registers) write(name rune, values []string) error {
 
 func (r *registers) read(name rune) []string {
 	if name == clipboardRegister {
-		// If it still holds what was last copied from here, the values are
-		// known one by one. If it cannot be read, that is the best there is.
-		s, err := r.clip.Paste()
-		if err == nil && s != strings.Join(r.values[name], "\n") {
-			return []string{s}
-		}
+		return r.pasted(r.clip.Paste())
 	}
 	return r.values[name]
+}
+
+// pasted returns the values of the clipboard, given what reading it gave. If it still
+// holds what was last copied from here, they are known one by one. If it cannot be read,
+// that is the best there is.
+func (r *registers) pasted(s string, err error) []string {
+	values := r.values[clipboardRegister]
+	if err == nil && s != strings.Join(values, "\n") {
+		return []string{s}
+	}
+	return values
 }

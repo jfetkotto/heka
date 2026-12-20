@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"slices"
@@ -16,10 +17,10 @@ type held struct {
 }
 
 // How many bytes of a register are shown in one line, in the list and in the hints. Those
-// cover the text that is being worked on.
+// only have to tell one from another, and cover the text that is being worked on.
 const (
 	maxListed = 200
-	maxHinted = 60
+	maxHinted = 30
 )
 
 // held returns what is in the registers, by name. The system clipboard is not asked, as
@@ -63,7 +64,8 @@ func (h held) text() string {
 	return sb.String()
 }
 
-// summary returns the first line that says something, or up to n bytes of it.
+// summary returns the first line that says something, or the words of it that fit in n
+// bytes.
 func (h held) summary(n int) string {
 	s := strings.TrimSpace(h.text())
 	if s == "" {
@@ -72,7 +74,11 @@ func (h held) summary(n int) string {
 	s, _, _ = strings.Cut(s, "\n")
 	s = strings.ReplaceAll(strings.TrimSpace(s), "\t", " ")
 	if len(s) > n {
-		s = strings.ToValidUTF8(s[:n], "") + "…"
+		cut := strings.ToValidUTF8(s[:n], "")
+		if i := strings.LastIndexByte(cut, ' '); i > n/2 && s[len(cut)] != ' ' {
+			cut = cut[:i] // not in the middle of a word, unless it is a long one
+		}
+		s = strings.TrimSpace(cut) + "…"
 	}
 	return s
 }
@@ -91,26 +97,52 @@ func (h held) about() string {
 	return ""
 }
 
-// registerHints says what is in the registers while one is being chosen. The clipboard is
-// only named: it may have changed since heka last wrote to it, reading it for every " would
-// be slow, and it can have a password that nobody asked to see.
+// hint says what there is in a few words.
+func (h held) hint() string {
+	if h.text() == "" {
+		return "(empty)"
+	}
+	doc := h.summary(maxHinted)
+	if about := h.about(); about != "" {
+		doc = "(" + about + ") " + doc
+	}
+	return doc
+}
+
+// registerHints says what is in the registers while one is being chosen. What the
+// clipboard has comes later, as a program has to be asked and " is not to wait for that.
 func (e *Editor) registerHints(macros bool) []Hint {
 	if !e.options.KeyHints || e.repeats.repeating || len(e.repeats.playing) > 0 {
 		return nil // nobody is there to read them
 	}
-	out := []Hint{{string(clipboardRegister), "the system clipboard"}}
+	out := []Hint{{string(clipboardRegister), "…"}}
 	for _, h := range e.held() {
 		if h.name == clipboardRegister && h.keys == nil || h.keys != nil && !macros {
 			continue
 		}
-		doc := h.summary(maxHinted)
-		if about := h.about(); about != "" {
-			doc = "(" + about + ") " + doc
-		}
-		out = append(out, Hint{string(h.name), doc})
+		out = append(out, Hint{string(h.name), h.hint()})
 	}
 	slices.SortStableFunc(out, func(a, b Hint) int { return strings.Compare(a.Keys, b.Keys) })
+	at := slices.IndexFunc(out, func(h Hint) bool { return h.Keys == string(clipboardRegister) })
+
+	clip, send := e.registers.clip, e.sender(context.Background())
+	go func() {
+		s, err := clip.Paste()
+		send(clipboardRead{&out[at], s, err})
+	}()
 	return out
+}
+
+// clipboardRead is what the clipboard has, for a hint. If that is not shown any more,
+// filling it in does no harm.
+type clipboardRead struct {
+	hint *Hint
+	text string
+	err  error
+}
+
+func (c clipboardRead) apply(e *Editor) {
+	c.hint.Doc = held{name: clipboardRegister, values: e.registers.pasted(c.text, c.err)}.hint()
 }
 
 // pickRegister lists the registers with all that they have. Choosing one pastes it, or
