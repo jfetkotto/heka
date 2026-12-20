@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/jfetkotto/heka/internal/edit"
@@ -54,8 +56,19 @@ type CompletionItem struct {
 	path     bool
 	list     *completionList
 	from, to int // what it takes the place of
+	over     int // to, if what comes after the cursor is to go as well, or less
 	rank     int
-	resolved bool
+	resolved bool // whether the server was asked for the rest
+	full     bool // whether that is here
+}
+
+// Beside returns what to show beside the label, which of some servers is made for
+// that.
+func (it *CompletionItem) Beside() string {
+	if it.Signature != "" || it.Origin != "" {
+		return it.Origin
+	}
+	return it.Detail
 }
 
 const (
@@ -142,6 +155,9 @@ func (e *Editor) askCompletion(c *Completion, s *server) {
 		return
 	}
 	about := map[string]any{"triggerKind": 1}
+	if slices.ContainsFunc(c.lists, func(l *completionList) bool { return l.s == s && l.incomplete }) {
+		about = map[string]any{"triggerKind": 3} // for the rest of those
+	}
 	if c.trigger != "" {
 		about = map[string]any{"triggerKind": 2, "triggerCharacter": c.trigger}
 	}
@@ -205,6 +221,9 @@ func (e *Editor) updateCompletion() {
 	c := e.completion
 	t, at := c.doc.text, c.view.sel.Primary().Head
 	lineStart := t.LineStart(t.Line(at))
+	lineEnd := t.LineEnd(t.Line(at))
+	ahead := t.Text(at, min(lineEnd, at+maxPath))
+	wordEnd := at + len(ahead) - len(strings.TrimLeftFunc(ahead, func(c rune) bool { return classify(c) == wordChar }))
 	var was *CompletionItem
 	if c.chosen >= 0 {
 		was = c.items[c.chosen]
@@ -218,17 +237,27 @@ func (e *Editor) updateCompletion() {
 		enc := l.s.client.Encoding()
 		type extent struct{ from, to int }
 		seen := map[lsp.Range]extent{} // it is the same for most
-		for _, it := range l.items {
-			it.from, it.to = c.start, at
-			if it.Range != nil {
-				x, ok := seen[*it.Range]
-				if !ok {
-					x = extent{move(enc.Offset(old, it.Range.Start), edit.Before), move(enc.Offset(old, it.Range.End), edit.After)}
-					seen[*it.Range] = x
-				}
-				it.from, it.to = x.from, max(x.to, at)
+		where := func(r lsp.Range) extent {
+			x, ok := seen[r]
+			if !ok {
+				x = extent{move(enc.Offset(old, r.Start), edit.Before), move(enc.Offset(old, r.End), edit.After)}
+				seen[r] = x
 			}
-			if it.from < lineStart || it.from > at || it.to > t.LineEnd(t.Line(at)) {
+			return x
+		}
+		for _, it := range l.items {
+			it.from, it.to, it.over = c.start, at, wordEnd
+			if it.Range != nil {
+				x := where(*it.Range)
+				it.from, it.to, it.over = x.from, max(x.to, at), 0
+			}
+			if it.Replace != nil {
+				it.over = where(*it.Replace).to
+			}
+			if it.over > lineEnd {
+				it.over = 0
+			}
+			if it.from < lineStart || it.from > at || it.to > lineEnd {
 				continue
 			}
 			typed := t.Text(it.from, at)
@@ -343,6 +372,13 @@ func (r resolved) apply(e *Editor) {
 		it.Doc = r.more.Doc
 	}
 	it.Detail = cmp.Or(r.more.Detail, it.Detail)
+	it.full = true
+	if len(it.Edits) == 0 {
+		it.Edits = r.more.Edits
+	}
+	if it.Command == nil {
+		it.Command = r.more.Command
+	}
 	if c := e.completion; c == r.c && c.chosen >= 0 && c.chosen < len(c.items) && c.items[c.chosen] == it {
 		e.aboutChosen()
 		e.placeCompletion()
@@ -400,8 +436,8 @@ func (e *Editor) placeCompletion() {
 	c.LabelW, c.DetailW = 0, 0
 	kind := 0
 	for _, it := range c.items {
-		c.LabelW = max(c.LabelW, min(text.Width(it.Label), maxLabel))
-		c.DetailW = max(c.DetailW, min(text.Width(it.Detail), maxDetail))
+		c.LabelW = max(c.LabelW, min(text.Width(it.Label+it.Signature), maxLabel))
+		c.DetailW = max(c.DetailW, min(text.Width(it.Beside()), maxDetail))
 		kind = max(kind, text.Width(it.Kind))
 	}
 	c.W = c.LabelW + kind + 3
@@ -463,6 +499,13 @@ func (e *Editor) menuKey(k term.KeyEvent) (a *accepted, done bool) {
 	if c == nil || e.mode != Insert || e.node != nil || e.onChar != nil || e.hover != nil {
 		return nil, false
 	}
+	if c.chosen >= 0 && k.Text != "" && e.options.Completion.CommitCharacters {
+		if it := c.items[c.chosen]; it.commits(k.Text) {
+			// Some have the ( that commits them at the place to go on from.
+			before, _, stops := strings.Cut(it.Text, "$")
+			return e.acceptable(it, false), it.Snippet && stops && strings.HasSuffix(before, k.Text)
+		}
+	}
 	switch k.String() {
 	case "C-n", "down":
 		e.chooseCompletion(1)
@@ -472,7 +515,7 @@ func (e *Editor) menuKey(k term.KeyEvent) (a *accepted, done bool) {
 		if e.fill != nil {
 			// In a snippet it goes on to the next stop, with what is chosen.
 			if c.chosen >= 0 {
-				return e.acceptable(c.items[c.chosen]), false
+				return e.acceptable(c.items[c.chosen], false), false
 			}
 			return nil, false
 		}
@@ -485,9 +528,11 @@ func (e *Editor) menuKey(k term.KeyEvent) (a *accepted, done bool) {
 		if c.chosen < 0 {
 			return nil, false
 		}
-		return e.acceptable(c.items[c.chosen]), true
+		return e.acceptable(c.items[c.chosen], false), true
 	case "C-y":
-		return e.acceptable(c.items[max(c.chosen, 0)]), true
+		return e.acceptable(c.items[max(c.chosen, 0)], false), true
+	case "A-ret":
+		return e.acceptable(c.items[max(c.chosen, 0)], true), true
 	case "C-e":
 		e.closeCompletion()
 	default:
@@ -496,10 +541,23 @@ func (e *Editor) menuKey(k term.KeyEvent) (a *accepted, done bool) {
 	return nil, true
 }
 
-// acceptable returns what it is to put an item in.
-func (e *Editor) acceptable(it *CompletionItem) *accepted {
+// commits reports whether a character that is typed puts the item in first.
+func (it *CompletionItem) commits(char string) bool {
+	if it.Commit != nil || it.s == nil || it.s.client == nil {
+		return slices.Contains(it.Commit, char)
+	}
+	return slices.Contains(it.s.client.Commits(), char)
+}
+
+// acceptable returns what it is to put an item in. Whether what comes after the
+// cursor stays is as the settings have it, or the other way round.
+func (e *Editor) acceptable(it *CompletionItem, otherWay bool) *accepted {
 	at := e.view.sel.Primary().Head
-	a := &accepted{text: it.Text, snippet: it.Snippet, path: it.path, before: at - it.from, after: it.to - at}
+	to := it.to
+	if e.options.Completion.Replace != otherWay {
+		to = max(to, it.over)
+	}
+	a := &accepted{text: it.Text, snippet: it.Snippet, asIs: it.AsIs, path: it.path, before: at - it.from, after: to - at, rest: e.restOf(it)}
 	if len(it.Edits) == 0 {
 		return a
 	}
@@ -540,6 +598,84 @@ func (e *Editor) acceptable(it *CompletionItem) *accepted {
 		return out
 	}
 	return a
+}
+
+// restOf returns what there is to do once an item is put in, or nil: what else the
+// server has for it, which need not be known yet, and what it then does itself.
+func (e *Editor) restOf(it *CompletionItem) func() {
+	s := it.s
+	if s == nil || s.client == nil {
+		return nil
+	}
+	if it.full || !s.client.Resolves("completionProvider") {
+		if it.Command == nil {
+			return nil
+		}
+		return func() { e.runRest(s, it.Command) }
+	}
+	return func() {
+		// Nobody waits for it, as most have nothing more.
+		ctx, cancel := context.WithTimeout(context.Background(), restLimit)
+		d, send := e.view.doc, e.sender(ctx)
+		m := restFound{s: s, d: d, item: it, revision: d.history.At()}
+		s.client.Call(ctx, "completionItem/resolve", it.Raw, func(answer json.RawMessage, err error) {
+			defer cancel()
+			if err == nil {
+				if m.more, err = lsp.ParseCompletion(answer); err == nil {
+					send(m)
+				}
+			}
+		})
+	}
+}
+
+// restLimit is how long what belongs to a completion can take to come. Later it
+// would be a surprise.
+const restLimit = 10 * time.Second
+
+func (e *Editor) runRest(s *server, c *lsp.Command) {
+	if s.client != nil && s.client.Runs(c.Name) {
+		e.runCommand(s, "", c)
+	}
+}
+
+// restFound is what belongs to an item that has been put in.
+type restFound struct {
+	s        *server
+	d        *Document
+	item     *CompletionItem
+	more     lsp.Completion
+	revision int
+}
+
+func (m restFound) apply(e *Editor) {
+	d := m.d
+	// It can have been undone by now.
+	if m.s.client == nil || !slices.Contains(e.docs, d) || d.history.At() < m.revision {
+		return
+	}
+	if len(m.item.Edits) == 0 && len(m.more.Edits) > 0 {
+		c, err := d.changeOf(m.s.client.Encoding(), &m.item.list.version, m.more.Edits)
+		if err != nil {
+			e.fail(fmt.Errorf("what belongs to %s is not added: %w", m.item.Label, err))
+			return
+		}
+		if e.view.doc == d && e.mode == Insert {
+			if menu := e.completion; menu != nil && menu.doc == d {
+				menu.start = c.MapPos(menu.start, edit.Before)
+			}
+			e.apply(c, e.view.sel.Map(c)) // a part of what is being typed
+			if e.completion != nil {
+				e.updateCompletion()
+			}
+		} else {
+			e.changeWhole(d, c)
+		}
+		e.settle()
+	}
+	if command := cmp.Or(m.item.Command, m.more.Command); command != nil {
+		e.runRest(m.s, command)
+	}
 }
 
 // inComment reports whether what is right before an offset is in a comment.

@@ -85,6 +85,12 @@ snippets = true
 # file and from where heka was started. ~ and environment variables such as $HOME
 # work, and stay in the text as they are.
 paths = true
+# Replace the rest of the word after the cursor too. Alt-enter chooses the other way
+# round, whichever this is.
+replace = false
+# Put in the one that is chosen also when typing a character that can only come
+# after it, such as a dot. The language server says which those are.
+commit-characters = true
 
 # What the language server has to add to the text, shown in it but not a part of
 # it: the names of parameters before what is given for them, types that are not

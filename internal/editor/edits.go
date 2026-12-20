@@ -544,7 +544,8 @@ func (e *Editor) doAction(s *server, a lsp.Action, asked map[string]int) {
 	e.runCommand(s, a.Title, a.Command)
 }
 
-// runCommand has a server do something that it offered.
+// runCommand has a server do something that it offered. what is for the message
+// when it is done, or "" for none.
 func (e *Editor) runCommand(s *server, what string, c *lsp.Command) {
 	s.commands++
 	gone := s.gone
@@ -568,7 +569,7 @@ func (c commandDone) apply(e *Editor) {
 	c.s.commands--
 	if c.err != nil {
 		e.fail(c.err)
-	} else if e.status == "" {
+	} else if e.status == "" && c.what != "" {
 		e.say("%s: done", c.what)
 	}
 }

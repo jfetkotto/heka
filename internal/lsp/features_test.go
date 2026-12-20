@@ -3,6 +3,7 @@ package lsp_test
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/jfetkotto/heka/internal/lsp"
@@ -110,5 +111,31 @@ func TestParseSignature(t *testing.T) {
 		if err != nil || got != want {
 			t.Errorf("%s gives %q, %v, want %q", in, got, err, want)
 		}
+	}
+}
+
+func TestCompletionDefaults(t *testing.T) {
+	got, _, err := lsp.ParseCompletions(json.RawMessage(`{"itemDefaults":{"commitCharacters":["."],"editRange":{"insert":{"start":{"line":1}},"replace":{"start":{"line":2}}},"insertTextFormat":2,"insertTextMode":1,"data":{"a":1,"b":1}},
+		"applyKind":{"commitCharacters":2,"data":2},
+		"items":[{"label":"a","insertText":"no","textEditText":"a()","labelDetails":{"detail":"(x int)","description":"pkg"}},
+		{"label":"b","insertText":"no","insertTextFormat":1,"insertTextMode":2,"commitCharacters":[";"],"data":{"b":2},"tags":[1]},
+		{"label":"c","textEdit":{"newText":"d","range":{"start":{"line":3}}},"command":{"title":"x","command":"do"}}]}`))
+	if err != nil || len(got) != 3 {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	a, b, c := got[0], got[1], got[2]
+	if a.Text != "a()" || !a.Snippet || !a.AsIs || a.Range.Start.Line != 1 || a.Replace.Start.Line != 2 || a.Signature != "(x int)" || a.Origin != "pkg" || len(a.Commit) != 1 || !strings.Contains(string(a.Raw), `"data":{"a":1,"b":1}`) {
+		t.Errorf("the first is %+v, %s", a, a.Raw)
+	}
+	if b.Text != "b" || b.Snippet || b.AsIs || len(b.Commit) != 2 || !b.Deprecated || !strings.Contains(string(b.Raw), `"data":{"a":1,"b":2}`) {
+		t.Errorf("the second is %+v, %s", b, b.Raw)
+	}
+	if c.Text != "d" || c.Range.Start.Line != 3 || c.Replace != nil || c.Command == nil || c.Command.Name != "do" {
+		t.Errorf("the third is %+v", c)
+	}
+	// Without applyKind its own are all there is, also if those are none.
+	got, _, err = lsp.ParseCompletions(json.RawMessage(`{"itemDefaults":{"commitCharacters":["."],"data":1},"items":[{"label":"a","commitCharacters":[],"data":2}]}`))
+	if err != nil || got[0].Commit == nil || len(got[0].Commit) != 0 || !strings.Contains(string(got[0].Raw), `"data":2`) {
+		t.Errorf("got %+v, %v", got, err)
 	}
 }

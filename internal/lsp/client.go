@@ -280,6 +280,15 @@ func (c *Client) Triggers(name, char string) bool {
 	return slices.Contains(o.Triggers, char) || o.First == char || slices.Contains(o.More, char)
 }
 
+// Commits returns the characters that put in any completion which has none of its
+// own.
+func (c *Client) Commits() []string { return c.can().options["completionProvider"].Commit }
+
+// Runs reports whether the server has a command. Some offer those of one editor.
+func (c *Client) Runs(command string) bool {
+	return slices.Contains(c.can().options["executeCommandProvider"].Commands, command)
+}
+
 // Resolves reports whether there is more to ask about each thing in a reply.
 func (c *Client) Resolves(name string) bool { return c.can().options[name].Resolve }
 
@@ -346,11 +355,19 @@ func (c *Client) initialize() {
 				},
 				"completion": map[string]any{
 					"contextSupport": true,
-					// Only these can come later. What to put in, and edits
-					// elsewhere, cannot: they are needed at once.
+					// Only these can come later. What to put in cannot: it is
+					// needed at once.
 					"completionItem": map[string]any{
 						"snippetSupport": true, "preselectSupport": true, "documentationFormat": []string{"markdown", "plaintext"},
-						"resolveSupport": map[string]any{"properties": []string{"documentation", "detail"}},
+						"commitCharactersSupport": true, "insertReplaceSupport": true, "labelDetailsSupport": true, "deprecatedSupport": true,
+						"tagSupport":            map[string]any{"valueSet": []int{1}},
+						"insertTextModeSupport": map[string]any{"valueSet": []int{1, 2}},
+						"resolveSupport":        map[string]any{"properties": []string{"documentation", "detail", "additionalTextEdits", "command"}},
+					},
+					"insertTextMode": 2,
+					"completionList": map[string]any{
+						"itemDefaults":     []string{"commitCharacters", "editRange", "insertTextFormat", "insertTextMode", "data"},
+						"applyKindSupport": true,
 					},
 				},
 				"signatureHelp": map[string]any{
