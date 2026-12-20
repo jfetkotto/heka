@@ -160,6 +160,14 @@ func loop(t *term.Terminal, ed *editor.Editor, themes *themes) error {
 					return err
 				}
 			}
+			if r := ed.TakeTerminalRun(); r != nil {
+				ed.KeepRecovery()
+				failed, err := t.Run(r.Cmd)
+				if err != nil {
+					return err
+				}
+				ed.RanIn(r, failed)
+			}
 			if keep == nil && ed.NeedsRecovery() {
 				keep = time.After(recoveryTime)
 			}

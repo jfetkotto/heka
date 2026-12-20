@@ -144,6 +144,7 @@ func TestTypedGitWaits(t *testing.T) {
 	if !e.statusErr || time.Since(began) > 20*time.Second {
 		t.Errorf("what wants an editor says %q", e.status)
 	}
+	wantError(t, e, "git commit needs the terminal")
 	for e.view.doc.output {
 		feed(t, e, ":q<ret>")
 	}
@@ -214,8 +215,22 @@ func TestGitAliases(t *testing.T) {
 	}
 	feed(t, e, ":gn<ret>")
 	wantError(t, e, "no such command")
-	feed(t, e, ":gss!<ret>")
-	wantError(t, e, "cannot be forced")
+	feed(t, e, ":gss! -b<ret>")
+	if r := e.TakeTerminalRun(); r == nil || !slices.Equal(r.Cmd.Args, []string{"git", "status", "-s", "-b"}) {
+		t.Errorf("the terminal is for %v", r)
+	} else {
+		writeTestFile(t, "a", "from there\n", 0o644)
+		e.RanIn(r, r.Cmd.Run())
+		wantStatus(t, e, "git status: done")
+		if got := e.view.doc.text.String(); got != "from there\n" {
+			t.Errorf("the text is %q", got)
+		}
+	}
+	if e.TakeTerminalRun() != nil {
+		t.Error("it runs twice")
+	}
+	feed(t, e, ":git!<ret>")
+	wantError(t, e, "what is git to do")
 
 	feed(t, e, ":gs")
 	items, _ := e.prompt.Menu()

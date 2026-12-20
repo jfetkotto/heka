@@ -7,7 +7,9 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/signal"
+	"strings"
 	"sync/atomic"
 	"syscall"
 
@@ -220,6 +222,37 @@ func (t *Terminal) Suspend() error {
 	}
 	t.painter.resize(t.screen.w, t.screen.h)
 	return nil
+}
+
+// Run gives the terminal to a program until that ends and the user has seen what it left
+// there. The error of the program is failed.
+func (t *Terminal) Run(cmd *exec.Cmd) (failed, err error) {
+	if err := t.stop(); err != nil {
+		return nil, err
+	}
+	// ctrl-c is for the program, but goes to all that share the terminal. Ignoring the
+	// signals would have the program ignore them too.
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, syscall.SIGINT, syscall.SIGQUIT)
+	defer signal.Stop(signals)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = t.input.File, t.out.f, t.out.f
+	// The line can still have what the last program left to say.
+	fmt.Fprintf(t.out, "\r%s$ %s\r\n", ansi.EraseLineRight, strings.Join(cmd.Args, " "))
+	failed = cmd.Run()
+	if failed != nil {
+		fmt.Fprintf(t.out, "\r\n%v", failed)
+	}
+	fmt.Fprint(t.out, "\r\npress enter to go back to heka ")
+	for b := make([]byte, 1); b[0] != '\n' && b[0] != '\r'; {
+		if n, err := t.input.File.Read(b); n == 0 || err != nil {
+			break
+		}
+	}
+	if err := t.start(); err != nil {
+		return failed, err
+	}
+	t.painter.resize(t.screen.w, t.screen.h)
+	return failed, nil
 }
 
 // painter turns frames into what to send to the terminal.

@@ -110,7 +110,7 @@ func init() {
 		}},
 		{[]string{"move", "mv"}, "Give the file another name or directory, here and on disk", true, (*Editor).moveFile},
 		{[]string{"delete"}, "Delete the file, and close it", true, (*Editor).deleteFile},
-		{[]string{"git"}, "Run git, or show the changes if nothing follows", false, func(e *Editor, arg string, _ bool) error { return e.typedGit(arg) }},
+		{[]string{"git"}, "Run git, or show the changes if nothing follows. With a ! git has the terminal", true, func(e *Editor, arg string, force bool) error { return e.typedGit(arg, force) }},
 		{[]string{"git-stop"}, "Stop the git command that is running", false, func(e *Editor, _ string, _ bool) error { return e.stopGit() }},
 		{[]string{"recover"}, "Go to the changes that were not written when heka last ended", false, func(e *Editor, _ string, _ bool) error { return e.recover() }},
 		{[]string{"buffer-next", "bn"}, "Go to the next buffer", false, func(e *Editor, _ string, _ bool) error { e.cycle(1); return nil }},
@@ -232,6 +232,7 @@ func (e *Editor) completeTyped(line string, paths func(string) (int, []string), 
 		}
 		return 0, append(matching(items, name), e.aliasesFrom(name)...)
 	}
+	name = strings.TrimSuffix(name, "!")
 	if alias := e.options.GitAliases[name]; name == "git" || alias != "" && !isTyped(name) {
 		before, _ := splitArgs(alias)
 		from, items = e.completeGit(words, before, arg)
@@ -286,10 +287,7 @@ func (e *Editor) runTyped(line string) error {
 		}
 	}
 	if alias := e.options.GitAliases[name]; alias != "" {
-		if force {
-			return fmt.Errorf("%s cannot be forced with a !, use it without", name)
-		}
-		return e.typedGit(alias + " " + arg)
+		return e.typedGit(alias+" "+arg, force)
 	}
 	return fmt.Errorf("no such command: %s", name)
 }

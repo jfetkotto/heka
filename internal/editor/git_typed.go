@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -23,11 +24,15 @@ type gitRun struct {
 	stop context.CancelFunc
 }
 
-// typedGit runs git as it was typed, or shows what the editor has for it.
-func (e *Editor) typedGit(line string) error {
+// typedGit runs git as it was typed, or shows what the editor has for it. With terminal
+// set git gets that, to ask questions or to open an editor in.
+func (e *Editor) typedGit(line string, terminal bool) error {
 	args, err := splitArgs(line)
 	if err != nil {
 		return err
+	}
+	if terminal {
+		return e.gitInTerminal(args)
 	}
 	if len(args) == 0 {
 		args = []string{"status"}
@@ -114,6 +119,57 @@ func (e *Editor) aboutTyped(name string) string {
 	return ""
 }
 
+// TerminalRun is a command that is to have the terminal for itself.
+type TerminalRun struct {
+	Cmd  *exec.Cmd
+	what string
+}
+
+func (e *Editor) gitInTerminal(args []string) error {
+	if len(args) == 0 {
+		return errors.New("what is git to do? As in :git! rebase -i main")
+	}
+	if len(e.gitRuns) > 0 || e.committing {
+		return errors.New("git is still busy: :git-stop stops it")
+	}
+	args, err := e.withFile(args)
+	if err != nil {
+		return err
+	}
+	e.finishGit() // what it has to do is short, and this has to wait for it
+	ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
+	defer cancel()
+	e.terminalRun = &TerminalRun{git.InTerminal(git.Where(ctx, e.gitDir()), args...), "git " + args[0]}
+	return nil
+}
+
+// TakeTerminalRun returns, once, the command that is to have the terminal, or nil. RanIn
+// is to be called after it.
+func (e *Editor) TakeTerminalRun() *TerminalRun {
+	r := e.terminalRun
+	e.terminalRun = nil
+	return r
+}
+
+// RanIn takes in what a command in the terminal did.
+func (e *Editor) RanIn(r *TerminalRun, err error) {
+	kept := e.reloadChanged()
+	e.outdateGit("")
+	switch {
+	case err != nil:
+		e.fail(fmt.Errorf("%s failed: %w", r.what, err))
+	case len(kept) > 0:
+		e.fail(notRead(kept))
+	default:
+		e.say("%s: done", r.what)
+	}
+	e.settle()
+}
+
+func notRead(kept []string) error {
+	return fmt.Errorf("not read again, as there are changes that are not written: %s", strings.Join(kept, ", "))
+}
+
 // withFile puts the path of the file in view in the place of each %.
 func (e *Editor) withFile(args []string) ([]string, error) {
 	args = slices.Clone(args)
@@ -190,16 +246,18 @@ func (m gitRan) apply(e *Editor) {
 	}
 	said := strings.Trim(m.said, "\n")
 	one := !strings.Contains(said, "\n")
-	if !one {
+	if !one && !strings.Contains(said, git.WantsEditor) { // or there is nothing more to it
 		e.showSaid(m.run.what, m.args, strings.TrimLeft(m.said, "\n"))
 	}
 	switch {
+	case m.err != nil && git.WantsTerminal(said):
+		e.fail(fmt.Errorf("%s needs the terminal: use :git! in place of :git", m.run.what))
 	case m.err != nil && one && said != "":
 		e.fail(errors.New(strings.TrimPrefix(strings.TrimPrefix(said, "fatal: "), "error: ")))
 	case m.err != nil:
 		e.fail(fmt.Errorf("%s failed: %w", m.run.what, m.err))
 	case len(kept) > 0:
-		e.fail(fmt.Errorf("not read again, as there are changes that are not written: %s", strings.Join(kept, ", ")))
+		e.fail(notRead(kept))
 	case one && said != "":
 		e.say("%s", said)
 	default:
