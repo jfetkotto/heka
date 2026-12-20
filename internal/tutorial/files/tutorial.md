@@ -668,8 +668,8 @@ what each one has, and `space "` lists them with all of it.
 
 # Part 3: Working with files
 
-Next to this file there are two more to practise with: `shopping.txt` and
-`shapes.go`. The lists in these lessons show the files of the project that
+Next to this file there are more to practise with, such as `shopping.txt`
+and `shapes.go`. The lists in these lessons show the files of the project that
 heka was started in, which lesson 14 explains. If you opened the tutorial
 from inside heka, write it with `:w`, leave, and start it with
 `heka tutorial`.
@@ -888,12 +888,40 @@ And to find out what happened:
 - `space g h` shows every commit that changed this file. Return compares
   one with what you have now
 - `space g d` compares with the last commit, side by side
+- `:diff` and two files compares those. With a branch, a tag or a commit it
+  shows what differs from that. `heka diff` does the same from a shell
 
 Everything else that git can do is there with `:git`, such as `:git log`
 or `:git switch`. There are short names too: `:gss` is for
 `:git status -s`.
 
-**Recap:** `] g` and `space g` are for git.
+### When two people change the same line
+
+If you and someone else have changed the same lines, git cannot know who is
+right. It writes both into the file and leaves it to you. That is a
+**conflict**. What you have is called **ours**, and what comes in
+**theirs**:
+
+- `] x` and `[ x` go to the next conflict and the one before
+- `space g o` takes ours
+- `space g t` takes theirs
+- `space g a` takes both, and `space g n` neither
+- `space g m` shows the file between ours and theirs, if the window is wide
+  enough. The same key ends that
+
+Try it: open `omens.txt` with `space f`. Morwenna and Susan have both kept
+a diary of the same week.
+
+1. Go to Monday with `] x`, and believe Morwenna with `space g o`.
+2. Go to Wednesday with `] x`, and believe Susan with `space g t`.
+3. Go to Friday with `] x`. The goat can do both: `space g a`.
+
+The bottom line says how many are left, and `u` brings one back. After a
+real merge, write the file and stage it with `space g s`, which tells git
+that you are done with it. `space g g` lists the files that still have
+conflicts first.
+
+**Recap:** `] g` and `space g` are for git, and `] x` is for conflicts.
 
 
 ## Lesson 21: Language servers
@@ -975,7 +1003,7 @@ now, and come back when you wonder whether there is a quicker way.
     Places     ctrl-o   ctrl-i   M   '   space m
     Folds      z a   z M   z R
     Code       m a f   ] f   space c
-    Git        ] g   space g
+    Git        ] g   ] x   space g
     Help       space ?
 
 There is more that has no lesson here: lists of errors, calls between

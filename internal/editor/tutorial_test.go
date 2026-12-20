@@ -13,7 +13,7 @@ import (
 // Every key and command that the tutorial names has to be there.
 func TestTutorialKeys(t *testing.T) {
 	// What else is written like them: files, what one types, and programs.
-	other := []string{"shopping.txt", "shapes.go", "c.t", `\.`, "+", `\w+`, "[+]", "heka", "(", "{", "cd notes", "notes", ".git", "go.mod", "Cargo.toml", "package.json", "roots",
+	other := []string{"shopping.txt", "shapes.go", "omens.txt", "c.t", `\.`, "+", `\w+`, "[+]", "heka", "(", "{", "cd notes", "notes", ".git", "go.mod", "Cargo.toml", "package.json", "roots",
 		"project-markers", ".my-project", `[".my-project", ".git"]`, "exclude", `["build", "*.log", "ip/*/docs"]`}
 	normal := defaultKeymap()[Normal]
 	known := func(s string) bool {
@@ -65,5 +65,26 @@ func TestOpenTutorial(t *testing.T) {
 	feed(t, e, "T")
 	if e.view.doc.Name() != "lessons" {
 		t.Errorf("it opens %s", e.view.doc.Name())
+	}
+}
+
+// What lesson 20 says to type solves the conflicts in its file.
+func TestTutorialConflicts(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := tutorial.Write(dir, false); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	e := newTest(t, "#[|]#")
+	if err := e.Open("omens.txt"); err != nil {
+		t.Fatal(err)
+	}
+	feed(t, e, "]x go]x gt]x ga")
+	wantStatus(t, e, "no conflicts left")
+	got := e.view.doc.text.String()
+	for _, want := range []string{"It wants better food.\n\nWednesday", "It owes me money.\n\nFriday", "  The goat knows.\n  The goat will not say what it knows.\n\nSunday"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("there is no %q in\n%s", want, got)
+		}
 	}
 }
