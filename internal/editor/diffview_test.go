@@ -221,10 +221,29 @@ func TestCompareHistory(t *testing.T) {
 	runGit(t, "commit", "-qam", "Change it")
 	e := gitTest(t, "a")
 	e.Resize(100, 20)
+	// With the file as it is now, which is there to change.
+	feed(t, e, "ggOnew<esc> gh")
+	historyShown(t, e)
+	feed(t, e, "<down><ret>")
+	comparing(t, e)
+	if c := e.view.compared; strings.Join(side(c.left)[:4], " ") != "/ 1 2 3" || strings.Join(side(c.right)[:4], " ") != "new 1 x 3" || c.now.Name() != "a" {
+		t.Errorf("it compares %q and %q", side(c.left), side(c.right))
+	}
+	wantStatus(t, e, " first")
+	feed(t, e, "ggxd")
+	if got := e.view.doc.text.String(); got != "1\nx\n3\n" {
+		t.Errorf("the file has %q", got)
+	}
+	feed(t, e, ":q<ret> gh")
+	historyShown(t, e)
+	feed(t, e, "<ret>")
+	until(t, e, "answered", func() bool { return e.status != "" })
+	wantStatus(t, e, "the text is the same as in ")
+
 	for i, want := range []string{"/ / /", "1 2 3"} {
 		feed(t, e, "ge gh")
 		historyShown(t, e)
-		feed(t, e, strings.Repeat("<down>", 1-i)+"<ret>")
+		feed(t, e, strings.Repeat("<down>", 1-i)+"<A-c><ret>")
 		comparing(t, e)
 		c := e.view.compared
 		if got := strings.Join(side(c.left)[:3], " "); got != want {

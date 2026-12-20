@@ -20,22 +20,51 @@ const maxMessage = 8
 type historyView struct {
 	picker  *Picker
 	history *git.History
-	diffs   map[int][]DiffLine
-	reading bool // what a commit did
+	now     text.Rope // what it has
+	// own is set to show what each commit did, and not how the text now differs from it.
+	own     bool
+	diffs   map[shownCommit][]DiffLine
+	reading bool // one of them
 }
 
-// pickHistory shows all commits that changed the file, on any branch, with what they did
-// to it. The one that is chosen it shows side by side with what was before.
+// shownCommit is an item, and whether it is for what the commit did itself.
+type shownCommit struct {
+	item int
+	own  bool
+}
+
+// title says which of the two it shows, and the key for the other.
+func (h *historyView) title() string {
+	if h.own {
+		return "Changes in commit (alt-c: since commit)"
+	}
+	return "Changes since commit (alt-c: in commit)"
+}
+
+// historyKey does what a key does that only the history has. It returns false for others.
+func (e *Editor) historyKey(key string) bool {
+	h := e.picker.commits
+	if h == nil || key != "A-c" {
+		return false
+	}
+	h.own = !h.own
+	h.picker.Title = h.title()
+	return true
+}
+
+// pickHistory shows all commits that changed the file, on any branch, with how the text
+// now differs from each. The one that is chosen it shows side by side with that.
 func (e *Editor) pickHistory() error {
 	path, err := e.gitPath()
 	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	p := &Picker{Title: "History of " + e.view.doc.Name(), loading: true, cancel: cancel}
-	h := &historyView{picker: p, diffs: map[int][]DiffLine{}}
+	p := &Picker{loading: true, cancel: cancel}
+	h := &historyView{picker: p, now: e.view.doc.text, diffs: map[shownCommit][]DiffLine{}}
+	p.commits, p.Title = h, h.title()
 	p.diff = func(item int) []DiffLine {
-		if lines, ok := h.diffs[item]; ok {
+		if lines, ok := h.diffs[shownCommit{item, h.own}]; ok {
 			return lines
 		}
 		return []DiffLine{{Kind: DiffNote}} // it is on its way
@@ -107,10 +136,11 @@ func (m historyListed) apply(e *Editor) {
 	e.settlePicker()
 }
 
-// readCommit finds out what a commit did to the file. It does one at a time, as going
+// readCommit finds out what to show of a commit. It does one at a time, as going
 // through the list must not read them all.
 func (e *Editor) readCommit(h *historyView, item int) {
-	if _, ok := h.diffs[item]; ok || h.reading || h.history == nil {
+	what := shownCommit{item, h.own}
+	if _, ok := h.diffs[what]; ok || h.reading || h.history == nil {
 		return
 	}
 	h.reading = true
@@ -118,27 +148,32 @@ func (e *Editor) readCommit(h *historyView, item int) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
 		defer cancel()
-		messages <- commitRead{h, item, commitDiff(ctx, h.history, c)}
+		m := commitRead{h: h, what: what}
+		if what.own {
+			m.lines = commitDiff(ctx, h.history, c)
+		} else {
+			m.lines = diffSince(ctx, h.history, c, h.now.String())
+		}
+		messages <- m
 	}()
 }
 
 type commitRead struct {
 	h     *historyView
-	item  int
+	what  shownCommit
 	lines []DiffLine
 }
 
 func (m commitRead) apply(e *Editor) {
 	m.h.reading = false
-	m.h.diffs[m.item] = m.lines
+	m.h.diffs[m.what] = m.lines
 	if e.picker == m.h.picker {
 		e.settlePicker() // another can be chosen by now
 	}
 }
 
-// commitDiff returns what a commit says and did, compared to the first one before it.
-func commitDiff(ctx context.Context, h *git.History, c git.Commit) []DiffLine {
-	var out []DiffLine
+// aboutCommit returns who made a commit, and what it says.
+func aboutCommit(c git.Commit) (out []DiffLine) {
 	note := func(s string) {
 		out = append(out, DiffLine{Kind: DiffNote, Text: strings.ReplaceAll(strings.TrimRight(s, "\r\n"), "\t", "    ")})
 	}
@@ -150,7 +185,34 @@ func commitDiff(ctx context.Context, h *git.History, c git.Commit) []DiffLine {
 	if len(message) > maxMessage {
 		note("…")
 	}
+	return out
+}
 
+// diffSince returns what a commit says, and how a text differs from what it has.
+func diffSince(ctx context.Context, h *git.History, c git.Commit, now string) []DiffLine {
+	out := aboutCommit(c)
+	note := func(s string) { out = append(out, DiffLine{Kind: DiffNote, Text: s}) }
+	was, name, err := h.Text(ctx, c.ID)
+	switch {
+	case err != nil:
+		note("")
+		note(err.Error())
+		return out
+	case name == "":
+		note("It deletes the file.")
+	}
+	note("")
+	lines := textDiff(diff.Lines(was), diff.Lines(now))
+	if len(lines) == 0 {
+		note("The text now is the same.")
+	}
+	return append(out, lines...)
+}
+
+// commitDiff returns what a commit says and did, compared to the first one before it.
+func commitDiff(ctx context.Context, h *git.History, c git.Commit) []DiffLine {
+	out := aboutCommit(c)
+	note := func(s string) { out = append(out, DiffLine{Kind: DiffNote, Text: s}) }
 	now, name, err := h.Text(ctx, c.ID)
 	was, before := "", ""
 	if err == nil && len(c.Parents) > 0 {
@@ -210,6 +272,26 @@ func textDiff(a, b []string) (out []DiffLine) {
 	return out
 }
 
+// compareSince returns the file as of a commit, to compare to what is in the view.
+func compareSince(ctx context.Context, h *git.History, c git.Commit) (m toCompare) {
+	was, name, err := h.Text(ctx, c.ID)
+	if err == nil && name == "" {
+		err = errors.New("that commit deletes the file")
+	}
+	if err != nil {
+		m.err = err
+		return m
+	}
+	m.was, m.say = fixedDocument(atCommit(name, c.ID), name, was), sayCommit(c)
+	m.same = "the text is the same as in " + c.ID[:min(8, len(c.ID))]
+	return m
+}
+
+func sayCommit(c git.Commit) string {
+	subject, _, _ := strings.Cut(c.Message, "\n")
+	return c.ID[:min(8, len(c.ID))] + " " + subject
+}
+
 // compareCommit returns the file as of a commit and as of the one before, to compare.
 func compareCommit(ctx context.Context, h *git.History, c git.Commit) (m toCompare) {
 	now, name, err := h.Text(ctx, c.ID)
@@ -235,21 +317,25 @@ func compareCommit(ctx context.Context, h *git.History, c git.Commit) (m toCompa
 	} else {
 		m.now = fixedDocument(atCommit(name, c.ID), name, now)
 	}
-	subject, _, _ := strings.Cut(c.Message, "\n")
-	m.say = c.ID[:min(8, len(c.ID))] + " " + subject
+	m.say = sayCommit(c)
 	return m
 }
 
-// openCommit shows what a commit did to the file, side by side. In a split it opens the
+// openCommit shows a commit side by side with the text now, or with what was before it. In a split it opens the
 // file as of then, as a text that is not for any file.
 func (e *Editor) openCommit(h *historyView, item int, as openAs, line int) {
 	c, v, messages := h.history.Commits[item], e.view, e.messages
 	if as == openHere {
-		d := v.doc
+		d, own := v.doc, h.own
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
 			defer cancel()
-			m := compareCommit(ctx, h.history, c)
+			var m toCompare
+			if own {
+				m = compareCommit(ctx, h.history, c)
+			} else {
+				m = compareSince(ctx, h.history, c)
+			}
 			m.view, m.doc = v, d
 			messages <- m
 		}()
