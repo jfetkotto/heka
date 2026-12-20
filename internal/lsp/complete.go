@@ -193,7 +193,7 @@ func parseCompletion(data json.RawMessage, defaults completionDefaults) (Complet
 	}
 	if !afterName.MatchString(c.Signature) {
 		// A type, as gopls has it there, is easier to read in a column.
-		c.Signature, c.Origin = "", strings.TrimSpace(c.Signature+"  "+c.Origin)
+		c.Signature, c.Origin = "", strings.TrimSpace(c.Signature+" "+c.Origin)
 	} else if c.Signature != "" && strings.HasPrefix(p.Details.Detail, " ") {
 		c.Signature = " " + c.Signature // the server's way to keep it off the name
 	}

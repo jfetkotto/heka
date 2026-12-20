@@ -124,7 +124,7 @@ func TestLabelDetails(t *testing.T) {
 		{" struct{...}", "", "", "struct{...}"},
 		{"", "fmt", "", "fmt"},
 		{"struct{...}", "", "", "struct{...}"},
-		{"struct{...}", "pkg", "", "struct{...}  pkg"},
+		{"struct{...}", "pkg", "", "struct{...} pkg"},
 		{"*Person", "", "", "*Person"},
 		{"[]string", "", "", "[]string"},
 		{"[3]int", "", "", "[3]int"},
