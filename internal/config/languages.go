@@ -16,6 +16,9 @@ import (
 //go:embed languages.toml
 var languagesFile []byte
 
+//go:embed servers.toml
+var serversFile []byte
+
 // Languages is what languages.toml can have in it.
 type Languages struct {
 	Server   map[string]Server   `toml:"server"`
@@ -37,13 +40,23 @@ type Server struct {
 	Languages []string       `toml:"languages"`
 	Roots     []string       `toml:"roots"`
 	Settings  map[string]any `toml:"settings"`
+	// Known is set for one that is only there as heka knows it, so that the user may never
+	// have heard of it.
+	Known bool `toml:"-"`
 }
 
 // DefaultLanguages returns the settings there are without a file.
 func DefaultLanguages() Languages {
 	var l Languages
-	if err := decode(languagesFile, &l); err != nil {
+	if err := decode(serversFile, &l); err != nil {
 		panic(err) // it comes with heka
+	}
+	for name, s := range l.Server {
+		s.Known = true
+		l.Server[name] = s
+	}
+	if err := decode(languagesFile, &l); err != nil {
+		panic(err)
 	}
 	return l
 }
@@ -81,6 +94,11 @@ func parseLanguages(data []byte) (Languages, error) {
 	}
 	if err := decode(data, &all); err != nil {
 		return all, err
+	}
+	for name := range l.Server {
+		s := all.Server[name]
+		s.Known = false
+		all.Server[name] = s
 	}
 	return all, all.check()
 }

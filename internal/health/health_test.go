@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/jfetkotto/heka/internal/lsp/lsptest"
 )
 
 // place sets up a home with files of settings, and programs to find.
@@ -46,6 +48,11 @@ func reported(t *testing.T, about, fails string, want ...string) {
 	}
 }
 
+func TestMain(m *testing.M) {
+	lsptest.Main()
+	os.Exit(m.Run())
+}
+
 func TestReport(t *testing.T) {
 	place(t, nil, "git", "gopls")
 	reported(t, "", "", "config.toml    not there", "✓ git            1.2", "! ripgrep        not found", "✓ gopls          for go: ~/bin/gopls",
@@ -56,6 +63,9 @@ func TestReport(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(os.Getenv("HOME"), "state")); err == nil {
 		t.Error("it made the state")
 	}
+
+	place(t, map[string]string{"languages.toml": "[server.zls]\nenable = true\n"}, "clangd")
+	reported(t, "", "", "✓ clangd", "! zls", "others that heka knows are not installed")
 
 	place(t, map[string]string{"config.toml": "theme = \"nord\"\n", "languages.toml": "[server.gopls]\nenable = false\n[language.go]\nformatter = [\"gofumpt\"]\n"})
 	reported(t, "", "", "✓ theme          nord", "heka setup update", "gopls          turned off", "! go             formats go: gofumpt is not installed")
@@ -83,9 +93,13 @@ func TestReportLanguage(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	reported(t, "p/q/x.go", "", "go\n", "✓ colours", "✓ folding", "✓ gopls", "/p\n", "it is formatted")
-	reported(t, "golang", "", "go\n")
-	reported(t, "p/q/script", "", "bash\n", "none is set")
+	reported(t, "p/q/x.go", "one thing", "go\n", "✓ colours", "✓ folding", "✓ gopls", "it ends before it answers", "it is formatted")
+	reported(t, "golang", "one thing", "go\n")
+	reported(t, "p/q/script", "", "bash\n", "bash-language-server is not installed")
+	reported(t, "git-commit", "", "none is set")
+
+	place(t, map[string]string{"languages.toml": "[server.gopls]\ncommand = ['" + strings.Join(lsptest.Command(), "', '") + "']\n"})
+	reported(t, "p/q/x.go", "", "it answers after", "/p\n")
 	reported(t, "sv", "", "systemverilog\n", "sigils is not installed")
 	reported(t, "nonsense", "there is no language nonsense")
 }

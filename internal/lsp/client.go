@@ -34,6 +34,8 @@ type Server struct {
 	Roots []string
 	// Settings are the server's own.
 	Settings map[string]any
+	// Optional is set if nobody asked for it, and nobody has to hear that it is not there.
+	Optional bool
 }
 
 // Root returns the directory that a server is to work in for a file: the

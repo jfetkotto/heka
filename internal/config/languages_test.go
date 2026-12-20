@@ -87,3 +87,25 @@ func TestServerSettings(t *testing.T) {
 		t.Errorf("there is %v", s)
 	}
 }
+
+// The file that people get names those that it does not have.
+func TestKnownServers(t *testing.T) {
+	all := DefaultLanguages()
+	if err := all.check(); err != nil {
+		t.Fatal(err)
+	}
+	about, _, _ := strings.Cut(string(languagesFile), "\n[")
+	about = strings.NewReplacer("\n# ", " ", ",", " ", ".", " ").Replace(about)
+	for name, s := range all.Server {
+		if own := name == "gopls" || name == "sigils"; s.Known == own {
+			t.Errorf("%s has Known %v", name, s.Known)
+		}
+		if s.Known && !strings.Contains(about, " "+name+" ") {
+			t.Errorf("%s is not in the comment", name)
+		}
+	}
+	l, err := parseLanguages([]byte("[server.clangd]\nenable = false\n"))
+	if s := l.Server["clangd"]; err != nil || s.Enable || s.Known || len(s.Languages) != 2 || !l.Server["zls"].Known {
+		t.Errorf("clangd is %+v, %v", s, err)
+	}
+}

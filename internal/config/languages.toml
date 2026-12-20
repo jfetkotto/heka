@@ -1,4 +1,16 @@
-# The language servers of heka. A server that is not installed is left out.
+# The language servers to use. One that is not installed is left out.
+#
+# heka also knows these, and uses them if they are installed:
+# bash-language-server, clangd, clojure-lsp, cmake-language-server, csharp-ls,
+# dart, docker-langserver, elixir-ls, gleam, haskell-language-server,
+# intelephense, jdtls, kotlin-language-server, lua-language-server, marksman,
+# metals, nil, ocamllsp, pyright, ruby-lsp, ruff, rust-analyzer,
+# sourcekit-lsp, svelteserver, taplo, terraform-ls, texlab, tinymist,
+# typescript-language-server, vhdl_ls, vscode-css-language-server,
+# vscode-html-language-server, vscode-json-language-server,
+# yaml-language-server and zls. They need no table here, unless to change
+# something: enable = false in [server.clangd] turns that off. heka health c
+# says what there is for a language.
 
 # command is the program and its arguments, and languages what it is for, by
 # the names that Helix has for them, such as systemverilog, python, c and cpp.
