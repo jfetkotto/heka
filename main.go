@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -9,6 +10,8 @@ import (
 	"strings"
 
 	"github.com/jfetkotto/heka/internal/config"
+	"github.com/jfetkotto/heka/internal/editor"
+	"github.com/jfetkotto/heka/internal/git"
 	"github.com/jfetkotto/heka/internal/health"
 	"github.com/jfetkotto/heka/internal/tutorial"
 	"github.com/jfetkotto/heka/internal/ui"
@@ -16,6 +19,9 @@ import (
 )
 
 const usage = `usage: heka [file ...]
+       heka diff A B        compare two files, or two versions that git has
+       heka diff main       the same for the files as they are now and a version
+       heka diff main -- a.go rtl/
        heka setup           write the config files with the default settings
        heka setup update    add the settings that the config files do not have
        heka health          say what works here, and what is missing
@@ -62,6 +68,8 @@ func command(args []string) (run func() error, err error) {
 		if len(rest) <= 1 {
 			return func() error { return health.Report(os.Stdout, strings.Join(rest, "")) }, nil
 		}
+	case "diff":
+		return func() error { return compare(rest) }, nil
 	case "tutorial":
 		if len(rest) == 0 || len(rest) == 1 && rest[0] == "restart" {
 			return func() error { return learn(len(rest) > 0) }, nil
@@ -82,6 +90,22 @@ func command(args []string) (run func() error, err error) {
 		return nil, fmt.Errorf("there is no %s %s", first, strings.Join(rest, " "))
 	}
 	return run, nil
+}
+
+// compare shows what differs. What is wrong with the names is said before anything else,
+// for that to stay in the terminal.
+func compare(args []string) error {
+	git.Started()
+	d, err := editor.FindDiff(context.Background(), ".", args)
+	if err != nil {
+		return err
+	}
+	if d.Empty() {
+		fmt.Println("nothing differs")
+		return nil
+	}
+	d.Alone = true
+	return ui.RunWith(func(ed *editor.Editor) error { return ed.ShowDiff(d) })
 }
 
 // learn opens the tutorial, in its own directory for the lists of files to be about that.

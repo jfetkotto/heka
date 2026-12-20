@@ -24,6 +24,8 @@ type comparison struct {
 	back *Document // what that goes back to
 	// merge is set if it is a file with conflicts, between ours and theirs.
 	merge bool
+	// alone is set if heka was started for it, and leaves with it.
+	alone bool
 
 	version []int // of the documents, for what the columns say
 	known   bool
@@ -550,6 +552,8 @@ type toCompare struct {
 	was, now *Document // now is nil if it is doc
 	say      string
 	same     string // what to say if they are the same, or "" to show them all the same
+	first    bool   // whether to go to what differs first
+	alone    bool
 	err      error
 }
 
@@ -573,14 +577,10 @@ func (m toCompare) apply(e *Editor) {
 		e.fail(err)
 		return
 	}
-	if v := e.view; m.now != nil {
-		e.setSelection(v, edit.Select(0, edit.Point(0)))
-		if hunks := v.compared.cols[0].hunks; len(hunks) > 0 {
-			line := min(hunks[0].B, lastLine(now.text))
-			e.setSelection(v, edit.Select(0, edit.Point(now.text.LineStart(line))))
-			e.layout()
-			e.align(v.height / 3)
-		}
+	e.view.compared.alone = m.alone
+	if m.now != nil || m.first {
+		e.setSelection(e.view, edit.Select(0, edit.Point(0)))
+		e.gotoFirst()
 	}
 	e.settle()
 	if m.say != "" {

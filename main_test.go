@@ -15,6 +15,8 @@ func TestCommand(t *testing.T) {
 		"setup":              "",
 		"setup update":       "",
 		"version":            "",
+		"diff":               "",
+		"diff a b":           "",
 		"tutorial":           "",
 		"tutorial restart":   "",
 		"tutorial again":     "there is no tutorial again",
