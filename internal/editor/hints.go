@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -39,7 +40,7 @@ func (n *keyNode) hints() []Hint {
 	for _, k := range n.order {
 		next := n.next[k]
 		if next.command == nil {
-			out = append(out, Hint{k.String(), "more keys"})
+			out = append(out, Hint{k.String(), cmp.Or(next.name, "more keys")})
 			continue
 		}
 		if i, ok := at[next.command]; ok {

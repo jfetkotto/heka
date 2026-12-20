@@ -12,7 +12,11 @@ type keyNode struct {
 	command *Command
 	next    map[term.Key]*keyNode
 	order   []term.Key // of next, as they were bound
+	name    string     // what the keys in next are for, or ""
 }
+
+// groups are the names of keys that others follow, for the hints.
+var groups = map[string]string{"space g": "git"}
 
 // bind makes a sequence of keys, with spaces between them, run a command.
 func (n *keyNode) bind(keys, command string) error {
@@ -20,7 +24,8 @@ func (n *keyNode) bind(keys, command string) error {
 	if !ok {
 		return fmt.Errorf("no such command: %s", command)
 	}
-	for _, name := range strings.Fields(keys) {
+	names := strings.Fields(keys)
+	for i, name := range names {
 		k, err := term.ParseKey(name)
 		if err != nil {
 			return err
@@ -29,6 +34,7 @@ func (n *keyNode) bind(keys, command string) error {
 			n.next, n.command = map[term.Key]*keyNode{}, nil
 		}
 		n = n.add(k)
+		n.name = groups[strings.Join(names[:i+1], " ")]
 	}
 	n.command, n.next, n.order = c, nil, nil
 	return nil

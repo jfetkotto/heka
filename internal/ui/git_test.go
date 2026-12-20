@@ -78,25 +78,6 @@ func TestDrawGit(t *testing.T) {
 	if !strings.Contains(s.String(), "# main") {
 		t.Errorf("there is no symbol in\n%s", s)
 	}
-	ed.Resize(60, 20)
-	keys(t, ed, "space", "g", "g")
-	for limit := time.After(20 * time.Second); ; {
-		if n, _, _ := ed.Picker().Counts(); n > 0 {
-			break
-		}
-		select {
-		case m := <-ed.Messages():
-			ed.Handle(m)
-		case <-limit:
-			t.Fatal("no changes are listed")
-		}
-	}
-	s = term.NewScreen(60, 20)
-	draw(s, ed, newLook(theme, cfg))
-	if got := s.String(); !strings.Contains(got, "✓ a:2 ") || !strings.Contains(got, "  a:4 ") || strings.Count(got, "✓") != 1 {
-		t.Errorf("what is staged is not marked in\n%s", got)
-	}
-	keys(t, ed, "esc")
 	cfg.Git.Gutter = false
 	draw(s, ed, newLook(theme, cfg))
 	if strings.Contains(s.String(), "▎") {

@@ -116,9 +116,6 @@ func (p *Picker) Rows() (rows []Row, chosen int) {
 		if p.severities != nil {
 			r.Severity = p.severities[i]
 		}
-		if p.changes != nil {
-			r.Change, r.Staged = true, p.changes.rows[i].staged
-		}
 		if p.graph != nil && p.prompt.line == "" { // or the rows would not join up
 			r.Graph = p.graph[i]
 		}
@@ -140,9 +137,7 @@ type Row struct {
 	Item, Detail string
 	Graph        string       // goes before the item
 	Severity     lsp.Severity // or 0
-	Change       bool         // whether it is one that git can have staged
-	Staged       bool
-	Places       []int // the offsets in Item of what was typed
+	Places       []int        // the offsets in Item of what was typed
 }
 
 // rows returns how many items there is room for.
