@@ -29,7 +29,7 @@ type Server struct {
 	Name      string
 	Command   []string // the program and its arguments
 	Languages []string // as the editor calls them
-	// Roots are the names of files that the top directory of a project has. The
+	// Roots are the names of files that the top directory of a workspace has. The
 	// first that is found in or above the directory of a file decides.
 	Roots []string
 	// Settings are the server's own.

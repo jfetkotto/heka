@@ -15,8 +15,10 @@
 # staticcheck = true
 
 # Add a server that heka does not know. command is the program with its
-# arguments. roots are the files that the top directory of a project has: the
-# first that is found in or above the directory of a file is where it works.
+# arguments. roots are the files that the top directory of its workspace has,
+# which is what the server works on: the first that is found, going up from the
+# file that is open, decides. This is not the project that space f lists, which
+# project-markers in config.toml is for.
 #
 # [server.my-server]
 # command = ["my-server", "--stdio"]
