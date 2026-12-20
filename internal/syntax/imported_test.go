@@ -68,7 +68,8 @@ func TestImported(t *testing.T) {
 			}
 			start := time.Now()
 			tree := l.Parse(text.New(src), nil, edit.ChangeSet{})
-			if d := time.Since(start); d > 20*time.Second {
+			// A limit means nothing with the race detector, which runs them all at once on CI.
+			if d := time.Since(start); d > 20*time.Second && !raceDetector {
 				t.Errorf("%s takes %v to load, a query may be too hard", name, d)
 			}
 			if tree == nil {
