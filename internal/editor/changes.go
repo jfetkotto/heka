@@ -1,0 +1,401 @@
+package editor
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/jfetkotto/heka/internal/diff"
+	"github.com/jfetkotto/heka/internal/git"
+	"github.com/jfetkotto/heka/internal/term"
+	"github.com/jfetkotto/heka/internal/text"
+)
+
+// maxCompared is how many files to look into for what has changed in them. With more
+// than that nobody goes through the parts one by one, and each has git run twice.
+const maxCompared = 300
+
+// gitRow is something that has changed since the last commit: some lines of a file, or
+// all of it.
+type gitRow struct {
+	file   *git.File
+	path   string    // on disk, by the way that the user went there
+	text   text.Rope // as it was compared
+	staged bool
+	hunk   *diff.Hunk // or nil if it is all of the file
+	what   string     // what has become of it then
+	line   int        // where that is in the text
+	lines  []DiffLine
+}
+
+// key tells a row from the others in its half of the list, also after another one has
+// moved to the other half.
+func (r *gitRow) key() string {
+	at := -1
+	if r.hunk != nil {
+		at = r.hunk.B // which is in the text, and that stays
+		if r.staged {
+			at = r.hunk.A // and this is in the last commit
+		}
+	}
+	return fmt.Sprint(r.staged, " ", at, " ", r.file.Path)
+}
+
+func (r *gitRow) label() string {
+	if r.hunk == nil {
+		return r.file.Path
+	}
+	return fmt.Sprintf("%s:%d", r.file.Path, r.line+1)
+}
+
+func (r *gitRow) detail() string {
+	s := r.what
+	if r.hunk != nil {
+		s = fmt.Sprintf("+%d -%d", r.hunk.BEnd-r.hunk.B, r.hunk.AEnd-r.hunk.A)
+	}
+	if r.staged {
+		return "staged  " + s
+	}
+	return s
+}
+
+// changesView is the list of what has changed in a repository.
+type changesView struct {
+	dir    string
+	picker *Picker
+	rows   []*gitRow
+	// want are the keys of rows to choose when the list comes, the best first.
+	want []string
+	// queued are keys that were typed before the list was there that they are for.
+	queued []term.KeyEvent
+}
+
+// pickChange shows what has changed since the last commit, to stage it and to commit.
+func (e *Editor) pickChange() {
+	c := &changesView{dir: e.gitDir()}
+	p := &Picker{Title: "Changes (alt-s stages, alt-u unstages, alt-c commits)", loading: true, changes: c}
+	c.picker = p
+	p.diff = func(item int) []DiffLine { return c.rows[item].lines }
+	p.accept = func(item int, as openAs) error {
+		r := c.rows[item]
+		return e.splitAnd(as, func() error {
+			if _, err := os.Stat(r.path); err != nil {
+				return errors.New(r.file.Path + " is not there any more")
+			}
+			var err error
+			e.jump(func() { err = e.goTo(&place{path: r.path, line: r.line}) })
+			return err
+		})
+	}
+	e.openPicker(p)
+	e.listChanges(c)
+}
+
+// listChanges finds out anew what there is for the list.
+func (e *Editor) listChanges(c *changesView) {
+	p := c.picker
+	p.stop()
+	ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
+	p.cancel, p.loading = cancel, true
+	open := map[string]text.Rope{}
+	for _, d := range e.docs {
+		if d.path == "" || !d.Modified() {
+			continue // it is what is on disk
+		}
+		path := d.path
+		if real, err := filepath.EvalSymlinks(path); err == nil {
+			path = real
+		}
+		open[path] = d.text
+	}
+	send, dir := e.sender(ctx), c.dir
+	go func() {
+		rows, err := changesIn(ctx, dir, open)
+		send(changesListed{c, rows, err})
+	}()
+}
+
+// changesIn returns all that has changed in a repository, what is staged first. open has
+// the texts of the documents that are not written, which count for more than their files.
+func changesIn(ctx context.Context, dir string, open map[string]text.Rope) ([]*gitRow, error) {
+	repo, prefix, err := git.Find(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	// git knows the repository by its real path. If the user came by a link, files are to
+	// open as that has them, or they would be open twice.
+	root := repo.Root
+	if dir, err := filepath.Abs(dir); err == nil {
+		if r, ok := strings.CutSuffix(dir+string(filepath.Separator), string(filepath.Separator)+filepath.FromSlash(prefix)); ok {
+			root = cmp.Or(r, root)
+		}
+	}
+	files, err := repo.Status(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// One that is not written is the same on disk, so git says nothing of it.
+	for path := range open {
+		if slices.ContainsFunc(files, func(f *git.File) bool { return f.Name() == path }) || !strings.HasPrefix(path, repo.Root+string(os.PathSeparator)) {
+			continue
+		}
+		if f, err := git.Read(ctx, path, nil); err == nil && f.Repo.Root == repo.Root && f.Index.Exists() {
+			files = append(files, f)
+		}
+	}
+	slices.SortFunc(files, func(a, b *git.File) int { return strings.Compare(a.Path, b.Path) })
+
+	found := make([][]*gitRow, len(files))
+	var wait sync.WaitGroup
+	free := make(chan struct{}, 8)
+	for i, f := range files {
+		wait.Go(func() {
+			free <- struct{}{}
+			defer func() { <-free }()
+			t, ok := open[f.Name()]
+			found[i] = rowsFor(ctx, f, t, ok, len(files) <= maxCompared)
+		})
+	}
+	wait.Wait()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	var rows []*gitRow
+	for _, staged := range []bool{true, false} {
+		for _, of := range found {
+			for _, r := range of {
+				if r.staged == staged {
+					r.path = filepath.Join(root, filepath.FromSlash(r.file.Path))
+					rows = append(rows, r)
+				}
+			}
+		}
+	}
+	return rows, nil
+}
+
+// rowsFor returns what has changed in a file.
+func rowsFor(ctx context.Context, f *git.File, t text.Rope, open, detail bool) (out []*gitRow) {
+	there := open
+	if !open {
+		if info, err := os.Lstat(f.Name()); err == nil {
+			there = true
+			if info.Mode().IsRegular() && info.Size() <= maxPreview && detail {
+				data, _ := os.ReadFile(f.Name())
+				t = text.New(string(data))
+			} else {
+				detail = false
+			}
+		}
+	}
+	whole := func(staged bool, what string, lines []DiffLine) {
+		out = append(out, &gitRow{file: f, text: t, staged: staged, what: what, lines: lines})
+	}
+	note := func(s string) []DiffLine { return []DiffLine{{Kind: DiffSame, Text: s}} }
+	if f.Conflict {
+		whole(false, "conflict", note("There are conflicts in it. Once they are solved, alt-s stages all of it."))
+		return out
+	}
+	detail = detail && f.Lines() && f.Load(ctx) == nil
+	x := gitTexts{diff.Lines(f.Head.Text), diff.Lines(f.Index.Text), diff.Lines(t.String())}
+	detail = detail && !strings.Contains(f.Head.Text+f.Index.Text+t.String(), "\x00")
+	all := func(kind DiffKind, lines []string) []DiffLine {
+		if !detail {
+			return note("There is nothing to show of it.")
+		}
+		return addLines(nil, kind, lines, 0, len(lines))
+	}
+
+	switch {
+	case f.Head == f.Index: // nothing is staged
+	case !f.Head.Exists():
+		whole(true, "new", all(DiffAdded, x.index))
+	case !f.Index.Exists():
+		whole(true, "deleted", all(DiffRemoved, x.head))
+	case !detail || f.Head.ID == f.Index.ID:
+		whole(true, "changed", note("There is nothing to show of it."))
+	default:
+		open := diff.Hunks(x.index, x.now)
+		for _, h := range stagedHunks(x, open) {
+			first, _ := hunkLines(h.first, h.end)
+			out = append(out, &gitRow{file: f, text: t, staged: true, hunk: &h.Hunk, line: first, lines: hunkDiff(x.head, x.index, h.Hunk)})
+		}
+	}
+
+	switch {
+	case !there && f.Index.Exists():
+		whole(false, "deleted", all(DiffRemoved, x.index))
+	case there && !f.Index.Exists():
+		whole(false, "new", all(DiffAdded, x.now))
+	case !there:
+	case !detail:
+		if f.Head == f.Index {
+			whole(false, "changed", note("There is nothing to show of it."))
+		}
+	default:
+		hunks := diff.Hunks(x.index, x.now)
+		for _, h := range hunks {
+			first, _ := hunkLines(h.B, h.BEnd)
+			out = append(out, &gitRow{file: f, text: t, hunk: &h, line: first, lines: hunkDiff(x.index, x.now, h)})
+		}
+		if len(hunks) == 0 && f.Head == f.Index && !open {
+			whole(false, "changed", note("Its lines are the same, but not what else git keeps of it."))
+		}
+	}
+	return out
+}
+
+func hunkDiff(a, b []string, h diff.Hunk) []DiffLine {
+	out := addLines(nil, DiffSame, a, max(h.A-diffContext, 0), h.A)
+	out = addLines(out, DiffRemoved, a, h.A, h.AEnd)
+	out = addLines(out, DiffAdded, b, h.B, h.BEnd)
+	return addLines(out, DiffSame, a, h.AEnd, min(h.AEnd+diffContext, len(a)))
+}
+
+func addLines(out []DiffLine, kind DiffKind, lines []string, from, to int) []DiffLine {
+	for n := from; n < to && len(out) < maxDiff; n++ {
+		out = append(out, DiffLine{kind, n, strings.TrimRight(lines[n], "\r\n")})
+	}
+	return out
+}
+
+type changesListed struct {
+	c    *changesView
+	rows []*gitRow
+	err  error
+}
+
+func (m changesListed) apply(e *Editor) {
+	c := m.c
+	p := c.picker
+	if e.picker != p {
+		return
+	}
+	p.stop()
+	p.loading = false
+	if m.err == nil && len(m.rows) == 0 && p.prompt.line == "" {
+		e.closePicker()
+		e.say("nothing has changed since the last commit")
+		return
+	}
+	if m.err != nil {
+		e.closePicker()
+		e.fail(m.err)
+		return
+	}
+	c.rows = m.rows
+	p.items, p.details = nil, nil
+	at := map[string]int{}
+	for i, r := range c.rows {
+		p.items, p.details = append(p.items, r.label()), append(p.details, r.detail())
+		at[r.key()] = i
+	}
+	p.chosen = 0
+	p.filter(false)
+	for _, key := range c.want {
+		i, ok := at[key]
+		if k := slices.Index(p.matches, i); ok && k >= 0 {
+			p.chosen = k
+			break
+		}
+	}
+	p.follow()
+	c.want = nil
+	keys := c.queued
+	c.queued = nil
+	for _, k := range keys {
+		e.pickerKey(k)
+	}
+	e.settlePicker()
+}
+
+// changesKey does what a key does that only the list of changes has. It returns false
+// for others.
+func (e *Editor) changesKey(k term.KeyEvent) bool {
+	p := e.picker
+	c := p.changes
+	if c == nil {
+		return false
+	}
+	key := k.String()
+	if key == "A-c" {
+		e.closePicker()
+		e.draftCommit(c.dir, "", "")
+		return true
+	}
+	if !slices.Contains([]string{"A-s", "A-u", "A-S", "A-U"}, key) {
+		return false
+	}
+	if p.loading {
+		c.queued = append(c.queued, k) // it is about what is chosen by then
+		return true
+	}
+	i, ok := p.item()
+	if !ok {
+		return true
+	}
+	r, unstage := c.rows[i], key == "A-u" || key == "A-U"
+	switch {
+	case r.staged && !unstage:
+		e.say("this is staged already")
+		return true
+	case !r.staged && unstage:
+		e.say("this is not staged")
+		return true
+	}
+	// Those that follow are likely what is to be staged next, and then those before.
+	for _, m := range slices.Concat(p.matches[p.chosen+1:], reversed(p.matches[:p.chosen])) {
+		if c.rows[m].staged == r.staged {
+			c.want = append(c.want, c.rows[m].key())
+		}
+	}
+	p.loading = true
+	whole := key == "A-S" || key == "A-U"
+	e.gitDo(func(ctx context.Context) (string, error) { return r.move(ctx, whole) })
+	return true
+}
+
+func reversed(s []int) []int {
+	s = slices.Clone(s)
+	slices.Reverse(s)
+	return s
+}
+
+var errMoved = errors.New("this has changed meanwhile: look again")
+
+// move stages what a row is about, or unstages it if it is staged.
+func (r *gitRow) move(ctx context.Context, whole bool) (string, error) {
+	f := r.file
+	if r.hunk != nil && !whole {
+		now, err := git.Read(ctx, f.Name(), nil)
+		if err != nil {
+			return "", err
+		}
+		if now.Index.ID != f.Index.ID || now.Head.ID != f.Head.ID {
+			return "", errMoved
+		}
+		this := func(h diff.Hunk, _, _ int) bool { return h == *r.hunk }
+		if r.staged {
+			return unstageSome(ctx, now, r.text, this)
+		}
+		return stageSome(ctx, now, r.text, this)
+	}
+	if r.staged {
+		return f.Path + " unstaged", f.Reset(ctx)
+	}
+	if f.Conflict {
+		if data, err := os.ReadFile(f.Name()); err == nil && strings.Contains("\n"+string(data), "\n<<<<<<< ") {
+			return "", errors.New("there still are conflicts in " + f.Path)
+		}
+	}
+	if r.hunk != nil { // as it is in the editor, which can be another text
+		return "all of " + f.Path + " staged", f.Stage(ctx, r.text.String())
+	}
+	return "all of " + f.Path + " staged", f.Add(ctx)
+}

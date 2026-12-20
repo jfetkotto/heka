@@ -32,6 +32,7 @@ type Document struct {
 	syntax   structure
 	folded   folded
 	git      gitState
+	commit   *commitDraft // if it is the message of one, or nil
 
 	title   string    // what to show for a name, if it is not for a file
 	servers []*server // that it was given to

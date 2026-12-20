@@ -41,6 +41,9 @@ func (m gitDone) apply(e *Editor) {
 		e.say("%s", m.msg)
 	}
 	e.outdateGit("")
+	if p := e.picker; p != nil && p.changes != nil {
+		e.listChanges(p.changes)
+	}
 }
 
 // finishGit waits for what git was given to do, but not for ever.
@@ -82,6 +85,7 @@ func (e *Editor) stageHunks(unstage bool) error {
 	}
 	d := e.view.doc
 	path, t, spans, modified := d.path, d.text, e.selectedSpans(), d.Modified()
+	touched := func(_ diff.Hunk, first, last int) bool { return spans.touch(first, last) }
 	e.gitDo(func(ctx context.Context) (string, error) {
 		// As it is by now: something before this can have staged more.
 		f, err := git.Read(ctx, path, nil)
@@ -89,9 +93,9 @@ func (e *Editor) stageHunks(unstage bool) error {
 			return "", err
 		}
 		if unstage {
-			return unstageSome(ctx, f, t, spans.touch)
+			return unstageSome(ctx, f, t, touched)
 		}
-		msg, err := stageSome(ctx, f, t, spans.touch)
+		msg, err := stageSome(ctx, f, t, touched)
 		if modified && err == nil {
 			msg += ", but the file itself is not written yet"
 		}
@@ -100,7 +104,9 @@ func (e *Editor) stageHunks(unstage bool) error {
 	return nil
 }
 
-func stageSome(ctx context.Context, f *git.File, t text.Rope, touched func(first, last int) bool) (string, error) {
+// stageSome stages the hunks of a text that which is true for. It is given the lines that
+// each shows at.
+func stageSome(ctx context.Context, f *git.File, t text.Rope, which func(h diff.Hunk, first, last int) bool) (string, error) {
 	if !f.Index.Exists() && !f.Conflict {
 		return "all of " + f.Path + " staged", f.Stage(ctx, t.String())
 	}
@@ -109,9 +115,15 @@ func stageSome(ctx context.Context, f *git.File, t text.Rope, touched func(first
 		return "", errBinary
 	}
 	open := diff.Hunks(x.index, x.now)
-	some := slices.DeleteFunc(slices.Clone(open), func(h diff.Hunk) bool { return !touched(hunkLines(h.B, h.BEnd)) })
+	some := slices.DeleteFunc(slices.Clone(open), func(h diff.Hunk) bool {
+		first, last := hunkLines(h.B, h.BEnd)
+		return !which(h, first, last)
+	})
 	if len(some) == 0 {
-		if slices.ContainsFunc(stagedHunks(x, open), func(h stagedHunk) bool { return touched(hunkLines(h.first, h.end)) }) {
+		if slices.ContainsFunc(stagedHunks(x, open), func(h stagedHunk) bool {
+			first, last := hunkLines(h.first, h.end)
+			return which(h.Hunk, first, last)
+		}) {
 			return "", errors.New("this is staged already")
 		}
 		return "", errNoHunk
@@ -119,14 +131,14 @@ func stageSome(ctx context.Context, f *git.File, t text.Rope, touched func(first
 	return counted(len(some)) + " staged", f.Stage(ctx, diff.Apply(x.index, x.now, some))
 }
 
-func unstageSome(ctx context.Context, f *git.File, t text.Rope, touched func(first, last int) bool) (string, error) {
+func unstageSome(ctx context.Context, f *git.File, t text.Rope, which func(h diff.Hunk, first, last int) bool) (string, error) {
 	x, ok := gitTextsOf(f, t)
 	if !ok {
 		return "", errors.New("nothing of this file is staged")
 	}
 	var some []diff.Hunk
 	for _, h := range stagedHunks(x, diff.Hunks(x.index, x.now)) {
-		if touched(hunkLines(h.first, h.end)) {
+		if first, last := hunkLines(h.first, h.end); which(h.Hunk, first, last) {
 			some = append(some, diff.Hunk{A: h.B, AEnd: h.BEnd, B: h.A, BEnd: h.AEnd})
 		}
 	}

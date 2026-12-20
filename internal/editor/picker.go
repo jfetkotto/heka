@@ -63,7 +63,8 @@ type Picker struct {
 	cancel   context.CancelFunc  // stops the search for items, or nil
 	previews map[string]*Preview // by path
 	fetching bool
-	view     *View // for the preview
+	view     *View        // for the preview
+	changes  *changesView // if it is of those, or nil
 }
 
 // openAs says where to show what was chosen.
@@ -320,7 +321,7 @@ func (e *Editor) pickerKey(k term.KeyEvent) {
 	if len(e.repeats.playing) > 0 && k.Text == "" {
 		e.await(p)
 	}
-	if e.treeKey(k.String()) {
+	if e.treeKey(k.String()) || e.changesKey(k) {
 		return
 	}
 	switch k.String() {
