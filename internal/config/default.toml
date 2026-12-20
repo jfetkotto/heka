@@ -110,6 +110,11 @@ length = 30
 show = true
 symbol = "■"
 
+# Where lists to choose from, such as that of files, show what is chosen: right of
+# the list, or below it.
+[editor.picker]
+preview = "right"
+
 # The shape of the cursor in each mode: block, bar or underline.
 [editor.cursor-shape]
 normal = "block"

@@ -81,24 +81,34 @@ func drawPicker(s *term.Screen, ed *editor.Editor, l *look, p *editor.Picker) {
 		drawItem(s, from, y0+3+i, end, r.Item, p.Paths, r.Places, style, l.match.Over(style))
 	}
 	if note := p.Note(); note != "" {
-		s.Fill(x0+1, y1-1, p.ListW, 1, l.text)
-		s.Text(x0+2, y1-1, divider-1, note, l.err)
+		last := y0 + 2 + p.ListH
+		s.Fill(x0+1, last, p.ListW, 1, l.text)
+		s.Text(x0+2, last, divider-1, note, l.err)
 	}
 
-	if divider == x1 {
+	px, py := p.PreviewAt()
+	top := y0 // the line above it, which has its name
+	if p.ListH < p.H-4 {
+		top = py - 1
+		for x := x0 + 1; x < x1; x++ {
+			s.Set(x, top, "─", l.border)
+		}
+		s.Set(x0, top, "├", l.border)
+		s.Set(x1, top, "┤", l.border)
+	} else if divider == x1 {
 		return
 	}
 	if lines, ok := p.Diff(); ok {
-		drawDiff(s, l, lines, divider+1, y0+1, x1, y1)
+		drawDiff(s, l, lines, px, py, x1, y1)
 	} else if v, note := p.Preview(); v != nil {
 		drawText(s, ed, l, v)
 		name := v.Doc().Name()
-		from := max(x1-2-text.Width(name), divider+3)
-		s.Text(from-1, y0, x1, " ", l.border)
-		drawItem(s, from, y0, x1-2, name, true, nil, l.border, l.border)
-		s.Set(x1-2, y0, " ", l.border)
+		from := max(x1-2-text.Width(name), px+2)
+		s.Text(from-1, top, x1, " ", l.border)
+		drawItem(s, from, top, x1-2, name, true, nil, l.border, l.border)
+		s.Set(x1-2, top, " ", l.border)
 	} else {
-		s.Text(divider+2, y0+1, x1, note, l.number)
+		s.Text(px+1, py, x1, note, l.number)
 	}
 }
 

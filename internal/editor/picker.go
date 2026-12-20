@@ -40,8 +40,11 @@ type Picker struct {
 
 	// Where it is on the screen, with its border. The first row in that is
 	// what is typed, the second a line, and the rest the list. The list has
-	// ListW columns, and the preview what is right of that, if it has any.
-	X, Y, W, H, ListW int
+	// ListW columns and ListH rows, and the preview what is right of that or
+	// below it, if it has any.
+	X, Y, W, H, ListW, ListH int
+	// Below is set if the preview goes below the list.
+	Below bool
 
 	accept func(item int, as openAs) error
 	// dismissed is called if it is closed without anything being chosen, or nil.
@@ -79,9 +82,10 @@ type Preview struct {
 }
 
 const (
-	maxPreview      = 1 << 20 // bytes
-	maxPreviews     = 32      // how many are kept
-	minPreviewWidth = 80      // of the picker, to have a preview at all
+	maxPreview       = 1 << 20 // bytes
+	maxPreviews      = 32      // how many are kept
+	minPreviewWidth  = 80      // of the picker, to have a preview beside the list
+	minPreviewHeight = 14      // and to have one below it
 )
 
 // Picker returns the picker that is open, or nil.
@@ -133,7 +137,7 @@ type Row struct {
 }
 
 // rows returns how many items there is room for.
-func (p *Picker) rows() int { return max(p.H-4, 0) }
+func (p *Picker) rows() int { return p.ListH }
 
 // item returns the chosen item.
 func (p *Picker) item() (index int, ok bool) {
@@ -145,7 +149,13 @@ func (p *Picker) item() (index int, ok bool) {
 
 // hasPreview reports whether there is room for a preview, and use.
 func (p *Picker) hasPreview() bool {
-	return (p.source != nil || p.diff != nil) && p.W >= minPreviewWidth
+	if p.source == nil && p.diff == nil {
+		return false
+	}
+	if p.Below {
+		return p.H >= minPreviewHeight
+	}
+	return p.W >= minPreviewWidth
 }
 
 // Preview returns a view of the chosen item, or else why there is none. Both
@@ -172,7 +182,8 @@ func (p *Picker) Preview() (v *View, note string) {
 		p.view = v
 	}
 	// Its last row would be a status line, which is where the border is.
-	v.place(p.X+p.ListW+2, p.Y+1, p.W-p.ListW-3, p.H-1)
+	x, y := p.PreviewAt()
+	v.place(x, y, p.X+p.W-1-x, p.Y+p.H-y)
 	v.Reveal = p.reveal != nil
 	if v.Reveal {
 		r := p.reveal(d, item)
@@ -192,6 +203,15 @@ func (p *Picker) Diff() (lines []DiffLine, ok bool) {
 	return p.diff(item), true
 }
 
+// PreviewAt returns the first column and row of the preview, if there is one. It
+// goes on to the border.
+func (p *Picker) PreviewAt() (x, y int) {
+	if p.Below {
+		return p.X + 1, p.Y + 4 + p.ListH
+	}
+	return p.X + p.ListW + 2, p.Y + 1
+}
+
 // place gives it its place on a screen of w by h.
 func (p *Picker) place(w, h int) {
 	dx, dy := w/20, h/20
@@ -199,9 +219,13 @@ func (p *Picker) place(w, h int) {
 		dx = 0 // every column counts
 	}
 	p.X, p.Y, p.W, p.H = dx, dy, w-2*dx, h-2*dy
-	p.ListW = max(p.W-2, 0)
+	p.ListW, p.ListH = max(p.W-2, 0), max(p.H-4, 0)
 	if p.hasPreview() {
-		p.ListW = (p.W - 3) / 2
+		if p.Below {
+			p.ListH = (p.H - 5) * 2 / 5 // code needs more lines than names do
+		} else {
+			p.ListW = (p.W - 3) / 2
+		}
 	}
 	p.follow()
 }
@@ -414,6 +438,7 @@ func (e *Editor) settlePicker() {
 	if p == nil || e.w == 0 {
 		return
 	}
+	p.Below = e.options.PreviewBelow
 	p.place(e.w, e.h)
 	item, ok := p.item()
 	if !ok || p.fetching || !p.hasPreview() || p.source == nil {
