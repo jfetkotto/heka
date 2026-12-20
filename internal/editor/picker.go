@@ -29,6 +29,7 @@ type Picker struct {
 
 	items      []string
 	details    []string              // more about each item, which is not searched, or nil
+	hidden     func(item int) bool   // leaves out items, or is nil
 	mark       func(item int) string // goes before all else of an item, or nil
 	graph      []string              // how the items hang together, or nil
 	severities []lsp.Severity        // of each item, or nil
@@ -101,7 +102,15 @@ func (p *Picker) Line() (line string, cursor int) { return p.prompt.Line() }
 
 // Counts returns how many items fit, of how many, and whether more can come.
 func (p *Picker) Counts() (fit, all int, loading bool) {
-	return len(p.matches), len(p.items), p.loading
+	all = len(p.items)
+	if p.hidden != nil {
+		for i := range p.items {
+			if p.hidden(i) {
+				all--
+			}
+		}
+	}
+	return len(p.matches), all, p.loading
 }
 
 // Chosen returns which of the items that fit is chosen, counting from 0.
@@ -259,6 +268,9 @@ func (p *Picker) filter(keep bool) {
 		p.matches = p.search.order()
 	} else {
 		p.matches = picker.Filter(p.items, p.pattern)
+		if p.hidden != nil {
+			p.matches = slices.DeleteFunc(p.matches, p.hidden)
+		}
 	}
 	p.chosen = max(slices.Index(p.matches, chosen), 0)
 	p.follow()

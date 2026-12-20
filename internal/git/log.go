@@ -16,12 +16,20 @@ type Commit struct {
 	Author  string
 	When    time.Time
 	Message string
+	// OnlyMerges is set if this has no change of its own, and Same is then the commit to show
+	// where such merges are left out.
+	OnlyMerges bool
+	Same       int
+	Branch     string // what this was merged from, if that is gone, or ""
 }
 
 // History is all that became of a file, on every branch.
 type History struct {
 	Commits []Commit // each before its parents
-	Here    int      // the one that the last commit has the file from, or -1
+	Full    Tree     // with the merges that brought a change
+	Plain   Tree     // without those that only do that
+	// last has for every merge and commit which one in Full and in Plain has its text.
+	last map[string][2]int
 	// names are what the file was called, the latest first.
 	names []string
 	repo  *Repo
@@ -29,7 +37,7 @@ type History struct {
 
 // History returns the history of a file. It has no commits if none has the file.
 func (f *File) History(ctx context.Context) (*History, error) {
-	h := &History{Here: -1, names: []string{f.Path}, repo: f.Repo}
+	h := &History{names: []string{f.Path}, repo: f.Repo}
 	// This fails if there is no commit yet, and then there are no other names.
 	out, _ := run(ctx, f.Repo.Root, "", "log", "--follow", "-M", "--no-show-signature", "--format=", "--name-status", "-z", "--diff-filter=R", "--", f.Path)
 	fields := strings.Split(strings.ReplaceAll(out, "\n", "\x00"), "\x00")
@@ -43,25 +51,22 @@ func (f *File) History(ctx context.Context) (*History, error) {
 			}
 		}
 	}
-	// What came to nothing is part of it too, but not merges that change nothing of it.
-	out, err := run(ctx, f.Repo.Root, "", append([]string{"log", "--exclude=refs/stash", "--all", "--full-history", "--simplify-merges", "--parents",
-		"--topo-order", "--no-follow", "--no-show-signature", "-z", "--format=tformat:%H%x1f%P%x1f%an%x1f%at%x1f%B", "--"}, h.names...)...)
+	// What came to nothing is part of it too.
+	every, err := f.Repo.entries(ctx, h.names)
 	if err != nil {
 		return nil, err
 	}
-	for _, s := range strings.Split(out, "\x00") {
-		p := strings.SplitN(s, "\x1f", 5)
-		if len(p) < 5 {
-			continue
-		}
-		sec, _ := strconv.ParseInt(p[3], 10, 64)
-		h.Commits = append(h.Commits, Commit{p[0], strings.Fields(p[1]), p[2], time.Unix(sec, 0), strings.TrimSpace(p[4])})
+	changed, err := f.Repo.entries(ctx, h.names, "--simplify-merges")
+	if err != nil {
+		return nil, err
 	}
-	if out, err := run(ctx, f.Repo.Root, "", append([]string{"rev-list", "-1", "HEAD", "--"}, h.names...)...); err == nil {
-		id := strings.TrimSpace(out)
-		h.Here = slices.IndexFunc(h.Commits, func(c Commit) bool { return c.ID == id })
-	}
-	return h, nil
+	h.build(every, changed)
+	return h, h.name(ctx)
+}
+
+func unix(s string) time.Time {
+	sec, _ := strconv.ParseInt(s, 10, 64)
+	return time.Unix(sec, 0)
 }
 
 // ErrNoText is returned for a file that has no lines to show.

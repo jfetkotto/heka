@@ -3,6 +3,7 @@ package editor
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -18,6 +19,7 @@ const maxMessage = 8
 
 // historyView is the list of the commits that changed a file.
 type historyView struct {
+	e       *Editor
 	picker  *Picker
 	history *git.History
 	now     text.Rope // what it has
@@ -47,20 +49,108 @@ func (h *historyView) showing(item int) shownCommit {
 
 // title says what it shows, and the keys for the rest.
 func (h *historyView) title() string {
-	if h.from < 0 {
-		if h.own {
-			return "Changes in commit (alt-c: since commit, alt-a: mark a)"
+	what, other, mark := "Since commit", "in commit", "mark a"
+	if h.from >= 0 {
+		what, mark = "From a "+short(h.history.Commits[h.from].ID), "move a"
+		if item, ok := h.picker.item(); ok && item == h.from {
+			mark = "unmark"
 		}
-		return "Changes since commit (alt-c: in commit, alt-a: mark a)"
-	}
-	a, mark := "a "+short(h.history.Commits[h.from].ID), "move a"
-	if item, ok := h.picker.item(); ok && item == h.from {
-		mark = "unmark"
 	}
 	if h.own {
-		return "Changes in commit (alt-c: from " + a + ", alt-a: " + mark + ")"
+		what, other = "In commit", strings.ToLower(what[:1])+what[1:]
 	}
-	return "Changes from " + a + " (alt-c: in commit, alt-a: " + mark + ")"
+	merges := ""
+	if h.history != nil && slices.ContainsFunc(h.history.Commits, func(c git.Commit) bool { return c.OnlyMerges }) {
+		merges = ", alt-m: no merges"
+		if h.e.noMerges {
+			merges = ", alt-m: merges"
+		}
+	}
+	return what + " (alt-c: " + other + ", alt-a: " + mark + merges + ")"
+}
+
+// tree returns how the commits that are listed hang together.
+func (h *historyView) tree() git.Tree {
+	if h.e.noMerges {
+		return h.history.Plain
+	}
+	return h.history.Full
+}
+
+// arrange draws the tree and says what is where in it.
+func (h *historyView) arrange() {
+	p, t, commits := h.picker, h.tree(), h.history.Commits
+	var listed []int
+	row := make([]int, len(commits))
+	for i, c := range commits {
+		row[i] = len(listed)
+		if !h.e.noMerges || !c.OnlyMerges {
+			listed = append(listed, i)
+		}
+	}
+	parents, here := make([][]int, len(listed)), -1
+	for k, i := range listed {
+		for _, from := range t.Parents[i] {
+			parents[k] = append(parents[k], row[from])
+		}
+		if i == t.Here {
+			here = k
+		}
+	}
+	p.graph = make([]string, len(commits))
+	for k, s := range graph(parents, here) {
+		p.graph[listed[k]] = s
+	}
+	now := time.Now()
+	p.details = make([]string, len(commits))
+	for i, c := range commits {
+		var about []string
+		if i == t.Here {
+			about = append(about, "here")
+		}
+		about = append(about, named(t.Names[i], c.Branch)...)
+		if len(t.Names[i]) == 0 && c.Branch == "" {
+			about = append(about, c.Author)
+		}
+		p.details[i] = strings.Join(append(about, age(now.Sub(c.When))), ", ")
+	}
+}
+
+// named returns what to call a commit by: branches and tags in brackets, and the one it
+// was made on if that is gone.
+func named(names []string, gone string) (out []string) {
+	const most = 3
+	for _, n := range names[:min(len(names), most)] {
+		out = append(out, "["+n+"]")
+	}
+	if len(names) > most {
+		out = append(out, fmt.Sprintf("+%d", len(names)-most))
+	}
+	if gone != "" {
+		out = append(out, gone)
+	}
+	return out
+}
+
+// toggleMerges lists those merges that only bring in what others changed, or no longer.
+func (h *historyView) toggleMerges() {
+	p := h.picker
+	item, ok := p.item()
+	h.e.noMerges = !h.e.noMerges
+	if h.e.noMerges { // what is not listed any more has the text of another
+		if ok {
+			item = h.history.Commits[item].Same
+		}
+		if h.from >= 0 {
+			h.from = h.history.Commits[h.from].Same
+		}
+	}
+	h.arrange()
+	p.filter(false)
+	if ok {
+		p.chosen = max(slices.Index(p.matches, item), 0)
+		p.follow()
+	}
 }
 
 // historyKey does what a key does that only the history has. It returns false for others.
@@ -72,6 +162,10 @@ func (e *Editor) historyKey(key string) bool {
 	switch key {
 	case "A-c":
 		h.own = !h.own
+	case "A-m":
+		if h.history != nil {
+			h.toggleMerges()
+		}
 	case "A-a":
 		item, ok := h.picker.item()
 		switch {
@@ -100,7 +194,7 @@ func (e *Editor) pickHistory() error {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	p := &Picker{loading: true, cancel: cancel}
-	h := &historyView{picker: p, now: e.view.doc.text, from: -1, diffs: map[shownCommit][]DiffLine{}}
+	h := &historyView{e: e, picker: p, now: e.view.doc.text, from: -1, diffs: map[shownCommit][]DiffLine{}}
 	p.commits, p.Title = h, h.title()
 	p.mark = func(item int) string {
 		switch h.from {
@@ -161,28 +255,15 @@ func (m historyListed) apply(e *Editor) {
 		return
 	}
 	p.loading, m.h.history = false, m.found
-	now, at := time.Now(), map[string]int{}
-	for i, c := range m.found.Commits {
-		at[c.ID] = i
-	}
-	parents := make([][]int, len(m.found.Commits))
-	for i, c := range m.found.Commits {
+	for _, c := range m.found.Commits {
 		subject, _, _ := strings.Cut(c.Message, "\n")
-		detail := c.Author + ", " + age(now.Sub(c.When))
-		if i == m.found.Here {
-			detail = "here, " + detail
-		}
-		p.items, p.details = append(p.items, subject), append(p.details, detail)
-		for _, id := range c.Parents {
-			if n, ok := at[id]; ok {
-				parents[i] = append(parents[i], n)
-			}
-		}
+		p.items = append(p.items, subject)
 	}
-	p.graph = graph(parents, m.found.Here)
+	p.hidden = func(item int) bool { return e.noMerges && m.found.Commits[item].OnlyMerges }
+	m.h.arrange()
 	p.filter(false)
 	if p.prompt.line == "" {
-		p.chosen = max(m.found.Here, 0)
+		p.chosen = max(slices.Index(p.matches, m.h.tree().Here), 0)
 	}
 	e.settlePicker()
 }
