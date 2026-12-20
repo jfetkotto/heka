@@ -30,6 +30,7 @@ type Document struct {
 	indented bool   // whether the text itself shows what indent is
 	disk     diskState
 	syntax   structure
+	folded   folded
 
 	title   string    // what to show for a name, if it is not for a file
 	servers []*server // that it was given to
@@ -74,6 +75,7 @@ func newDocument() *Document {
 
 // change makes a change that is in the history already.
 func (d *Document) change(c edit.ChangeSet) {
+	d.folded.change(d.text, c)
 	d.text = c.Apply(d.text)
 	d.syntax.change(c)
 	for _, u := range d.upkeep {

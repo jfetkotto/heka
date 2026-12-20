@@ -299,6 +299,16 @@ func init() {
 		{"calls", "Show what the function at the cursor calls, and what that calls", func(e *Editor) { e.pickHierarchy(callees) }},
 		{"supertypes", "Show what the type at the cursor is made from or stands for", func(e *Editor) { e.pickHierarchy(supers) }},
 		{"subtypes", "Show what is made from the type at the cursor, or stands for it", func(e *Editor) { e.pickHierarchy(subs) }},
+		{"toggle_fold", "Close the fold at the cursor, or open it", (*Editor).toggleFold},
+		{"open_fold", "Open the fold at the cursor", func(e *Editor) { e.openFold(false) }},
+		{"close_fold", "Close the fold at the cursor", func(e *Editor) { e.closeFold(false) }},
+		{"open_folds_inside", "Open the fold at the cursor and all in it", func(e *Editor) { e.openFold(true) }},
+		{"close_folds_inside", "Close the fold at the cursor and all in it", func(e *Editor) { e.closeFold(true) }},
+		{"open_all_folds", "Open all folds", (*Editor).openAllFolds},
+		{"close_all_folds", "Close all folds", (*Editor).closeAllFolds},
+		{"goto_next_fold", "Go to the next fold", func(e *Editor) { e.gotoFold(false) }},
+		{"goto_prev_fold", "Go to the previous fold", func(e *Editor) { e.gotoFold(true) }},
+		{"mark_fold", "Put markers of a fold around the selected lines", (*Editor).markFold},
 		{"goto_related", "Go to what has to do with the error at the cursor", (*Editor).gotoRelated},
 		{"rename_symbol", "Give what is at the cursor another name, wherever it is used", (*Editor).renameSymbol},
 		{"code_action", "Choose from what the language server can do here, such as to mend an error", (*Editor).pickAction},
@@ -440,14 +450,15 @@ func (e *Editor) gotoWindow(row int) {
 		row = max(row, off)
 	}
 	row = min(row, v.height-1-off)
-	e.gotoLine(v.top + row + 1)
+	e.gotoLine(v.LineAt(row) + 1)
 }
 
 // align scrolls so that the cursor is on a row of the window. settle then
 // keeps it from being too near the edge.
 func (e *Editor) align(row int) {
 	v := e.view
-	v.top = max(v.doc.text.Line(e.cursor(v))-row, 0)
+	e.openAtCursors(v) // it can have just got there
+	v.top = v.step(v.doc.text.Line(e.cursor(v)), -row)
 }
 
 func (e *Editor) moveParagraph(f func(t text.Rope, line, n int) int) {
@@ -488,14 +499,15 @@ func linesOf(t text.Rope, r edit.Range) edit.Range {
 }
 
 func (e *Editor) extendLine() {
-	n := e.times()
+	n, v := e.times(), e.view
 	e.transform(func(t text.Rope, r edit.Range) edit.Range {
 		first, last := lines(t, r)
+		first, last = v.head(first), v.foldEnd(last) // a closed fold is one line
 		add := n - 1
 		if whole := wholeLines(t, first, last); whole.From() == r.From() && whole.To() == r.To() {
 			add = n
 		}
-		return wholeLines(t, first, min(last+add, t.Lines()-1))
+		return wholeLines(t, first, v.foldEnd(v.step(last, add)))
 	})
 }
 
@@ -594,10 +606,11 @@ func (e *Editor) enterInsert(f func(text.Rope, edit.Range) edit.Range) {
 }
 
 func (e *Editor) openLine(above bool) {
-	d := e.view.doc
+	v, d := e.view, e.view.doc
 	t, eol := d.text, d.eol
 	e.change(func(_ int, r edit.Range) (edit.Change, func(int) edit.Range) {
 		first, last := lines(t, r)
+		first, last = v.head(first), v.foldEnd(last)
 		ws := d.indentBelow(last)
 		at, s, cursor := t.LineEnd(last), eol+ws, len(eol)+len(ws)
 		if above {
@@ -685,6 +698,7 @@ func (e *Editor) paste(values []string, where pastePlace) {
 		case where == pasteOver:
 		case byLine:
 			first, last := lines(t, r)
+			first, last = e.view.head(first), e.view.foldEnd(last)
 			c.From = t.LineStart(first)
 			if where == pasteAfter {
 				c.From = t.LineStart(last + 1)

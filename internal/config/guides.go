@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/jfetkotto/heka/internal/term"
@@ -67,6 +68,37 @@ func (i *InlineDiagnostics) UnmarshalText(b []byte) error {
 	return nil
 }
 
+// Folding is what can be folded, and how that looks.
+type Folding struct {
+	Markers     bool        `toml:"markers"`
+	Marker      []string    `toml:"marker"`
+	StartClosed StartClosed `toml:"start-closed"`
+	Symbol      string      `toml:"symbol"`
+}
+
+// StartClosed is which folds are closed in a file that is opened.
+type StartClosed int
+
+const (
+	CloseNone StartClosed = iota
+	CloseMarkers
+	CloseAll
+)
+
+func (c *StartClosed) UnmarshalText(b []byte) error {
+	switch string(b) {
+	case "none":
+		*c = CloseNone
+	case "markers":
+		*c = CloseMarkers
+	case "all":
+		*c = CloseAll
+	default:
+		return fmt.Errorf("%q does not say what to close: there are none, markers and all", b)
+	}
+	return nil
+}
+
 // Picker is how the lists to choose from look.
 type Picker struct {
 	Preview PreviewPlace `toml:"preview"`
@@ -126,7 +158,7 @@ func (e *Editor) check() error {
 		{"indent-guides.symbol", e.IndentGuides.Symbol},
 		{"rulers.symbol", e.Rulers.Symbol},
 		{"visible-tabs.symbol", e.VisibleTabs.Symbol},
-		{"colour-previews.symbol", e.ColourPreviews.Symbol},
+		{"colour-previews.symbol", e.ColourPreviews.Symbol}, {"folding.symbol", e.Folding.Symbol},
 		{"diagnostics.error", e.Diagnostics.Error},
 		{"diagnostics.warning", e.Diagnostics.Warning},
 		{"diagnostics.info", e.Diagnostics.Info},
@@ -145,6 +177,10 @@ func (e *Editor) check() error {
 	}
 	if e.Completion.Length < 1 {
 		return fmt.Errorf("editor.completion.length: %d is too little, it takes 1 at least", e.Completion.Length)
+	}
+	m := e.Folding.Marker
+	if len(m) != 2 || strings.TrimSpace(m[0]) == "" || strings.TrimSpace(m[1]) == "" || m[0] == m[1] {
+		return fmt.Errorf("editor.folding.marker: %q is not a start and another end", m)
 	}
 	if e.InlayHints.Length < 1 {
 		return fmt.Errorf("editor.inlay-hints.length: %d is too little, it takes 1 at least", e.InlayHints.Length)

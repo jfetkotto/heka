@@ -448,7 +448,7 @@ func (e *Editor) placeCompletion() {
 		c.W, c.DetailW = min(c.W-c.DetailW-1, e.w), 0
 	}
 	at := v.sel.Primary().Head
-	row := v.Y + t.Line(at) - v.top
+	row := v.Y + v.RowOf(t.Line(at))
 	above, below := row, e.h-row-2 // the last row has messages
 	c.H = min(len(c.items), completionRows)
 	up := c.H > below && above > below

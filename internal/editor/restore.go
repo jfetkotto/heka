@@ -148,15 +148,20 @@ func (e *Editor) dropFound(d *Document) {
 
 // file returns the state of a document.
 func (e *Editor) file(d *Document, full bool) *state.File {
-	sel, top := d.sel, d.top
-	if v := e.viewOf(d); v != nil {
-		sel, top = v.sel, v.top
+	sel := d.sel
+	v := e.viewOf(d)
+	if v != nil {
+		sel = v.sel
 	}
 	at := sel.Primary().Cursor(d.text)
 	line := d.text.Line(at)
+	row := line - d.top
+	if v != nil {
+		row = v.RowOf(line)
+	}
 	f := &state.File{
 		Path: d.path, Time: e.now(),
-		Line: line, Column: at - d.text.LineStart(line), Row: max(line-top, 0),
+		Line: line, Column: at - d.text.LineStart(line), Row: max(row, 0),
 	}
 	if full {
 		f.Full, f.Text, f.Selection, f.History = true, d.text, sel, d.history.Snapshot()

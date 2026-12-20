@@ -74,7 +74,11 @@ func (e *Editor) wordsInSight() []Label {
 	v := e.view
 	t, cursor := v.doc.text, e.cursor(v)
 	var before, after []Label
-	for line := v.top; line < min(v.top+v.height, t.Lines()); line++ {
+	for row := range v.height {
+		line := v.LineAt(row)
+		if line >= t.Lines() {
+			break
+		}
 		col, start, startCol, chars := 0, -1, 0, 0
 		end := t.LineEnd(line)
 		hints, shift := v.doc.lineHints(line), 0 // which take up columns too

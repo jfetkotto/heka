@@ -108,8 +108,12 @@ func (e *Editor) lastSearch() string {
 // is typed.
 func (e *Editor) promptSearch(back bool) {
 	v := e.view
-	before, top, left := v.sel, v.top, v.left
+	before, top, left, closed := v.sel, v.top, v.left, v.doc.folded.closed
+	version := v.doc.version
 	restore := func() {
+		if v.doc.version == version {
+			v.doc.folded.set(closed) // some can have been opened to show a match
+		}
 		e.setSelection(v, before)
 		v.top, v.left = top, left
 	}

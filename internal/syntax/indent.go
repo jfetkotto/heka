@@ -81,6 +81,18 @@ func (l *Language) Comment() (before, after string) {
 	return y.blockComment[0], y.blockComment[1]
 }
 
+// CommentStarts returns all that a comment can start with.
+func (l *Language) CommentStarts() (out []string) {
+	if y := l.layout; y != nil {
+		for _, s := range []string{y.comment, y.blockComment[0]} {
+			if s != "" {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
 // Level returns a level of indentation as most code in the language has it,
 // for files that have none yet.
 func (l *Language) Level() string {

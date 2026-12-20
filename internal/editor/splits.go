@@ -70,7 +70,7 @@ func (v *View) place(x, y, w, h int) {
 		v.Gutter = 0
 	}
 	v.width, v.height = max(w-v.Gutter, 1), max(h-1, 1)
-	v.top = min(v.top, lines-1)
+	v.top = v.head(min(v.top, lines-1))
 }
 
 // layout places all the views.
@@ -165,7 +165,7 @@ func (e *Editor) focusTowards(dx, dy int) {
 	t := v.doc.text
 	cursor := e.cursor(v)
 	x := v.X + min(v.Gutter+v.doc.shownColumn(cursor)-v.left, max(v.W-1, 0))
-	y := v.Y + t.Line(cursor) - v.top
+	y := v.Y + v.RowOf(t.Line(cursor))
 	switch {
 	case dx < 0:
 		x = v.X - 2 // past the line between them
