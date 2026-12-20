@@ -77,6 +77,17 @@ func TestHistory(t *testing.T) {
 		t.Errorf("there is no %q in\n%s", of, sb.String())
 		return ""
 	}
+	// First how the text now differs from each.
+	if s := diff("Merge"); !strings.Contains(s, "The text now is the same.") {
+		t.Errorf("it shows\n%s", s)
+	}
+	feed(t, e, "Move it")
+	if s := diff("Move it"); !strings.HasSuffix(s, "\n\n-1\n+x\n 2\n 3\n 4\n 5\n 6\n 7\n-8\n+y\n") {
+		t.Errorf("until now it shows\n%s", s)
+	}
+	feed(t, e, "<C-u><A-c>")
+	e.picker.chosen = 1
+	e.settlePicker()
 	diff("It merges")
 	feed(t, e, "side")
 	diff("For a reason.")

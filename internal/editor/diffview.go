@@ -331,7 +331,7 @@ func (e *Editor) compareCommitted() error {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
 		defer cancel()
-		m := toCompare{view: v, doc: d}
+		m := toCompare{view: v, doc: d, same: "nothing has changed since the last commit"}
 		f, err := git.Read(ctx, path, nil)
 		id := ""
 		if err == nil {
@@ -360,6 +360,7 @@ type toCompare struct {
 	doc      *Document // that was in the view
 	was, now *Document // now is nil if it is doc
 	say      string
+	same     string // what to say if they are the same and now is nil
 	err      error
 }
 
@@ -371,7 +372,7 @@ func (m toCompare) apply(e *Editor) {
 	case e.view != m.view || e.view.doc != m.doc || e.mode == Insert || e.picker != nil || e.prompt != nil:
 		return // the user has gone on
 	case m.now == nil && m.was.text.String() == m.doc.text.String():
-		e.say("nothing has changed since the last commit")
+		e.say("%s", m.same)
 		return
 	}
 	now := m.now
