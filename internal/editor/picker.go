@@ -28,9 +28,10 @@ type Picker struct {
 	prompt *Prompt
 
 	items      []string
-	details    []string       // more about each item, which is not searched, or nil
-	graph      []string       // how the items hang together, or nil
-	severities []lsp.Severity // of each item, or nil
+	details    []string              // more about each item, which is not searched, or nil
+	mark       func(item int) string // goes before all else of an item, or nil
+	graph      []string              // how the items hang together, or nil
+	severities []lsp.Severity        // of each item, or nil
 	pattern    picker.Pattern
 	matches    []int // indexes of items, the best first
 	chosen     int   // of the matches
@@ -119,6 +120,9 @@ func (p *Picker) Rows() (rows []Row, chosen int) {
 		if p.severities != nil {
 			r.Severity = p.severities[i]
 		}
+		if p.mark != nil {
+			r.Mark = p.mark(i)
+		}
 		if p.graph != nil && p.prompt.line == "" { // or the rows would not join up
 			r.Graph = p.graph[i]
 		}
@@ -138,6 +142,7 @@ func (p *Picker) Rows() (rows []Row, chosen int) {
 // Row is an item, and what else there is to say of it.
 type Row struct {
 	Item, Detail string
+	Mark         string       // goes before the graph
 	Graph        string       // goes before the item
 	Severity     lsp.Severity // or 0
 	Places       []int        // the offsets in Item of what was typed

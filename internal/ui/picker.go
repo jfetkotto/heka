@@ -68,6 +68,7 @@ func drawPicker(s *term.Screen, ed *editor.Editor, l *look, p *editor.Picker) {
 			end -= w + 2
 		}
 		from := x0 + 2
+		from = s.Text(from, y0+3+i, end, r.Mark, style)
 		if r.Graph != "" {
 			dim := style
 			dim.Fg = l.number.Fg
