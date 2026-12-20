@@ -80,6 +80,7 @@ type Editor struct {
 	questions    []userQuestion     // that servers have, for when nothing else is being done
 	openURL      func(string) error // replaced in tests
 	uses         uses
+	edits        int         // counts them, to see when there are none for a while
 	hover        *Hover      // or nil
 	completion   *Completion // or nil
 	notFormatted error       // why the last file that was written is not
@@ -523,8 +524,12 @@ func (e *Editor) put(t edit.Transaction) {
 // changeDoc makes a change to a document, and keeps the views of it where they
 // are in the text.
 func (e *Editor) changeDoc(d *Document, c edit.ChangeSet) {
+	e.edits++
 	old := d.text
 	d.change(c)
+	for _, s := range d.servers {
+		e.changedFor(s, d)
+	}
 	d.changeDiagnostics(old, c)
 	d.tellChange(old, c)
 	e.movePlaces(d, c)

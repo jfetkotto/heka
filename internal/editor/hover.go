@@ -2,6 +2,7 @@ package editor
 
 import (
 	"encoding/json"
+	"fmt"
 	"html"
 	"regexp"
 	"strings"
@@ -83,7 +84,7 @@ func (e *Editor) showHover() {
 				if len(blocks) > 0 {
 					blocks = append([]block{{rule: true}}, blocks...)
 				}
-				blocks = append([]block{foundBlock(found[i])}, blocks...)
+				blocks = append([]block{foundBlock(e.view.doc, found[i])}, blocks...)
 			}
 			if len(blocks) == 0 {
 				e.say("there is nothing to say about this")
@@ -96,10 +97,20 @@ func (e *Editor) showHover() {
 
 // foundBlock returns all of a message, which the last line of the screen can have
 // no room for.
-func foundBlock(d Diagnostic) block {
+func foundBlock(doc *Document, d Diagnostic) block {
 	b := block{spans: []HoverSpan{{d.Severity.String(), d.Severity.String()}, {": " + strings.ReplaceAll(d.Message, "\t", "    "), ""}}}
 	if d.Code != "" {
 		b.spans = append(b.spans, HoverSpan{" [" + d.Code + "]", "comment"})
+	}
+	if d.Link != "" {
+		b.spans = append(b.spans, HoverSpan{"\n" + d.Link, "comment"})
+	}
+	for i, r := range d.Related {
+		line := r.Range.Start.Line
+		if at := d.places[i].Anchor; at >= 0 {
+			line = doc.text.Line(at) // it has moved with the text
+		}
+		b.spans = append(b.spans, HoverSpan{fmt.Sprintf("\n%s:%d: ", (&Document{path: r.Path}).Name(), line+1), "comment"}, HoverSpan{strings.ReplaceAll(r.Message, "\t", "    "), ""})
 	}
 	return b
 }

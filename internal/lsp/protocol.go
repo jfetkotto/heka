@@ -79,6 +79,7 @@ type capabilities struct {
 	saveText  bool // with the text
 	provides  map[string]bool
 	options   map[string]featureOptions
+	pulls     []Pull // the diagnostics to ask for
 	willSave  bool
 	waitSave  bool // whether it has changes to make before a file is written
 	// raw has all that it said, by capability or by the method registered.
@@ -121,6 +122,9 @@ func parseCapabilities(data json.RawMessage) (capabilities, error) {
 		if json.Unmarshal(v, &o) == nil {
 			c.options[name] = o
 		}
+	}
+	if c.provides["diagnosticProvider"] {
+		c.addPull(c.raw["diagnosticProvider"])
 	}
 	if reply.Capabilities.PositionEncoding == "utf-8" {
 		c.encoding = UTF8

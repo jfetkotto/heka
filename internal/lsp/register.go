@@ -80,6 +80,9 @@ func (c capabilities) with(all []registration, languages []string) *capabilities
 		default:
 			name := providerOf(r.Method)
 			c.provides[name], c.raw[name] = true, r.Options
+			if name == "diagnosticProvider" {
+				c.addPull(r.Options)
+			}
 			var o featureOptions
 			if json.Unmarshal(r.Options, &o) == nil {
 				c.options[name] = o

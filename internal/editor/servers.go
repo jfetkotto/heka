@@ -36,9 +36,13 @@ type server struct {
 	crashes []time.Time
 	// diagnostics is what it last found in each file, by path.
 	diagnostics map[string][]lsp.Diagnostic
-	progress    []lsp.Progress // what it is doing now, the latest last
-	commands    int            // how many it was told to run that are not done
-	gone        chan struct{}  // closed when nobody listens to it any more
+	// pulled is what it answered when asked for diagnostics, and projects is how it
+	// is asked about all files at once, by the name of each kind.
+	pulled   map[pulledKey]pulled
+	projects map[string]*projectPull
+	progress []lsp.Progress // what it is doing now, the latest last
+	commands int            // how many it was told to run that are not done
+	gone     chan struct{}  // closed when nobody listens to it any more
 }
 
 const (
@@ -98,7 +102,7 @@ func (m serverExited) apply(e *Editor) {
 // startServer runs a server. If that fails there is one all the same, which does
 // nothing, so that it is not tried for each file.
 func (e *Editor) startServer(conf lsp.Server, key serverKey, crashes []time.Time) *server {
-	s := &server{key: key, conf: conf, crashes: crashes, diagnostics: map[string][]lsp.Diagnostic{}, gone: make(chan struct{})}
+	s := &server{key: key, conf: conf, crashes: crashes, diagnostics: map[string][]lsp.Diagnostic{}, pulled: map[pulledKey]pulled{}, projects: map[string]*projectPull{}, gone: make(chan struct{})}
 	if e.servers.running == nil {
 		e.servers.running, e.servers.missing = map[serverKey]*server{}, map[string]bool{}
 	}
@@ -126,6 +130,9 @@ func (e *Editor) startServer(conf lsp.Server, key serverKey, crashes []time.Time
 				return
 			case "workspace/semanticTokens/refresh":
 				send(outdated{s, tokens})
+				return
+			case "workspace/diagnostic/refresh":
+				send(outdated{s, pulls})
 				return
 			case "workspace/inlayHint/refresh":
 				send(outdated{s, inlays})
@@ -182,7 +189,12 @@ func (e *Editor) attach(d *Document) {
 		d.servers = append(d.servers, s)
 		if s.ready {
 			s.client.Open(d.snapshot())
-			d.diagnose(s, nil, s.diagnostics[d.path]) // what is known of the file
+			d.diagnose(s, nil, nil, s.diagnostics[d.path]) // what is known of the file
+			for k, p := range s.pulled {
+				if k.path == d.path {
+					d.diagnose(s, &k.pull, nil, p.list)
+				}
+			}
 		}
 	}
 }
@@ -193,6 +205,7 @@ func (e *Editor) detach(d *Document) {
 	for _, s := range d.servers {
 		if s.ready {
 			s.client.Close(d.uri)
+			s.forgetPulled(d.uri)
 		}
 	}
 	d.dropUpkeep(nil)

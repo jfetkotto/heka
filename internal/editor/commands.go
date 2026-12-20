@@ -292,6 +292,7 @@ func init() {
 		{"prev_snippet_stop", "Go back to the previous stop of a snippet", func(e *Editor) { e.nextStop(-1) }},
 		{"select_uses", "Select all uses in this file of what is at the cursor", (*Editor).selectUses},
 		{"write_colour", "Choose another way to write the colour at the cursor", (*Editor).writeColour},
+		{"goto_related", "Go to what has to do with the error at the cursor", (*Editor).gotoRelated},
 		{"rename_symbol", "Give what is at the cursor another name, wherever it is used", (*Editor).renameSymbol},
 		{"code_action", "Choose from what the language server can do here, such as to mend an error", (*Editor).pickAction},
 		{"completion", "Show what the word at the cursor can become", func(e *Editor) { e.complete("", true) }},
