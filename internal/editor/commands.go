@@ -220,6 +220,7 @@ func init() {
 		{"switch_case", "Switch the case of the selection", func(e *Editor) { e.mapGraphemes(switchCase) }},
 		{"switch_to_lowercase", "Make the selection lower case", func(e *Editor) { e.mapGraphemes(strings.ToLower) }},
 		{"switch_to_uppercase", "Make the selection upper case", func(e *Editor) { e.mapGraphemes(strings.ToUpper) }},
+		{"format_selections", "Lay out the selected lines as the language has it", (*Editor).formatSelections},
 		{"indent", "Indent the lines", (*Editor).indentLines},
 		{"unindent", "Take a level of indentation off the lines", (*Editor).unindentLines},
 		{"increment", "Add to the number", func(e *Editor) { e.increment(e.times()) }},

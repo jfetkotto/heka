@@ -218,6 +218,119 @@ func TestFormat(t *testing.T) {
 	}
 }
 
+func TestFormatSelection(t *testing.T) {
+	project(t, "go.mod=", "a.go=  one\n  two\n  three\n  four\n")
+	for _, ranges := range []bool{false, true} {
+		conf := testServer()
+		if ranges {
+			conf = testServer("ranges")
+		}
+		e := withServers(t, conf)
+		e.Resize(100, 30)
+		feed(t, e, ":open a.go<ret>")
+		until(t, e, "ready", allReady(e))
+		s := e.view.doc.servers[0]
+		if !ranges {
+			// All of it is laid out, and only the lines that are selected change.
+			answer(s, "textDocument/formatting", `[{"range":{"start":{"line":0,"character":0},"end":{"line":99,"character":0}},"newText":"one\ntwo\nthree\nfour\n"}]`)
+			feed(t, e, "jw=")
+			wantDoc(t, e, "  one\ntwo\n  three\n  four\n")
+			feed(t, e, "jx=")
+			wantDoc(t, e, "  one\ntwo\nthree\n  four\n")
+			feed(t, e, "u")
+			wantDoc(t, e, "  one\ntwo\n  three\n  four\n")
+			feed(t, e, "gg=")
+			feed(t, e, "gg=")
+			wantStatus(t, e, "nothing to lay out")
+			// With a program too.
+			e.options.Languages = map[string]LanguageOptions{"go": {Formatter: []string{"sed", "s/^ *//"}}}
+			feed(t, e, "ge=")
+			wantDoc(t, e, "one\ntwo\n  three\nfour\n")
+			continue
+		}
+		answer(s, "textDocument/rangeFormatting", "["+textEdit(1, 0, 2, "")+"]")
+		feed(t, e, "jx=")
+		wantDoc(t, e, "  one\ntwo\n  three\n  four\n")
+		var said map[string]struct {
+			Range   lsp.Range
+			Options struct{ TabSize int }
+		}
+		ask(t, s, "test/asked", nil, &said)
+		want := lsp.Range{Start: lsp.Position{Line: 1}, End: lsp.Position{Line: 1, Character: 5}}
+		if got := said["textDocument/rangeFormatting"]; got.Range != want || got.Options.TabSize == 0 {
+			t.Errorf("it was asked for %+v", got)
+		}
+		// Two selections are asked for one by one, and changed and undone together.
+		answer(s, "textDocument/rangeFormatting", "["+textEdit(0, 0, 2, "")+"]")
+		feed(t, e, "%s  one|  four<ret>=")
+		wantDoc(t, e, "one\ntwo\n  three\n  four\n")
+		var counts map[string]int
+		ask(t, s, "test/counts", nil, &counts)
+		if n := counts["textDocument/rangeFormatting"]; n != 3 {
+			t.Errorf("it was asked %d times", n)
+		}
+		answer(s, "textDocument/rangeFormatting", `"error"`)
+		feed(t, e, "=")
+		wantStatus(t, e, "something is wrong")
+	}
+}
+
+func TestFormatOnType(t *testing.T) {
+	project(t, "go.mod=", "a.go=one\n")
+	e := withServers(t, testServer("ranges"))
+	e.Resize(100, 30)
+	feed(t, e, ":open a.go<ret>")
+	until(t, e, "ready", allReady(e))
+	s := e.view.doc.servers[0]
+	count := func() int {
+		var counts map[string]int
+		ask(t, s, "test/counts", nil, &counts)
+		return counts["textDocument/onTypeFormatting"]
+	}
+	answered := func() {
+		t.Helper()
+		until(t, e, "laid out", func() bool { return e.typeFormat.cancel == nil })
+	}
+	answer(s, "textDocument/onTypeFormatting", "["+textEdit(0, 0, 0, "    ")+"]")
+	feed(t, e, "%di}")
+	if count() != 0 {
+		t.Error("it is asked without being set to")
+	}
+	e.options.Languages = map[string]LanguageOptions{"go": {FormatOnType: true}}
+	feed(t, e, "<esc>%dia")
+	if count() != 0 {
+		t.Error("it is asked at any character")
+	}
+	feed(t, e, "}")
+	answered()
+	wantDoc(t, e, "    a}")
+	feed(t, e, "b")
+	wantDoc(t, e, "    a}b")
+	// What was typed before the answer came stays, and so does the cursor.
+	feed(t, e, "<esc>%dia}bc")
+	answered()
+	feed(t, e, "d")
+	wantDoc(t, e, "    a}bcd")
+	feed(t, e, "<esc>u")
+	if got := e.view.doc.text.String(); strings.Contains(got, "a") && strings.HasPrefix(got, " ") {
+		t.Errorf("it is undone to %q", got)
+	}
+	// So it is for a new line, where the cursor goes after what is put there.
+	answer(s, "textDocument/onTypeFormatting", "["+textEdit(1, 0, 0, "  ")+"]")
+	feed(t, e, "<esc>%dix<ret>")
+	answered()
+	feed(t, e, "y")
+	wantDoc(t, e, "x\n  y")
+	// What does not fit any more, or fails, is let go.
+	answer(s, "textDocument/onTypeFormatting", `"error"`)
+	feed(t, e, "}")
+	answered()
+	wantDoc(t, e, "x\n  y}")
+	if msg, _ := e.Status(); msg != "" {
+		t.Errorf("it says %q", msg)
+	}
+}
+
 func TestDifferenceByLine(t *testing.T) {
 	for _, c := range []struct {
 		a, b string

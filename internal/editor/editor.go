@@ -83,7 +83,8 @@ type Editor struct {
 	edits        int         // counts them, to see when there are none for a while
 	hover        *Hover      // or nil
 	completion   *Completion // or nil
-	notFormatted error       // why the last file that was written is not
+	typeFormat   typeFormat
+	notFormatted error // why the last file that was written is not
 	signature    signature
 	fill         *fill  // the snippet being filled in, or nil
 	home         string // the project that a file is opened from, or ""
@@ -147,6 +148,8 @@ type LanguageOptions struct {
 	// FormatOnSave lays out the text when it is written, and OrganiseImports
 	// adds and removes imports as needed.
 	FormatOnSave, OrganiseImports bool
+	// FormatOnType lays out what was just typed, where the server offers to.
+	FormatOnType bool
 	// Formatter is a program to lay it out with, and its arguments. Without one
 	// it is the language server.
 	Formatter []string

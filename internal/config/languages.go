@@ -26,6 +26,7 @@ type Languages struct {
 type Language struct {
 	FormatOnSave    bool     `toml:"format-on-save"`
 	OrganiseImports bool     `toml:"organise-imports"`
+	FormatOnType    bool     `toml:"format-on-type"`
 	Formatter       []string `toml:"formatter"`
 }
 
