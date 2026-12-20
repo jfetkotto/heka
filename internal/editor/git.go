@@ -25,6 +25,8 @@ const (
 	// gitWatch is how often to look whether something else has used git. The terminal
 	// says when the user comes back to it, but not each one does.
 	gitWatch = 2 * time.Second
+	// gitSum is how often to look what has changed in all of a repository.
+	gitSum = 10 * time.Second
 )
 
 // GitKind is what is different about some lines.
@@ -382,12 +384,29 @@ func lineOffset(t text.Rope, line int) int { return t.LineStart(min(line, t.Line
 // outdateGit has git asked again about the documents of a repository, or about all of
 // them if it is "".
 func (e *Editor) outdateGit(root string) {
+	e.outdateFiles(root)
+	if e.gitWatcher != nil {
+		e.gitWatcher.ask(root)
+	}
+}
+
+func (e *Editor) outdateFiles(root string) {
 	for _, d := range e.docs {
 		if root == "" || d.git.file != nil && d.git.file.Repo.Root == root {
 			d.git.stale = true
 		}
 	}
 	e.keepGit()
+}
+
+// BranchState returns how the files of the repository that a document is in differ from
+// the last commit. ok is false if that is not known yet.
+func (e *Editor) BranchState(d *Document) (s git.Summary, ok bool) {
+	if d.git.file == nil {
+		return s, false
+	}
+	s, ok = e.branches[d.git.file.Repo.Root]
+	return s, ok
 }
 
 // Focus is to be called when the user comes back to the terminal. What was done
@@ -397,46 +416,123 @@ func (e *Editor) Focus() { e.outdateGit("") }
 // gitWatcher looks for changes that something else makes to repositories.
 type gitWatcher struct {
 	mu    sync.Mutex
-	repos map[string]watchedRepo // by root
+	repos map[string]*watchedRepo // by root
+	wake  chan struct{}
 }
 
 type watchedRepo struct {
 	repo  *git.Repo
 	stamp string
+
+	summary git.Summary
+	known   bool
+	asked   bool      // for the summary, by something that can have changed it
+	busy    bool      // with finding it out
+	next    time.Time // when to do so without being asked
 }
 
 func (e *Editor) watchGit(r *git.Repo) {
 	if e.gitWatcher == nil {
-		e.gitWatcher = &gitWatcher{repos: map[string]watchedRepo{}}
+		e.gitWatcher = &gitWatcher{repos: map[string]*watchedRepo{}, wake: make(chan struct{}, 1)}
 		go e.gitWatcher.run(e.messages)
 	}
 	w := e.gitWatcher
 	w.mu.Lock()
-	defer w.mu.Unlock()
-	if _, ok := w.repos[r.Root]; !ok {
-		w.repos[r.Root] = watchedRepo{repo: r} // the first look finds it changed, as it can have
+	_, ok := w.repos[r.Root]
+	if !ok {
+		w.repos[r.Root] = &watchedRepo{repo: r} // the first look finds it changed, as it can have
+	}
+	w.mu.Unlock()
+	if !ok {
+		w.ask(r.Root)
+	}
+}
+
+// ask has the summary of a repository found out anew, or that of all if root is "".
+func (w *gitWatcher) ask(root string) {
+	w.mu.Lock()
+	for at, r := range w.repos {
+		r.asked = r.asked || root == "" || root == at
+	}
+	w.mu.Unlock()
+	select {
+	case w.wake <- struct{}{}:
+	default: // it is awake already
 	}
 }
 
 func (w *gitWatcher) run(messages chan<- Message) {
+	look := time.NewTicker(gitWatch)
 	for {
-		time.Sleep(gitWatch)
+		stamps := false
+		select {
+		case <-look.C:
+			stamps = true
+		case <-w.wake:
+		}
 		w.mu.Lock()
 		repos := maps.Clone(w.repos)
 		w.mu.Unlock()
 		for root, r := range repos {
-			stamp := r.repo.Stamp() // not while others wait, as a disk can be slow
-			if stamp == r.stamp {
-				continue
+			changed := false
+			if stamps {
+				stamp := r.repo.Stamp() // not while others wait, as a disk can be slow
+				if changed = stamp != r.stamp; changed {
+					r.stamp = stamp // nothing else has a use for it
+					messages <- gitOutdated{root}
+				}
 			}
 			w.mu.Lock()
-			w.repos[root] = watchedRepo{r.repo, stamp}
+			start := !r.busy && (changed || r.asked || time.Now().After(r.next))
+			if start {
+				r.busy, r.asked = true, false
+			} else {
+				r.asked = r.asked || changed
+			}
 			w.mu.Unlock()
-			messages <- gitOutdated{root}
+			if start {
+				go w.sum(root, r, messages)
+			}
 		}
+	}
+}
+
+// sum finds out the summary of a repository, and tells if it is another.
+func (w *gitWatcher) sum(root string, r *watchedRepo, messages chan<- Message) {
+	ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
+	defer cancel()
+	began := time.Now()
+	s, err := r.repo.Summary(ctx)
+	w.mu.Lock()
+	// What takes long is not done often, or it would do little else.
+	r.next = time.Now().Add(max(gitSum, 20*time.Since(began)))
+	news := err == nil && (!r.known || s != r.summary)
+	if news {
+		r.known, r.summary = true, s
+	}
+	r.busy = false
+	again := r.asked
+	w.mu.Unlock()
+	if news {
+		messages <- gitSummed{root, s}
+	}
+	if again {
+		w.ask(root)
 	}
 }
 
 type gitOutdated struct{ root string }
 
-func (m gitOutdated) apply(e *Editor) { e.outdateGit(m.root) }
+func (m gitOutdated) apply(e *Editor) { e.outdateFiles(m.root) }
+
+type gitSummed struct {
+	root    string
+	summary git.Summary
+}
+
+func (m gitSummed) apply(e *Editor) {
+	if e.branches == nil {
+		e.branches = map[string]git.Summary{}
+	}
+	e.branches[m.root] = m.summary
+}

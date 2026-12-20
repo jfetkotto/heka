@@ -177,3 +177,94 @@ func TestDrawCompared(t *testing.T) {
 		}
 	}
 }
+
+func TestDrawBranch(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("there is no git")
+	}
+	for k, v := range map[string]string{"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a", "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": "a"} {
+		t.Setenv(k, v)
+	}
+	t.Chdir(t.TempDir())
+	write := func(name, s string) {
+		if err := os.WriteFile(name, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a", "1\n2\n")
+	for _, args := range [][]string{{"init", "-q", "-b", "main"}, {"add", "."}, {"commit", "-qm", "x"}} {
+		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+			t.Fatalf("%s: %s", args, out)
+		}
+	}
+	theme, err := config.LoadTheme("", "catppuccin_mocha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Default().Editor
+	ed := editor.New(noClipboard{}, nil, editor.Options{Git: true})
+	ed.Resize(80, 6)
+	if err := ed.Open("a"); err != nil {
+		t.Fatal(err)
+	}
+	ed.Resize(80, 6) // as each frame does
+	// want has the last row say that, once git has answered, and returns the colour of it.
+	want := func(what, shown string, dirty bool) (l *look, colour func(string) term.Style) {
+		t.Helper()
+		for limit := time.After(20 * time.Second); ; {
+			if s, ok := ed.BranchState(ed.Docs()[0]); ok && s.Dirty == dirty {
+				break
+			}
+			select {
+			case m := <-ed.Messages():
+				ed.Handle(m)
+			case <-limit:
+				t.Fatalf("%s: git says nothing", what)
+			}
+		}
+		l = newLook(theme, cfg)
+		s := term.NewScreen(80, 6)
+		draw(s, ed, l)
+		row := strings.Split(s.String(), "\n")[4]
+		if !strings.Contains(row, shown) {
+			t.Errorf("%s: there is %q, want %q", what, row, shown)
+		}
+		return l, func(of string) term.Style {
+			x := strings.Index(row, of)
+			return s.Cell(max(len([]rune(row[:max(x, 0)])), 0), 4).Style
+		}
+	}
+	l, colour := want("clean", " main  ", false)
+	clean := colour("main")
+	if clean.Fg != l.changes[editor.GitAdded][0].Fg {
+		t.Errorf("a clean branch is %v", clean)
+	}
+	write("new", "")
+	ed.Focus()
+	l, colour = want("untracked", " main  ", true)
+	if st := colour("main"); st.Fg != l.changes[editor.GitDeleted][0].Fg || st.Bg != clean.Bg {
+		t.Errorf("a dirty branch is %v, and a clean one %v", st, clean)
+	}
+	// Saving asks by itself.
+	keys(t, ed, "r", "x", "y", "p", ":", "w", "ret")
+	for limit := time.After(20 * time.Second); ; {
+		if s, _ := ed.BranchState(ed.Docs()[0]); s.Added > 0 {
+			break
+		}
+		select {
+		case m := <-ed.Messages():
+			ed.Handle(m)
+		case <-limit:
+			t.Fatal("it does not see what was saved")
+		}
+	}
+	l, colour = want("changed", " main +1 -1 ", true)
+	if colour("+1").Fg != l.changes[editor.GitAdded][0].Fg || colour("-1").Fg != l.changes[editor.GitDeleted][0].Fg {
+		t.Error("the counts have other colours")
+	}
+	cfg.Git.BranchChanges, cfg.Git.BranchColours = false, false
+	l, colour = want("plain", " main  ", true)
+	if st := colour("main"); st.Fg != l.modes[editor.Normal].middle.Fg {
+		t.Errorf("without colours it is %v", st)
+	}
+}

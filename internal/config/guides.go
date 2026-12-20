@@ -109,6 +109,10 @@ type Git struct {
 	Deleted      string `toml:"deleted"`
 	Filler       string `toml:"filler"`
 	BranchSymbol string `toml:"branch-symbol"`
+	// BranchColours is whether the branch tells by its colour if there is anything to
+	// commit, and BranchChanges whether it has how many lines have changed.
+	BranchColours bool `toml:"branch-colours"`
+	BranchChanges bool `toml:"branch-changes"`
 }
 
 // Picker is how the lists to choose from look.

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/git"
 	"github.com/jfetkotto/heka/internal/lsp"
 	"github.com/jfetkotto/heka/internal/snippet"
 	"github.com/jfetkotto/heka/internal/state"
@@ -92,8 +93,9 @@ type Editor struct {
 	messages     chan Message
 	gitWatcher   *gitWatcher // or nil
 	committing   bool
-	blamed       *blaming      // or nil
-	gitLast      chan struct{} // closed when git has done what it was last given, or nil
+	branches     map[string]git.Summary // of repositories, by their root
+	blamed       *blaming               // or nil
+	gitLast      chan struct{}          // closed when git has done what it was last given, or nil
 
 	now     func() time.Time
 	quit    bool

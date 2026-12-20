@@ -124,8 +124,8 @@ func (l *look) pieces(ed *editor.Editor, v *editor.View, sections []section, inn
 			if c == "diagnostics" {
 				counts = l.counts(v.Doc(), style)
 			}
-			if c == "branch" && s != "" && l.git.BranchSymbol != "" {
-				s = l.git.BranchSymbol + " " + s
+			if c == "branch" && s != "" {
+				counts = l.branch(ed, v.Doc(), s, style)
 			}
 			if s == "" && counts == nil {
 				continue
@@ -150,6 +150,35 @@ func (l *look) pieces(ed *editor.Editor, v *editor.View, sections []section, inn
 		between(*last, inner)
 	}
 	return out
+}
+
+// branch returns the branch with how its files differ from the last commit.
+func (l *look) branch(ed *editor.Editor, d *editor.Document, name string, section term.Style) []piece {
+	if l.git.BranchSymbol != "" {
+		name = l.git.BranchSymbol + " " + name
+	}
+	state, known := ed.BranchState(d)
+	coloured := func(kind editor.GitKind) term.Style {
+		st := section
+		st.Fg = l.changes[kind][0].Fg
+		return st
+	}
+	style := section
+	if known && l.git.BranchColours {
+		if style = coloured(editor.GitAdded); state.Dirty {
+			style = coloured(editor.GitDeleted)
+		}
+	}
+	out := []piece{{text: " " + name, style: style}}
+	if l.git.BranchChanges {
+		if state.Added > 0 {
+			out = append(out, piece{text: fmt.Sprintf(" +%d", state.Added), style: coloured(editor.GitAdded)})
+		}
+		if state.Removed > 0 {
+			out = append(out, piece{text: fmt.Sprintf(" -%d", state.Removed), style: coloured(editor.GitDeleted)})
+		}
+	}
+	return append(out, piece{text: " ", style: section})
 }
 
 // counts returns how many things of each severity were found, in their colours.
