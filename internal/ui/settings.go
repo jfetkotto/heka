@@ -31,6 +31,7 @@ func (s settings) options(c config.Editor, l config.Languages, snippets []snippe
 		InlayHints:           editor.InlayOptions(c.InlayHints),
 		SymbolHighlights:     c.SymbolHighlights,
 		LinkedEditing:        c.LinkedEditing,
+		PreviewBelow:         c.Picker.Preview == config.PreviewBelow,
 		ColourPreviews:       c.ColourPreviews.Show,
 
 		Tabs: map[config.ShowBufferline]editor.ShowTabs{

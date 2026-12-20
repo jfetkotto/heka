@@ -163,3 +163,48 @@ func TestRevealedLine(t *testing.T) {
 		}
 	}
 }
+
+func TestPreviewBelow(t *testing.T) {
+	open(t, "one\ntwo\nthree\n") // makes the file
+	ed := editor.New(noClipboard{}, nil, editor.Options{PreviewBelow: true})
+	if err := ed.Open("file"); err != nil {
+		t.Fatal(err)
+	}
+	s := term.NewScreen(30, 20)
+	draw(s, ed, plainLook)
+	keys(t, ed, "space", "b")
+	draw(s, ed, plainLook)
+	check(t, s, `
+┌─ Buffers ──────────────────┐
+│                        1/1 │
+├────────────────────────────┤
+│ file                       │
+│                            │
+│                            │
+│                            │
+│                            │
+├───────────────────── file ─┤
+│   1 one                    │
+│   2 two                    │
+│   3 three                  │
+│                            │
+│                            │
+│                            │
+│                            │
+│                            │
+│                            │
+└────────────────────────────┘
+`)
+	keys(t, ed, "esc", "space", "u") // nothing to see, or a difference
+	for w := range 100 {
+		for h := range 30 {
+			draw(term.NewScreen(w, h), ed, plainLook)
+		}
+	}
+	keys(t, ed, "esc", "space", "b")
+	for w := range 100 {
+		for h := range 30 {
+			draw(term.NewScreen(w, h), ed, plainLook)
+		}
+	}
+}

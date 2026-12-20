@@ -117,6 +117,8 @@ type Options struct {
 	// LinkedEditing changes what is linked to a name along with it, such as the
 	// other tag of an element.
 	LinkedEditing bool
+	// PreviewBelow has the preview of a picker below its list, and not beside it.
+	PreviewBelow bool
 	// Tabs is when the open documents show above the views.
 	Tabs ShowTabs
 	// Languages are the settings for each, by name.

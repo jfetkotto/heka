@@ -50,6 +50,7 @@ type Editor struct {
 	InlayHints   InlayHints   `toml:"inlay-hints"`
 
 	ColourPreviews ColourPreviews `toml:"colour-previews"`
+	Picker         Picker         `toml:"picker"`
 }
 
 // CursorShape has the shape of the cursor in each mode.

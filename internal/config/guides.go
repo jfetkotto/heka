@@ -67,6 +67,31 @@ func (i *InlineDiagnostics) UnmarshalText(b []byte) error {
 	return nil
 }
 
+// Picker is how the lists to choose from look.
+type Picker struct {
+	Preview PreviewPlace `toml:"preview"`
+}
+
+// PreviewPlace is where to show what is chosen in a list.
+type PreviewPlace int
+
+const (
+	PreviewRight PreviewPlace = iota
+	PreviewBelow
+)
+
+func (p *PreviewPlace) UnmarshalText(b []byte) error {
+	switch string(b) {
+	case "right":
+		*p = PreviewRight
+	case "below":
+		*p = PreviewBelow
+	default:
+		return fmt.Errorf("%q is no place for the preview: there are right and below", b)
+	}
+	return nil
+}
+
 // Completion is when to help with what is being typed.
 type Completion struct {
 	Auto             bool `toml:"auto"`
