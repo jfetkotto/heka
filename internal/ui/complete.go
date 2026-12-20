@@ -31,10 +31,10 @@ func drawCompletion(s *term.Screen, l *look, c *editor.Completion) {
 		label := fit(it.Label, c.LabelW)
 		after := s.Text(c.X+1, y, min(x, end), label, name)
 		s.Text(after, y, min(x, end), fit(it.Signature, c.LabelW-text.Width(label)), dim)
-		x++
+		x += 2
 		if c.DetailW > 0 {
 			s.Text(x, y, min(x+c.DetailW, end), fit(it.Beside(), c.DetailW), dim)
-			x += c.DetailW + 1
+			x += c.DetailW + 2
 		}
 		if w := text.Width(it.Kind); end-1-w >= x {
 			s.Text(end-1-w, y, end, it.Kind, dim)
