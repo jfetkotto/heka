@@ -31,7 +31,7 @@ func TestDrawCompletion(t *testing.T) {
 			continue
 		}
 		got := s.String()
-		for _, want := range []string{"dff_cg          snippet", "dff_nocg_norst  snippet", "│ always_ff @(posedge ${1:clk}) "} {
+		for _, want := range []string{"dff_cg         snippet", "dff_nocg_norst snippet", "│ always_ff @(posedge ${1:clk}) "} {
 			if !strings.Contains(got, want) {
 				t.Errorf("there is no %q in\n%s", want, got)
 			}

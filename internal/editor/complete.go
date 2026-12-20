@@ -440,12 +440,12 @@ func (e *Editor) placeCompletion() {
 		c.DetailW = max(c.DetailW, min(text.Width(it.Beside()), maxDetail))
 		kind = max(kind, text.Width(it.Kind))
 	}
-	c.W = c.LabelW + kind + 4
+	c.W = c.LabelW + kind + 3
 	if c.DetailW > 0 {
-		c.W += c.DetailW + 2
+		c.W += c.DetailW + 1
 	}
 	if c.W > e.w {
-		c.W, c.DetailW = min(c.W-c.DetailW-2, e.w), 0
+		c.W, c.DetailW = min(c.W-c.DetailW-1, e.w), 0
 	}
 	at := v.sel.Primary().Head
 	row := v.Y + v.RowOf(t.Line(at))
