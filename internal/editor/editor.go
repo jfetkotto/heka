@@ -92,7 +92,8 @@ type Editor struct {
 	fill         *fill  // the snippet being filled in, or nil
 	home         string // the project that a file is opened from, or ""
 	messages     chan Message
-	gitWatcher   *gitWatcher // or nil
+	gitWatcher   *gitWatcher  // or nil
+	fileWatcher  *fileWatcher // or nil
 	committing   bool
 	terminalRun  *TerminalRun
 	noMerges     bool                   // whether histories leave out merges that change nothing themselves
@@ -118,6 +119,9 @@ type Options struct {
 	AutoPairs bool
 	// TrimWhitespace removes spaces that nobody sees when a file is written.
 	TrimWhitespace bool
+	// AutoReload reads files again that something else has changed, unless there are
+	// changes to them that are not written.
+	AutoReload bool
 	// KeyHints shows what can follow the keys typed so far of a command.
 	KeyHints bool
 	// SemanticHighlighting has colours from what language servers know of names.
@@ -380,6 +384,7 @@ func (e *Editor) Resize(w, h int) {
 	e.placeBoxes()
 	e.keepUp()
 	e.keepGit() // also before the first key
+	e.keepFiles()
 }
 
 // setSelection changes the selection by anything but moving up and down.
@@ -535,6 +540,7 @@ func (e *Editor) settle() {
 	e.placeBoxes()
 	e.keepUp()
 	e.keepGit()
+	e.keepFiles()
 	e.findUses()
 	e.findLinked()
 }

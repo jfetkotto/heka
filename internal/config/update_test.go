@@ -94,13 +94,14 @@ func TestUpdate(t *testing.T) {
 }
 
 func TestUpdateKeepsOrder(t *testing.T) {
-	_, out := update(t, "theme = \"nord\"\n\n[editor]\nrestore-position = false\npersistent-undo = true\ntrim-whitespace = true\nkey-hints = true\nsemantic-highlighting = true\nsymbol-highlights = true\nlinked-editing = true\nproject-markers = [\".git\"]\nexclude = []\n\n# mine\n[editor.cursor-shape]\nnormal = \"bar\"\nselect = \"bar\"\ninsert = \"bar\"\n")
+	_, out := update(t, "theme = \"nord\"\n\n[editor]\nrestore-position = false\npersistent-undo = true\ntrim-whitespace = true\nauto-reload = true\nkey-hints = true\nsemantic-highlighting = true\nsymbol-highlights = true\nlinked-editing = true\nproject-markers = [\".git\"]\nexclude = []\n\n# mine\n[editor.cursor-shape]\nnormal = \"bar\"\nselect = \"bar\"\ninsert = \"bar\"\n")
 	want := `theme = "nord"
 
 [editor]
 restore-position = false
 persistent-undo = true
 trim-whitespace = true
+auto-reload = true
 key-hints = true
 semantic-highlighting = true
 symbol-highlights = true

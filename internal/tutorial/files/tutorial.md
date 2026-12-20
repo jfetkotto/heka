@@ -207,6 +207,9 @@ Try it: type `:w` and press return. The message at the bottom says what
 was written. While a file has changes that are not written, `[+]` is next
 to its name at the top.
 
+If another program changes a file that you have open, heka reads it again,
+and `u` undoes that too. What you have not written yet it leaves alone.
+
 **Recap:** `u` undoes, `U` does it again, `:w` writes.
 
 

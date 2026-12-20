@@ -29,6 +29,9 @@ type Editor struct {
 	// TrimWhitespace removes spaces at the ends of lines, and blank lines at the
 	// end of the file, when it is written.
 	TrimWhitespace bool `toml:"trim-whitespace"`
+	// AutoReload reads files again that something else has changed, unless there are
+	// changes to them that are not written.
+	AutoReload bool `toml:"auto-reload"`
 	// KeyHints shows what can follow the keys typed so far of a command.
 	KeyHints bool `toml:"key-hints"`
 	// SemanticHighlighting has colours from what language servers know of names.
@@ -93,6 +96,7 @@ func Default() Config {
 			PersistentUndo:  true,
 			AutoPairs:       true,
 			TrimWhitespace:  true,
+			AutoReload:      true,
 			KeyHints:        true,
 
 			SemanticHighlighting: true,

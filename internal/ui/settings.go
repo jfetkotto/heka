@@ -29,6 +29,7 @@ func (s settings) options(c config.Editor, l config.Languages, snippets []snippe
 		PersistentUndo:  c.PersistentUndo,
 		AutoPairs:       c.AutoPairs,
 		TrimWhitespace:  c.TrimWhitespace,
+		AutoReload:      c.AutoReload,
 		KeyHints:        c.KeyHints,
 
 		SemanticHighlighting: c.SemanticHighlighting,
