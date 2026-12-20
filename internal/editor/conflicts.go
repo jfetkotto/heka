@@ -64,19 +64,16 @@ func (e *Editor) solve(keep sides) error {
 	if e.mode == Select {
 		e.mode = Normal
 	}
-	d := e.view.doc
-	all := d.Conflicts()
-	if len(all) == 0 {
+	v := e.view.merged()
+	d := v.doc
+	if len(d.Conflicts()) == 0 {
 		return errNoConflicts
 	}
-	spans := e.selectedSpans()
+	if d.fixed {
+		return errFixed
+	}
 	var changes []edit.Change
-	solved := 0
-	for _, c := range all {
-		if !spans.touch(c.Start, c.End) {
-			continue
-		}
-		solved++
+	for _, c := range e.selectedConflicts() {
 		// Only what goes is changed, for the cursor and marks to stay in what is kept.
 		drop := func(from, to int) { // lines, without the last
 			changes = append(changes, edit.Change{From: d.text.LineStart(from), To: d.text.LineStart(to)})
@@ -96,15 +93,10 @@ func (e *Editor) solve(keep sides) error {
 			drop(c.Start, c.End+1)
 		}
 	}
-	if solved == 0 {
+	if len(changes) == 0 {
 		return errors.New("there is no conflict here: ] x goes to the next one")
 	}
-	if d.fixed {
-		return errFixed
-	}
-	d.history.Checkpoint() // each is a step of its own to undo
-	e.changeLines(changes)
-	d.history.Checkpoint()
+	e.changeIn(v, changes)
 	if n := len(d.Conflicts()); n > 0 {
 		e.say("%s left", countedConflicts(n))
 	} else if f := d.git.file; f != nil && f.Conflict {
@@ -124,14 +116,20 @@ func countedConflicts(n int) string {
 
 // gotoConflict goes to the start of the next conflict, or of the one before.
 func (e *Editor) gotoConflict(back bool) {
-	list := e.view.doc.Conflicts()
+	v := e.view
+	main := v.merged()
+	list := main.doc.Conflicts()
 	if len(list) == 0 {
 		e.fail(errNoConflicts)
 		return
 	}
 	var starts []int
-	for _, c := range list {
-		starts = append(starts, c.Start)
+	for i, c := range list {
+		if main == v {
+			starts = append(starts, c.Start)
+		} else {
+			starts = append(starts, min(v.compared.column(v).blocks[i][0], lastLine(v.doc.text)))
+		}
 	}
 	e.gotoStart(starts, back, "conflict")
 }

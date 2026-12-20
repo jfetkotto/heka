@@ -153,7 +153,7 @@ func TestStageSolved(t *testing.T) {
 	if e.status != "no conflicts left: space g s stages the file" {
 		t.Errorf("it says %q", e.status)
 	}
-	staged("a staged, its conflicts are solved, but the file itself is not written yet")
+	staged("a staged, but the file itself is not written yet")
 	if got := runGit(t, "ls-files", "-u"); got != "" {
 		t.Errorf("git still has conflicts: %s", got)
 	}

@@ -32,6 +32,7 @@ type gitRow struct {
 	what   string     // what has become of it then
 	line   int        // where that is in the text
 	lines  []DiffLine
+	choose bool // whether a side can only be taken as a whole
 }
 
 // key tells a row from the others in its half of the list, also after another one has
@@ -84,12 +85,20 @@ func (e *Editor) pickChange() {
 	p.diff = func(item int) []DiffLine { return c.rows[item].lines }
 	p.accept = func(item int, as openAs) error {
 		r := c.rows[item]
+		if r.choose {
+			e.pickSide(r.file)
+			return nil
+		}
 		return e.splitAnd(as, func() error {
 			if _, err := os.Stat(r.path); err != nil {
 				return errors.New(r.file.Path + " is not there any more")
 			}
 			var err error
 			e.jump(func() { err = e.goTo(&place{path: r.path, line: r.line}) })
+			if err == nil && r.file.Conflict && as == openHere {
+				e.layout() // which ends what was compared before
+				err = e.startMerge()
+			}
 			return err
 		})
 	}
@@ -121,7 +130,8 @@ func (e *Editor) listChanges(c *changesView) {
 	}()
 }
 
-// changesIn returns all that has changed in a repository, what is staged first. open has
+// changesIn returns all that has changed in a repository: files with conflicts first, and
+// then what is staged. open has
 // the texts of the documents that are not written, which count for more than their files.
 func changesIn(ctx context.Context, dir string, open map[string]text.Rope) ([]*gitRow, error) {
 	repo, prefix, err := git.Find(ctx, dir)
@@ -167,10 +177,19 @@ func changesIn(ctx context.Context, dir string, open map[string]text.Rope) ([]*g
 		return nil, err
 	}
 	var rows []*gitRow
-	for _, staged := range []bool{true, false} {
+	half := func(r *gitRow) int {
+		switch {
+		case r.file.Conflict:
+			return 0
+		case r.staged:
+			return 1
+		}
+		return 2
+	}
+	for n := range 3 {
 		for _, of := range found {
 			for _, r := range of {
-				if r.staged == staged {
+				if half(r) == n {
 					r.path = filepath.Join(root, filepath.FromSlash(r.file.Path))
 					rows = append(rows, r)
 				}
@@ -199,8 +218,7 @@ func rowsFor(ctx context.Context, f *git.File, t text.Rope, open, detail bool) (
 	}
 	note := func(s string) []DiffLine { return []DiffLine{{Kind: DiffNote, Text: s}} }
 	if f.Conflict {
-		whole(false, "conflict", note("There are conflicts in it. Once they are solved, alt-s stages all of it."))
-		return out
+		return []*gitRow{conflictRow(f, t, detail || open)}
 	}
 	detail = detail && f.Lines() && f.Load(ctx) == nil
 	x := gitTexts{diff.Lines(f.Head.Text), diff.Lines(f.Index.Text), diff.Lines(t.String())}
@@ -249,6 +267,48 @@ func rowsFor(ctx context.Context, f *git.File, t text.Rope, open, detail bool) (
 		}
 	}
 	return out
+}
+
+// conflictRow is what the list has of a file that git could not merge, with what is in
+// the conflicts.
+func conflictRow(f *git.File, t text.Rope, read bool) *gitRow {
+	r := &gitRow{file: f, text: t, what: "conflict"}
+	note := func(s string) { r.lines = append(r.lines, DiffLine{Kind: DiffNote, Text: s}) }
+	s := t.String()
+	if r.choose = f.OneSided() || strings.Contains(s, "\x00"); r.choose {
+		switch ours, theirs := f.Deleted(); {
+		case ours && theirs:
+			r.what = "conflict, both deleted it"
+		case ours:
+			r.what = "conflict, ours deleted it"
+		case theirs:
+			r.what = "conflict, theirs deleted it"
+		default:
+			r.what = "conflict, not text"
+		}
+		note("There are no lines to merge. Return asks which side to take.")
+		return r
+	}
+	list := diff.Conflicts(s)
+	if len(list) == 0 {
+		if !read {
+			note("It is too large to look into here.")
+		} else if !diff.Marked(s) {
+			r.what = "conflicts solved"
+			note("Alt-s stages all of it, which tells git that it is solved.")
+		} else {
+			note("There still are marks of conflicts in it, but none is whole.")
+		}
+		return r
+	}
+	r.what, r.line = countedConflicts(len(list)), list[0].Start
+	note("Return goes to the first. Once they are solved, alt-s stages all of it.")
+	lines := diff.Lines(s)
+	for _, c := range list {
+		note("")
+		r.lines = addLines(r.lines, DiffSame, lines, c.Start, c.End+1)
+	}
+	return r
 }
 
 func hunkDiff(a, b []string, h diff.Hunk) []DiffLine {
@@ -390,6 +450,9 @@ func (r *gitRow) move(ctx context.Context, whole bool) (string, error) {
 		return f.Path + " unstaged", f.Reset(ctx)
 	}
 	if f.Conflict {
+		if r.choose {
+			return "", errors.New("return asks which side to take of " + f.Path)
+		}
 		if data, err := os.ReadFile(f.Name()); err == nil && diff.Marked(string(data)) {
 			return "", errors.New("there still are conflicts in " + f.Path)
 		}
@@ -397,5 +460,8 @@ func (r *gitRow) move(ctx context.Context, whole bool) (string, error) {
 	if r.hunk != nil { // as it is in the editor, which can be another text
 		return "all of " + f.Path + " staged", f.Stage(ctx, r.text.String())
 	}
-	return "all of " + f.Path + " staged", f.Add(ctx)
+	if err := f.Add(ctx); err != nil || !f.Conflict {
+		return "all of " + f.Path + " staged", err
+	}
+	return f.Path + " staged" + nextSolved(ctx, f.Repo), nil
 }

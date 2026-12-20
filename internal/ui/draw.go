@@ -518,7 +518,7 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 				styles[i-from] = l.differs[d.Kind].part(styles[i-from], l.text)
 			}
 		}
-		part := v.Doc().ConflictAt(line)
+		part := v.ConflictAt(line)
 		if differs {
 			part = 0 // its own colours say more there
 		}

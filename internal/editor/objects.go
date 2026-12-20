@@ -29,10 +29,18 @@ var objectOf = map[string]string{}
 
 // offers reports whether a command is worth a line among the hints for keys. One that goes
 // to a kind of object is not if the languages of the document have none, and nor is one
-// for conflicts if there are none.
-func (d *Document) offers(command string) bool {
-	if forConflicts[command] {
-		return len(d.Conflicts()) > 0
+// for conflicts if there are none, or for a comparison if there is no such thing.
+func (v *View) offers(command string) bool {
+	d := v.doc
+	switch main := v.merged(); {
+	case forConflicts[command]:
+		return len(main.doc.Conflicts()) > 0
+	case command == "merge_view":
+		return len(main.doc.Conflicts()) > 0 || main != v || v.compared != nil && v.compared.merge || d.git.file != nil && d.git.file.Conflict
+	case command == "diff_put":
+		return v.compared != nil
+	case command == "diff_get":
+		return v.compared != nil && !v.compared.merge
 	}
 	kind, ok := objectOf[command]
 	return !ok || d.hasObjects(kind)

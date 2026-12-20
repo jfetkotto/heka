@@ -38,13 +38,13 @@ func side(v *View) (out []string) {
 func TestCompare(t *testing.T) {
 	e := compareTest(t, "1\n2\n3\n4\n5\n", "0\n1\nx\ny\n3\n5\n6\n", 80, 13)
 	c := e.view.compared
-	if got := strings.Join(side(c.left), " "); !strings.HasPrefix(got, "/ 1 2 / 3 4 5 / ") {
+	if got := strings.Join(side(c.cols[0].view), " "); !strings.HasPrefix(got, "/ 1 2 / 3 4 5 / ") {
 		t.Errorf("the left is %s", got)
 	}
-	if got := strings.Join(side(c.right), " "); !strings.HasPrefix(got, "0 1 x y 3 / 5 6 ") {
+	if got := strings.Join(side(c.cols[1].view), " "); !strings.HasPrefix(got, "0 1 x y 3 / 5 6 ") {
 		t.Errorf("the right is %s", got)
 	}
-	if e.view != c.right || len(e.views) != 2 {
+	if e.view != c.cols[1].view || len(e.views) != 2 {
 		t.Error("the keys do not go to the right")
 	}
 	at := func(want int) {
@@ -69,7 +69,7 @@ func TestCompare(t *testing.T) {
 	at(4)
 	feed(t, e, "xd")
 	wantError(t, e, "what git has")
-	if c.was.text.String() != "1\n2\n3\n4\n5\n" || c.was.Modified() {
+	if c.cols[0].doc.text.String() != "1\n2\n3\n4\n5\n" || c.cols[0].doc.Modified() {
 		t.Error("it has changed")
 	}
 }
@@ -100,7 +100,7 @@ func TestCompareAtRandom(t *testing.T) {
 			key := keys[r.IntN(len(keys))]
 			before := e.view.firstRow()
 			feed(t, e, key)
-			left, right := side(c.left), side(c.right)
+			left, right := side(c.cols[0].view), side(c.cols[1].view)
 			for i := range left {
 				l, r := left[i], right[i]
 				same := l == r || l == "/" || r == "/" || strings.HasPrefix(l, "old") || strings.HasPrefix(r, "new")
@@ -167,12 +167,12 @@ func TestCompareCommitted(t *testing.T) {
 	feed(t, e, "2Grx gd")
 	comparing(t, e)
 	c := e.view.compared
-	if c.now.Name() != "a" || !strings.HasPrefix(c.was.Name(), "a @ ") {
-		t.Errorf("it compares %s and %s", c.was.Name(), c.now.Name())
+	if c.cols[1].doc.Name() != "a" || !strings.HasPrefix(c.cols[0].doc.Name(), "a @ ") {
+		t.Errorf("it compares %s and %s", c.cols[0].doc.Name(), c.cols[1].doc.Name())
 	}
 	// It is the file, to change and stage as anywhere.
 	feed(t, e, "ggOnew<esc>")
-	if got := strings.Join(side(c.left)[:4], " "); got != "/ 1 2 3" {
+	if got := strings.Join(side(c.cols[0].view)[:4], " "); got != "/ 1 2 3" {
 		t.Errorf("then the left is %s", got)
 	}
 	gitKeys(t, e, " gs")
@@ -226,8 +226,8 @@ func TestCompareHistory(t *testing.T) {
 	historyShown(t, e)
 	feed(t, e, "<down><ret>")
 	comparing(t, e)
-	if c := e.view.compared; strings.Join(side(c.left)[:4], " ") != "/ 1 2 3" || strings.Join(side(c.right)[:4], " ") != "new 1 x 3" || c.now.Name() != "a" {
-		t.Errorf("it compares %q and %q", side(c.left), side(c.right))
+	if c := e.view.compared; strings.Join(side(c.cols[0].view)[:4], " ") != "/ 1 2 3" || strings.Join(side(c.cols[1].view)[:4], " ") != "new 1 x 3" || c.cols[1].doc.Name() != "a" {
+		t.Errorf("it compares %q and %q", side(c.cols[0].view), side(c.cols[1].view))
 	}
 	wantStatus(t, e, " first")
 	feed(t, e, "ggxd")
@@ -246,7 +246,7 @@ func TestCompareHistory(t *testing.T) {
 		feed(t, e, strings.Repeat("<down>", 1-i)+"<A-c><ret>")
 		comparing(t, e)
 		c := e.view.compared
-		if got := strings.Join(side(c.left)[:3], " "); got != want {
+		if got := strings.Join(side(c.cols[0].view)[:3], " "); got != want {
 			t.Errorf("before it there is %s", got)
 		}
 		if i == 1 {

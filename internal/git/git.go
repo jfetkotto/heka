@@ -43,6 +43,7 @@ type File struct {
 	Head, Index Entry
 	// Conflict is set during a merge that cannot be done without the user.
 	Conflict bool
+	sides    Sides // without the texts
 }
 
 // run has git do something in a directory.
@@ -106,11 +107,19 @@ func (f *File) read(ctx context.Context, was *File) error {
 	if err != nil {
 		return err
 	}
-	f.Index, f.Head, f.Conflict = Entry{}, Entry{}, false
+	f.Index, f.Head, f.Conflict, f.sides = Entry{}, Entry{}, false, Sides{}
 	for _, line := range strings.Split(out, "\x00") {
 		about, name, _ := strings.Cut(line, "\t")
 		if p := strings.Fields(about); name == f.Path && len(p) == 3 {
 			f.Index = Entry{Mode: p[0], ID: p[1]}
+			switch p[2] {
+			case "1":
+				f.sides.Base = f.Index
+			case "2":
+				f.sides.Ours = f.Index
+			case "3":
+				f.sides.Theirs = f.Index
+			}
 			f.Conflict = f.Conflict || p[2] != "0"
 		}
 	}

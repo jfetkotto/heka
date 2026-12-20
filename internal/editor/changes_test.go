@@ -204,7 +204,7 @@ func TestCommitMerge(t *testing.T) {
 	e := gitTest(t, "b")
 	e.Resize(100, 40)
 	feed(t, e, " gg")
-	wantListed(t, e, ">a conflict")
+	wantListed(t, e, ">a 1 conflict")
 	feed(t, e, "<A-s>")
 	until(t, e, "refused", func() bool { return e.statusErr })
 	wantError(t, e, "there still are conflicts")

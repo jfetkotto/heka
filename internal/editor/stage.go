@@ -14,7 +14,12 @@ import (
 
 // gitDo has git change something, on another goroutine and after what it was given
 // before. f returns what to say about it.
-func (e *Editor) gitDo(f func(ctx context.Context) (string, error)) {
+func (e *Editor) gitDo(f func(ctx context.Context) (string, error)) { e.gitGive(f, false) }
+
+// gitDoFiles is gitDo for what changes files on disk, which can be open.
+func (e *Editor) gitDoFiles(f func(ctx context.Context) (string, error)) { e.gitGive(f, true) }
+
+func (e *Editor) gitGive(f func(ctx context.Context) (string, error), files bool) {
 	before, done, messages := e.gitLast, make(chan struct{}), e.messages
 	e.gitLast = done
 	go func() {
@@ -25,13 +30,14 @@ func (e *Editor) gitDo(f func(ctx context.Context) (string, error)) {
 		defer cancel()
 		msg, err := f(ctx)
 		close(done)
-		messages <- gitDone{msg, err}
+		messages <- gitDone{msg, err, files}
 	}()
 }
 
 type gitDone struct {
-	msg string
-	err error
+	msg   string
+	err   error
+	files bool // whether some can be another on disk now
 }
 
 func (m gitDone) apply(e *Editor) {
@@ -39,6 +45,9 @@ func (m gitDone) apply(e *Editor) {
 		e.fail(m.err)
 	} else {
 		e.say("%s", m.msg)
+	}
+	if m.files {
+		e.reloadChanged()
 	}
 	e.outdateGit("")
 	if p := e.picker; p != nil && p.changes != nil {
@@ -80,6 +89,10 @@ func (e *Editor) stageHunks(unstage bool) error {
 	if e.mode == Select {
 		e.mode = Normal
 	}
+	if main := e.view.merged(); main != e.view {
+		e.focus(main) // the sides are nothing to stage
+		e.settle()
+	}
 	path, err := e.gitPath()
 	if err != nil {
 		return err
@@ -98,11 +111,14 @@ func (e *Editor) stageHunks(unstage bool) error {
 				return "", errors.New("there still are conflicts in " + f.Path)
 			}
 			// All of it at once, as that is what tells git that it is solved.
-			msg := f.Path + " staged, its conflicts are solved"
-			if modified {
-				msg += ", but the file itself is not written yet"
+			if err := f.Solve(ctx, t.String()); err != nil {
+				return "", err
 			}
-			return msg, f.Solve(ctx, t.String())
+			msg := f.Path + " staged" + nextSolved(ctx, f.Repo)
+			if modified {
+				msg = f.Path + " staged, but the file itself is not written yet"
+			}
+			return msg, nil
 		}
 		if unstage {
 			return unstageSome(ctx, f, t, touched)

@@ -53,7 +53,7 @@ var notRepeated = map[string]bool{
 	"file_picker": true, "file_picker_in_current_directory": true, "buffer_picker": true, "recent_files": true, "undo_picker": true, "global_search": true, "jump_picker": true, "mark_picker": true, "register_picker": true,
 	"diagnostics_picker": true, "workspace_diagnostics_picker": true, "symbol_picker": true, "workspace_symbol_picker": true,
 	"goto_file": true, "goto_hint": true, "callers": true, "calls": true, "supertypes": true, "subtypes": true,
-	"changes_picker": true, "commit": true, "blame_line": true, "file_history": true, "diff_view": true,
+	"changes_picker": true, "commit": true, "blame_line": true, "file_history": true, "diff_view": true, "merge_view": true,
 	"repeat_change": true, "replay_macro": true, "record_macro": true,
 }
 
