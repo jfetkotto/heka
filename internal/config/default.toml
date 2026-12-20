@@ -36,6 +36,13 @@ symbol-highlights = true
 # tag in HTML with the opening one, if the language server knows of it.
 linked-editing = true
 
+# What the top directory of a project has in it: a file or a directory. space f
+# and space / look through the project that heka was started in, so through all
+# below that. The first of these that is found, going up from there, decides. For
+# a project of several repositories, put a file at its top and name it first, such
+# as [".my-project", ".git"]. With none found, the project is where heka started.
+project-markers = [".git"]
+
 # Lines in the indentation, one for each level.
 [editor.indent-guides]
 show = true

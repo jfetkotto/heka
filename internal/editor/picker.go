@@ -543,15 +543,15 @@ func (f fetched) apply(e *Editor) {
 }
 
 // pickFileFrom has a file chosen from below the working directory, or from all
-// of the repository that is in.
-func (e *Editor) pickFileFrom(repository bool) {
+// of the project that is in.
+func (e *Editor) pickFileFrom(project bool) {
 	dir, err := os.Getwd()
 	if err != nil {
 		e.fail(err)
 		return
 	}
-	if repository {
-		dir = picker.Root(dir)
+	if project {
+		dir = picker.Root(dir, e.options.ProjectMarkers)
 	}
 	e.pickFile(dir)
 }
