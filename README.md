@@ -2,11 +2,9 @@
 
 A selection-first modal text editor for the terminal.
 
-Inspired by [Helix](https://helix-editor.com) and
-[Mitos](https://github.com/mitos-editor/mitos), with some features left out and
-some added.
+Inspired by [Helix](https://helix-editor.com) and[Mitos](https://github.com/mitos-editor/mitos), with some features pruned and some added.
 
-# Left out
+# Pruned
 
 + DAP - I work as a silicon engineer, I mainly edit SystemVerilog and UPF. Debuggers aren't really needed in this context and they are just extra complexity
 + Themes - Only some of the themes of Helix are built in. Any other works when copied to `$XDG_CONFIG_HOME/heka/themes`
@@ -14,6 +12,7 @@ some added.
 # Added
 
 + Improved undo - `<space> u` brings up a visual undo menu, showing the undo tree
++ Git integration - Git history, commands, staging, commiting.
 + Vim style marks - `Ma` will mark as `a`, `'a` goes to the mark, `<space> m` opens the mark selector
 
 # Licence
