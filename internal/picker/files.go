@@ -51,20 +51,22 @@ func above(dir, name string) (string, bool) {
 // Files finds the files in and below dir, and gives their paths from there to
 // found, some at a time. In a git repository those that git ignores are left
 // out, also in one that is somewhere below dir. Elsewhere there is nothing to say
-// what is of interest, but for hidden ones, which are not.
-func Files(ctx context.Context, dir string, found func(paths []string)) error {
+// what is of interest, but for hidden ones, which are not. What exclude has is left
+// out everywhere, where base is the path of dir from the top of the project.
+func Files(ctx context.Context, dir string, exclude Exclude, base string, found func(paths []string)) error {
 	if _, ok := repository(dir); ok {
 		// Without git, or if it refuses, there is still the other way. Nor does
 		// git list anything in a directory that is ignored itself.
 		if files, err := gitFiles(ctx, dir); err == nil && len(files) > 0 {
-			found(files)
+			out := exclude.matcher(base)
+			found(slices.DeleteFunc(files, func(f string) bool { return out(f, false) }))
 			return nil
 		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
 	}
-	return walk(ctx, dir, found)
+	return walk(ctx, dir, exclude, base, found)
 }
 
 func gitFiles(ctx context.Context, dir string) ([]string, error) {
@@ -121,7 +123,7 @@ const maxRepositories = 8
 // walk lists files without git, but for the repositories it comes to. Those are asked
 // at the same time, and yet everything is given in the order of the paths, for a list to
 // look the same each time.
-func walk(ctx context.Context, dir string, found func([]string)) error {
+func walk(ctx context.Context, dir string, exclude Exclude, base string, found func([]string)) error {
 	const often = 100 * time.Millisecond
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
@@ -177,6 +179,7 @@ func walk(ctx context.Context, dir string, found func([]string)) error {
 		return nil
 	}
 
+	out := exclude.matcher(base)
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
@@ -201,6 +204,9 @@ func walk(ctx context.Context, dir string, found func([]string)) error {
 			if path == dir {
 				return nil // whoever calls this has asked git already
 			}
+			if out(rel, true) {
+				return fs.SkipDir
+			}
 			if _, err := os.Lstat(filepath.Join(path, gitDir)); err != nil {
 				return nil
 			}
@@ -214,7 +220,7 @@ func walk(ctx context.Context, dir string, found func([]string)) error {
 			go func() {
 				var all []string
 				// What there is of it is worth having, also with an error.
-				_ = Files(ctx, path, func(files []string) {
+				_ = Files(ctx, path, exclude, filepath.ToSlash(filepath.Join(base, rel)), func(files []string) {
 					for _, f := range files {
 						all = append(all, filepath.Join(rel, f))
 					}
@@ -223,7 +229,7 @@ func walk(ctx context.Context, dir string, found func([]string)) error {
 			}()
 			return fs.SkipDir
 		}
-		if !d.Type().IsRegular() && d.Type() != fs.ModeSymlink {
+		if !d.Type().IsRegular() && d.Type() != fs.ModeSymlink || out(rel, false) {
 			return nil
 		}
 		plain = append(plain, rel)

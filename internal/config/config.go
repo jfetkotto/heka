@@ -40,6 +40,8 @@ type Editor struct {
 
 	// ProjectMarkers are the files or directories that the top of a project has.
 	ProjectMarkers []string `toml:"project-markers"`
+	// Exclude are patterns for what not to list or search in a project.
+	Exclude []string `toml:"exclude"`
 
 	CursorShape CursorShape `toml:"cursor-shape"`
 	Bufferline  Bufferline  `toml:"bufferline"`
@@ -98,6 +100,7 @@ func Default() Config {
 			LinkedEditing:        true,
 
 			ProjectMarkers: []string{".git"},
+			Exclude:        []string{},
 
 			CursorShape: CursorShape{
 				Normal: Shape(term.BlockCursor),

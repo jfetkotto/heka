@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/jfetkotto/heka/internal/glob"
 )
 
 // registration is something that a server said only later that it can do.
@@ -166,7 +168,7 @@ func (c *Client) WantsFile(what, path string, isDir bool) bool {
 			if f.Scheme != "" && f.Scheme != "file" || f.Pattern.Matches == "file" && isDir || f.Pattern.Matches == "folder" && !isDir {
 				continue
 			}
-			re, err := compileGlob(f.Pattern.Glob, f.Pattern.Options.Fold)
+			re, err := glob.Compile(f.Pattern.Glob, f.Pattern.Options.Fold)
 			if err != nil {
 				c.log.Add(c.server.Name, "%v", err)
 				continue

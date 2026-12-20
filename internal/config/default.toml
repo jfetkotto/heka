@@ -43,6 +43,13 @@ linked-editing = true
 # as [".my-project", ".git"]. With none found, the project is where heka started.
 project-markers = [".git"]
 
+# What space f, space F and space / leave out, also if git tracks it. A name such as
+# "build" stands for files and directories called that anywhere, and "build/" for
+# directories only. In a name * is for any characters, as in "*.runs". With a / before
+# the end it is a path from the top of the project: "/out", or "ip/*/docs", where ** is
+# for any directories. Such files can still be opened by name.
+exclude = []
+
 # Lines in the indentation, one for each level.
 [editor.indent-guides]
 show = true

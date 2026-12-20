@@ -34,6 +34,7 @@ type Search struct {
 	// Instead has text to search in place of what is in some files, by path:
 	// those that were changed and not written.
 	Instead map[string]string
+	Exclude Exclude // of the project that Dir is the top of
 }
 
 const (
@@ -56,8 +57,11 @@ func (s Search) Run(ctx context.Context, found func([]Hit)) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	c := &collector{found: found, stop: stop, last: time.Now()}
+	out := s.Exclude.matcher("")
 	for path, text := range s.Instead {
-		c.add(searchText(re, path, text)...)
+		if !out(path, false) {
+			c.add(searchText(re, path, text)...)
+		}
 	}
 	if rg, err := exec.LookPath("rg"); err == nil {
 		err = s.ripgrep(ctx, rg, re, c)
@@ -121,6 +125,7 @@ func (s Search) ripgrep(ctx context.Context, rg string, re *regexp.Regexp, c *co
 		// There git knows which hidden files matter.
 		args = append(args, "--hidden", "--glob=!.git")
 	}
+	args = append(args, s.Exclude.ripgrep()...)
 	// Without a path it could wait for something on its input.
 	cmd := exec.CommandContext(ctx, rg, append(args, "--regexp="+s.Pattern, "--", "./")...)
 	cmd.Dir = s.Dir
@@ -133,7 +138,7 @@ func (s Search) ripgrep(ctx context.Context, rg string, re *regexp.Regexp, c *co
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	r := bufio.NewReaderSize(out, 64<<10)
+	r, excluded := bufio.NewReaderSize(out, 64<<10), s.Exclude.matcher("")
 	for {
 		line, err := readLine(r)
 		if err != nil {
@@ -146,7 +151,7 @@ func (s Search) ripgrep(ctx context.Context, rg string, re *regexp.Regexp, c *co
 			continue // it says something about a binary file
 		}
 		path = strings.TrimPrefix(path, "./")
-		if _, changed := s.Instead[path]; !changed {
+		if _, changed := s.Instead[path]; !changed && !excluded(path, false) {
 			c.add(hit(re, path, n-1, text))
 		}
 	}
@@ -232,7 +237,7 @@ func (s Search) search(ctx context.Context, re *regexp.Regexp, c *collector) err
 			}
 		})
 	}
-	err := Files(ctx, s.Dir, func(files []string) {
+	err := Files(ctx, s.Dir, s.Exclude, "", func(files []string) {
 		for _, path := range files {
 			if _, changed := s.Instead[path]; changed {
 				continue

@@ -1,4 +1,5 @@
-package lsp
+// Package glob reads patterns for paths.
+package glob
 
 import (
 	"fmt"
@@ -6,9 +7,9 @@ import (
 	"strings"
 )
 
-// compileGlob reads a pattern as the protocol has them: * and ? stay within a
+// Compile reads a pattern as the protocol has them: * and ? stay within a
 // name, ** does not, {a,b} is either, and [a-z] one of some characters.
-func compileGlob(pattern string, fold bool) (*regexp.Regexp, error) {
+func Compile(pattern string, fold bool) (*regexp.Regexp, error) {
 	var out strings.Builder
 	if fold {
 		out.WriteString("(?i)")

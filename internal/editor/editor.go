@@ -13,6 +13,7 @@ import (
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/git"
 	"github.com/jfetkotto/heka/internal/lsp"
+	"github.com/jfetkotto/heka/internal/picker"
 	"github.com/jfetkotto/heka/internal/snippet"
 	"github.com/jfetkotto/heka/internal/state"
 	"github.com/jfetkotto/heka/internal/term"
@@ -129,6 +130,8 @@ type Options struct {
 	// ProjectMarkers are the files or directories that the top of a project has, those
 	// that count for more first.
 	ProjectMarkers []string
+	// Exclude is what is left out when files are listed and searched.
+	Exclude picker.Exclude
 	// PreviewBelow has the preview of a picker below its list, and not beside it.
 	PreviewBelow bool
 	Folding      FoldingOptions

@@ -29,6 +29,8 @@ func TestLoad(t *testing.T) {
 	guides.Editor.VisibleTabs = VisibleTabs{true, "▸"}
 	markers := Default()
 	markers.Editor.ProjectMarkers = []string{".top", ".git"}
+	exclude := Default()
+	exclude.Editor.Exclude = []string{"build/", "ip/*/docs"}
 	for _, c := range []struct {
 		toml string
 		want Config
@@ -55,6 +57,8 @@ func TestLoad(t *testing.T) {
 		{"[editor.indent-guides]\nsymbol = \"\\t\"\n", Default(), "is not one symbol"},
 		{"[editor]\nproject-markers = ['.top', '.git']\n", markers, ""},
 		{"[editor]\nproject-markers = ['']\n", Default(), "editor.project-markers: \"\" is not the name"},
+		{"[editor]\nexclude = ['build/', 'ip/*/docs']\n", exclude, ""},
+		{"[editor]\nexclude = ['a{b']\n", Default(), "editor.exclude: \"a{b\": a { is not closed"},
 		{"\n[editor\n", Default(), "config.toml:2: "},
 	} {
 		dir := t.TempDir()

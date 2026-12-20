@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/jfetkotto/heka/internal/glob"
 )
 
 // Servers want to hear of files that change outside of the editor, as when a
@@ -88,7 +90,7 @@ func (c *Client) watchers(r registration) (out []watcher) {
 			}
 			w.base = filepath.Dir(fixed + "x")
 		}
-		re, err := compileGlob(pattern, false)
+		re, err := glob.Compile(pattern, false)
 		if err != nil {
 			c.log.Add(c.server.Name, "%v", err)
 			continue
