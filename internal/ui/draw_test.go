@@ -1,10 +1,14 @@
 package ui
 
 import (
+	"fmt"
+	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jfetkotto/heka/internal/config"
 	"github.com/jfetkotto/heka/internal/edit"
@@ -419,7 +423,7 @@ func TestDrawInlay(t *testing.T) {
 		s.Clear(plainLook.text)
 		styles := make([]term.Style, len(line))
 		at := edit.Point(cursor)
-		drawLine(s, plainLook, lineView{text.New(line), 0, len(line), left, 0, 12, 0, styles, hints}, []edit.Range{at}, at, cursor, mode)
+		drawLine(s, plainLook, lineView{text.New(line), 0, len(line), left, 0, 12, 0, styles, 0, hints}, []edit.Range{at}, at, cursor, mode)
 		return strings.TrimRight(s.String(), "\n"), s.Cursor().X
 	}
 	for _, c := range []struct {
@@ -456,8 +460,51 @@ func TestUsesStyle(t *testing.T) {
 func TestDrawColour(t *testing.T) {
 	s := term.NewScreen(12, 1)
 	h := editor.InlayHint{At: 0, Width: 2, Ahead: true, Colour: &lsp.Colour{Red: 1, Alpha: 1}}
-	drawLine(s, plainLook, lineView{text.New("red"), 0, 3, 0, 0, 12, 0, make([]term.Style, 3), []editor.InlayHint{h}}, nil, edit.Point(-1), -1, editor.Normal)
+	drawLine(s, plainLook, lineView{text.New("red"), 0, 3, 0, 0, 12, 0, make([]term.Style, 3), 0, []editor.InlayHint{h}}, nil, edit.Point(-1), -1, editor.Normal)
 	if got := strings.TrimSpace(s.String()); got != "■ red" || s.Cell(0, 0).Style.Fg != term.RGB(255, 0, 0) {
 		t.Errorf("it is %q in %v", got, s.Cell(0, 0).Style)
+	}
+}
+
+// Of very long lines only what is in sight is looked at, and that has to show as if all
+// of it were.
+func TestDrawLongLine(t *testing.T) {
+	colours := lookOf("", "catppuccin_mocha")
+	t.Chdir(t.TempDir())
+	line := "[" + strings.Repeat(`{"plain": [1, true, "漢字 é"]},	`, 2500) + "{}]\n"
+	if err := os.WriteFile("a.json", []byte("[\n"+line+","+line+"]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	show := func() (out []string) {
+		ed := editor.New(noClipboard{}, nil, editor.Options{})
+		if err := ed.Open("a.json"); err != nil {
+			t.Fatal(err)
+		}
+		for limit := time.After(20 * time.Second); len(ed.View().Doc().Highlights(0, 50)) == 0; {
+			select {
+			case m := <-ed.Messages():
+				ed.Handle(m)
+			case <-limit:
+				t.Fatal("not parsed")
+			}
+		}
+		screen := term.NewScreen(40, 6)
+		keys(t, ed, "j")
+		for range 12 {
+			keys(t, ed, "4", "7", "l", "v", "3", "l", "esc")
+			draw(screen, ed, colours)
+			for y := range 4 {
+				for x := range 40 {
+					out = append(out, fmt.Sprint(screen.Cell(x, y)))
+				}
+			}
+		}
+		return out
+	}
+	parts := show()
+	defer func(a, b int) { maxStyled, maxSkipped = a, b }(maxStyled, maxSkipped)
+	maxStyled, maxSkipped = math.MaxInt, math.MaxInt
+	if !slices.Equal(parts, show()) {
+		t.Error("a long line shows differently")
 	}
 }

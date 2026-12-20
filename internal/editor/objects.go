@@ -177,7 +177,11 @@ func (e *Editor) sibling(back bool) {
 // structure returns the tree of the document, and says so if there is none.
 func (e *Editor) structure() *syntax.Tree {
 	tree := e.view.doc.structure()
-	if tree == nil {
+	switch d := e.view.doc; {
+	case tree != nil:
+	case d.syntax.lang != nil && d.text.Len() > syntax.MaxSize:
+		e.say("this file is too large to look at its syntax (more than %d MB)", syntax.MaxSize>>20)
+	default:
 		e.say("the syntax of this file is not known")
 	}
 	return tree

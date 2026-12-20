@@ -31,7 +31,7 @@ func drawHover(s *term.Screen, l *look, h *editor.Hover) {
 			s.Set(h.X, y, "├", l.border)
 			s.Set(h.X+h.W-1, y, "┤", l.border)
 		case line.Code != nil:
-			t, styles := line.Code.Text(), l.styles(line.Code, line.From, line.To)
+			t, styles := line.Code.Text(), l.styles(line.Code, line.From, line.To, nil)
 			for at := line.From; at < line.To; {
 				next := t.NextGrapheme(at)
 				x = s.Text(x, y, end, t.Text(at, next), styles[at-line.From])

@@ -46,12 +46,16 @@ func (e *Editor) promptSelect(split bool) {
 	if split {
 		label = "split:"
 	}
+	size := 0
+	for _, r := range before.Ranges() {
+		size += r.Len()
+	}
 	try := func(pattern string) error {
 		e.setSelection(v, before)
 		if pattern == "" {
 			return nil
 		}
-		re, err := compile(pattern)
+		re, err := newMatcher(pattern)
 		if err != nil {
 			return err
 		}
@@ -59,7 +63,7 @@ func (e *Editor) promptSelect(split bool) {
 		if !e.splitEach(func(r edit.Range) []edit.Range {
 			var out []edit.Range
 			at, from := r.From(), r.From()
-			for _, m := range re.FindAllStringIndex(t.Text(r.From(), r.To()), -1) {
+			for _, m := range re.all(t.Text(r.From(), r.To()), -1) {
 				a, b := from+m[0], from+m[1]
 				switch {
 				case !split && a < b:
@@ -81,8 +85,12 @@ func (e *Editor) promptSelect(split bool) {
 		return nil
 	}
 	e.prompt = &Prompt{
-		Label:   label,
-		changed: func(p string) { _ = try(p) },
+		Label: label,
+		changed: func(p string) {
+			if size <= 2*typedReach { // or each key would take too long
+				_ = try(p)
+			}
+		},
 		done: func(p string) {
 			if p == "" {
 				p = e.lastSearch()
@@ -126,7 +134,7 @@ func (e *Editor) promptSearch(back bool) {
 		changed: func(p string) {
 			restore()
 			if p != "" {
-				_ = e.search(p, back, 1)
+				_ = e.search(p, back, true, 1)
 			}
 		},
 		done: func(p string) {
@@ -138,7 +146,7 @@ func (e *Editor) promptSearch(back bool) {
 				return
 			}
 			e.fail(e.registers.write(searchRegister, []string{p}))
-			e.jump(func() { e.fail(e.search(p, back, 1)) })
+			e.jump(func() { e.fail(e.search(p, back, false, 1)) })
 		},
 		cancel: restore,
 	}
@@ -150,13 +158,14 @@ func (e *Editor) searchAgain(back bool) {
 		e.fail(errors.New("there is nothing to search for yet"))
 		return
 	}
-	e.fail(e.search(p, back, e.times()))
+	e.fail(e.search(p, back, false, e.times()))
 }
 
 // search moves the primary range to the nth match after it, or before it. In
-// select mode it adds the matches instead. It goes round at the ends.
-func (e *Editor) search(pattern string, back bool, n int) error {
-	re, err := compile(pattern)
+// select mode it adds the matches instead. It goes round at the ends. typing is set while
+// the pattern can still become another.
+func (e *Editor) search(pattern string, back, typing bool, n int) error {
+	re, err := newMatcher(pattern)
 	if err != nil {
 		return err
 	}
@@ -165,7 +174,7 @@ func (e *Editor) search(pattern string, back bool, n int) error {
 	s := t.String()
 	for range n {
 		r := v.sel.Primary()
-		m, wrapped := findMatch(re, s, r, back)
+		m, wrapped := re.find(s, r, back, typing)
 		if m == nil {
 			return errors.New("no match for " + pattern)
 		}

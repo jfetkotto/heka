@@ -121,7 +121,11 @@ func (d *Document) syntaxIn(from, to int) []syntax.Span {
 	if s.since.Empty() {
 		return s.tree.Spans(from, to)
 	}
-	spans := s.tree.Spans(s.since.OldPos(from), s.since.OldPos(to))
+	old, oldTo := s.since.OldPos(from), s.since.OldPos(to)
+	if oldTo-old > 4*(to-from)+(1<<16) {
+		return nil // much was deleted here, and to look at all of that takes longer than to wait
+	}
+	spans := s.tree.Spans(old, oldTo)
 	out := spans[:0]
 	for _, sp := range spans {
 		// What is typed at the end of a word is most likely more of it.
