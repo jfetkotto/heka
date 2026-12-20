@@ -90,7 +90,8 @@ type Editor struct {
 	fill         *fill  // the snippet being filled in, or nil
 	home         string // the project that a file is opened from, or ""
 	messages     chan Message
-	gitWatcher   *gitWatcher // or nil
+	gitWatcher   *gitWatcher   // or nil
+	gitLast      chan struct{} // closed when git has done what it was last given, or nil
 
 	now     func() time.Time
 	quit    bool

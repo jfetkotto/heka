@@ -223,8 +223,8 @@ func gitChanges(f *git.File, t text.Rope) []GitChange {
 	for _, h := range open {
 		out = append(out, changeAt(t, h, h.B, h.BEnd, false))
 	}
-	for _, h := range diff.Hunks(x.head, x.index) {
-		out = append(out, changeAt(t, h, lineAfter(open, h.B, false), lineAfter(open, h.BEnd, true), true))
+	for _, h := range stagedHunks(x, open) {
+		out = append(out, changeAt(t, h.Hunk, h.first, h.end, true))
 	}
 	slices.SortStableFunc(out, func(a, b GitChange) int { return cmp.Compare(a.From, b.From) })
 	return out
@@ -273,15 +273,6 @@ func hunkLines(first, end int) (int, int) {
 		return first, end - 1
 	}
 	return max(first-1, 0), max(first-1, 0)
-}
-
-// touched reports whether some of these lines are selected.
-func (e *Editor) touched(first, last int) bool {
-	v := e.view
-	return slices.ContainsFunc(v.sel.Ranges(), func(r edit.Range) bool {
-		a, b := lines(v.doc.text, r)
-		return v.head(a) <= last && v.foldEnd(b) >= first
-	})
 }
 
 // gitFile returns what git has of the document in view, or an error that says why there
@@ -342,9 +333,10 @@ func (e *Editor) resetHunks() error {
 	if !ok {
 		return errors.New("git has nothing to compare this file with")
 	}
+	spans := e.selectedSpans()
 	var changes []edit.Change
 	for _, h := range diff.Hunks(x.index, x.now) {
-		if e.touched(hunkLines(h.B, h.BEnd)) {
+		if spans.touch(hunkLines(h.B, h.BEnd)) {
 			changes = append(changes, edit.Change{From: lineOffset(d.text, h.B), To: lineOffset(d.text, h.BEnd), Text: strings.Join(x.index[h.A:h.AEnd], "")})
 		}
 	}
