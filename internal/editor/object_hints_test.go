@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// Only the objects that the languages of a file have are offered, wherever they are listed.
-func TestObjectsOffered(t *testing.T) {
+// Only the objects that the languages of a file have are among the hints.
+func TestObjectHints(t *testing.T) {
 	const all = "ftabiecT"
 	for _, c := range []struct{ file, text, want string }{
 		{"a.go", "package a\n", "ftabecT"},
@@ -51,8 +51,8 @@ func TestObjectsOffered(t *testing.T) {
 				}
 				feed(t, e, "<esc>")
 			}
-			if got != c.want {
-				t.Errorf("%s: the palette has %q to the %s, want %q", c.file, got, dir, c.want)
+			if got != all { // as that is also for looking things up
+				t.Errorf("%s: the palette has %q to the %s, want %q", c.file, got, dir, all)
 			}
 		}
 	}

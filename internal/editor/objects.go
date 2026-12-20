@@ -27,8 +27,8 @@ var objectKinds = []struct {
 // objectOf has the kind of object that a command goes to, by its name.
 var objectOf = map[string]string{}
 
-// offers reports whether a command is worth a line where keys and commands are listed. One
-// that goes to a kind of object is not if the languages of the document have none.
+// offers reports whether a command is worth a line among the hints for keys. One that goes
+// to a kind of object is not if the languages of the document have none.
 func (d *Document) offers(command string) bool {
 	kind, ok := objectOf[command]
 	return !ok || d.hasObjects(kind)

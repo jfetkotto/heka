@@ -47,7 +47,8 @@ func (e *Editor) promptTyped(line string) {
 }
 
 // pickCommand has a command chosen, and runs it. It has those of the : prompt
-// too, as whoever looks for one need not know which kind it is.
+// too, as whoever looks for one need not know which kind it is. Those that can do
+// nothing in this document are there as well: this is also where to look up what heka can do.
 func (e *Editor) pickCommand() {
 	normal, insert := map[string][]string{}, map[string][]string{}
 	e.keymap[Normal].sequences("", normal)
@@ -69,8 +70,8 @@ func (e *Editor) pickCommand() {
 	slices.SortFunc(list, func(a, b Command) int { return cmp.Compare(a.Name, b.Name) })
 	for _, c := range list {
 		keys := normal[c.Name]
-		if c.Name == "command_palette" || len(keys) == 0 && len(insert[c.Name]) > 0 || !e.view.doc.offers(c.Name) {
-			continue // it is open, the command is for typing text, or it can do nothing here
+		if c.Name == "command_palette" || len(keys) == 0 && len(insert[c.Name]) > 0 {
+			continue // it is open, or the command is for typing text
 		}
 		slices.SortFunc(keys, func(a, b string) int {
 			return cmp.Or(cmp.Compare(len(a), len(b)), cmp.Compare(a, b))
