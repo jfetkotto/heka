@@ -203,6 +203,18 @@ func lastOf(file string, dirs int) string {
 	return file
 }
 
+// Support is what heka knows of a language.
+type Support struct{ Highlights, Objects, Folds, Indents bool }
+
+// Support returns what there is for the language, or an error if its grammar does not load.
+func (l *Language) Support() (Support, error) {
+	g, err := l.open()
+	if err != nil {
+		return Support{}, err
+	}
+	return Support{g.highlights != nil, g.objects != nil, g.folds != nil, l.layout != nil}, nil
+}
+
 // get loads the grammar the first time, which takes up to a tenth of a second.
 func (l *Language) get() *grammar {
 	l.once.Do(func() {

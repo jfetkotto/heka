@@ -38,6 +38,19 @@ func (t *Terminal) Clipboard() *Clipboard {
 	})
 }
 
+// ClipboardTool returns the program that the clipboard is reached with, or "" if only the
+// terminal can, which is for writing.
+func ClipboardTool() string {
+	c := newClipboard(os.Getenv, func(name string) bool {
+		_, err := exec.LookPath(name)
+		return err == nil
+	}, nil)
+	if c.copy == nil {
+		return ""
+	}
+	return c.copy[0]
+}
+
 func newClipboard(getenv func(string) string, has func(string) bool, escape func(string) error) *Clipboard {
 	c := &Clipboard{escape: escape}
 	if getenv("SSH_CONNECTION") != "" || getenv("SSH_TTY") != "" {
