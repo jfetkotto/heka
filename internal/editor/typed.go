@@ -373,6 +373,9 @@ func (e *Editor) openSplit(path string, beside bool) error {
 }
 
 func (e *Editor) closeOrLeave(_ string, force bool) error {
+	if e.view.doc.commit != nil {
+		return e.endCommit(force)
+	}
 	if len(e.views) > 1 {
 		return e.closeView() // the document stays, so there is nothing to lose
 	}
@@ -382,6 +385,9 @@ func (e *Editor) closeOrLeave(_ string, force bool) error {
 // leave quits, unless that would lose changes.
 func (e *Editor) leave(force bool) error {
 	if !force {
+		if err := e.leaveCommit(); err != nil {
+			return err
+		}
 		var names []string
 		for _, d := range e.docs {
 			if d.Modified() {
@@ -398,6 +404,9 @@ func (e *Editor) leave(force bool) error {
 
 func (e *Editor) closeBuffer(force bool) error {
 	d := e.view.doc
+	if d.commit != nil {
+		return e.endCommit(force)
+	}
 	if d.Modified() && !force {
 		return fmt.Errorf("%s is not written: use :bc! to lose the changes", d.Name())
 	}
