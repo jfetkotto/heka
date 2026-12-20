@@ -1,0 +1,154 @@
+package git
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// repository makes one that nothing of the user's settings has a say in, and goes to it.
+func repository(t *testing.T) string {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("there is no git")
+	}
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range map[string]string{
+		"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "Ann", "GIT_AUTHOR_EMAIL": "ann@example.com",
+		"GIT_COMMITTER_NAME": "Ann", "GIT_COMMITTER_EMAIL": "ann@example.com",
+	} {
+		t.Setenv(k, v)
+	}
+	t.Chdir(dir)
+	sh(t, "init", "-q", "-b", "main")
+	return dir
+}
+
+func sh(t *testing.T, args ...string) string {
+	t.Helper()
+	out, err := exec.Command("git", args...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return string(out)
+}
+
+func put(t *testing.T, name, s string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(name, []byte(s), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func read(t *testing.T, name string) *File {
+	t.Helper()
+	path, err := filepath.Abs(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := Read(t.Context(), path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func TestRead(t *testing.T) {
+	dir := repository(t)
+	put(t, "in here/a [1].txt", "one\n")
+	const name = "in here/a [1].txt"
+	if f := read(t, name); f.Index.Exists() || f.Head.Exists() || f.Path != name || f.Repo.Root != dir || f.Repo.Branch(t.Context()) != "main" {
+		t.Errorf("before it is added there is %+v", f)
+	}
+	sh(t, "add", ".")
+	if f := read(t, name); f.Index.Text != "one\n" || f.Head.Exists() {
+		t.Errorf("before the first commit there is %+v", f)
+	}
+	sh(t, "commit", "-qm", "x")
+	put(t, name, "two\n")
+	sh(t, "add", ".")
+	if f := read(t, name); f.Index.Text != "two\n" || f.Head.Text != "one\n" || f.Head.Mode != "100644" {
+		t.Errorf("with one staged there is %+v", f)
+	}
+	sh(t, "checkout", "-q", "--detach")
+	if f := read(t, name); len(f.Repo.Branch(t.Context())) < 4 {
+		t.Errorf("without a branch it is on %q", f.Repo.Branch(t.Context()))
+	}
+
+	// Another checkout, and a file that is reached by a link.
+	sh(t, "worktree", "add", "-q", "-b", "other", "../"+filepath.Base(dir)+"-w")
+	w := dir + "-w"
+	t.Cleanup(func() { os.RemoveAll(w) })
+	if f := read(t, filepath.Join(w, name)); f.Repo.Root != w || f.Repo.Branch(t.Context()) != "other" || f.Head.Text != "one\n" {
+		t.Errorf("in a worktree there is %+v", f)
+	}
+	if err := os.Symlink(name, "link"); err != nil {
+		t.Fatal(err)
+	}
+	if f := read(t, "link"); f.Path != name {
+		t.Errorf("the link leads to %s", f.Path)
+	}
+
+	if _, err := Read(t.Context(), filepath.Join(t.TempDir(), "x"), nil); !errors.Is(err, ErrNone) {
+		t.Errorf("outside it gives %v", err)
+	}
+	if _, err := Read(t.Context(), filepath.Join(dir, ".git", "HEAD"), nil); !errors.Is(err, ErrNone) {
+		t.Errorf("in .git it gives %v", err)
+	}
+}
+
+// What git has is compared with the file as it is on disk.
+func TestReadLineEndings(t *testing.T) {
+	repository(t)
+	sh(t, "config", "core.autocrlf", "true")
+	put(t, "a.txt", "one\r\ntwo\r\n")
+	sh(t, "add", "a.txt")
+	if f := read(t, "a.txt"); f.Index.Text != "one\r\ntwo\r\n" {
+		t.Errorf("it is %q", f.Index.Text)
+	}
+}
+
+func TestReadConflict(t *testing.T) {
+	repository(t)
+	put(t, "a", "one\n")
+	sh(t, "add", ".")
+	sh(t, "commit", "-qm", "x")
+	sh(t, "checkout", "-qb", "other")
+	put(t, "a", "two\n")
+	sh(t, "commit", "-qam", "y")
+	sh(t, "checkout", "-q", "main")
+	put(t, "a", "three\n")
+	sh(t, "commit", "-qam", "z")
+	_ = exec.Command("git", "merge", "other").Run() // which fails
+	if f := read(t, "a"); !f.Conflict || f.Head.Text != "three\n" {
+		t.Errorf("there is %+v", f)
+	}
+}
+
+func TestStamp(t *testing.T) {
+	repository(t)
+	put(t, "a", "one\n")
+	r := read(t, "a").Repo
+	last := r.Stamp()
+	for _, do := range []string{"add a", "commit -qm x", "checkout -qb new", "commit -q --allow-empty -m y", "reset -q --soft HEAD~1"} {
+		sh(t, strings.Fields(do)...)
+		if s := r.Stamp(); s == last {
+			t.Errorf("%s does not change it", do)
+		} else {
+			last = s
+		}
+	}
+	read(t, "a")
+	if r.Stamp() != last {
+		t.Error("looking changes it")
+	}
+}

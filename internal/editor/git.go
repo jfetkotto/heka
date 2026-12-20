@@ -1,0 +1,425 @@
+package editor
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"maps"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jfetkotto/heka/internal/diff"
+	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/git"
+	"github.com/jfetkotto/heka/internal/text"
+)
+
+const (
+	// gitDelay is how long nothing is to be typed before a text is compared again.
+	// Until then what was found moves along with it.
+	gitDelay = 100 * time.Millisecond
+	// gitLimit is how long git can take for something.
+	gitLimit = 30 * time.Second
+	// gitWatch is how often to look whether something else has used git. The terminal
+	// says when the user comes back to it, but not each one does.
+	gitWatch = 2 * time.Second
+)
+
+// GitKind is what is different about some lines.
+type GitKind int
+
+const (
+	GitAdded GitKind = iota + 1
+	GitChanged
+	GitDeleted
+)
+
+// GitChange is some lines that are not as git has them. For lines that were deleted it
+// is the line before, or the first one.
+type GitChange struct {
+	From, To int // offsets, from the start of a line to the end of one
+	Kind     GitKind
+	// Staged is set for what the next commit will have.
+	Staged bool
+}
+
+// gitState is what git has of a document, and how that differs from it. Both are found
+// out on another goroutine.
+type gitState struct {
+	path   string // that git was asked about
+	file   *git.File
+	branch string
+	err    error // why there is nothing
+
+	changes []GitChange
+	version int // of the text that they are of
+	stale   bool
+	busy    bool
+	since   edit.ChangeSet // what has changed since it got busy
+	waits   bool           // until nothing has changed for a while
+	due     bool           // it has waited
+}
+
+func (g *gitState) change(c edit.ChangeSet) {
+	if g.busy {
+		g.since = g.since.Compose(c)
+	}
+	g.changes = movedChanges(g.changes, c)
+}
+
+func movedChanges(list []GitChange, c edit.ChangeSet) []GitChange {
+	var out []GitChange
+	for _, x := range list {
+		from, to := c.MapPos(x.From, edit.After), c.MapPos(x.To, edit.Before)
+		if from < to || x.From == x.To {
+			x.From, x.To = from, max(from, to)
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// Branch returns the branch of the repository that the document is in, or "".
+func (d *Document) Branch() string { return d.git.branch }
+
+// GitChange returns what is different in some lines, from the first to the last. What
+// is not staged counts for more.
+func (d *Document) GitChange(first, last int) (GitChange, bool) {
+	if len(d.git.changes) == 0 {
+		return GitChange{}, false
+	}
+	from, to := d.text.LineStart(first), d.text.LineEnd(last)
+	var found GitChange
+	for _, x := range d.git.changes {
+		if x.From <= to && x.To >= from && (found.Kind == 0 || found.Staged && !x.Staged) {
+			found = x
+		}
+	}
+	return found, found.Kind != 0
+}
+
+// keepGit finds out what git has of the documents in view, if that is not known or not
+// true any more.
+func (e *Editor) keepGit() {
+	if !e.options.Git {
+		return
+	}
+	for _, v := range e.views {
+		d := v.doc
+		g := &d.git
+		if d.path == "" || g.busy {
+			continue
+		}
+		switch {
+		case g.path != d.path || g.stale:
+			e.compareGit(d, true)
+		case g.file == nil || g.version == d.version:
+		case g.due:
+			e.compareGit(d, false)
+		case !g.waits:
+			g.waits = true
+			edits, messages := e.edits, e.messages
+			time.AfterFunc(gitDelay, func() { messages <- gitDue{d, edits} })
+		}
+	}
+}
+
+type gitDue struct {
+	d     *Document
+	edits int
+}
+
+func (m gitDue) apply(e *Editor) {
+	m.d.git.waits = false
+	m.d.git.due = e.edits == m.edits // or it waits again
+	e.keepGit()
+}
+
+// compareGit compares a document with what git has, which is read before if need be.
+func (e *Editor) compareGit(d *Document, read bool) {
+	g := &d.git
+	if g.path != d.path {
+		*g = gitState{path: d.path}
+	}
+	g.busy, g.stale, g.due, g.since = true, false, false, unchanged(d.text.Len())
+	m := gitCompared{d: d, path: d.path, version: d.version, file: g.file, branch: g.branch}
+	t, messages := d.text, e.messages
+	go func() {
+		if read {
+			ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
+			defer cancel()
+			was := m.file
+			if m.file, m.err = git.Read(ctx, m.path, was); m.err != nil {
+				m.file = nil
+			}
+			m.branch = ""
+			if m.file != nil {
+				m.branch = m.file.Repo.Branch(ctx)
+			}
+		}
+		if m.file != nil {
+			m.changes = gitChanges(m.file, t)
+		}
+		messages <- m
+	}()
+}
+
+type gitCompared struct {
+	d       *Document
+	path    string
+	version int
+	file    *git.File
+	branch  string
+	err     error
+	changes []GitChange
+}
+
+func (m gitCompared) apply(e *Editor) {
+	g := &m.d.git
+	if g.path != m.path || !g.busy {
+		return
+	}
+	g.busy = false
+	g.file, g.branch, g.err, g.version = m.file, m.branch, m.err, m.version
+	g.changes = movedChanges(m.changes, g.since)
+	if m.file != nil {
+		e.watchGit(m.file.Repo)
+	}
+	e.keepGit()
+}
+
+// gitTexts are the lines of a file as the last commit has it, as the index has it, and
+// as it is.
+type gitTexts struct{ head, index, now []string }
+
+// gitTextsOf returns them, or false if git has nothing to compare with.
+func gitTextsOf(f *git.File, t text.Rope) (gitTexts, bool) {
+	if !f.Index.Exists() && !f.Conflict {
+		return gitTexts{}, false // it is not tracked
+	}
+	now := t.String()
+	index := f.Index.Text
+	if f.Conflict {
+		index = f.Head.Text // the index has several
+	}
+	for _, s := range []string{f.Head.Text, index, now} {
+		if strings.Contains(s, "\x00") {
+			return gitTexts{}, false
+		}
+	}
+	return gitTexts{diff.Lines(f.Head.Text), diff.Lines(index), diff.Lines(now)}, true
+}
+
+// gitChanges returns how a text differs from what git has, in the order it is there.
+func gitChanges(f *git.File, t text.Rope) []GitChange {
+	x, ok := gitTextsOf(f, t)
+	if !ok {
+		return nil
+	}
+	open := diff.Hunks(x.index, x.now)
+	var out []GitChange
+	for _, h := range open {
+		out = append(out, changeAt(t, h, h.B, h.BEnd, false))
+	}
+	for _, h := range diff.Hunks(x.head, x.index) {
+		out = append(out, changeAt(t, h, lineAfter(open, h.B, false), lineAfter(open, h.BEnd, true), true))
+	}
+	slices.SortStableFunc(out, func(a, b GitChange) int { return cmp.Compare(a.From, b.From) })
+	return out
+}
+
+// lineAfter returns where a line is after the hunks. One that they replace is at the
+// start of what it became, or at the end of it.
+func lineAfter(hunks []diff.Hunk, line int, end bool) int {
+	by := 0
+	for _, h := range hunks {
+		if line < h.A || line == h.A && end {
+			break
+		}
+		if line < h.AEnd {
+			if end {
+				return h.BEnd
+			}
+			return h.B
+		}
+		by = h.BEnd - h.AEnd
+	}
+	return line + by
+}
+
+// changeAt returns the change for a hunk whose new lines are from first to last in the
+// text, the latter not included.
+func changeAt(t text.Rope, h diff.Hunk, first, last int, staged bool) GitChange {
+	c := GitChange{Kind: GitChanged, Staged: staged}
+	first = min(first, t.Lines())
+	switch {
+	case first >= last:
+		line := max(min(first, lastLine(t)+1)-1, 0)
+		c.Kind, c.From = GitDeleted, t.LineStart(line)
+		c.To = c.From
+		return c
+	case h.A == h.AEnd:
+		c.Kind = GitAdded
+	}
+	c.From, c.To = t.LineStart(first), t.LineEnd(min(last, t.Lines())-1)
+	return c
+}
+
+// hunkLines returns the lines of the text that show a hunk, the first and the last.
+func hunkLines(first, end int) (int, int) {
+	if first < end {
+		return first, end - 1
+	}
+	return max(first-1, 0), max(first-1, 0)
+}
+
+// touched reports whether some of these lines are selected.
+func (e *Editor) touched(first, last int) bool {
+	v := e.view
+	return slices.ContainsFunc(v.sel.Ranges(), func(r edit.Range) bool {
+		a, b := lines(v.doc.text, r)
+		return v.head(a) <= last && v.foldEnd(b) >= first
+	})
+}
+
+// gitFile returns what git has of the document in view, or an error that says why there
+// is nothing.
+func (e *Editor) gitFile() (*git.File, error) {
+	g := &e.view.doc.git
+	switch {
+	case e.view.doc.path == "":
+		return nil, errors.New("this has no file yet")
+	case g.err != nil:
+		return nil, g.err
+	case g.file == nil || g.path != e.view.doc.path:
+		return nil, errors.New("git was not asked yet about this file")
+	}
+	return g.file, nil
+}
+
+// gotoHunk goes to the start of the next lines that differ from what git has, or of
+// those before.
+func (e *Editor) gotoHunk(back bool) {
+	if _, err := e.gitFile(); err != nil {
+		e.fail(err)
+		return
+	}
+	v := e.view
+	t := v.doc.text
+	line := t.Line(e.cursor(v))
+	var starts []int
+	for _, c := range v.doc.git.changes {
+		if at := t.Line(c.From); back && at < line || !back && at > line {
+			starts = append(starts, at)
+		}
+	}
+	slices.Sort(starts)
+	starts = slices.Compact(starts)
+	if len(starts) == 0 {
+		e.say("there is no other change")
+		return
+	}
+	i := min(e.times(), len(starts)) - 1
+	if back {
+		i = len(starts) - 1 - i
+	}
+	at := t.LineStart(starts[i])
+	at += len(leadingSpace(t, at, t.LineEnd(starts[i])))
+	e.jump(func() { e.setSelection(v, edit.Select(0, e.moveTo(t, v.sel.Primary(), at))) })
+}
+
+// resetHunks puts the selected hunks back to what they are in the index, as a change
+// that can be undone.
+func (e *Editor) resetHunks() error {
+	f, err := e.gitFile()
+	if err != nil {
+		return err
+	}
+	d := e.view.doc
+	x, ok := gitTextsOf(f, d.text)
+	if !ok {
+		return errors.New("git has nothing to compare this file with")
+	}
+	var changes []edit.Change
+	for _, h := range diff.Hunks(x.index, x.now) {
+		if e.touched(hunkLines(h.B, h.BEnd)) {
+			changes = append(changes, edit.Change{From: lineOffset(d.text, h.B), To: lineOffset(d.text, h.BEnd), Text: strings.Join(x.index[h.A:h.AEnd], "")})
+		}
+	}
+	if len(changes) == 0 {
+		return errNoHunk
+	}
+	e.changeLines(changes)
+	e.mode = Normal
+	return nil
+}
+
+var errNoHunk = errors.New("there is no change here that is not staged")
+
+// lineOffset returns where a line starts, counted as the diff has them: there is none
+// after the last line end.
+func lineOffset(t text.Rope, line int) int { return t.LineStart(min(line, t.Lines())) }
+
+// outdateGit has git asked again about the documents of a repository, or about all of
+// them if it is "".
+func (e *Editor) outdateGit(root string) {
+	for _, d := range e.docs {
+		if root == "" || d.git.file != nil && d.git.file.Repo.Root == root {
+			d.git.stale = true
+		}
+	}
+	e.keepGit()
+}
+
+// Focus is to be called when the user comes back to the terminal. What was done
+// elsewhere meanwhile can have changed what git has.
+func (e *Editor) Focus() { e.outdateGit("") }
+
+// gitWatcher looks for changes that something else makes to repositories.
+type gitWatcher struct {
+	mu    sync.Mutex
+	repos map[string]watchedRepo // by root
+}
+
+type watchedRepo struct {
+	repo  *git.Repo
+	stamp string
+}
+
+func (e *Editor) watchGit(r *git.Repo) {
+	if e.gitWatcher == nil {
+		e.gitWatcher = &gitWatcher{repos: map[string]watchedRepo{}}
+		go e.gitWatcher.run(e.messages)
+	}
+	w := e.gitWatcher
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if _, ok := w.repos[r.Root]; !ok {
+		w.repos[r.Root] = watchedRepo{repo: r} // the first look finds it changed, as it can have
+	}
+}
+
+func (w *gitWatcher) run(messages chan<- Message) {
+	for {
+		time.Sleep(gitWatch)
+		w.mu.Lock()
+		repos := maps.Clone(w.repos)
+		w.mu.Unlock()
+		for root, r := range repos {
+			stamp := r.repo.Stamp() // not while others wait, as a disk can be slow
+			if stamp == r.stamp {
+				continue
+			}
+			w.mu.Lock()
+			w.repos[root] = watchedRepo{r.repo, stamp}
+			w.mu.Unlock()
+			messages <- gitOutdated{root}
+		}
+	}
+}
+
+type gitOutdated struct{ root string }
+
+func (m gitOutdated) apply(e *Editor) { e.outdateGit(m.root) }

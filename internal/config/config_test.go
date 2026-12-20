@@ -40,7 +40,7 @@ func TestLoad(t *testing.T) {
 		{"[editor]\npersistent-undo = 3\n", Default(), "config.toml:2: "},
 		{"[editor.statusline]\nb = ['lines']\nz = []\nsection-separators = 'round'\ncomponent-separators = '» «'\n", status, ""},
 		{"[editor.statusline]\nsection-separators = '|'\ncomponent-separators = 'none'\n", symbols, ""},
-		{"[editor.statusline]\n\nb = ['branch']\n", Default(), "editor.statusline.b: there is no \"branch\", only diagnostics, file, "},
+		{"[editor.statusline]\n\nb = ['clock']\n", Default(), "editor.statusline.b: there is no \"clock\", only branch, diagnostics, file, "},
 		{"[editor.statusline]\nsection-separators = 'arow'\n", Default(), "config.toml:2: "},
 		{"[editor.statusline]\nsection-separators = 'a b c'\n", Default(), "is not a separator: use arrow, "},
 		{"[editor.bufferline]\nshow = 'always'\nsection-separators = 'arrow'\n", tabs, ""},

@@ -68,7 +68,7 @@ func (e *Editor) pickUndo() {
 		lines, ok := diffs[item]
 		if !ok {
 			if t, moves := h.To(h.Len() - item); moves {
-				lines = diff(d.text, t.Changes)
+				lines = diffLines(d.text, t.Changes)
 			}
 			diffs[item] = lines
 		}
@@ -205,8 +205,8 @@ func graph(parents []int, here int) []string {
 	return out
 }
 
-// diff returns what c does to a text, by whole lines.
-func diff(old text.Rope, c edit.ChangeSet) []DiffLine {
+// diffLines returns what c does to a text, by whole lines.
+func diffLines(old text.Rope, c edit.ChangeSet) []DiffLine {
 	// hunk is some lines of the old text, and those of the new in their place.
 	// to is the line after the last.
 	type hunk struct{ from, to, newFrom, newTo int }

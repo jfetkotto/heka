@@ -1,0 +1,178 @@
+// Package git asks git about files, and has it change what is staged. It runs the
+// git program, so that settings, filters and kinds of repositories are whatever the
+// user's git makes of them. All of it can take a while: none is for the goroutine
+// that the editor runs on.
+package git
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+// ErrNone is returned for a file that is in no repository.
+var ErrNone = errors.New("this is not in a git repository")
+
+// Repo is a repository with files checked out.
+type Repo struct {
+	Root string
+	// Dir is where git keeps what is only for this checkout, and Common what is for
+	// all of them. They differ in a worktree.
+	Dir, Common string
+}
+
+// Entry is a file as a commit or the index has it.
+type Entry struct {
+	Mode, ID string // "" if it is not there
+	Text     string // as it would be on disk
+}
+
+// Exists reports whether there is such a file.
+func (e Entry) Exists() bool { return e.ID != "" }
+
+// File is what git has of a file.
+type File struct {
+	Repo *Repo
+	Path string // from the root, with slashes
+	// Head is how the last commit has it, and Index how the next one would.
+	Head, Index Entry
+	// Conflict is set during a merge that cannot be done without the user.
+	Conflict bool
+}
+
+// run has git do something in a directory.
+func run(ctx context.Context, dir, in string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	// Names of files are not patterns, and to look at something is no reason to take
+	// a lock that another git could be waiting for.
+	cmd.Env = append(os.Environ(), "GIT_LITERAL_PATHSPECS=1", "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0")
+	cmd.Stdin = strings.NewReader(in)
+	var out, said bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &said
+	if err := cmd.Run(); err != nil {
+		if errors.Is(err, exec.ErrNotFound) {
+			return "", errors.New("git is not installed")
+		}
+		if msg := strings.TrimSpace(said.String()); msg != "" {
+			return out.String(), errors.New(strings.TrimPrefix(msg, "fatal: "))
+		}
+		return out.String(), fmt.Errorf("git %s: %w", args[0], err)
+	}
+	return out.String(), nil
+}
+
+// Find returns the repository that a directory is in, and the path of the directory in
+// it, which is empty or ends with a slash.
+func Find(ctx context.Context, dir string) (*Repo, string, error) {
+	out, err := run(ctx, dir, "", "rev-parse", "--show-toplevel", "--absolute-git-dir", "--git-common-dir", "--show-prefix")
+	if err != nil {
+		if strings.Contains(err.Error(), "not a git repository") || strings.Contains(err.Error(), "must be run in a work tree") {
+			err = ErrNone
+		}
+		return nil, "", err
+	}
+	lines := strings.Split(out, "\n")
+	if len(lines) < 4 {
+		return nil, "", ErrNone
+	}
+	common := lines[2]
+	if !filepath.IsAbs(common) {
+		common = filepath.Join(dir, common)
+	}
+	return &Repo{Root: lines[0], Dir: lines[1], Common: common}, lines[3], nil
+}
+
+// Read returns what git has of a file. was is what it had before, or nil: texts that
+// are the same are not read again.
+func Read(ctx context.Context, path string, was *File) (*File, error) {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		path = real
+	}
+	repo, prefix, err := Find(ctx, filepath.Dir(path))
+	if err != nil {
+		return nil, err
+	}
+	f := &File{Repo: repo, Path: prefix + filepath.Base(path)}
+	return f, f.read(ctx, was)
+}
+
+func (f *File) read(ctx context.Context, was *File) error {
+	out, err := run(ctx, f.Repo.Root, "", "ls-files", "-s", "-z", "--", f.Path)
+	if err != nil {
+		return err
+	}
+	f.Index, f.Head, f.Conflict = Entry{}, Entry{}, false
+	for _, line := range strings.Split(out, "\x00") {
+		about, name, _ := strings.Cut(line, "\t")
+		if p := strings.Fields(about); name == f.Path && len(p) == 3 {
+			f.Index = Entry{Mode: p[0], ID: p[1]}
+			f.Conflict = f.Conflict || p[2] != "0"
+		}
+	}
+	// This fails if there is no commit yet, and then there is no such file either.
+	out, _ = run(ctx, f.Repo.Root, "", "ls-tree", "-z", "--full-tree", "HEAD", "--", f.Path)
+	about, name, _ := strings.Cut(strings.TrimSuffix(out, "\x00"), "\t")
+	if p := strings.Fields(about); name == f.Path && len(p) == 3 && p[1] == "blob" {
+		f.Head = Entry{Mode: p[0], ID: p[2]}
+	}
+	known := map[string]string{}
+	if was != nil && was.Path == f.Path && was.Repo.Root == f.Repo.Root {
+		known[was.Head.ID], known[was.Index.ID] = was.Head.Text, was.Index.Text
+	}
+	for _, e := range []*Entry{&f.Head, &f.Index} {
+		if !strings.HasPrefix(e.Mode, "100") {
+			*e = Entry{} // a link or another repository, which has no lines
+			continue
+		}
+		text, ok := known[e.ID]
+		if !ok {
+			if text, err = f.Repo.text(ctx, f.Path, e.ID); err != nil {
+				return err
+			}
+			known[e.ID] = text
+		}
+		e.Text = text
+	}
+	return nil
+}
+
+// text returns what is in a blob, as a file with a path would have it on disk.
+func (r *Repo) text(ctx context.Context, path, id string) (string, error) {
+	return run(ctx, r.Root, "", "cat-file", "--filters", "--path="+path, id)
+}
+
+// Branch returns the branch that is checked out, or the short name of the commit if it
+// is none.
+func (r *Repo) Branch(ctx context.Context) string {
+	if out, err := run(ctx, r.Root, "", "symbolic-ref", "--short", "-q", "HEAD"); err == nil {
+		return strings.TrimSpace(out)
+	}
+	out, _ := run(ctx, r.Root, "", "rev-parse", "--short", "HEAD")
+	return strings.TrimSpace(out)
+}
+
+// Stamp returns something that is another whenever a commit, what is staged or the
+// branch has changed. It only looks at a few files, so it can be asked for often.
+func (r *Repo) Stamp() string {
+	var sb strings.Builder
+	head := filepath.Join(r.Dir, "HEAD")
+	files := []string{head, filepath.Join(r.Dir, "index"), filepath.Join(r.Dir, "logs", "HEAD"), filepath.Join(r.Common, "packed-refs")}
+	if data, err := os.ReadFile(head); err == nil {
+		if ref, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "ref: "); ok {
+			files = append(files, filepath.Join(r.Common, filepath.FromSlash(ref)))
+		}
+	}
+	for _, name := range files {
+		if info, err := os.Stat(name); err == nil {
+			fmt.Fprintf(&sb, "%d %d;", info.ModTime().UnixNano(), info.Size())
+		} else {
+			sb.WriteString("-;")
+		}
+	}
+	return sb.String()
+}
