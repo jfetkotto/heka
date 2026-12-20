@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -73,11 +74,11 @@ var errChanged = errors.New("the file has been changed on disk by something else
 
 const defaultIndent = "\t"
 
-var lastID int
+// lastID is counted by the goroutines that read what git has as well.
+var lastID atomic.Int64
 
 func newDocument() *Document {
-	lastID++
-	return &Document{id: lastID, eol: "\n", indent: defaultIndent}
+	return &Document{id: int(lastID.Add(1)), eol: "\n", indent: defaultIndent}
 }
 
 // change makes a change that is in the history already.

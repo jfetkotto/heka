@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 
@@ -290,6 +291,7 @@ type toMerge struct {
 	doc          *Document
 	ours, theirs *Document
 	choose       *git.File // if there is nothing to merge by line
+	alone        bool
 	err          error
 }
 
@@ -312,6 +314,7 @@ func (m toMerge) apply(e *Editor) {
 		e.fail(err)
 		return
 	}
+	e.view.compared.alone = m.alone
 	e.settle()
 	if n := len(m.doc.Conflicts()); n > 0 {
 		e.say("%s: space g o takes ours, space g t theirs, space g a both", countedConflicts(n))
@@ -397,3 +400,69 @@ func nextSolved(ctx context.Context, r *git.Repo) string {
 func inBlocks(list []diff.Conflict, h diff.Hunk) bool {
 	return slices.ContainsFunc(list, func(c diff.Conflict) bool { return h.B <= c.End && h.BEnd > c.Start })
 }
+
+// Merge is a file with conflicts that git wants to have solved, and its two sides.
+type Merge struct{ file, ours, theirs string }
+
+// FindMerge looks whether there is something to merge in files. What both sides came from
+// is not needed, as the file has what git made of it.
+func FindMerge(ours, theirs, file string) (*Merge, error) {
+	m := &Merge{file: file}
+	for _, x := range []struct {
+		path string
+		out  *string
+	}{{ours, &m.ours}, {theirs, &m.theirs}, {file, new(string)}} {
+		data, err := os.ReadFile(x.path)
+		if err != nil {
+			return nil, err
+		}
+		if strings.Contains(string(data), "\x00") {
+			return nil, fmt.Errorf("%s: %w", file, errBinary)
+		}
+		*x.out = string(data)
+	}
+	return m, nil
+}
+
+// Solved returns an error if the file still has conflicts as it is written.
+func (m *Merge) Solved() error {
+	data, err := os.ReadFile(m.file)
+	if err != nil {
+		return err
+	}
+	if diff.Marked(string(data)) {
+		return errors.New("there still are conflicts in " + m.file)
+	}
+	return nil
+}
+
+// ShowMerge shows a file with conflicts between its sides, and nothing else: to close it
+// is to leave.
+func (e *Editor) ShowMerge(m *Merge) error {
+	if err := e.Open(m.file); err != nil {
+		return err
+	}
+	d := e.view.doc
+	e.toSolve = d
+	list := d.Conflicts()
+	if len(list) > 0 {
+		e.setSelection(e.view, edit.Select(0, edit.Point(d.text.LineStart(list[0].Start))))
+	}
+	messages, show := e.messages, toMerge{view: e.view, doc: d, alone: true}
+	dir, path := e.gitDir(), d.path
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
+		defer cancel()
+		branch, doing := "", ""
+		if r, _, err := git.Find(ctx, dir); err == nil {
+			branch, doing = r.Branch(ctx), r.Doing()
+		}
+		ours, theirs := sideNames(list, branch, doing)
+		show.ours, show.theirs = fixedDocument(ours, path, m.ours), fixedDocument(theirs, path, m.theirs)
+		messages <- show
+	}()
+	return nil
+}
+
+// ShowConflicts lists the files with conflicts, before all else that has changed.
+func (e *Editor) ShowConflicts() { e.pickChange() }

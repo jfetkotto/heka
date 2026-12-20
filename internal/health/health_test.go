@@ -2,6 +2,7 @@ package health
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -102,4 +103,43 @@ func TestReportLanguage(t *testing.T) {
 	reported(t, "p/q/x.go", "", "it answers after", "/p\n")
 	reported(t, "sv", "", "systemverilog\n", "sigils is not installed")
 	reported(t, "nonsense", "there is no language nonsense")
+}
+
+func TestGitTools(t *testing.T) {
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("there is no git")
+	}
+	place(t, nil)
+	home := os.Getenv("HOME")
+	if err := os.MkdirAll(filepath.Join(home, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(git, filepath.Join(home, "bin/git")); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(home)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(home, "gitconfig"))
+	reported(t, "", "", "git difftool does not start heka", "git mergetool does not start heka")
+	var sb strings.Builder
+	if err := Report(&sb, ""); err != nil {
+		t.Fatal(err)
+	}
+	// What it says to add is what git understands, and heka then finds.
+	var add []string
+	for _, l := range strings.Split(sb.String(), "\n") {
+		l, ok := strings.CutPrefix(l, strings.Repeat(" ", 19))
+		if ok && (strings.HasPrefix(l, "[") || strings.HasPrefix(l, "    ")) {
+			add = append(add, l)
+		}
+	}
+	if err := os.WriteFile("gitconfig", []byte(strings.Join(add, "\n")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	reported(t, "", "", "✓ difftool       git difftool starts heka", "✓ mergetool      git mergetool starts heka")
+	if err := os.WriteFile("gitconfig", []byte("[merge]\ntool = meld\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	reported(t, "", "", "git mergetool starts meld")
 }

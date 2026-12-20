@@ -22,6 +22,9 @@ const usage = `usage: heka [file ...]
        heka diff A B        compare two files, or two versions that git has
        heka diff main       the same for the files as they are now and a version
        heka diff main -- a.go rtl/
+       heka merge           list the files with merge conflicts
+       heka merge BASE OURS THEIRS FILE
+                            solve them in one file, for git mergetool
        heka setup           write the config files with the default settings
        heka setup update    add the settings that the config files do not have
        heka health          say what works here, and what is missing
@@ -70,6 +73,14 @@ func command(args []string) (run func() error, err error) {
 		}
 	case "diff":
 		return func() error { return compare(rest) }, nil
+	case "merge":
+		if len(rest) == 0 {
+			return conflicts, nil
+		}
+		if len(rest) != 4 {
+			return nil, errors.New("heka merge takes nothing, or what git mergetool has: BASE OURS THEIRS FILE")
+		}
+		return func() error { return merge(rest[1], rest[2], rest[3]) }, nil
 	case "tutorial":
 		if len(rest) == 0 || len(rest) == 1 && rest[0] == "restart" {
 			return func() error { return learn(len(rest) > 0) }, nil
@@ -106,6 +117,36 @@ func compare(args []string) error {
 	}
 	d.Alone = true
 	return ui.RunWith(func(ed *editor.Editor) error { return ed.ShowDiff(d) })
+}
+
+// conflicts lists what there is to merge.
+func conflicts() error {
+	git.Started()
+	ctx := context.Background()
+	repo, _, err := git.Find(ctx, ".")
+	if err != nil {
+		return err
+	}
+	if left, err := repo.Conflicted(ctx); err != nil || !left {
+		if err == nil {
+			fmt.Println("no file has conflicts")
+		}
+		return err
+	}
+	return ui.RunWith(func(ed *editor.Editor) error { ed.ShowConflicts(); return nil })
+}
+
+// merge has a file merged for git mergetool, which goes by the error.
+func merge(ours, theirs, file string) error {
+	git.Started()
+	m, err := editor.FindMerge(ours, theirs, file)
+	if err != nil {
+		return err
+	}
+	if err := ui.RunWith(func(ed *editor.Editor) error { return ed.ShowMerge(m) }); err != nil {
+		return err
+	}
+	return m.Solved()
 }
 
 // learn opens the tutorial, in its own directory for the lists of files to be about that.

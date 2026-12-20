@@ -88,6 +88,11 @@ func RunWith(open func(*editor.Editor) error) (err error) {
 			store.Sync() // before anything that a dead terminal could hold up
 		}
 	}()
+	// The terminal tells its size once it is asked for events, which is late for what
+	// depends on how much room there is.
+	if w, h, err := term.Size(os.Stdout); err == nil && h > 1 {
+		ed.Resize(w, h-1)
+	}
 	if err := open(ed); err != nil {
 		return err
 	}

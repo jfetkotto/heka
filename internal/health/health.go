@@ -284,11 +284,39 @@ func (r *report) tools() {
 		r.say(lack, "git", "not found, so there are no changes, blame, history or :git")
 	} else {
 		r.say(good, "git", strings.TrimPrefix(v, "git version "))
+		r.gitTools()
 	}
 	if v, err := said("rg", "--version"); err != nil {
 		r.say(lack, "ripgrep", "not found: searching a project works without it, but is slower")
 	} else {
 		r.say(good, "ripgrep", strings.TrimPrefix(v, "ripgrep "))
+	}
+}
+
+// gitTools says whether git starts heka to compare files and to solve conflicts, and what
+// its config needs for that. It is the user's, so heka does not write to it.
+func (r *report) gitTools() {
+	for _, x := range []struct {
+		name, does string
+		lines      []string
+	}{
+		{"diff", "git difftool", []string{`[diff]`, `    tool = heka`, `[difftool "heka"]`, `    cmd = heka diff \"$LOCAL\" \"$REMOTE\"`}},
+		{"merge", "git mergetool", []string{`[merge]`, `    tool = heka`, `[mergetool "heka"]`, `    cmd = heka merge \"$BASE\" \"$LOCAL\" \"$REMOTE\" \"$MERGED\"`, `    trustExitCode = true`}},
+	} {
+		get := func(key string) string {
+			s, _ := said("git", "config", "--get", key) // an error is that it is not set
+			return s
+		}
+		tool := get(x.name + ".tool")
+		if tool != "" && strings.Contains(get(x.name+"tool."+tool+".cmd"), "heka "+x.name) {
+			r.say(good, x.name+"tool", x.does+" starts heka")
+			continue
+		}
+		what := x.does + " does not start heka"
+		if tool != "" && tool != "heka" {
+			what = x.does + " starts " + tool
+		}
+		r.say(plain, x.name+"tool", what+". For heka, git config --global --edit and add:", x.lines...)
 	}
 }
 

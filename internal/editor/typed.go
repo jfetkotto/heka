@@ -432,6 +432,10 @@ func (e *Editor) leave(force bool) error {
 		if err := e.leaveCommit(); err != nil {
 			return err
 		}
+		if d := e.toSolve; d != nil && len(d.Conflicts()) > 0 {
+			// git puts back the file as it was if it is not solved.
+			return fmt.Errorf("%s left: :q! leaves all of the file for later", countedConflicts(len(d.Conflicts())))
+		}
 		var names []string
 		for _, d := range e.docs {
 			if d.Modified() {
