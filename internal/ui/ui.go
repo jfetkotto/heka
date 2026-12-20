@@ -24,7 +24,12 @@ const (
 )
 
 // Run edits the files until the user quits.
-func Run(paths []string) (err error) {
+func Run(paths []string) error {
+	return RunWith(func(ed *editor.Editor) error { return openAll(ed, paths) })
+}
+
+// RunWith edits what a function opens, until the user quits.
+func RunWith(open func(*editor.Editor) error) (err error) {
 	dir, cfgErr := config.Dir()
 	cfg, langs := config.Default(), config.DefaultLanguages()
 	if cfgErr == nil {
@@ -83,7 +88,7 @@ func Run(paths []string) (err error) {
 			store.Sync() // before anything that a dead terminal could hold up
 		}
 	}()
-	if err := openAll(ed, paths); err != nil {
+	if err := open(ed); err != nil {
 		return err
 	}
 	if cfgErr != nil {

@@ -97,6 +97,7 @@ type Editor struct {
 	terminalRun  *TerminalRun
 	noMerges     bool                   // whether histories leave out merges that change nothing themselves
 	gitRuns      []*gitRun              // the first is what git is busy with
+	diffed       []string               // what :diff listed last, to list it again
 	branches     map[string]git.Summary // of repositories, by their root
 	blamed       *blaming               // or nil
 	gitLast      chan struct{}          // closed when git has done what it was last given, or nil

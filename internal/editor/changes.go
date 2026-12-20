@@ -1,7 +1,6 @@
 package editor
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -138,14 +137,7 @@ func changesIn(ctx context.Context, dir string, open map[string]text.Rope) ([]*g
 	if err != nil {
 		return nil, err
 	}
-	// git knows the repository by its real path. If the user came by a link, files are to
-	// open as that has them, or they would be open twice.
-	root := repo.Root
-	if dir, err := filepath.Abs(dir); err == nil {
-		if r, ok := strings.CutSuffix(dir+string(filepath.Separator), string(filepath.Separator)+filepath.FromSlash(prefix)); ok {
-			root = cmp.Or(r, root)
-		}
-	}
+	root := repo.RootFrom(dir, prefix)
 	files, err := repo.Status(ctx)
 	if err != nil {
 		return nil, err

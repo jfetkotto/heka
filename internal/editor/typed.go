@@ -110,6 +110,7 @@ func init() {
 		}},
 		{[]string{"move", "mv"}, "Rename or move file", true, (*Editor).moveFile},
 		{[]string{"delete"}, "Delete file from disk", true, (*Editor).deleteFile},
+		{[]string{"diff"}, "Compare two files or versions (nothing: the last ones)", false, func(e *Editor, arg string, _ bool) error { return e.typedDiff(arg) }},
 		{[]string{"git"}, "Run git command (no command: show changes, !: in the terminal)", true, func(e *Editor, arg string, force bool) error { return e.typedGit(arg, force) }},
 		{[]string{"git-stop"}, "Stop running git command", false, func(e *Editor, _ string, _ bool) error { return e.stopGit() }},
 		{[]string{"registers", "reg"}, "Show registers", false, func(e *Editor, _ string, _ bool) error { e.pickRegister(); return nil }},
@@ -249,6 +250,10 @@ func (e *Editor) completeTyped(line string, paths func(string) (int, []string), 
 	if alias := e.options.GitAliases[name]; name == "git" || alias != "" && !isTyped(name) {
 		before, _ := splitArgs(alias)
 		from, items = e.completeGit(words, before, arg)
+		return len(line) - len(arg) + from, items
+	}
+	if name == "diff" { // which takes the same as that of git
+		from, items = e.completeGit(words, []string{"diff"}, arg)
 		return len(line) - len(arg) + from, items
 	}
 	if takesTheme(name) && e.options.Themes != nil {
@@ -411,6 +416,9 @@ func (e *Editor) closeOrLeave(_ string, force bool) error {
 	if e.view.doc.output {
 		e.closeSaid()
 		return nil
+	}
+	if c := e.view.compared; c != nil && c.alone {
+		return e.leave(force)
 	}
 	if len(e.views) > 1 { // or this ends a comparison
 		return e.closeView() // the document stays, so there is nothing to lose
