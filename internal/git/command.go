@@ -18,8 +18,8 @@ import (
 // maxSaid is how much of what a command says is kept.
 const maxSaid = 4 << 20
 
-// wantsEditor is what git says if it would have opened an editor.
-const wantsEditor = "git wants an editor for this"
+// WantsEditor is what a command says if it would have opened an editor.
+const WantsEditor = "git wants an editor for this"
 
 // alone has a command run with no terminal: what it would ask or draw there would be in
 // the middle of the editor. It also has all that the command starts end with it.
@@ -36,7 +36,7 @@ func alone(cmd *exec.Cmd) {
 func Command(ctx context.Context, dir string, columns int, args ...string) (said string, err error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir, "-c", "color.ui=false"}, args...)...)
 	alone(cmd)
-	refuse := "echo '" + wantsEditor + "' >&2; false"
+	refuse := "echo '" + WantsEditor + "' >&2; false"
 	cmd.Env = append(cmd.Env, "GIT_PAGER=cat", "PAGER=cat", "TERM=dumb", "GIT_EDITOR="+refuse, "GIT_SEQUENCE_EDITOR="+refuse, fmt.Sprintf("COLUMNS=%d", columns))
 	out := &limited{max: maxSaid}
 	cmd.Stdout, cmd.Stderr = out, out
@@ -48,6 +48,14 @@ func Command(ctx context.Context, dir string, columns int, args ...string) (said
 		err = errors.New("stopped")
 	}
 	return plain(out), err
+}
+
+// InTerminal returns the command to run git as the user typed it, for something that gives
+// it the terminal.
+func InTerminal(dir string, args ...string) *exec.Cmd {
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	return cmd
 }
 
 // limited keeps the first part of what is written to it.
@@ -88,7 +96,7 @@ func plain(l *limited) string {
 // WantsTerminal reports whether a command failed as it had no terminal to ask in.
 func WantsTerminal(said string) bool {
 	return slices.ContainsFunc([]string{
-		wantsEditor, "terminal prompts disabled", "could not read Username", "could not read Password",
+		WantsEditor, "terminal prompts disabled", "could not read Username", "could not read Password",
 		"Host key verification failed", "Permission denied (publickey", "gpg failed to sign", "needs a terminal", "not a tty",
 	}, func(s string) bool { return strings.Contains(said, s) })
 }

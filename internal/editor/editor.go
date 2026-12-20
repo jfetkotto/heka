@@ -93,6 +93,7 @@ type Editor struct {
 	messages     chan Message
 	gitWatcher   *gitWatcher // or nil
 	committing   bool
+	terminalRun  *TerminalRun
 	gitRuns      []*gitRun              // the first is what git is busy with
 	branches     map[string]git.Summary // of repositories, by their root
 	blamed       *blaming               // or nil
