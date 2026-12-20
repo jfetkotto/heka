@@ -139,7 +139,14 @@ func age(d time.Duration) string {
 	case d < day:
 		return fmt.Sprintf("%dh ago", int(d/time.Hour))
 	}
-	return fmt.Sprintf("%dd ago", int(d/day))
+	switch days := int(d / day); {
+	case days < 60:
+		return fmt.Sprintf("%dd ago", days)
+	case days < 2*365:
+		return fmt.Sprintf("%d months ago", days/30)
+	default:
+		return fmt.Sprintf("%d years ago", days/365)
+	}
 }
 
 // graph draws the branches of a tree beside its items, one row for each. The
