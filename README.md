@@ -18,7 +18,7 @@ some added.
 
 # Licence
 
-heka's own code is under the BSD 3-Clause licence, in [LICENSE](LICENSE). Some of
+heka's own code is under the BSD 3-Clause licence, in [LICENSE](LICENSE).[^1] Some of
 what comes with it is the work of others, and stays under their licences:
 
 + Most themes are from Helix, under the Mozilla Public License 2.0. The
@@ -28,3 +28,5 @@ what comes with it is the work of others, and stays under their licences:
   [queries README](internal/syntax/queries/README.md).
 + The grammars, and their scanners that were ported to Go, are under the licences in
   [GRAMMARS.txt](internal/syntax/licenses/GRAMMARS.txt), mostly MIT.
+
+[^1]: Some early code that followed Helix closely was rewritten before the first release.
