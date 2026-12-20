@@ -410,8 +410,13 @@ func (e *Editor) BranchState(d *Document) (s git.Summary, ok bool) {
 }
 
 // Focus is to be called when the user comes back to the terminal. What was done
-// elsewhere meanwhile can have changed what git has.
-func (e *Editor) Focus() { e.outdateGit("") }
+// elsewhere meanwhile can have changed the files, and what git has.
+func (e *Editor) Focus() {
+	e.outdateGit("")
+	if e.fileWatcher != nil {
+		e.fileWatcher.ask()
+	}
+}
 
 // gitWatcher looks for changes that something else makes to repositories.
 type gitWatcher struct {

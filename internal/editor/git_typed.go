@@ -338,10 +338,38 @@ func (e *Editor) reloadChanged() (kept []string) {
 // replaceText has a document take the text of one that was just read.
 func (e *Editor) replaceText(d, fresh *Document) {
 	if c, err := edit.NewChangeSet(d.text.Len(), lineChanges(d.text, fresh.text)...); err == nil && !c.Empty() {
+		// A cursor in lines that are replaced would end up after them, so it goes to the
+		// same place in what they became.
+		old, at := d.text, map[*View]int{}
+		for _, v := range e.views {
+			if v.doc != d {
+				continue
+			}
+			from := v.sel.Primary().Cursor(old)
+			for change := range c.Changes() {
+				if from >= change.From && from < change.To {
+					at[v] = placeIn(old, fresh.text, from, change.From, c.MapPos(change.From, edit.Before), len(change.Text))
+				}
+			}
+		}
 		e.changeWhole(d, c)
+		for v, to := range at {
+			e.setSelection(v, edit.Select(0, edit.Point(to)))
+		}
 	}
 	d.disk, d.eol, d.indent = fresh.disk, fresh.eol, fresh.indent
 	d.history.MarkSaved()
+}
+
+// placeIn returns what is as many lines below the start of a change, and as far along the
+// line, as a place was before. The change has n bytes now.
+func placeIn(old, now text.Rope, place, start, startNow, n int) int {
+	last := now.Line(startNow)
+	if n > 0 {
+		last = now.Line(startNow + n - 1)
+	}
+	line := min(now.Line(startNow)+old.Line(place)-old.Line(start), last)
+	return atColumn(now, line, Column(old, place))
 }
 
 // lineChanges returns the changes from one text to another by whole lines, so that what

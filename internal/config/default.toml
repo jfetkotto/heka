@@ -21,6 +21,11 @@ auto-pairs = true
 # text in Markdown, which are a line break there.
 trim-whitespace = true
 
+# Read a file again when something else has changed it, which u undoes. One with
+# changes that are not written stays as it is, and heka says so. If false, :reload
+# does it.
+auto-reload = true
+
 # Show what can follow the keys typed so far of a command, such as space or g.
 key-hints = true
 
