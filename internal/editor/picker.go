@@ -99,9 +99,8 @@ func (p *Picker) Counts() (fit, all int, loading bool) {
 	return len(p.matches), len(p.items), p.loading
 }
 
-// Place returns which of the items that fit is chosen and which is the first in
-// sight, counting from 0.
-func (p *Picker) Place() (chosen, top int) { return p.chosen, p.top }
+// Chosen returns which of the items that fit is chosen, counting from 0.
+func (p *Picker) Chosen() int { return p.chosen }
 
 // Note returns what went wrong, or "".
 func (p *Picker) Note() string { return p.note }
