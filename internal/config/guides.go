@@ -113,6 +113,36 @@ type Git struct {
 	// commit, and BranchChanges whether it has how many lines have changed.
 	BranchColours bool `toml:"branch-colours"`
 	BranchChanges bool `toml:"branch-changes"`
+	// Aliases are what short names stand for, without the git before it.
+	Aliases map[string]string `toml:"aliases"`
+}
+
+// defaultAliases are those that many people have in their shell, from oh-my-zsh.
+func defaultAliases() map[string]string {
+	return map[string]string{
+		"gst":  "status",
+		"gss":  "status -s",
+		"ga":   "add",
+		"gaa":  "add --all",
+		"gc":   "commit",
+		"gd":   "diff",
+		"gds":  "diff --staged",
+		"gf":   "fetch",
+		"gl":   "pull",
+		"gp":   "push",
+		"gpf":  "push --force-with-lease",
+		"gb":   "branch",
+		"gba":  "branch --all",
+		"gco":  "checkout",
+		"gsw":  "switch",
+		"gswc": "switch --create",
+		"gm":   "merge",
+		"grb":  "rebase",
+		"gsta": "stash push",
+		"gstp": "stash pop",
+		"gstl": "stash list",
+		"glog": "log --oneline --decorate --graph",
+	}
 }
 
 // Picker is how the lists to choose from look.

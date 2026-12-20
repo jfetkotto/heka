@@ -43,10 +43,23 @@ func TestSetupHasEverySetting(t *testing.T) {
 			if !ok {
 				t.Errorf("%s%s is not in the file", path, name)
 			}
+			if v.Field(i).Type.Kind() == reflect.Map {
+				continue // the names in it are the user's
+			}
 			if table, ok := value.(map[string]any); ok {
 				look(path+name+".", v.Field(i).Type, table)
 			}
 		}
 	}
 	look("", reflect.TypeFor[Config](), has)
+
+	git, _ := find(has, "editor.git.aliases")
+	for name, command := range defaultAliases() {
+		if git[name] != command {
+			t.Errorf("the alias %s is %v in the file, and %s without", name, git[name], command)
+		}
+	}
+	if len(git) != len(defaultAliases()) {
+		t.Errorf("there are %d aliases in the file, and %d without", len(git), len(defaultAliases()))
+	}
 }

@@ -268,3 +268,9 @@ func TestDrawBranch(t *testing.T) {
 		t.Errorf("without colours it is %v", st)
 	}
 }
+
+func TestDefaultAliases(t *testing.T) {
+	if err := editor.CheckAliases(config.Default().Editor.Git.Aliases); err != nil {
+		t.Error(err)
+	}
+}
