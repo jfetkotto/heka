@@ -52,6 +52,7 @@ var components = map[config.Component]func(*editor.Editor, *editor.View) string{
 		}
 		return fit(ed.Progress(), 40)
 	},
+	"branch":      func(_ *editor.Editor, v *editor.View) string { return v.Doc().Branch() },
 	"language":    func(_ *editor.Editor, v *editor.View) string { return v.Doc().Language() },
 	"line-ending": func(_ *editor.Editor, v *editor.View) string { return v.Doc().LineEnding() },
 	"indent":      func(_ *editor.Editor, v *editor.View) string { return v.Doc().Indentation() },
@@ -122,6 +123,9 @@ func (l *look) pieces(ed *editor.Editor, v *editor.View, sections []section, inn
 			s, counts := components[c](ed, v), []piece(nil)
 			if c == "diagnostics" {
 				counts = l.counts(v.Doc(), style)
+			}
+			if c == "branch" && s != "" && l.git.BranchSymbol != "" {
+				s = l.git.BranchSymbol + " " + s
 			}
 			if s == "" && counts == nil {
 				continue

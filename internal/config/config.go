@@ -52,6 +52,7 @@ type Editor struct {
 	ColourPreviews ColourPreviews `toml:"colour-previews"`
 	Picker         Picker         `toml:"picker"`
 	Folding        Folding        `toml:"folding"`
+	Git            Git            `toml:"git"`
 }
 
 // CursorShape has the shape of the cursor in each mode.
@@ -110,6 +111,7 @@ func Default() Config {
 
 			ColourPreviews: ColourPreviews{Show: true, Symbol: "■"},
 			Folding:        Folding{Markers: true, Marker: []string{"{{{", "}}}"}, Syntax: true, StartClosed: CloseMarkers, Remember: true, Symbol: "⋯"},
+			Git:            Git{Gutter: true, Added: "▎", Changed: "▎", Deleted: "▁"},
 		},
 	}
 }

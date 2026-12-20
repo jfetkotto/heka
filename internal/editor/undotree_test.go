@@ -161,7 +161,7 @@ func TestDiff(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := showDiff(diff(old, cs)); got != c.want {
+		if got := showDiff(diffLines(old, cs)); got != c.want {
 			t.Errorf("%v gives\n%swant\n%s", c.changes, got, c.want)
 		}
 	}
@@ -192,7 +192,7 @@ func TestDiffIsComplete(t *testing.T) {
 		lines := strings.SplitAfter(old.String(), "\n")
 		var got strings.Builder
 		next := 0
-		d := diff(old, cs)
+		d := diffLines(old, cs)
 		for i, l := range d {
 			switch l.Kind {
 			case DiffAdded:
@@ -236,7 +236,7 @@ func BenchmarkUndoPicker(b *testing.B) {
 	b.ResetTimer()
 	for b.Loop() {
 		if t, ok := h.To(0); ok {
-			diff(doc, t.Changes)
+			diffLines(doc, t.Changes)
 		}
 	}
 }

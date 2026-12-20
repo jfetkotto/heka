@@ -125,6 +125,17 @@ start-closed = "markers"
 remember = true
 symbol = "⋯"
 
+# Changes since the last commit show between the line numbers and the text, those that
+# are staged dimmer than the rest. deleted is at the line before what is gone.
+# branch-symbol goes before the name of the branch in the status line, such as one of
+# a Nerd Font, or is empty.
+[editor.git]
+gutter = true
+added = "▎"
+changed = "▎"
+deleted = "▁"
+branch-symbol = ""
+
 # Where lists to choose from, such as that of files, show what is chosen: right of
 # the list, or below it.
 [editor.picker]
@@ -147,11 +158,11 @@ component-separators = "bar"
 
 # What the status line shows. Sections a, b and c are on the left, x, y and z on
 # the right, and a and z have the colour of the mode. There are:
-# diagnostics, file, indent, keys, language, line-ending, lines, mode, percent,
+# branch, diagnostics, file, indent, keys, language, line-ending, lines, mode, percent,
 # position, progress (of language servers), recording and selections.
 [editor.statusline]
 a = ["mode"]
-b = []
+b = ["branch"]
 c = ["file"]
 x = ["keys", "recording", "selections", "progress", "diagnostics", "language"]
 y = ["position"]

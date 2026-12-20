@@ -211,6 +211,10 @@ func handle(t *term.Terminal, ed *editor.Editor, l *look, ev term.Event) {
 			}
 		}
 		ed.HandleMouse(ev)
+	case term.FocusEvent:
+		if ev {
+			ed.Focus()
+		}
 	case term.PasteEvent:
 		ed.HandlePaste(string(ev))
 	}

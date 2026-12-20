@@ -56,8 +56,10 @@ type look struct {
 	revealed                  term.Color // behind the line that a preview is to show
 	mark                      term.Style // in the gutter
 	added, removed            term.Style // in a difference
-	label                     term.Style // of words to go to
-	logos                     []logo     // made when they are first shown
+	git                       config.Git
+	changes                   [editor.GitDeleted + 1][2]term.Style // by kind, and whether it is staged
+	label                     term.Style                           // of words to go to
+	logos                     []logo                               // made when they are first shown
 	shapes                    map[editor.Mode]term.CursorShape
 }
 
@@ -211,6 +213,31 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 		l.removed = s
 	}
 	l.added, l.removed = l.added.Over(l.text), l.removed.Over(l.text)
+	l.git = cfg.Git
+	for kind, c := range map[editor.GitKind]struct {
+		scopes []string
+		own    uint8
+	}{
+		editor.GitAdded:   {[]string{"diff.plus.gutter", "diff.plus"}, 2},
+		editor.GitChanged: {[]string{"diff.delta.gutter", "diff.delta"}, 3},
+		editor.GitDeleted: {[]string{"diff.minus.gutter", "diff.minus"}, 1},
+	} {
+		// Only the colour: some have a background, which is for whole lines.
+		fg := term.Palette(c.own)
+		for _, scope := range slices.Backward(c.scopes) {
+			if s, ok := t.Find(scope); ok && s.Fg != 0 {
+				fg = s.Fg
+			}
+		}
+		plain := term.Style{Fg: fg}.Over(l.text)
+		dim := plain
+		if c, ok := mix(fg, l.text.Bg, 55); ok {
+			dim.Fg = c
+		} else {
+			dim.Attrs |= term.Dim
+		}
+		l.changes[kind] = [2]term.Style{plain, dim}
+	}
 	return l
 }
 
@@ -426,6 +453,13 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 				away = row - v.RowOf(current)
 			}
 			drawNumber(s, l, v.X+v.Gutter, v.Y+row, line, away)
+			if c, ok := v.Doc().GitChange(line, line+v.Hidden(line)); ok && l.git.Gutter && !v.Preview {
+				style := l.changes[c.Kind][0]
+				if c.Staged {
+					style = l.changes[c.Kind][1]
+				}
+				s.Set(v.X+v.Gutter-1, v.Y+row, map[editor.GitKind]string{editor.GitAdded: l.git.Added, editor.GitChanged: l.git.Changed, editor.GitDeleted: l.git.Deleted}[c.Kind], style)
+			}
 			if name, ok := marks[line]; ok {
 				// It shows what was found as well, by its colour.
 				style := l.mark

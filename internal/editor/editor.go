@@ -90,6 +90,7 @@ type Editor struct {
 	fill         *fill  // the snippet being filled in, or nil
 	home         string // the project that a file is opened from, or ""
 	messages     chan Message
+	gitWatcher   *gitWatcher // or nil
 
 	now     func() time.Time
 	quit    bool
@@ -120,6 +121,8 @@ type Options struct {
 	// PreviewBelow has the preview of a picker below its list, and not beside it.
 	PreviewBelow bool
 	Folding      FoldingOptions
+	// Git compares the documents with what git has of them.
+	Git bool
 	// Tabs is when the open documents show above the views.
 	Tabs ShowTabs
 	// Languages are the settings for each, by name.
@@ -502,6 +505,7 @@ func (e *Editor) settle() {
 	e.settlePicker()
 	e.placeBoxes()
 	e.keepUp()
+	e.keepGit()
 	e.findUses()
 	e.findLinked()
 }

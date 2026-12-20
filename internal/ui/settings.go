@@ -38,6 +38,7 @@ func (s settings) options(c config.Editor, l config.Languages, snippets []snippe
 			Remember:    c.Folding.Remember,
 			StartClosed: editor.StartClosed(c.Folding.StartClosed),
 		},
+		Git:            true,
 		PreviewBelow:   c.Picker.Preview == config.PreviewBelow,
 		ColourPreviews: c.ColourPreviews.Show,
 
