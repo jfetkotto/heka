@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jfetkotto/heka/internal/charset"
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/state"
 	"github.com/jfetkotto/heka/internal/syntax"
@@ -21,20 +22,23 @@ import (
 type Document struct {
 	seen int // when it was last in view, in the count that Editor has
 
-	id        int    // tells it apart from others without a file
-	path      string // absolute, or "" for one that has no file yet
-	text      text.Rope
-	history   edit.History
-	version   int    // goes up with each change
-	eol       string // "\n" or "\r\n"
-	indent    string // one level of it
-	indented  bool   // whether the text itself shows what indent is
-	disk      diskState
-	syntax    structure
-	folded    folded
-	git       gitState
-	conflicts conflicts
-	commit    *commitDraft // if it is the message of one, or nil
+	id      int    // tells it apart from others without a file
+	path    string // absolute, or "" for one that has no file yet
+	text    text.Rope
+	history edit.History
+	version int    // goes up with each change
+	eol     string // "\n" or "\r\n"
+	mixed   bool   // whether there were both in the file
+	// encoding is what the file is to be written in, and encoded what it was read in.
+	encoding, encoded charset.Encoding
+	indent            string // one level of it
+	indented          bool   // whether the text itself shows what indent is
+	disk              diskState
+	syntax            structure
+	folded            folded
+	git               gitState
+	conflicts         conflicts
+	commit            *commitDraft // if it is the message of one, or nil
 
 	output bool // whether it is what git said
 	fixed  bool // whether it is what git has, and not to change
@@ -127,7 +131,8 @@ func (d *Document) read() error {
 	if err != nil {
 		return err
 	}
-	d.text = text.New(string(data))
+	s, in := charset.Decode(string(data))
+	d.text, d.encoding, d.encoded = text.New(s), in, in
 	d.disk = stateOf(info)
 	d.detect()
 	return nil
@@ -147,11 +152,30 @@ func stateOf(info fs.FileInfo) diskState {
 	return diskState{true, info.Size(), info.ModTime()}
 }
 
-// detect finds the line ending and indentation that the text uses.
-func (d *Document) detect() {
-	if end := d.text.LineEnd(0); end < d.text.Len() && d.text.Byte(end) == '\r' {
+// detectLineEnding finds the line ending that most lines have. A text of one line keeps what
+// there was.
+func (d *Document) detectLineEnding() {
+	const look = 1000
+	lf, crlf := 0, 0
+	for line := range min(d.text.Lines()-1, look) {
+		if d.text.Byte(d.text.LineEnd(line)) == '\r' {
+			crlf++
+		} else {
+			lf++
+		}
+	}
+	d.mixed = lf > 0 && crlf > 0
+	if lf+crlf > 0 {
+		d.eol = "\n"
+	}
+	if crlf > lf {
 		d.eol = "\r\n"
 	}
+}
+
+// detect finds the line ending and indentation that the text uses.
+func (d *Document) detect() {
+	d.detectLineEnding()
 	const look = 1000
 	tabs, spaces := 0, map[int]int{}
 	last := 0
@@ -204,8 +228,14 @@ func (d *Document) Name() string {
 // Path returns the absolute path, or "".
 func (d *Document) Path() string { return d.path }
 
-// LineEnding returns lf or crlf.
+// Encoding returns the name of what the file is written in.
+func (d *Document) Encoding() string { return d.encoding.String() }
+
+// LineEnding returns lf or crlf, or mixed if the file had both.
 func (d *Document) LineEnding() string {
+	if d.mixed {
+		return "mixed"
+	}
 	if d.eol == "\r\n" {
 		return "crlf"
 	}
@@ -232,7 +262,7 @@ func (d *Document) IndentWidth() int {
 func (d *Document) Text() text.Rope { return d.text }
 
 // Modified reports whether there are changes that are not in the file.
-func (d *Document) Modified() bool { return d.history.Modified() }
+func (d *Document) Modified() bool { return d.history.Modified() || !d.encoding.Same(d.encoded) }
 
 // save writes the text to the document's file. Unless force is set, it does
 // not if something else has changed the file.
@@ -254,9 +284,18 @@ func (d *Document) save(force bool) error {
 	case !force && stateOf(info) != d.disk:
 		return errChanged
 	}
-	if err := writeFile(path, info, d.text); err != nil {
+	t := d.text
+	if !d.encoding.Same(charset.UTF8) { // or a copy is not needed
+		data, err := d.encoding.Encode(t.String())
+		if err != nil {
+			return err
+		}
+		t = text.New(data)
+	}
+	if err := writeFile(path, info, t); err != nil {
 		return err
 	}
+	d.encoded = d.encoding
 	if info, err = os.Stat(path); err != nil {
 		return err
 	}

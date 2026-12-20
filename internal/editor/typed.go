@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jfetkotto/heka/internal/charset"
 	"github.com/jfetkotto/heka/internal/edit"
 )
 
@@ -98,6 +99,8 @@ func init() {
 		{[]string{"config-open"}, "Open config.toml", false, func(e *Editor, _ string, _ bool) error { return e.openConfig("config") }},
 		{[]string{"languages-open"}, "Open languages.toml", false, func(e *Editor, _ string, _ bool) error { return e.openConfig("languages") }},
 		{[]string{"config-reload"}, "Reload config.toml and languages.toml", false, func(e *Editor, _ string, _ bool) error { return e.reloadConfig() }},
+		{[]string{"encoding"}, "Show encoding, or write file in [encoding]", false, (*Editor).setEncoding},
+		{[]string{"line-ending"}, "Show line endings, or change all to [lf or crlf]", false, (*Editor).setLineEnding},
 		{[]string{"toggle-soft-wrap"}, "Toggle soft wrap", false, func(e *Editor, _ string, _ bool) error { e.toggleSoftWrap(); return nil }},
 		{[]string{"toggle-inlay-hints"}, "Toggle inlay hints", false, func(e *Editor, _ string, _ bool) error { e.toggleInlayHints(); return nil }},
 		{[]string{"lsp-log"}, "Show language server log", false, func(e *Editor, _ string, _ bool) error { return e.showLog() }},
@@ -259,6 +262,12 @@ func (e *Editor) completeTyped(line string, paths func(string) (int, []string), 
 	}
 	if takesTheme(name) && e.options.Themes != nil {
 		return len(name) + 1, matching(e.options.Themes.Names(), strings.TrimLeft(arg, " "))
+	}
+	switch name {
+	case "encoding":
+		return len(name) + 1, matching(charset.Names, strings.TrimLeft(arg, " "))
+	case "line-ending":
+		return len(name) + 1, matching([]string{"lf", "crlf"}, strings.TrimLeft(arg, " "))
 	}
 	if takesFile(name) {
 		path := strings.TrimLeft(arg, " ")

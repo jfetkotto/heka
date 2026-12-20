@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -26,7 +27,15 @@ type Blame struct {
 
 // BlameText finds out about a line, counted from 0, of a text that the file has now.
 func (r *Repo) BlameText(ctx context.Context, path string, line int, text string) (*Blame, error) {
-	return r.blame(ctx, line, text, "--contents", "-", "--", path)
+	data, err := encodingOf(filepath.Join(r.Root, filepath.FromSlash(path))).Encode(text)
+	if err != nil {
+		data = text // only the lines with those characters are taken for new then
+	}
+	b, err := r.blame(ctx, line, data, "--contents", "-", "--", path)
+	if b != nil && b.ID == "" {
+		b.Text = text
+	}
+	return b, err
 }
 
 // BlameCommit finds out about a line of the file as of a commit.

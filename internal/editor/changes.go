@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/jfetkotto/heka/internal/charset"
 	"github.com/jfetkotto/heka/internal/diff"
 	"github.com/jfetkotto/heka/internal/git"
 	"github.com/jfetkotto/heka/internal/term"
@@ -199,7 +200,8 @@ func rowsFor(ctx context.Context, f *git.File, t text.Rope, open, detail bool) (
 			there = true
 			if info.Mode().IsRegular() && info.Size() <= maxPreview && detail {
 				data, _ := os.ReadFile(f.Name())
-				t = text.New(string(data))
+				s, _ := charset.Decode(string(data))
+				t = text.New(s)
 			} else {
 				detail = false
 			}
@@ -445,8 +447,10 @@ func (r *gitRow) move(ctx context.Context, whole bool) (string, error) {
 		if r.choose {
 			return "", errors.New("return asks which side to take of " + f.Path)
 		}
-		if data, err := os.ReadFile(f.Name()); err == nil && diff.Marked(string(data)) {
-			return "", errors.New("there still are conflicts in " + f.Path)
+		if data, err := os.ReadFile(f.Name()); err == nil {
+			if s, _ := charset.Decode(string(data)); diff.Marked(s) {
+				return "", errors.New("there still are conflicts in " + f.Path)
+			}
 		}
 	}
 	if r.hunk != nil { // as it is in the editor, which can be another text

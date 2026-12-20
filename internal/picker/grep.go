@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/jfetkotto/heka/internal/charset"
 )
 
 // Hit is a line that a search found.
@@ -188,6 +190,7 @@ func readLine(r *bufio.Reader) (string, error) {
 
 // hit returns a line as a hit, cut down to what can be shown of it.
 func hit(re *regexp.Regexp, path string, n int, line string) Hit {
+	line, _ = charset.Decode(line) // rg has it as it is in the file
 	line = strings.ToValidUTF8(line, "\ufffd")
 	h := Hit{Path: path, Line: n, Text: strings.TrimLeft(line, " \t")}
 	if m := re.FindStringIndex(line); m != nil {
@@ -230,10 +233,11 @@ func (s Search) search(ctx context.Context, re *regexp.Regexp, c *collector) err
 					continue
 				}
 				data, err := os.ReadFile(full)
-				if err != nil || bytes.IndexByte(data[:min(len(data), 8000)], 0) >= 0 {
+				s, _ := charset.Decode(string(data))
+				if err != nil || strings.IndexByte(s[:min(len(s), 8000)], 0) >= 0 {
 					continue
 				}
-				c.add(searchText(re, path, string(data))...)
+				c.add(searchText(re, path, s)...)
 			}
 		})
 	}

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jfetkotto/heka/internal/charset"
 	"github.com/jfetkotto/heka/internal/diff"
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/git"
@@ -87,7 +88,8 @@ func (e *Editor) compareFiles(d *Diff) error {
 			if err != nil {
 				return err
 			}
-			docs = append(docs, fixedDocument(path, path, string(data)))
+			s, _ := charset.Decode(string(data))
+			docs = append(docs, fixedDocument(path, path, s))
 			continue
 		}
 		if err := e.Open(path); err != nil {
@@ -242,7 +244,7 @@ func (e *Editor) listDiff(d *Diff) {
 			if err == nil && v.To.Now() && c.To.Mode != "" {
 				var data []byte
 				data, err = os.ReadFile(v.Name(c))
-				to = string(data)
+				to, _ = charset.Decode(string(data))
 			}
 			found := note(fmt.Sprint(err))
 			if err == nil {

@@ -357,7 +357,8 @@ func (e *Editor) replaceText(d, fresh *Document) {
 			e.setSelection(v, edit.Select(0, edit.Point(to)))
 		}
 	}
-	d.disk, d.eol, d.indent = fresh.disk, fresh.eol, fresh.indent
+	d.disk, d.eol, d.mixed, d.indent = fresh.disk, fresh.eol, fresh.mixed, fresh.indent
+	d.encoding, d.encoded = fresh.encoding, fresh.encoded
 	d.history.MarkSaved()
 }
 

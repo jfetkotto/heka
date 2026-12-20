@@ -13,6 +13,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/jfetkotto/heka/internal/charset"
 )
 
 // ErrNone is returned for a file that is in no repository.
@@ -150,8 +152,15 @@ func (f *File) read(ctx context.Context, was *File) error {
 	return nil
 }
 
-// text returns what is in a blob, as a file with a path would have it on disk.
+// text returns the text in a blob, as that of a file with a path.
 func (r *Repo) text(ctx context.Context, path, id string) (string, error) {
+	data, err := r.data(ctx, path, id)
+	text, _ := charset.Decode(data)
+	return text, err
+}
+
+// data returns what is in a blob, as a file with a path would have it on disk.
+func (r *Repo) data(ctx context.Context, path, id string) (string, error) {
 	return run(ctx, r.Root, "", "cat-file", "--filters", "--path="+path, id)
 }
 
