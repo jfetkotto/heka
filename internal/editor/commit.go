@@ -3,6 +3,7 @@ package editor
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -199,6 +200,9 @@ func (m committed) apply(e *Editor) {
 func (e *Editor) leaveCommit() error {
 	if e.committing {
 		return errCommitting
+	}
+	if len(e.gitRuns) > 0 {
+		return fmt.Errorf("%s is still running: :git-stop stops it", e.gitRuns[0].what)
 	}
 	for _, d := range e.docs {
 		if d.commit != nil {

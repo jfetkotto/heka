@@ -1,0 +1,137 @@
+package git
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"syscall"
+	"time"
+)
+
+// maxSaid is how much of what a command says is kept.
+const maxSaid = 4 << 20
+
+// wantsEditor is what git says if it would have opened an editor.
+const wantsEditor = "git wants an editor for this"
+
+// alone has a command run with no terminal: what it would ask or draw there would be in
+// the middle of the editor. It also has all that the command starts end with it.
+func alone(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
+	cmd.WaitDelay = 3 * time.Second
+	cmd.Env = slices.DeleteFunc(os.Environ(), func(s string) bool { return strings.HasPrefix(s, "GPG_TTY=") })
+	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0")
+}
+
+// Command runs git as the user typed it, and returns all that it says. With an error
+// that is why it failed.
+func Command(ctx context.Context, dir string, columns int, args ...string) (said string, err error) {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir, "-c", "color.ui=false"}, args...)...)
+	alone(cmd)
+	refuse := "echo '" + wantsEditor + "' >&2; false"
+	cmd.Env = append(cmd.Env, "GIT_PAGER=cat", "PAGER=cat", "TERM=dumb", "GIT_EDITOR="+refuse, "GIT_SEQUENCE_EDITOR="+refuse, fmt.Sprintf("COLUMNS=%d", columns))
+	out := &limited{max: maxSaid}
+	cmd.Stdout, cmd.Stderr = out, out
+	err = cmd.Run()
+	if errors.Is(err, exec.ErrNotFound) {
+		return "", errors.New("git is not installed")
+	}
+	if ctx.Err() != nil {
+		err = errors.New("stopped")
+	}
+	return plain(out), err
+}
+
+// limited keeps the first part of what is written to it.
+type limited struct {
+	bytes.Buffer
+	max  int
+	more bool
+}
+
+func (l *limited) Write(p []byte) (int, error) {
+	room := l.max - l.Len()
+	if room < len(p) {
+		l.more = true
+	}
+	l.Buffer.Write(p[:max(min(room, len(p)), 0)])
+	return len(p), nil
+}
+
+var escapes = regexp.MustCompile(`\x1b(\[[0-9;?]*[a-zA-Z]|\][^\x07\x1b]*(\x07|\x1b\\))`)
+
+// plain returns what was said as text: without colours, and of lines that were written
+// over again and again the last state.
+func plain(l *limited) string {
+	var sb strings.Builder
+	for line := range strings.Lines(escapes.ReplaceAllString(strings.ToValidUTF8(l.String(), "\uFFFD"), "")) {
+		line, end := strings.TrimRight(line, "\r\n"), strings.HasSuffix(line, "\n")
+		sb.WriteString(line[strings.LastIndexByte(line, '\r')+1:])
+		if end {
+			sb.WriteByte('\n')
+		}
+	}
+	if l.more {
+		sb.WriteString("\n[there is more]\n")
+	}
+	return sb.String()
+}
+
+// WantsTerminal reports whether a command failed as it had no terminal to ask in.
+func WantsTerminal(said string) bool {
+	return slices.ContainsFunc([]string{
+		wantsEditor, "terminal prompts disabled", "could not read Username", "could not read Password",
+		"Host key verification failed", "Permission denied (publickey", "gpg failed to sign", "needs a terminal", "not a tty",
+	}, func(s string) bool { return strings.Contains(said, s) })
+}
+
+// Where returns the directory to run a command in for something in dir: the working
+// directory if that is in the same repository, as paths are typed from there.
+func Where(ctx context.Context, dir string) string {
+	repo, _, err := Find(ctx, dir)
+	if err != nil {
+		return "." // to make one, for example
+	}
+	if here, _, err := Find(ctx, "."); err == nil && here.Root == repo.Root {
+		return "."
+	}
+	return repo.Root
+}
+
+// Words are what a command can be completed with.
+type Words struct {
+	Dir                             string // that paths are from
+	Commands                        []string
+	Branches, Remote, Tags, Remotes []string // Remote has the branches of the Remotes
+}
+
+// FindWords returns them for something in dir. What there is none of is left out.
+func FindWords(ctx context.Context, dir string) (w Words) {
+	w.Dir = Where(ctx, dir)
+	fields := func(args ...string) []string {
+		out, _ := run(ctx, w.Dir, "", args...)
+		return strings.Fields(out)
+	}
+	w.Commands = fields("--list-cmds=list-mainporcelain,alias,list-complete")
+	slices.Sort(w.Commands)
+	w.Commands = slices.Compact(w.Commands)
+	for _, ref := range fields("for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes", "refs/tags") {
+		if name, ok := strings.CutPrefix(ref, "refs/heads/"); ok {
+			w.Branches = append(w.Branches, name)
+		} else if name, ok := strings.CutPrefix(ref, "refs/tags/"); ok {
+			w.Tags = append(w.Tags, name)
+		} else if name, ok := strings.CutPrefix(ref, "refs/remotes/"); ok && filepath.Base(name) != "HEAD" {
+			w.Remote = append(w.Remote, name)
+		}
+	}
+	w.Remotes = fields("remote")
+	return w
+}

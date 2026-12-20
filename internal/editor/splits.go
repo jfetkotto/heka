@@ -119,6 +119,10 @@ func (e *Editor) closeView() error {
 		e.endCompare(c)
 		return nil
 	}
+	if len(e.views) > 1 && e.view.doc.output {
+		e.closeSaid()
+		return nil
+	}
 	if len(e.views) == 1 {
 		return errors.New("this is the only view")
 	}
