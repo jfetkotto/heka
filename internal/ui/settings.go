@@ -12,6 +12,7 @@ import (
 	"github.com/jfetkotto/heka/internal/config"
 	"github.com/jfetkotto/heka/internal/editor"
 	"github.com/jfetkotto/heka/internal/lsp"
+	"github.com/jfetkotto/heka/internal/picker"
 	"github.com/jfetkotto/heka/internal/snippet"
 	"github.com/jfetkotto/heka/internal/syntax"
 	"github.com/jfetkotto/heka/internal/tutorial"
@@ -22,6 +23,7 @@ type settings struct{ themes *themes }
 
 // options returns what the editor has to know of the settings.
 func (s settings) options(c config.Editor, l config.Languages, snippets []snippet.Entry) editor.Options {
+	exclude, _ := picker.NewExclude(c.Exclude) // the config was checked when it was read
 	return editor.Options{
 		RestorePosition: c.RestorePosition,
 		PersistentUndo:  c.PersistentUndo,
@@ -34,6 +36,7 @@ func (s settings) options(c config.Editor, l config.Languages, snippets []snippe
 		SymbolHighlights:     c.SymbolHighlights,
 		LinkedEditing:        c.LinkedEditing,
 		ProjectMarkers:       c.ProjectMarkers,
+		Exclude:              exclude,
 		Folding: editor.FoldingOptions{
 			Markers:     c.Folding.Markers,
 			Marker:      [2]string(c.Folding.Marker),

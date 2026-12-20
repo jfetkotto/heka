@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/jfetkotto/heka/internal/picker"
 	"github.com/jfetkotto/heka/internal/term"
 )
 
@@ -228,6 +229,9 @@ func (e *Editor) check() error {
 		if clean := filepath.Clean(m); clean == "." || clean == ".." || filepath.IsAbs(m) {
 			return fmt.Errorf("editor.project-markers: %q is not the name of a file or directory", m)
 		}
+	}
+	if _, err := picker.NewExclude(e.Exclude); err != nil {
+		return fmt.Errorf("editor.exclude: %w", err)
 	}
 	if e.Completion.Length < 1 {
 		return fmt.Errorf("editor.completion.length: %d is too little, it takes 1 at least", e.Completion.Length)
