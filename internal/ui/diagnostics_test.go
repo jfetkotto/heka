@@ -66,6 +66,33 @@ func TestDrawDiagnostics(t *testing.T) {
 		t.Errorf("the counts are not in\n%s", s)
 	}
 
+	// The messages are after the lines, but not where there is typing.
+	look := *plainLook
+	row := func(y int) string { return strings.TrimRight(strings.Split(s.String(), "\n")[y], " ") }
+	inline := func(when config.InlineDiagnostics, want ...string) {
+		t.Helper()
+		look.found.Inline = when
+		s = term.NewScreen(60, 10)
+		draw(s, ed, &look)
+		for y, w := range want {
+			if got := row(y); !strings.HasSuffix(got, w) {
+				t.Errorf("line %d is %q, want it to end in %q", y, got, w)
+			}
+		}
+	}
+	inline(config.InlineAlways, "one two  ● bad", "three  ● so so", "four  ● worse")
+	inline(config.InlineCursor, "one two  ● bad", "three", "four")
+	inline(config.InlineNever, "one two", "three", "four")
+	keys(t, ed, "i")
+	inline(config.InlineAlways, "one two", "three  ● so so", "four  ● worse")
+	keys(t, ed, "esc")
+	s = term.NewScreen(22, 10)
+	look.found.Inline = config.InlineAlways
+	draw(s, ed, &look)
+	if got := row(0); !strings.HasSuffix(got, "one two") {
+		t.Errorf("without room there is %q", got)
+	}
+
 	// All of it can be turned off.
 	cfg := config.Default().Editor
 	cfg.Diagnostics = config.Diagnostics{Error: "E", Warning: "W", Info: "I", Hint: "H"}

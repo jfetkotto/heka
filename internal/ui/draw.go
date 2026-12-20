@@ -2,6 +2,7 @@ package ui
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -376,6 +377,7 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 
 	marks := ed.Marks(v.Doc())
 	found := map[int]lsp.Severity{} // by line
+	ends := map[int]int{}           // the column on the screen after each line
 	if l.found.Gutter {
 		for _, f := range worstLast(v.Doc().Diagnostics()) {
 			found[t.Line(f.From)] = f.Severity
@@ -408,7 +410,7 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		for len(ranges) > 0 && ranges[0].To() < start {
 			ranges = ranges[1:]
 		}
-		drawLine(s, l, lineView{t, start, end, v.Left(), v.X + v.Gutter, v.X + v.W, v.Y + row, styles[start-from:], v.Doc().InlayHints(start, t.LineEnd(line))}, ranges, primary, cursor, mode)
+		ends[line] = drawLine(s, l, lineView{t, start, end, v.Left(), v.X + v.Gutter, v.X + v.W, v.Y + row, styles[start-from:], v.Doc().InlayHints(start, t.LineEnd(line))}, ranges, primary, cursor, mode)
 		if l.guides.Show {
 			drawGuides(s, l, v, row, indentOf(t, line))
 		}
@@ -416,7 +418,45 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 	if l.rulers.Show && !v.Preview {
 		drawRulers(s, l, v)
 	}
+	if l.found.Inline != config.InlineNever && !v.Preview {
+		drawInline(s, l, v, ends, t.Line(max(cursorOf(t, v.Selection().Primary(), mode == editor.Insert), 0)), mode == editor.Insert)
+	}
 }
+
+// drawInline shows what was found in a line after its text: the worst of it, and
+// how much more there is.
+func drawInline(s *term.Screen, l *look, v *editor.View, ends map[int]int, current int, insert bool) {
+	t := v.Doc().Text()
+	worst, count := map[int]editor.Diagnostic{}, map[int]int{}
+	for _, f := range v.Doc().Diagnostics() {
+		line := t.Line(f.From)
+		if w, ok := worst[line]; !ok || f.Severity < w.Severity {
+			worst[line] = f
+		}
+		count[line]++
+	}
+	for line, f := range worst {
+		x, ok := ends[line]
+		// While a line is being typed, what is wrong with it is rarely news.
+		if !ok || line == current && insert || line != current && l.found.Inline == config.InlineCursor {
+			continue
+		}
+		x += 2
+		more := ""
+		if n := count[line] - 1; n > 0 {
+			more = fmt.Sprintf(" (+%d)", n)
+		}
+		style := l.severities[f.Severity]
+		room := v.X + v.W - x - text.Width(style.symbol+" "+more)
+		if x < v.X+v.Gutter || room < minInline {
+			continue // the last line of the screen still has it
+		}
+		s.Text(x, v.Y+line-v.Top(), v.X+v.W, style.symbol+" "+fit(f.Text(), room)+more, style.plain)
+	}
+}
+
+// minInline is the least number of columns for a message that says anything.
+const minInline = 8
 
 func drawNumber(s *term.Screen, l *look, x0, y, line, current int) {
 	// Relative, but for the line the cursor is on.
@@ -450,7 +490,8 @@ type lineView struct {
 	hints      []editor.InlayHint
 }
 
-func drawLine(s *term.Screen, look *look, l lineView, ranges []edit.Range, primary edit.Range, cursor int, mode editor.Mode) {
+// drawLine returns the column on the screen that the line ends before.
+func drawLine(s *term.Screen, look *look, l lineView, ranges []edit.Range, primary edit.Range, cursor int, mode editor.Mode) int {
 	insert, shape := mode == editor.Insert, look.shapes[mode]
 	col, shift := 0, 0 // shift is what the hints so far take up
 	for at := l.start; ; {
@@ -473,7 +514,7 @@ func drawLine(s *term.Screen, look *look, l lineView, ranges []edit.Range, prima
 		}
 		x := l.x0 + col + shift - l.left
 		if x >= l.x1 {
-			return
+			return x
 		}
 		style, over := look.text, term.Style{}
 		if at < l.end {
@@ -514,7 +555,7 @@ func drawLine(s *term.Screen, look *look, l lineView, ranges []edit.Range, prima
 			if marked && x >= l.x0 {
 				s.Set(x, l.y, " ", style) // a cursor at the end of the text
 			}
-			return
+			return x
 		}
 		next := l.t.NextGrapheme(at)
 		g := l.t.Text(at, next)
@@ -524,7 +565,7 @@ func drawLine(s *term.Screen, look *look, l lineView, ranges []edit.Range, prima
 			if x >= l.x0 && marked {
 				s.Set(x, l.y, " ", style)
 			}
-			return
+			return x
 		case "\t":
 			for i := max(x, l.x0); i < min(x+width, l.x1); i++ {
 				st := style

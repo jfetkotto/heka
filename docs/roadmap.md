@@ -135,7 +135,7 @@ Done, but for the exit below, which takes some weeks of use to tell.
 ### M5: LSP, reaching daily driver
 
 1. Client lifecycle, root markers (`.sigils.yaml`, `go.mod`), incremental sync, crash restart, log view.
-2. Diagnostics: gutter, underline, statusline counts, picker, `]d`.
+2. Diagnostics: gutter, underline, after the line, statusline counts, picker, `]d`.
 3. Goto definition/declaration/references, hover, document and workspace symbols.
 4. Completion with the snippet engine, signature help. Loads user snippets in the existing `verilog.json` format. Paths too, with environment variables left as typed.
 5. Rename and workspace edits, format on save, code actions (organise imports).

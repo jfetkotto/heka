@@ -99,7 +99,7 @@ func Default() Config {
 			IndentGuides: IndentGuides{Show: true, Symbol: "│"},
 			Rulers:       Rulers{Columns: []int{80}, Symbol: "│"},
 			VisibleTabs:  VisibleTabs{Symbol: "→"},
-			Diagnostics:  Diagnostics{Gutter: true, Underline: true, Message: true, Error: "●", Warning: "●", Info: "●", Hint: "●"},
+			Diagnostics:  Diagnostics{Gutter: true, Underline: true, Message: true, Inline: InlineAlways, Error: "●", Warning: "●", Info: "●", Hint: "●"},
 			Completion:   Completion{Auto: true, Length: 2, Documentation: true, SignatureHelp: true, Snippets: true, Paths: true},
 			InlayHints:   InlayHints{Show: true, Parameters: true, Types: true, Length: 30},
 
