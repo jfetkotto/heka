@@ -63,6 +63,8 @@ func init() {
 		}},
 		{[]string{"format", "fmt"}, "Lay out the text as the language has it", false, func(e *Editor, _ string, _ bool) error { return e.format(e.view.doc, formatLimit) }},
 		{[]string{"organise-imports", "organize-imports"}, "Add the imports that are missing, and remove those not used", false, func(e *Editor, _ string, _ bool) error { return e.organiseImports(e.view.doc, formatLimit) }},
+		{[]string{"sort"}, "Sort the selected lines, or several selections among themselves", false, func(e *Editor, _ string, _ bool) error { return e.sort(false) }},
+		{[]string{"sort-reverse", "rsort"}, "Sort as :sort does, but the last first", false, func(e *Editor, _ string, _ bool) error { return e.sort(true) }},
 		{[]string{"reload", "rl"}, "Read the file again, as a change that can be undone", true, (*Editor).reload},
 		{[]string{"theme"}, "Choose a theme: tab goes through them, and shows each", false, func(e *Editor, arg string, _ bool) error {
 			themes := e.options.Themes
