@@ -14,6 +14,7 @@ import (
 	"github.com/jfetkotto/heka/internal/lsp"
 	"github.com/jfetkotto/heka/internal/snippet"
 	"github.com/jfetkotto/heka/internal/syntax"
+	"github.com/jfetkotto/heka/internal/tutorial"
 )
 
 // settings lets the editor open the config file and read it again.
@@ -53,8 +54,17 @@ func (s settings) options(c config.Editor, l config.Languages, snippets []snippe
 		Completion: editor.CompletionOptions(c.Completion),
 		Snippets:   snippets,
 		Themes:     s.themes,
+		Tutorial:   openTutorial,
 		Settings:   s,
 	}
+}
+
+func openTutorial() (string, error) {
+	dir, err := tutorial.Dir()
+	if err != nil {
+		return "", err
+	}
+	return tutorial.Write(dir, false)
 }
 
 // loadSnippets reads the snippets of the user. Their files have the names that

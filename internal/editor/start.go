@@ -48,6 +48,9 @@ func (e *Editor) ShowStart() {
 	}
 	add("n", "New file", "", func(e *Editor) { e.start = nil })
 	add("t", "Choose a theme", "", func(e *Editor) { e.promptTyped("theme ") })
+	if e.options.Tutorial != nil {
+		add("T", "Tutorial", "", func(e *Editor) { e.fail(e.openTutorial()) })
+	}
 	add("?", "All commands", "", command("command_palette"))
 	add("q", "Quit", "", func(e *Editor) { e.fail(e.leave(false)) })
 	e.start = m

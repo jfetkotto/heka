@@ -112,6 +112,7 @@ func init() {
 		{[]string{"delete"}, "Delete the file, and close it", true, (*Editor).deleteFile},
 		{[]string{"git"}, "Run git, or show the changes if nothing follows. With a ! git has the terminal", true, func(e *Editor, arg string, force bool) error { return e.typedGit(arg, force) }},
 		{[]string{"git-stop"}, "Stop the git command that is running", false, func(e *Editor, _ string, _ bool) error { return e.stopGit() }},
+		{[]string{"tutorial"}, "Learn heka by using it, from where you left off", false, func(e *Editor, _ string, _ bool) error { return e.openTutorial() }},
 		{[]string{"recover"}, "Go to the changes that were not written when heka last ended", false, func(e *Editor, _ string, _ bool) error { return e.recover() }},
 		{[]string{"buffer-next", "bn"}, "Go to the next buffer", false, func(e *Editor, _ string, _ bool) error { e.cycle(1); return nil }},
 		{[]string{"buffer-previous", "bp"}, "Go to the previous buffer", false, func(e *Editor, _ string, _ bool) error { e.cycle(-1); return nil }},
@@ -126,6 +127,17 @@ func init() {
 }
 
 var errNoSettings = errors.New("there are no settings")
+
+func (e *Editor) openTutorial() error {
+	if e.options.Tutorial == nil {
+		return errors.New("there is no tutorial")
+	}
+	path, err := e.options.Tutorial()
+	if err != nil {
+		return err
+	}
+	return e.Open(path)
+}
 
 func (e *Editor) openConfig(part string) error {
 	s := e.options.Settings
