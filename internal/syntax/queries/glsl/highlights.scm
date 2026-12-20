@@ -1,4 +1,4 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 (identifier) @variable
 ((identifier) @constant
   (#match? @constant "^[A-Z][A-Z\\d_]*$"))

@@ -1,27 +1,40 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 (section
   (identifier) @type.builtin)
+
 (attribute
   (identifier) @attribute)
+
 (property
   (path) @variable.other.member)
+
 (constructor
   (identifier) @constructor)
+
 (string) @string
+
 (integer) @constant.numeric.integer
+
 (float) @constant.numeric.float
+
 (true) @constant.builtin.boolean
+
 (false) @constant.builtin.boolean
+
 [
   "["
   "]"
 ] @tag
+
 [
   "("
   ")"
   "{"
   "}"
 ] @punctuation.bracket
+
 "=" @operator
+
 (comment) @comment
+
 (string_name) @string.special.symbol

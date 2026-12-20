@@ -1,9 +1,11 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 ((text) @injection.content
   (#set! injection.language "html")
   (#set! injection.combined))
+
 ((comment) @injection.content
   (#set! injection.language "comment"))
+
 ((function_call_expression
   function: (name) @_function
   arguments: (arguments
@@ -13,6 +15,7 @@
         (string_content) @injection.content))))
   (#match? @_function "^preg_")
   (#set! injection.language "regex"))
+
 ((function_call_expression
   function: (name) @_function
   arguments: (arguments
@@ -22,6 +25,7 @@
         (string_content) @injection.content))))
   (#match? @_function "^mysqli_")
   (#set! injection.language "sql"))
+
 ((member_call_expression
   object: (_)
   name: (name) @_function

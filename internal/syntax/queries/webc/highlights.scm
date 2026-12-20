@@ -1,4 +1,4 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 (tag_name) @tag
 (erroneous_end_tag_name) @error
 (doctype) @constant

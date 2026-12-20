@@ -1,4 +1,4 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 ((source_file
   (string_literal) @injection.content
   .
@@ -13,20 +13,24 @@
     (const_statement)
   ])
   (#set! injection.language "markdown"))
+
 ([
   (line_comment)
   (block_comment)
 ] @injection.content
   (#set! injection.language "comment"))
+
 ([
   (command_literal)
   (prefixed_command_literal)
 ] @injection.content
   (#set! injection.language "bash"))
+
 ((prefixed_string_literal
   prefix: (identifier) @function.macro) @injection.content
   (#eq? @function.macro "r")
   (#set! injection.language "regex"))
+
 ((prefixed_string_literal
   prefix: (identifier) @function.macro) @injection.content
   (#eq? @function.macro "md")

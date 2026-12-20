@@ -1,4 +1,4 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 ; Changed: 3 patterns, for nodes that the grammar heka uses does not have.
 (number) @constant.numeric
 (character) @constant.character

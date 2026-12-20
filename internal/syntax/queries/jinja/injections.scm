@@ -1,4 +1,4 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 ((source_file) @injection.content
   (#set! injection.combined)
   (#set! injection.include-children)

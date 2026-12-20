@@ -1,6 +1,9 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 (comment)+ @comment.around
+
 (comment) @comment.inside
+
+; Capture the declaration that owns each body, including its keyword and name.
 (_
   body: [
     (workspace_block)
@@ -14,6 +17,7 @@
     (deployment_environment_block)
     (style_mode_block)
   ]) @class.around
+
 (_
   body: [
     (person_block)
@@ -45,6 +49,8 @@
     (group_block)
     (enterprise_block)
   ]) @function.around
+
+; These nodes already include their headers, or have no separate declaration.
 [
   (dynamic_parallel_block)
   (properties_block)

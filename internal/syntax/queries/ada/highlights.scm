@@ -1,4 +1,4 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 [
   "abort"
   "abs"
@@ -34,12 +34,15 @@
   "until"
   "when"
 ] @keyword
+
 "null" @constant.builtin
+
 [
   "aliased"
   "constant"
   "renames"
 ] @keyword.storage
+
 [
   "mod"
   "new"
@@ -48,10 +51,12 @@
   "subtype"
   "type"
 ] @type.builtin
+
 [
   "with"
   "use"
 ] @keyword.control.import
+
 [
   "body"
   "function"
@@ -60,6 +65,7 @@
   "package"
   "separate"
 ] @keyword.function
+
 [
   "and"
   "in"
@@ -67,6 +73,7 @@
   "or"
   "xor"
 ] @operator
+
 [
   "while"
   "loop"
@@ -75,7 +82,9 @@
   "reverse"
   "some"
 ] @keyword.control.repeat
+
 "return" @keyword.control.return
+
 [
   "case"
   "if"
@@ -84,76 +93,112 @@
   "elsif"
   "select"
 ] @keyword.control.conditional
+
 [
   "exception"
   "raise"
   "finally"
 ] @keyword.control.exception
+
 (comment) @comment
+
 (string_literal) @string
+
 (character_literal) @string
+
 (numeric_literal) @constant.numeric
+
+; Highlight the name of subprograms
 (procedure_specification
   name: (_) @function)
+
 (function_specification
   name: (_) @function)
+
 (package_declaration
   name: (_) @namespace)
+
 (package_body
   name: (_) @namespace)
+
 (generic_instantiation
   name: (_) @function)
+
 (entry_declaration
   .
   (identifier) @function)
+
+; Some keywords should take different categories depending on the context
 (use_clause
   "use" @keyword.control.import
   "type" @keyword.control.import)
+
 (with_clause
   "private" @keyword.control.import)
+
 (with_clause
   "limited" @keyword.control.import)
+
 (use_clause
   (_) @namespace)
+
 (with_clause
   (_) @namespace)
+
 (loop_statement
   "end" @keyword.control.repeat)
+
 (if_statement
   "end" @keyword.control.conditional)
+
 (loop_parameter_specification
   "in" @keyword.control.repeat)
+
 (iterator_specification
   [
     "in"
     "of"
   ] @keyword.control.repeat)
+
 (range_attribute_designator
   "range" @keyword.control.repeat)
+
 (raise_statement
   "with" @keyword.control.exception)
+
 (gnatprep_declarative_if_statement) @keyword.directive
+
 (gnatprep_if_statement) @keyword.directive
+
 (gnatprep_identifier) @keyword.directive
+
 (subprogram_declaration
   "is" @keyword.function
   "abstract" @keyword.function)
+
 (aspect_specification
   "with" @keyword.function)
+
 (full_type_declaration
   "is" @type.builtin)
+
 (subtype_declaration
   "is" @type.builtin)
+
 (record_definition
   "end" @type.builtin)
+
 (full_type_declaration
   (_
     "access" @type.builtin))
+
 (array_type_definition
   "array" @type.builtin
   "of" @type.builtin)
+
 (access_to_object_definition
   "access" @type.builtin)
+
 (access_to_object_definition
   "access" @type.builtin
   [
@@ -162,34 +207,56 @@
     (general_access_modifier
       "all" @type.builtin)
   ])
+
 (range_constraint
   "range" @type.builtin)
+
 (signed_integer_type_definition
   "range" @type.builtin)
+
 (index_subtype_definition
   "range" @type.builtin)
+
 (record_type_definition
   "abstract" @type.builtin)
+
 (record_type_definition
   "tagged" @type.builtin)
+
 (record_type_definition
   "limited" @type.builtin)
+
 (record_type_definition
   (record_definition
     "null" @type.builtin))
+
 (private_type_declaration
   "is" @type.builtin
   "private" @type.builtin)
+
 (private_type_declaration
   "tagged" @type.builtin)
+
 (private_type_declaration
   "limited" @type.builtin)
+
 (task_type_declaration
   "task" @type.builtin
   "is" @type.builtin)
+
+; Gray the body of expression functions
 (expression_function_declaration
   (function_specification)
   "is"
   (_) @attribute)
+
 (subprogram_declaration
   (aspect_specification) @attribute)
+
+; Highlight full subprogram specifications
+; (subprogram_body
+;     [
+;        (procedure_specification)
+;        (function_specification)
+;     ] @function.builtin.spec
+; )

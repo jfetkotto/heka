@@ -1,6 +1,9 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 ((comment) @injection.content
   (#set! injection.language "comment"))
+
+; ((section) @injection.content
+;  (#set! injection.language "comment"))
 ((section
   (attribute
     (identifier) @_type
@@ -12,6 +15,7 @@
   (#match? @_is_shader "Shader")
   (#eq? @_is_code "code")
   (#set! injection.language "glsl"))
+
 ((section
   (identifier) @_is_resource
   (property
@@ -20,6 +24,7 @@
   (#eq? @_is_resource "resource")
   (#eq? @_is_code "code")
   (#set! injection.language "glsl"))
+
 ((section
   (identifier) @_id
   (property
@@ -28,6 +33,7 @@
   (#eq? @_id "sub_resource")
   (#eq? @_is_expression "expression")
   (#set! injection.language "glsl"))
+
 ((section
   (attribute
     (identifier) @_type

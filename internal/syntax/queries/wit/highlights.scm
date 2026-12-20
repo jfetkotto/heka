@@ -1,47 +1,67 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 (line_comment) @comment.line
+
 (block_comment) @comment.block
+
 (ty
   (ident) @type)
+
 (item_type
   name: (ident) @type)
+
 (item_record
   name: (ident) @type)
+
 (item_variant
   name: (ident) @type)
+
 (item_flags
   name: (ident) @type)
+
 (item_enum
   name: (ident) @type)
+
 (item_union
   name: (ident) @type)
+
 (item_resource
   name: (ident) @type)
+
 (item_use
   from: (ident) @namespace)
+
 (use_item
   name: (ident) @type)
+
 (item_func
   name: (ident) @function)
+
 (method
   name: (ident) @function.method)
+
 (fields
   (named_ty
     name: (ident) @variable.other.member))
+
 (input
   (args
     (named_ty
       name: (ident) @variable.parameter)))
+
 (output
   (args
     (named_ty
       name: (ident) @variable.other.member)))
+
 (flags
   (ident) @constant)
+
 (enum_items
   (ident) @constant)
+
 (variant_item
   tag: (ident) @type.enum.variant)
+
 [
   (unit)
   "u8"
@@ -58,6 +78,7 @@
   "bool"
   "string"
 ] @type.builtin
+
 [
   "list"
   "option"
@@ -66,10 +87,12 @@
   "future"
   "stream"
 ] @function.macro
+
 [
   ","
   ":"
 ] @punctuation.delimiter
+
 [
   "("
   ")"
@@ -78,10 +101,12 @@
   "<"
   ">"
 ] @punctuation.bracket
+
 [
   "="
   "->"
 ] @operator
+
 [
   "record"
   "flags"
@@ -91,8 +116,11 @@
   "type"
   "resource"
 ] @keyword.storage.type
+
 "func" @keyword.function
+
 "static" @keyword.storage.modifier
+
 [
   (star)
   "use"

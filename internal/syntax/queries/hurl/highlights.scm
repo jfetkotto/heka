@@ -1,4 +1,4 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 [
   "[QueryStringParams]"
   "[Query]"
@@ -12,17 +12,26 @@
   "[Options]"
   "[BasicAuth]"
 ] @attribute
+
 (comment) @comment
+
 [
   (key_string)
   (json_key_string)
 ] @variable.other.member
+
 (value_string) @string
+
 (quoted_string) @string
+
 (json_string) @string
+
 (multiline_string_content) @string
+
 (file_value) @string.special.path
+
 (regex) @string.regexp
+
 [
   "\\"
   (regex_escaped_char)
@@ -33,8 +42,11 @@
   (filename_escaped_char)
   (json_string_escaped_char)
 ] @constant.character.escape
+
 (method) @type.builtin
+
 (multiline_string_type) @type
+
 [
   "status"
   "url"
@@ -64,13 +76,24 @@
   "urlDecode"
   "count"
 ] @function.builtin
+
 (filter) @attribute
+
 (version) @string.special
+
 "null" @constant.builtin
+
+; Option keys (location, max-time, retry, cert, user, … and the many added in
+; newer hurl): the grammar generalised per-option nodes into boolean/integer/
+; string/duration options with an `option_key` field - capture that field so
+; every option key is covered uniformly instead of listing each by name.
 (_
   option_key: _ @constant.builtin)
+
 (boolean) @constant.builtin.boolean
+
 (variable_name) @variable
+
 [
   "not"
   "equals"
@@ -100,14 +123,20 @@
   "isIsoDate"
   "isEmpty"
 ] @keyword.operator
+
 (integer) @constant.numeric.integer
+
 (float) @constant.numeric.float
+
 (status) @constant.numeric
+
 (json_number) @constant.numeric.float
+
 [
   ":"
   ","
 ] @punctuation.delimiter
+
 [
   "["
   "]"
@@ -116,6 +145,7 @@
   "{{"
   "}}"
 ] @punctuation.special
+
 [
   "base64,"
   "file,"

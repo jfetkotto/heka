@@ -1,4 +1,5 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
+; The list of languages is taken from here https://git-scm.com/docs/gitattributes#_defining_a_custom_hunk_header
 (pattern_char) @string
 (pattern_char_escaped) @constant.character.escape
 (directory_separator) @string

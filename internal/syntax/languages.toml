@@ -1,0 +1,2746 @@
+# The languages that heka knows, besides those in language.go. After a change run
+# ./import, which makes imported.go from this.
+#
+# grammar is the name of one in sources.toml, or else of one of gotreesitter. id is
+# what language servers call the language, if not by its name, and pattern matches
+# the names it has in other files, such as in the code blocks of Markdown.
+#
+# This began as the list in Mitos (https://github.com/mitos-editor/mitos), a fork
+# of Helix, and is under the Mozilla Public License 2.0, in queries/LICENSE.
+
+# Names of files for the languages in language.go.
+[files]
+bash = ['*.Renviron', '*.ash', '*.bash', '*.bashrc_Apple_Terminal', '*.bats', '*.bazelrc', '*.cshrc', '*.dash', '*.ebuild', '*.eclass', '*.ksh', '*.mksh', '*.sh', '*.tcshrc', '*.zlogin', '*.zlogout', '*.zprofile', '*.zsh', '*.zsh-theme', '*.zshenv', '*.zshrc', '*.zshrc_Apple_Terminal', '.Renviron', '.bash_aliases', '.bash_history', '.bash_login', '.bash_logout', '.bash_profile', '.bashrc', '.bazeliskrc', '.bazelrc', '.crushrc', '.env', '.env.*', '.envrc', '.envrc.*', '.gitlab-ci-local-env', '.hushlogin', '.profile', '.sh_history', '.tmux.conf', '.xinitrc', '.xprofile', '.xserverrc', '.xsession', '.xsessionrc', '.yash_profile', '.yashrc', '.zimrc', '.zlogin', '.zlogout', '.zprofile', '.zshenv', '.zshrc', '/etc/environment', 'APKBUILD', 'PKGBUILD', '_environment', '_environment-*', '_environment.local', '_environment.required', 'bash-completion/completions/*', 'bash_completion', 'bash_completion.d/*', 'bin/activate', 'crushrc', 'direnvrc', 'environment.d/*.conf', 'i3/config', 'sway/config', 'tmux.conf', 'xinitrc', 'xserverrc']
+go = ['*.go']
+json = ['*.arb', '*.avsc', '*.code-snippets', '*.code-workspace', '*.css.map', '*.geojson', '*.gltf', '*.ipynb', '*.js.map', '*.json', '*.jsonc', '*.jsonl', '*.jsonld', '*.ldtk', '*.ldtkl', '*.sublime-build', '*.sublime-color-scheme', '*.sublime-commands', '*.sublime-completions', '*.sublime-keymap', '*.sublime-macro', '*.sublime-menu', '*.sublime-mousemap', '*.sublime-project', '*.sublime-settings', '*.sublime-theme', '*.sublime-workspace', '*.tfstate', '*.tfstate.backup', '*.ts.map', '*.webmanifest', '.bowerrc', '.devcontainer.json', '.eslintrc.json', '.jscrc', '.jslintrc', '.pytest_cache/v/cache/*', '.swift-format', '.vscode/*.json', '.vuerc', '.watchmanconfig', 'Pipfile.lock', 'bun.lock', 'composer.lock', 'deno.lock', 'devbox.lock', 'devcontainer.json', 'devenv.lock', 'flake.lock', 'jsconfig.*.json', 'jsconfig.json', 'manifest.lock', 'tsconfig.*.json', 'tsconfig.json']
+markdown = ['*.Rmd', '*.livemd', '*.markdn', '*.markdown', '*.md', '*.mdown', '*.mdtext', '*.mdtxt', '*.mdwn', '*.mdx', '*.mkd', '*.mkdn', '*.qmd', '*.rmd', '*.workbook', 'PULLREQ_EDITMSG']
+systemverilog = ['*.sv', '*.svh', '*.v', '*.vh']
+tcl = ['*.tcl']
+toml = ['*.toml', '.cargo/config', '.cargo/credentials', '.config/mise.toml', '.config/mise/conf.d/*.toml', '.jj/repo/*.toml', '.mise.*.toml', '.mise.toml', '.mise/config.toml', 'Cargo.lock', 'Cross.toml', 'Forc.lock', 'Pipfile', 'cliff.toml', 'containers.conf', 'containers.conf.d/*.conf', 'containers.conf.modules/*.conf', 'jj/config.toml', 'mise.*.toml', 'mise.local.lock', 'mise.lock', 'mise.toml', 'mise/config.toml', 'mounts.conf', 'pdm.lock', 'poetry.lock', 'policy.conf', 'registries.conf', 'staticcheck.conf', 'storage.conf', 'uv.lock']
+yaml = ['*.bu', '*.nt', '*.sublime-syntax', '*.yaml', '*.yml', '.bundle/config', '.clang-format', '.clang-tidy', '.clangd', '.eslintrc', '.gem/credentials', '.github/workflows/*.yaml', '.github/workflows/*.yml', '.gitlab-ci.yml', '.kube/config', '.kube/kuberc', '.prettierrc', '.puppeteerrc', '.stylelintrc', '.woodpecker.yaml', '.woodpecker/*.yaml', '.woodpecker/*.yml', '.yamlfmt', '.yamllint', 'compose.*.yaml', 'compose.*.yml', 'compose.yaml', 'compose.yml', 'docker-compose.*.yaml', 'docker-compose.*.yml', 'docker-compose.yaml', 'docker-compose.yml', 'pixi.lock', 'playbooks/*.yaml', 'playbooks/*.yml', 'shard.lock', 'yamllint/config', 'yarn.lock']
+
+[[language]]
+name = 'rust'
+grammar = 'rust'
+pattern = 'rs|rust'
+files = ['*.rs']
+shebangs = ['rust-script', 'cargo']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = '"`'
+indent = '    '
+
+[[language]]
+name = 'sway'
+grammar = 'sway'
+pattern = 'sway'
+files = ['*.sw']
+comment = '//'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'awk'
+grammar = 'awk'
+pattern = 'awk'
+files = ['*.awk', '*.gawk', '*.nawk', '*.mawk']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'protobuf'
+grammar = 'proto'
+pattern = 'proto'
+files = ['*.proto']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'textproto'
+grammar = 'textproto'
+files = ['*.txtpb', '*.textpb', '*.textproto']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'eiffel'
+grammar = 'eiffel'
+files = ['*.e']
+comment = '--'
+quotes = "\"'"
+
+[[language]]
+name = 'elixir'
+grammar = 'elixir'
+pattern = '(elixir|ex)'
+files = ['*.ex', '*.exs', 'mix.lock']
+shebangs = ['elixir']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'fennel'
+grammar = 'fennel'
+files = ['*.fnl', '*.fnlm']
+shebangs = ['fennel']
+comment = ';'
+quotes = '"'
+indent = '  '
+
+[[language]]
+name = 'fish'
+grammar = 'fish'
+pattern = 'fish'
+files = ['*.fish']
+shebangs = ['fish']
+comment = '#'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'flatbuffers'
+grammar = 'flatbuffers'
+pattern = '(flatbuffers?|fbs)'
+files = ['*.fbs']
+comment = '//'
+quotes = "\"'"
+indent = ' '
+
+[[language]]
+name = 'mojo'
+grammar = 'mojo'
+pattern = 'mojo'
+files = ['*.mojo', '*.🔥']
+comment = '#'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'janet'
+grammar = 'janet'
+pattern = 'janet'
+files = ['*.cgen', '*.janet', '*.jdn']
+shebangs = ['janet']
+comment = '#'
+quotes = '"`'
+indent = '  '
+
+[[language]]
+name = 'json5'
+grammar = 'json5'
+pattern = 'json5'
+files = ['*.json5', '.babelrc', '.babelrc.json', 'babel.config.json']
+comment = '//'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'c'
+grammar = 'c'
+pattern = 'c'
+files = ['*.c']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'cpp'
+grammar = 'cpp'
+pattern = 'cpp'
+files = ['*.cc', '*.hh', '*.c++', '*.cpp', '*.hpp', '*.h', '*.ipp', '*.tpp', '*.cxx', '*.hxx', '*.ixx', '*.txx', '*.ino', '*.C', '*.H', '*.cu', '*.cuh', '*.cppm', '*.h++', '*.ii', '*.inl', '.hpp.in', '.h.in']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'crystal'
+grammar = 'crystal'
+files = ['*.cr']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'c-sharp'
+grammar = 'c_sharp'
+id = 'csharp'
+pattern = 'c-?sharp'
+files = ['*.cs', '*.csx', '*.cake']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = "\t"
+
+[[language]]
+name = 'c3'
+grammar = 'c3'
+pattern = 'c3'
+files = ['*.c3', '*.c3i', '*.c3t']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = "\t"
+
+[[language]]
+name = 'cel'
+grammar = 'cel'
+pattern = 'cel'
+files = ['*.cel']
+comment = '//'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'spicedb'
+grammar = 'spicedb'
+pattern = 'spicedb'
+files = ['*.zed']
+comment = '//'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'gomod'
+grammar = 'gomod'
+pattern = 'gomod'
+files = ['go.mod']
+comment = '//'
+quotes = "\"'"
+indent = "\t"
+
+[[language]]
+name = 'gotmpl'
+grammar = 'gotmpl'
+pattern = 'gotmpl'
+files = ['*.gotmpl']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = ' '
+
+[[language]]
+name = 'gowork'
+grammar = 'gowork'
+pattern = 'gowork'
+files = ['go.work']
+comment = '//'
+quotes = "\"'"
+indent = "\t"
+
+[[language]]
+name = 'gosum'
+grammar = 'gosum'
+pattern = 'gosum'
+files = ['go.sum', 'go.work.sum']
+quotes = "\"'"
+
+[[language]]
+name = 'go-format-string'
+grammar = 'go-format-string'
+pattern = 'go-format-string'
+quotes = "\"'"
+
+[[language]]
+name = 'javascript'
+grammar = 'javascript'
+pattern = '(js|javascript)'
+files = ['*.js', '*.mjs', '*.cjs', '*.rules', '*.es6', '*.pac', '*.gs', '.node_repl_history', 'jakefile']
+shebangs = ['node']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'jsx'
+grammar = 'javascript'
+id = 'javascriptreact'
+pattern = 'jsx'
+files = ['*.jsx']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'typescript'
+grammar = 'typescript'
+pattern = '(ts|typescript)'
+files = ['*.ts', '*.mts', '*.cts']
+shebangs = ['deno', 'bun', 'ts-node']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'typespec'
+grammar = 'typespec'
+pattern = '(tsp|typespec)'
+files = ['*.tsp']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'tsx'
+grammar = 'tsx'
+id = 'typescriptreact'
+pattern = '(tsx)'
+files = ['*.tsx']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'css'
+grammar = 'css'
+pattern = 'css'
+files = ['*.css']
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'scss'
+grammar = 'scss'
+pattern = 'scss'
+files = ['*.scss']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'less'
+grammar = 'less'
+pattern = 'less'
+files = ['*.less']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'html'
+grammar = 'html'
+pattern = 'html'
+files = ['*.html', '*.htm', '*.shtml', '*.xhtml', '*.xht', '*.jsp', '*.asp', '*.aspx', '*.jshtm', '*.volt', '*.rhtml', '*.cshtml']
+block-comment = ['<!--', '-->']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'htmldjango'
+grammar = 'htmldjango'
+pattern = 'htmldjango'
+quotes = '"'
+
+[[language]]
+name = 'python'
+grammar = 'python'
+pattern = 'py(thon)?'
+files = ['*.py', '*.pyi', '*.py3', '*.pyw', '*.ptl', '*.rpy', '*.cpy', '*.ipy', '*.pyt', '.python_history', '.pythonstartup', '.pythonrc', '*SConstruct', '*SConscript', '*sconstruct']
+shebangs = ['python', 'uv']
+comment = '#'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'nickel'
+grammar = 'nickel'
+pattern = 'nickel'
+files = ['*.ncl']
+comment = '#'
+quotes = '"'
+indent = '  '
+
+[[language]]
+name = 'nix'
+grammar = 'nix'
+pattern = 'nix'
+files = ['*.nix']
+comment = '#'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'ruby'
+grammar = 'ruby'
+pattern = 'ruby'
+files = ['*.rb', '*.rake', '*.irb', '*.gemspec', '*.rabl', '*.jbuilder', '*.jb', '*.podspec', '*.rjs', '*.rbi', '*.rbs', 'rakefile', 'gemfile', 'Rakefile', 'Gemfile', 'Podfile', 'Vagrantfile', 'Brewfile', '*.Brewfile', 'Guardfile', 'Capfile', 'Cheffile', 'Hobofile', 'Appraisals', 'Rantfile', 'Berksfile', 'Berksfile.lock', 'Thorfile', 'Puppetfile', 'Fastfile', 'Appfile', 'Deliverfile', 'Matchfile', 'Scanfile', 'Snapfile', 'Gymfile', '.irbrc', '.simplecov']
+shebangs = ['ruby']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'rshtml'
+grammar = 'rshtml'
+files = ['*.rs.html']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'php'
+grammar = 'php'
+pattern = 'php'
+files = ['*.php', '*.inc', '*.php4', '*.php5', '*.phtml', '*.ctp']
+shebangs = ['php']
+comment = '//'
+block-comment = ['/**', '*/']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'php-only'
+grammar = 'php-only'
+pattern = 'php-only'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'blade'
+grammar = 'blade'
+pattern = 'blade'
+files = ['*.blade.php', '*.blade']
+quotes = "\"'"
+
+[[language]]
+name = 'twig'
+grammar = 'twig'
+pattern = 'twig'
+files = ['*.twig']
+block-comment = ['{#', '#}']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'latex'
+grammar = 'latex'
+pattern = 'tex'
+files = ['*.tex', '*.dtx', '*.ins', '*.sty', '*.cls', '*.Rd', '*.bbx', '*.cbx']
+comment = '%'
+quotes = "\"'"
+indent = "\t"
+
+[[language]]
+name = 'bibtex'
+grammar = 'bibtex'
+pattern = 'bib'
+files = ['*.bib']
+comment = '%'
+quotes = '"'
+indent = "\t"
+
+[[language]]
+name = 'lean'
+grammar = 'lean'
+pattern = 'lean'
+files = ['*.lean']
+comment = '--'
+block-comment = ['/-', '-/']
+quotes = '"'
+indent = '  '
+
+[[language]]
+name = 'julia'
+grammar = 'julia'
+pattern = 'julia'
+files = ['*.jl']
+shebangs = ['julia']
+comment = '#'
+block-comment = ['#=', '=#']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'java'
+grammar = 'java'
+pattern = 'java'
+files = ['*.java', '*.jav', '*.pde']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'smali'
+grammar = 'smali'
+pattern = 'smali'
+files = ['*.smali']
+comment = '#'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'ledger'
+grammar = 'ledger'
+pattern = 'ledger'
+files = ['*.ldg', '*.ledger', '*.journal']
+comment = ';'
+quotes = '"'
+indent = '    '
+
+[[language]]
+name = 'beancount'
+grammar = 'beancount'
+pattern = 'beancount'
+files = ['*.beancount', '*.bean']
+comment = ';'
+quotes = '"'
+indent = '  '
+
+[[language]]
+name = 'ocaml'
+grammar = 'ocaml'
+pattern = 'ocaml'
+files = ['*.ml']
+shebangs = ['ocaml', 'ocamlrun', 'ocamlscript']
+block-comment = ['(*', '*)']
+quotes = '"'
+indent = '  '
+
+[[language]]
+name = 'ocaml-interface'
+grammar = 'ocaml-interface'
+files = ['*.mli']
+comment = '(**)'
+block-comment = ['(*', '*)']
+quotes = '"'
+indent = '  '
+
+[[language]]
+name = 'dune'
+grammar = 'scheme'
+files = ['dune-project', 'dune']
+comment = ';'
+quotes = '"'
+indent = ' '
+
+[[language]]
+name = 'lua'
+grammar = 'lua'
+pattern = 'lua'
+files = ['*.lua', '*.rockspec', '*.nse']
+shebangs = ['lua', 'luajit']
+comment = '--'
+block-comment = ['--[[', '--]]']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'luap'
+grammar = 'luap'
+pattern = 'luap'
+quotes = "\"'"
+
+[[language]]
+name = 'lua-format-string'
+grammar = 'lua-format-string'
+pattern = 'lua-format-string'
+quotes = "\"'"
+
+[[language]]
+name = 'teal'
+grammar = 'teal'
+pattern = 'teal'
+files = ['*.tl']
+comment = '--'
+block-comment = ['--[[', '--]]']
+quotes = "\"'"
+
+[[language]]
+name = 'svelte'
+grammar = 'svelte'
+pattern = 'svelte'
+files = ['*.svelte']
+block-comment = ['<!--', '-->']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'vue'
+grammar = 'vue'
+pattern = 'vue'
+files = ['*.vue']
+block-comment = ['<!--', '-->']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'haskell'
+grammar = 'haskell'
+pattern = 'hs|haskell'
+files = ['*.hs', '*.hs-boot', '*.hsc']
+shebangs = ['runhaskell', 'stack']
+comment = '--'
+block-comment = ['{-', '-}']
+quotes = '"'
+indent = '  '
+
+[[language]]
+name = 'haskell-persistent'
+grammar = 'haskell-persistent'
+files = ['*.persistentmodels']
+comment = '--'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'haskell-literate'
+grammar = 'haskell-literate'
+pattern = 'lhs'
+files = ['*.lhs']
+shebangs = ['runhaskell', 'stack']
+comment = '--'
+block-comment = ['{-', '-}']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'purescript'
+grammar = 'purescript'
+pattern = 'purescript'
+files = ['*.purs']
+comment = '--'
+block-comment = ['{-', '-}']
+quotes = '"'
+indent = '  '
+
+[[language]]
+name = 'zig'
+grammar = 'zig'
+pattern = 'zig'
+files = ['*.zig', '*.zon']
+comment = '//'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'picat'
+grammar = 'picat'
+pattern = '(pi|picat)'
+files = ['*.pi', '*.picat']
+shebangs = ['picat']
+comment = '%'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'prolog'
+grammar = 'prolog'
+files = ['*.pl', '*.prolog']
+shebangs = ['swipl']
+comment = '%'
+block-comment = ['/*', '*/']
+quotes = '"'
+
+[[language]]
+name = 'tsq'
+grammar = 'query'
+pattern = 'tsq'
+files = ['queries/*.scm', 'injections.scm', 'highlights.scm', 'indents.scm', 'textobjects.scm', 'locals.scm', 'tags.scm']
+comment = ';'
+quotes = '"'
+indent = '  '
+
+[[language]]
+name = 'cmake'
+grammar = 'cmake'
+pattern = 'cmake'
+files = ['*.cmake', 'CMakeLists.txt']
+comment = '#'
+block-comment = ['#[[', ']]']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'make'
+grammar = 'make'
+id = 'makefile'
+pattern = '(make|makefile|Makefile|mk)'
+files = ['Makefile', 'makefile', '*.make', '*.mk', '*.mak', 'GNUmakefile', 'OCamlMakefile']
+shebangs = ['make', 'gmake']
+comment = '#'
+quotes = "\"'"
+indent = "\t"
+
+[[language]]
+name = 'glsl'
+grammar = 'glsl'
+pattern = 'glsl'
+files = ['*.glsl', '*.vert', '*.tesc', '*.tese', '*.geom', '*.frag', '*.comp']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'penrose'
+grammar = 'penrose'
+files = ['*.substance', '*.style', '*.domain']
+comment = '--'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'perl'
+grammar = 'perl'
+files = ['*.pl', '*.pm', '*.t', '*.psgi', '*.raku', '*.rakumod', '*.rakutest', '*.rakudoc', '*.nqp', '*.p6', '*.pl6', '*.pm6', 'latexmkrc', '.latexmkrc']
+shebangs = ['perl']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'embedded-perl'
+grammar = 'embedded-perl'
+pattern = 'embedded-perl'
+files = ['*.ep', '*.html.ep']
+comment = '%#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'pod'
+grammar = 'pod'
+pattern = 'pod'
+files = ['*.pod']
+quotes = "\"'"
+
+[[language]]
+name = 'racket'
+grammar = 'scheme'
+files = ['*.rkt', '*.rktd', '*.rktl', '*.scrbl', '*.zuo']
+shebangs = ['racket', 'zuo']
+comment = ';'
+block-comment = ['#|', '|#']
+quotes = '"'
+indent = '  '
+
+[[language]]
+name = 'common-lisp'
+grammar = 'commonlisp'
+id = 'commonlisp'
+files = ['*.lisp', '*.asd', '*.cl', '*.l', '*.lsp', '*.ny', '*.podsl', '*.ros', '*.sexp']
+shebangs = ['lisp', 'sbcl', 'ccl', 'clisp', 'ecl']
+comment = ';'
+quotes = '"'
+indent = '  '
+
+[[language]]
+name = 'comment'
+grammar = 'comment'
+pattern = 'comment'
+quotes = "\"'"
+
+[[language]]
+name = 'wesl'
+grammar = 'wesl'
+files = ['*.wesl']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'wgsl'
+grammar = 'wgsl'
+files = ['*.wgsl']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'llvm'
+grammar = 'llvm'
+pattern = 'llvm'
+files = ['*.ll']
+comment = ';'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'llvm-mir'
+grammar = 'llvm-mir'
+pattern = 'mir'
+comment = ';'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'tablegen'
+grammar = 'tablegen'
+pattern = 'tablegen'
+files = ['*.td']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'mail'
+grammar = 'mail'
+pattern = 'mail|eml|email'
+files = ['*.eml']
+quotes = "\"'"
+
+[[language]]
+name = 'djot'
+grammar = 'djot'
+pattern = 'dj|djot'
+files = ['*.dj', '*.djot']
+block-comment = ['{%', '%}']
+quotes = '"'
+indent = '  '
+
+[[language]]
+name = 'dart'
+grammar = 'dart'
+files = ['*.dart']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'scala'
+grammar = 'scala'
+files = ['*.scala', '*.sbt', '*.sc']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'dockerfile'
+grammar = 'dockerfile'
+pattern = 'docker|dockerfile'
+files = ['*.Dockerfile', 'Dockerfile', 'Dockerfile.*', '*.dockerfile', 'dockerfile', 'dockerfile.*', '*.Containerfile', 'Containerfile', 'Containerfile.*', '*.containerfile', 'containerfile', 'containerfile.*']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'git-commit'
+grammar = 'gitcommit'
+files = ['COMMIT_EDITMSG', 'MERGE_MSG', 'TAG_EDITMSG']
+comment = '#'
+quotes = '"'
+indent = '    '
+
+[[language]]
+name = 'git-notes'
+grammar = 'gitcommit'
+files = ['NOTES_EDITMSG', 'EDIT_DESCRIPTION']
+comment = '#'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'diff'
+grammar = 'diff'
+pattern = 'diff'
+files = ['*.diff', '*.patch', '*.rej']
+comment = '#'
+quotes = '"'
+indent = '  '
+
+[[language]]
+name = 'git-rebase'
+grammar = 'git_rebase'
+pattern = 'git-rebase'
+files = ['git-rebase-todo']
+comment = '#'
+quotes = '"'
+indent = "\t"
+
+[[language]]
+name = 'regex'
+grammar = 'regex'
+pattern = 'regex'
+files = ['*.regex', '.Rbuildignore']
+quotes = "\"'"
+
+[[language]]
+name = 'git-config'
+grammar = 'git_config'
+pattern = 'git-config'
+files = ['*.gitconfig', '.gitmodules', 'gitconfig', '.gitconfig', '.git/config', '.config/git/config', '.git/modules/*/config', 'config.worktree', '.lfsconfig']
+comment = '#'
+quotes = "\"'"
+indent = "\t"
+
+[[language]]
+name = 'git-attributes'
+grammar = 'gitattributes'
+pattern = 'git-attributes'
+files = ['.gitattributes', '.config/git/attributes', '.git/info/attributes']
+comment = '#'
+quotes = "\"'"
+
+[[language]]
+name = 'git-ignore'
+grammar = 'gitignore'
+pattern = 'git-ignore'
+files = ['.gitignore_global', 'git/ignore', '.git/info/exclude', '.ignore', 'CODEOWNERS', '.config/mitos/ignore', '.mitos/ignore', '.*ignore', '.git-blame-ignore-revs']
+comment = '#'
+quotes = "\"'"
+
+[[language]]
+name = 'graphql'
+grammar = 'graphql'
+pattern = 'graphql'
+files = ['*.gql', '*.graphql', '*.graphqls']
+comment = '#'
+block-comment = ['"""', '"""']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'elm'
+grammar = 'elm'
+pattern = 'elm'
+files = ['*.elm']
+comment = '--'
+block-comment = ['{-', '-}']
+quotes = '"'
+indent = '    '
+
+[[language]]
+name = 'iex'
+grammar = 'iex'
+pattern = 'iex'
+files = ['*.iex']
+comment = '#'
+quotes = "\"'"
+
+[[language]]
+name = 'rescript'
+grammar = 'rescript'
+pattern = 'rescript'
+files = ['*.res']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'erlang'
+grammar = 'erlang'
+pattern = 'erl(ang)?'
+files = ['*.erl', '*.hrl', '*.app', 'rebar.config', 'rebar.lock', '*.app.src']
+shebangs = ['escript']
+comment = '%%'
+quotes = '"'
+indent = '    '
+
+[[language]]
+name = 'kotlin'
+grammar = 'kotlin'
+files = ['*.kt', '*.kts']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'hcl'
+grammar = 'hcl'
+id = 'terraform'
+pattern = '(hcl|tf|tofu|nomad)'
+files = ['*.hcl', '*.tf', '*.tofu', '*.nomad']
+comment = '#'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'tfvars'
+grammar = 'hcl'
+id = 'terraform-vars'
+files = ['*.tfvars']
+comment = '#'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'packer'
+grammar = 'hcl'
+pattern = 'packer'
+files = ['*.pkr.hcl', '*.pkrvars.hcl']
+comment = '#'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'org'
+grammar = 'org'
+pattern = 'org'
+files = ['*.org']
+quotes = '"'
+indent = '  '
+
+[[language]]
+name = 'solidity'
+grammar = 'solidity'
+pattern = '(sol|solidity)'
+files = ['*.sol']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'gleam'
+grammar = 'gleam'
+pattern = 'gleam'
+files = ['*.gleam']
+comment = '//'
+quotes = '"'
+indent = '  '
+
+[[language]]
+name = 'ron'
+grammar = 'ron'
+pattern = 'ron'
+files = ['*.ron']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'robot'
+grammar = 'robot'
+id = 'robotframework'
+pattern = 'robot'
+files = ['*.robot', '*.resource']
+comment = '#'
+quotes = "\"'"
+indent = ' '
+
+[[language]]
+name = 'roc'
+grammar = 'roc'
+pattern = 'roc'
+files = ['*.roc']
+shebangs = ['roc']
+comment = '#'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'r'
+grammar = 'r'
+pattern = '(r|R)'
+files = ['*.r', '*.R', '.Rprofile', 'Rprofile.site', '.RHistory', 'radian/profile', '.radian_profile']
+shebangs = ['r', 'R']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'swift'
+grammar = 'swift'
+pattern = 'swift'
+files = ['*.swift', '*.swiftinterface']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'erb'
+grammar = 'embedded_template'
+pattern = 'erb'
+files = ['*.erb']
+block-comment = ['<!--', '-->']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'ejs'
+grammar = 'embedded_template'
+pattern = 'ejs'
+files = ['*.ejs']
+block-comment = ['<!--', '-->']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'eex'
+grammar = 'eex'
+pattern = 'eex'
+files = ['*.eex']
+block-comment = ['<!--', '-->']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'heex'
+grammar = 'heex'
+pattern = 'heex'
+files = ['*.heex']
+block-comment = ['<!--', '-->']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'sql'
+grammar = 'sql'
+pattern = 'sql'
+files = ['*.sql', '*.dsql']
+comment = '--'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'gdscript'
+grammar = 'gdscript'
+pattern = 'gdscript'
+files = ['*.gd']
+comment = '#'
+quotes = "\"'"
+indent = "\t"
+
+[[language]]
+name = 'godot-resource'
+grammar = 'godot_resource'
+pattern = 'godot'
+files = ['*.tscn', '*.tres', '*.godot', '*.gdextension']
+comment = ';'
+quotes = "\"'"
+indent = "\t"
+
+[[language]]
+name = 'nu'
+grammar = 'nushell'
+pattern = 'nu'
+files = ['*.nu', '*.nuon']
+shebangs = ['nu']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'hare'
+grammar = 'hare'
+pattern = 'hare'
+files = ['*.ha']
+comment = '//'
+quotes = "\"'"
+indent = "\t"
+
+[[language]]
+name = 'devicetree'
+grammar = 'devicetree'
+pattern = '(dtsi?|devicetree|fdt)'
+files = ['*.dts', '*.dtsi']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = "\t"
+
+[[language]]
+name = 'cairo'
+grammar = 'cairo'
+pattern = 'cairo'
+files = ['*.cairo']
+comment = '//'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'cpon'
+grammar = 'cpon'
+pattern = 'cpon'
+files = ['*.cpon', '*.cp']
+comment = '//'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'odin'
+grammar = 'odin'
+files = ['*.odin']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = "\t"
+
+[[language]]
+name = 'meson'
+grammar = 'meson'
+pattern = 'meson'
+files = ['meson.build', 'meson.options', 'meson_options.txt']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'ssh_client_config'
+grammar = 'ssh_client_config'
+files = ['.ssh/config', '/etc/ssh/ssh_config', 'ssh_config.d/*.conf']
+comment = '#'
+quotes = "\"'"
+
+[[language]]
+name = 'scheme'
+grammar = 'scheme'
+pattern = 'scheme'
+files = ['*.ss', '*.scm', '*.sld']
+shebangs = ['scheme', 'guile', 'chicken']
+comment = ';'
+block-comment = ['#|', '|#']
+quotes = '"'
+indent = '  '
+
+[[language]]
+name = 'v'
+grammar = 'v'
+files = ['*.v', '*.vv', '*.vsh']
+shebangs = ['v run']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = "\t"
+
+[[language]]
+name = 'edoc'
+grammar = 'edoc'
+pattern = 'edoc'
+files = ['*.edoc', '*.edoc.in']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'jsdoc'
+grammar = 'jsdoc'
+pattern = 'jsdoc'
+files = ['*.jsdoc']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'openscad'
+grammar = 'openscad'
+pattern = 'openscad'
+files = ['*.scad']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = "\t"
+
+[[language]]
+name = 'prisma'
+grammar = 'prisma'
+pattern = 'prisma'
+files = ['*.prisma']
+comment = '//'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'clojure'
+grammar = 'clojure'
+pattern = '(clojure|clj|edn|boot)'
+files = ['*.clj', '*.cljs', '*.cljc', '*.clje', '*.cljr', '*.cljx', '*.edn', '*.boot']
+comment = ';'
+quotes = '"'
+indent = '  '
+
+[[language]]
+name = 'starlark'
+grammar = 'python'
+pattern = '(starlark|bzl|bazel|buck)'
+files = ['*.bzl', '*.bazel', '*.star', '*.sky', '*.bxl', 'BUILD', 'BUCK', 'BUILD.*', 'WORKSPACE', 'WORKSPACE.bzlmod', 'PACKAGE']
+comment = '#'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'elvish'
+grammar = 'elvish'
+files = ['*.elv']
+shebangs = ['elvish']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'fortran'
+grammar = 'fortran'
+pattern = 'fortran'
+files = ['*.f', '*.for', '*.f90', '*.f95', '*.f03', '*.F', '*.F90', '*.F95', '*.F03']
+comment = '!'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'ungrammar'
+grammar = 'ungrammar'
+pattern = 'ungrammar'
+files = ['*.ungram', '*.ungrammar']
+comment = '//'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'dot'
+grammar = 'dot'
+pattern = 'dot'
+files = ['*.dot']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'cue'
+grammar = 'cue'
+pattern = 'cue'
+files = ['*.cue']
+comment = '//'
+quotes = "\"'"
+indent = "\t"
+
+[[language]]
+name = 'slang'
+grammar = 'slang'
+pattern = 'slang'
+files = ['*.slang']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'slint'
+grammar = 'slint'
+pattern = 'slint'
+files = ['*.slint']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'task'
+grammar = 'task'
+pattern = 'task'
+files = ['*.task']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'xit'
+grammar = 'xit'
+pattern = 'xit'
+files = ['*.xit']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'esdl'
+grammar = 'esdl'
+pattern = 'esdl'
+files = ['*.gel', '*.esdl']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'pascal'
+grammar = 'pascal'
+pattern = 'pascal'
+files = ['*.pas', '*.inc', '*.lpr', '*.lfm']
+comment = '//'
+block-comment = ['{', '}']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'sml'
+grammar = 'sml'
+pattern = 'sml'
+files = ['*.sml', '*.sig', '*.fun']
+block-comment = ['(*', '*)']
+quotes = '"'
+
+[[language]]
+name = 'jsonnet'
+grammar = 'jsonnet'
+files = ['*.libsonnet', '*.jsonnet']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'ada'
+grammar = 'ada'
+pattern = 'ada'
+files = ['*.adb', '*.ads']
+comment = '--'
+quotes = '"'
+indent = '   '
+
+[[language]]
+name = 'astro'
+grammar = 'astro'
+pattern = 'astro'
+files = ['*.astro']
+block-comment = ['<!--', '-->']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'bass'
+grammar = 'bass'
+pattern = 'bass'
+files = ['*.bass']
+comment = ';'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'wat'
+grammar = 'wat'
+files = ['*.wat']
+comment = ';;'
+block-comment = ['(;', ';)']
+quotes = "\"'"
+
+[[language]]
+name = 'wast'
+grammar = 'wast'
+files = ['*.wast']
+comment = ';;'
+block-comment = ['(;', ';)']
+quotes = "\"'"
+
+[[language]]
+name = 'd'
+grammar = 'd'
+pattern = 'd'
+files = ['*.d', '*.dd']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'vhs'
+grammar = 'vhs'
+files = ['*.tape']
+comment = '#'
+quotes = '"'
+indent = '  '
+
+[[language]]
+name = 'kdl'
+grammar = 'kdl'
+pattern = 'kdl'
+files = ['*.kdl']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+
+[[language]]
+name = 'xml'
+grammar = 'xml'
+pattern = 'xml'
+files = ['*.ascx', '*.atom', '*.axaml', '*.axml', '*.bpmn', '*.checkstyle', '*.cpt', '*.csl', '*.csproj.user', '*.dita', '*.ditamap', '*.dtml', '*.fods', '*.fodt', '*.fxml', '*.gir', '*.glif', '*.gml', '*.gpx', '*.iml', '*.isml', '*.itermcolors', '*.jmx', '*.kml', '*.launch', '*.menu', '*.mobileconfig', '*.mpd', '*.musicxml', '*.mxml', '*.ncx', '*.nuspec', '*.opml', '*.osc', '*.osm', '*.plist', '*.policy', '*.pproj', '*.pt', '*.publishsettings', '*.pubxml', '*.pubxml.user', '*.rbxlx', '*.rbxmx', '*.resx', '*.rng', '*.rss', '*.shproj', '*.slnx', '*.smil', '*.storyboard', '*.sublime-snippet', '*.svg', '*.terminal', '*.tld', '*.tmx', '*.ui', '*.vbproj.user', '*.vcxproj', '*.vcxproj.filters', '*.wixproj', '*.wsdl', '*.wxi', '*.wxs', '*.xaml', '*.xbl', '*.xib', '*.xlf', '*.xliff', '*.xml', '*.xmp', '*.xoml', '*.xpdl', '*.xrc', '*.xsd', '*.xsl', '*.xul', '*.tm[Ll]anguage', '*.tm[Pp]references', '*.tm[Tt]heme']
+block-comment = ['<!--', '-->']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'dtd'
+grammar = 'dtd'
+pattern = 'dtd'
+files = ['*.dtd', '*.ent']
+block-comment = ['<!--', '-->']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'wit'
+grammar = 'wit'
+pattern = 'wit'
+files = ['*.wit']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'systemd'
+grammar = 'ini'
+pattern = 'systemd'
+files = ['*.service', '*.automount', '*.device', '*.mount', '*.nspawn', '*.path', '*.scope', '*.slice', '*.socket', '*.swap', '*.target', '*.timer', '*.container', '*.kube', '*.network', '*.volume', '*.build', '*.image']
+comment = '#'
+quotes = "\"'"
+
+[[language]]
+name = 'ini'
+grammar = 'ini'
+pattern = 'ini'
+files = ['*.ini', '*.desktop', 'mimeapps.list', '.editorconfig', '.npmrc', 'hgrc', 'npmrc', 'rclone.conf', '.aws/config', '.aws/credentials', '.sqlfluff', '.flake8', '.coveragerc', '.pylintrc', 'pylintrc', '.pypirc', '*.properties', '*.cfg', '*.directory', '.wslconfig', '.wslgconfig', '/etc/wsl-distribution.conf', '/etc/wsl.conf', '.buckconfig', '.buckconfig.local', '.buckconfig.d/*', '/etc/buckconfig', '/etc/buckconfig.d/*', 'aerc/*.conf', 'litecli/config', '.myclirc', 'mycli/myclirc', 'pgcli/config']
+comment = '#'
+quotes = "\"'"
+indent = "\t"
+
+[[language]]
+name = 'inko'
+grammar = 'inko'
+pattern = 'inko'
+files = ['*.inko']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'bicep'
+grammar = 'bicep'
+files = ['*.bicep', '*.bicepparam']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = ' '
+
+[[language]]
+name = 'qml'
+grammar = 'qmljs'
+files = ['*.qml']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'mermaid'
+grammar = 'mermaid'
+pattern = 'mermaid'
+files = ['*.mermaid', '*.mmd']
+comment = '%%'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'd2'
+grammar = 'd2'
+pattern = 'd2'
+files = ['*.d2']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'matlab'
+grammar = 'matlab'
+files = ['*.m']
+shebangs = ['octave-cli', 'matlab']
+comment = '%'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'ponylang'
+grammar = 'ponylang'
+pattern = 'pony'
+files = ['*.pony']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'dhall'
+grammar = 'dhall'
+pattern = 'dhall'
+files = ['*.dhall']
+comment = '--'
+block-comment = ['{-', '-}']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'sage'
+grammar = 'python'
+pattern = 'sage'
+files = ['*.sage']
+comment = '#'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'msbuild'
+grammar = 'xml'
+pattern = 'msbuild'
+files = ['*.proj', '*.vbproj', '*.csproj', '*.fsproj', '*.targets', '*.props']
+block-comment = ['<!--', '-->']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'pem'
+grammar = 'pem'
+pattern = 'pem'
+files = ['*.pem', '*.cert', '*.crt']
+quotes = "\"'"
+
+[[language]]
+name = 'passwd'
+grammar = 'passwd'
+files = ['passwd']
+quotes = "\"'"
+
+[[language]]
+name = 'hosts'
+grammar = 'hosts'
+files = ['hosts']
+comment = '#'
+quotes = "\"'"
+
+[[language]]
+name = 'uxntal'
+grammar = 'uxntal'
+pattern = 'tal'
+files = ['*.tal']
+block-comment = ['(', ')']
+
+[[language]]
+name = 'yuck'
+grammar = 'yuck'
+pattern = 'yuck'
+files = ['*.yuck']
+comment = ';'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'prql'
+grammar = 'prql'
+pattern = 'prql'
+files = ['*.prql']
+comment = '#'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'po'
+grammar = 'po'
+files = ['*.po', '*.pot']
+comment = '#'
+quotes = "\"'"
+
+[[language]]
+name = 'nasm'
+grammar = 'nasm'
+pattern = 'n?asm'
+files = ['*.asm', '*.S', '*.nasm']
+comment = ';'
+quotes = "\"'"
+indent = '        '
+
+[[language]]
+name = 'rst'
+grammar = 'rst'
+id = 'restructuredtext'
+files = ['*.rst']
+comment = '..'
+quotes = '"'
+
+[[language]]
+name = 'capnp'
+grammar = 'capnp'
+pattern = 'capnp'
+files = ['*.capnp']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'smithy'
+grammar = 'smithy'
+pattern = 'smithy'
+files = ['*.smithy']
+comment = '//'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'hdl'
+grammar = 'hdl'
+pattern = 'hdl'
+files = ['*.hdl']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'vhdl'
+grammar = 'vhdl'
+pattern = 'vhdl'
+files = ['*.vhd', '*.vhdl']
+comment = '--'
+quotes = '"'
+indent = '  '
+
+[[language]]
+name = 'rego'
+grammar = 'rego'
+pattern = 'rego'
+files = ['*.rego']
+comment = '#'
+quotes = "\"'"
+
+[[language]]
+name = 'nim'
+grammar = 'nim'
+pattern = 'nim'
+files = ['*.nim', '*.nims', '*.nimble']
+comment = '#'
+block-comment = ['#[', ']#']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'hurl'
+grammar = 'hurl'
+pattern = 'hurl'
+files = ['*.hurl']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'markdoc'
+grammar = 'markdoc'
+files = ['*.mdoc']
+block-comment = ['<!--', '-->']
+quotes = "\"'"
+
+[[language]]
+name = 'opencl'
+grammar = 'opencl'
+pattern = '(cl|opencl)'
+files = ['*.cl']
+comment = '//'
+quotes = "\"'"
+
+[[language]]
+name = 'just'
+grammar = 'just'
+pattern = 'just'
+files = ['*.just', 'justfile', 'Justfile', '.justfile', '.Justfile']
+comment = '#'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'gn'
+grammar = 'gn'
+pattern = 'gn'
+files = ['*.gn', '*.gni']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'forth'
+grammar = 'forth'
+pattern = 'forth'
+files = ['*.fs', '*.forth', '*.fth', '*.4th']
+comment = '\'
+quotes = '"'
+indent = '   '
+
+[[language]]
+name = 'fsharp'
+grammar = 'fsharp'
+pattern = 'fsharp'
+files = ['*.fs', '*.fsx', '*.fsi', '*.fsscript']
+comment = '//'
+block-comment = ['(*', '*)']
+quotes = '"'
+indent = '    '
+
+[[language]]
+name = 't32'
+grammar = 't32'
+pattern = 't32'
+files = ['*.cmm', '*.t32']
+comment = ';'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'webc'
+grammar = 'html'
+pattern = 'webc'
+files = ['*.webc']
+block-comment = ['<!--', '-->']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'typst'
+grammar = 'typst'
+pattern = 'typ(st)?'
+files = ['*.typst', '*.typ']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = '"'
+indent = '  '
+
+[[language]]
+name = 'nunjucks'
+grammar = 'jinja2'
+pattern = 'nunjucks'
+files = ['*.njk']
+block-comment = ['{#', '#}']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'jinja'
+grammar = 'jinja2'
+pattern = 'jinja'
+files = ['*.jinja', '*.jinja2', '*.j2']
+block-comment = ['{#', '#}']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'jjdescription'
+grammar = 'jjdescription'
+files = ['*.jjdescription']
+comment = 'JJ:'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'jjrevset'
+grammar = 'jjrevset'
+files = ['*.jjrevset']
+quotes = "\"'"
+
+[[language]]
+name = 'jjtemplate'
+grammar = 'jjtemplate'
+files = ['*.jjtemplate']
+quotes = "\"'"
+
+[[language]]
+name = 'unison'
+grammar = 'unison'
+pattern = 'unison'
+files = ['*.u']
+comment = '--'
+quotes = '"`'
+indent = '    '
+
+[[language]]
+name = 'todotxt'
+grammar = 'todotxt'
+files = ['*.todo.txt', '*.todotxt']
+quotes = '"'
+
+[[language]]
+name = 'strace'
+grammar = 'strace'
+files = ['*.strace']
+quotes = "\"'"
+
+[[language]]
+name = 'gemini'
+grammar = 'gemini'
+files = ['*.gmi']
+quotes = "\"'"
+
+[[language]]
+name = 'agda'
+grammar = 'agda'
+pattern = 'agda'
+files = ['*.agda']
+comment = '--'
+quotes = '"'
+indent = '  '
+
+[[language]]
+name = 'templ'
+grammar = 'templ'
+files = ['*.templ']
+comment = '//'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'dbml'
+grammar = 'dbml'
+pattern = 'dbml'
+files = ['*.dbml']
+comment = ';'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'bitbake'
+grammar = 'bitbake'
+files = ['*.bb', '*.bbappend', '*.bbclass', 'conf/*.conf', 'conf/*/*.inc', 'conf/*/*.conf', 'recipe-*/*/*.inc']
+comment = '#'
+quotes = "\"'"
+
+[[language]]
+name = 'log'
+grammar = 'log'
+files = ['*.log']
+quotes = "\"'"
+
+[[language]]
+name = 'hoon'
+grammar = 'hoon'
+pattern = 'hoon'
+files = ['*.hoon']
+comment = '::'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'hocon'
+grammar = 'hocon'
+files = ['*scalafmt*.conf', '*scalafix*.conf']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'koka'
+grammar = 'koka'
+pattern = 'koka'
+files = ['*.kk']
+comment = '//'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'tolk'
+grammar = 'tolk'
+pattern = 'tolk'
+files = ['*.tolk']
+comment = '//'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'tact'
+grammar = 'tact'
+pattern = 'tact'
+files = ['*.tact']
+comment = '//'
+quotes = '"'
+indent = '    '
+
+[[language]]
+name = 'pkl'
+grammar = 'pkl'
+pattern = 'pkl'
+files = ['*.pkl', '*.pcf', 'PklProject']
+comment = '//'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'groovy'
+grammar = 'groovy'
+files = ['*.gradle', '*.groovy', '*.jenkinsfile', 'Jenkinsfile', 'Jenkinsfile.*']
+shebangs = ['groovy']
+comment = '//'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'fidl'
+grammar = 'fidl'
+pattern = 'fidl'
+files = ['*.fidl']
+comment = '//'
+quotes = '"'
+indent = '    '
+
+[[language]]
+name = 'powershell'
+grammar = 'powershell'
+pattern = '(pwsh|powershell)'
+files = ['*.ps1', '*.psm1', '*.psd1', '*.pscc', '*.psrc']
+shebangs = ['pwsh', 'powershell']
+comment = '#'
+block-comment = ['<#', '#>']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'ld'
+grammar = 'ld'
+pattern = 'ld'
+files = ['*.ld']
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'hy'
+grammar = 'scheme'
+files = ['*.hy']
+comment = ';'
+quotes = '"'
+indent = ' '
+
+[[language]]
+name = 'hyprlang'
+grammar = 'hyprlang'
+files = ['hypr/*.conf']
+comment = '#'
+quotes = "\"'"
+
+[[language]]
+name = 'rpmspec'
+grammar = 'rpmspec'
+files = ['*.spec']
+comment = '#'
+quotes = "\"'"
+
+[[language]]
+name = 'helm'
+grammar = 'gotmpl'
+files = ['templates/*.yaml', 'templates/*.yml', 'templates/_*.tpl', 'templates/NOTES.txt']
+comment = '#'
+quotes = "\"'"
+
+[[language]]
+name = 'glimmer'
+grammar = 'glimmer'
+pattern = 'hbs'
+files = ['app/components/*.hbs', 'app/templates/*.hbs', 'addon/components/*.hbs', 'addon/templates/*.hbs']
+block-comment = ['{{!', '}}']
+quotes = "\"'"
+
+[[language]]
+name = 'ohm'
+grammar = 'ohm'
+pattern = 'ohm'
+files = ['*.ohm']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = '"'
+indent = '  '
+
+[[language]]
+name = 'earthfile'
+grammar = 'earthfile'
+pattern = 'earthfile'
+files = ['Earthfile']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'ldif'
+grammar = 'ldif'
+pattern = 'ldif'
+files = ['*.ldif']
+comment = '#'
+quotes = "\"'"
+
+[[language]]
+name = 'xtc'
+grammar = 'xtc'
+files = ['*.xtc', '*.xpc', '*.xoa']
+comment = ';'
+quotes = "\"'"
+
+[[language]]
+name = 'move'
+grammar = 'move'
+pattern = 'move'
+files = ['*.move']
+comment = '//'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'pest'
+grammar = 'pest'
+pattern = 'pest'
+files = ['*.pest']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = '"'
+indent = '    '
+
+[[language]]
+name = 'elisp'
+grammar = 'elisp'
+files = ['*.el']
+comment = ';'
+quotes = '"'
+
+[[language]]
+name = 'gjs'
+grammar = 'glimmer-javascript'
+files = ['*.gjs']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'gts'
+grammar = 'glimmer-typescript'
+files = ['*.gts']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'gherkin'
+grammar = 'gherkin'
+id = 'cucumber'
+files = ['*.feature']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'thrift'
+grammar = 'thrift'
+files = ['*.thrift']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'circom'
+grammar = 'circom'
+pattern = 'circom'
+files = ['*.circom']
+comment = '//'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'snakemake'
+grammar = 'snakemake'
+files = ['*.smk', 'Snakefile']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'cylc'
+grammar = 'cylc'
+pattern = 'cylc'
+files = ['*.cylc', 'suite.rc']
+comment = '#'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'quint'
+grammar = 'quint'
+files = ['*.qnt']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'spade'
+grammar = 'spade'
+pattern = 'spade'
+files = ['*.spade']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = '"'
+indent = '    '
+
+[[language]]
+name = 'amber'
+grammar = 'amber'
+files = ['*.ab']
+comment = '//'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'koto'
+grammar = 'koto'
+pattern = 'koto'
+files = ['*.koto']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'gpr'
+grammar = 'gpr'
+pattern = 'gpr'
+files = ['*.gpr']
+comment = '--'
+quotes = "\"'"
+indent = '   '
+
+[[language]]
+name = 'vento'
+grammar = 'vento'
+files = ['*.vto']
+block-comment = ['{{#', '#}}']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'nginx'
+grammar = 'nginx'
+pattern = 'nginx'
+files = ['sites-available/*.conf', 'sites-enabled/*.conf', 'nginx.conf', 'conf.d/*.conf']
+comment = '#'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'codeql'
+grammar = 'ql'
+pattern = 'codeql'
+files = ['*.ql', '*.qll']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'gren'
+grammar = 'gren'
+pattern = 'gren'
+files = ['*.gren']
+comment = '--'
+block-comment = ['{-', '-}']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'ghostty'
+grammar = 'ghostty'
+files = ['*.ghostty', 'ghostty/config']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'tera'
+grammar = 'tera'
+files = ['*.tera']
+block-comment = ['{#', '#}']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'fga'
+grammar = 'fga'
+pattern = 'fga'
+files = ['*.fga', 'fga.mod']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'csv'
+grammar = 'csv'
+files = ['*.csv']
+quotes = "\"'"
+
+[[language]]
+name = 'yara'
+grammar = 'yara'
+files = ['*.yara', '*.yar']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'ink'
+grammar = 'ink'
+pattern = 'ink'
+files = ['*.ink']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'sourcepawn'
+grammar = 'sourcepawn'
+files = ['*.sp', '*.inc']
+comment = '//'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'vim'
+grammar = 'vim'
+pattern = 'vim'
+files = ['*.vim', '.vimrc', '.nvimrc', '.exrc']
+comment = '"'
+quotes = "\"'"
+indent = "\t"
+
+[[language]]
+name = 'tlaplus'
+grammar = 'tlaplus'
+pattern = 'tla'
+files = ['*.tla']
+comment = '\*'
+block-comment = ['(*', '*)']
+quotes = "\"'"
+indent = ' '
+
+[[language]]
+name = 'werk'
+grammar = 'werk'
+files = ['*.werk', 'Werkfile']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'debian'
+grammar = 'debian'
+files = ['*.dsc', '*.changes', 'debian/control', 'debian/copyright', 'debian/watch', 'debian/changelog', 'debian/source/format', 'debian/source/options', 'debian/source/local-options', 'debian/tests/control', 'debian/upstream/metadata', 'debian/rules', 'etc/apt/sources.list.d/*.sources']
+comment = '#'
+quotes = "\"'"
+
+[[language]]
+name = 'pug'
+grammar = 'pug'
+files = ['*.pug']
+comment = '//'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'dunstrc'
+grammar = 'dunstrc'
+files = ['dunst/dunstrc']
+comment = '#'
+quotes = "\"'"
+
+[[language]]
+name = 'rust-format-args'
+grammar = 'rust-format-args'
+pattern = 'rust-format-args'
+quotes = "\"'"
+
+[[language]]
+name = 'rust-format-args-macro'
+grammar = 'rust'
+quotes = "\"'"
+
+[[language]]
+name = 'clarity'
+grammar = 'clarity'
+pattern = 'clarity'
+files = ['*.clar']
+comment = ';;'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'alloy'
+grammar = 'alloy'
+pattern = 'alloy'
+files = ['*.alloy']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'luau'
+grammar = 'luau'
+pattern = '^luau$'
+files = ['*.luau']
+comment = '--'
+block-comment = ['--[[', ']]']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'caddyfile'
+grammar = 'caddyfile'
+pattern = 'caddyfile'
+files = ['*.Caddyfile', 'Caddyfile', 'Caddyfile.*', '*.caddyfile', 'caddyfile', 'caddyfile.*']
+comment = '#'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'properties'
+grammar = 'properties'
+pattern = 'properties'
+files = ['*.properties', '*.prefs']
+comment = '#'
+quotes = "\"'"
+
+[[language]]
+name = 'robots.txt'
+grammar = 'robots-txt'
+pattern = 'robots[\.-]txt'
+files = ['robots.txt']
+comment = '#'
+quotes = "\"'"
+
+[[language]]
+name = 'pip-requirements'
+grammar = 'requirements'
+pattern = '(pip-)?requirements(\.txt)?'
+files = ['requirements.txt', 'constraints.txt']
+quotes = "\"'"
+
+[[language]]
+name = 'kconfig'
+grammar = 'kconfig'
+files = ['*.Kconfig', 'Kconfig.*', 'Kconfig']
+quotes = "\"'"
+
+[[language]]
+name = 'doxyfile'
+grammar = 'doxyfile'
+pattern = '[Dd]oxyfile'
+files = ['Doxyfile']
+comment = '#'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'cython'
+grammar = 'cython'
+files = ['*.pxd', '*.pxi', '*.pyx']
+comment = '#'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'shellcheckrc'
+grammar = 'shellcheckrc'
+pattern = 'shellcheck(rc)?'
+files = ['shellcheckrc', '.shellcheckrc']
+comment = '#'
+quotes = "\"'"
+
+[[language]]
+name = 'strictdoc'
+grammar = 'strictdoc'
+pattern = 'strictdoc'
+files = ['*.sdoc', '*.sgra']
+comment = '..'
+quotes = "\"'"
+
+[[language]]
+name = 'docker-bake'
+grammar = 'hcl'
+id = 'dockerbake'
+pattern = 'docker-bake'
+files = ['docker-bake.hcl', 'docker-bake.override.hcl']
+comment = '#'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'wikitext'
+grammar = 'wikitext'
+files = ['*.wikimedia', '*.mediawiki', '*.wikitext']
+block-comment = ['<!--', '-->']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'slisp'
+grammar = 'slisp'
+pattern = 'sl'
+files = ['*.sl']
+comment = ';'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'nearley'
+grammar = 'nearley'
+files = ['*.ne']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'kcl'
+grammar = 'kcl'
+pattern = 'kcl'
+files = ['*.kcl']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'haxe'
+grammar = 'haxe'
+pattern = 'hx|haxe'
+files = ['*.hx']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'basic'
+grammar = 'basic'
+pattern = 'basic'
+files = ['*.bas']
+comment = 'REM'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'freebasic'
+grammar = 'freebasic'
+pattern = 'freebasic'
+files = ['*.bas', '*.bi']
+comment = "'"
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'scfg'
+grammar = 'scfg'
+files = ['kanshi/config']
+comment = '#'
+quotes = "\"'"
+
+[[language]]
+name = 'sgf'
+grammar = 'sgf'
+pattern = 'sgf'
+files = ['*.sgf']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'ripple'
+grammar = 'ripple'
+files = ['*.tsrx', '*.ripple']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'chuck'
+grammar = 'chuck'
+pattern = '^chuck$|^ck$'
+files = ['*.ck']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'klog'
+grammar = 'klog'
+pattern = 'klg'
+files = ['*.klg']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'styx'
+grammar = 'styx'
+pattern = 'styx'
+files = ['*.styx']
+comment = '//'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'tilt'
+grammar = 'python'
+pattern = '[Tt]ilt(file)?'
+files = ['Tiltfile', '*.tiltfile']
+comment = '#'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'gnuplot'
+grammar = 'gnuplot'
+pattern = 'gnuplot'
+files = ['*.gnuplot', '*.plot', '*.plt']
+comment = '#'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'ebnf'
+grammar = 'ebnf'
+pattern = 'ebnf'
+files = ['*.ebnf']
+block-comment = ['(*', '*)']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'proverif'
+grammar = 'proverif'
+pattern = 'proverif'
+files = ['*.pv']
+block-comment = ['(*', '*)']
+quotes = "\"'"
+indent = '        '
+
+[[language]]
+name = 'ptx'
+grammar = 'ptx'
+pattern = 'ptx'
+files = ['*.ptx']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'tql'
+grammar = 'tql'
+pattern = 'tql'
+files = ['*.tql']
+comment = '//'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'moonbit'
+grammar = 'moonbit'
+pattern = 'moonbit|mbt'
+files = ['*.mbt', '*.mbti']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'concerto'
+grammar = 'concerto'
+pattern = 'concerto'
+files = ['*.cto']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'puppet'
+grammar = 'puppet'
+pattern = 'puppet'
+files = ['*.pp']
+comment = '#'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'p'
+grammar = 'p'
+pattern = 'p'
+files = ['*.p']
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'xwiki'
+grammar = 'xwiki'
+pattern = 'xwiki'
+files = ['*.xwiki']
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'varlink'
+grammar = 'varlink'
+pattern = 'varlink'
+files = ['*.varlink']
+comment = '#'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'metamath'
+grammar = 'metamath'
+pattern = 'mm|metamath'
+files = ['*.mm']
+block-comment = ['$(', '$)']
+quotes = '"`'
+indent = '  '
+
+[[language]]
+name = 'batch'
+grammar = 'batch'
+pattern = '(cmd|bat(ch)?)'
+files = ['*.bat', '*.cmd', '*.btm']
+comment = 'REM'
+quotes = "\"'"
+indent = '  '
+
+[[language]]
+name = 'structurizr'
+grammar = 'structurizr'
+pattern = 'structurizr'
+files = ['*.dsl']
+comment = '//'
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'goose'
+grammar = 'goose'
+files = ['*.goose']
+comment = '//'
+block-comment = ['/*', '*/']
+quotes = "\"'"
+indent = '    '
+
+[[language]]
+name = 'sudoers'
+grammar = 'sudoers'
+files = ['*.sudoers', 'sudoers', 'sudoers.tmp', 'sudoers.d/*']
+comment = '#'
+quotes = "\"'"

@@ -1,4 +1,8 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
+; Tree-sitter highlight queries for strictdoc
+; -----------------------------------------
+; Keywords “blok” del documento
+; -----------------------------------------
 [
   "[DOCUMENT]"
   "[DOCUMENT_FROM_FILE]"
@@ -10,6 +14,7 @@
   (sdoc_composite_node_closing)
   (sdoc_composite_node_type_name)
 ] @keyword
+
 [
   "AUTO_LEVELS"
   "CLASSIFICATION"
@@ -49,16 +54,25 @@
   "VIEW_STYLE"
   "VISIBLE_FIELDS"
 ] @type.builtin
+
+; Operators
 [
   (multiline_opening_token)
   (multiline_closing_token)
 ] @operator
+
+; Punctuation
 [
   ":" @punctuation.delimiter
   "," @punctuation.delimiter
   "-" @punctuation.delimiter
 ]
+
+; Boolean literals
 (boolean_choice) @constant.builtin.boolean
+
+; Requirement types and file formats
+; Config option values
 [
   "Child"
   "Default"
@@ -77,18 +91,30 @@
   "Website"
   "Zebra"
 ] @constant.builtin
+
+; Strings
 (single_line_string) @string
+
 [
   (uid_string)
   (req_reference_value_id)
 ] @string.special.symbol
+
 (date) @string.special
+
+; Fields
 (document_custom_metadata_key) @type.parameter
+
 [
   "RELATIONS"
   (field_name)
 ] @variable.other.member
+
 (choice_option) @variable.parameter
+
+; Anchors and links
 (anchor) @label
+
 (inline_link) @string.special.url
+
 (role_id) @variable

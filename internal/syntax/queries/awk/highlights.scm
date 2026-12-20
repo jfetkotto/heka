@@ -1,4 +1,6 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
+; tree-sitter-awk v0.5.1
+; Order matters
 [
   ";"
   ","
@@ -9,26 +11,31 @@
   "{"
   "}"
 ] @operator
+
 (piped_io_statement
   [
     "|"
     "|&"
   ] @operator)
+
 (redirected_io_statement
   [
     ">"
     ">>"
   ] @operator)
+
 (update_exp
   [
     "++"
     "--"
   ] @operator)
+
 (ternary_exp
   [
     "?"
     ":"
   ] @operator)
+
 (assignment_exp
   [
     "="
@@ -39,12 +46,14 @@
     "%="
     "^="
   ] @operator)
+
 (unary_exp
   [
     "!"
     "+"
     "-"
   ] @operator)
+
 (binary_exp
   [
     "^"
@@ -66,12 +75,14 @@
     "&&"
     "||"
   ] @operator)
+
 [
   "@include"
   "@load"
   "@namespace"
   (pattern)
 ] @namespace
+
 [
   "function"
   "func"
@@ -96,21 +107,31 @@
   (getline_input)
   (getline_file)
 ] @keyword
+
 (comment) @comment
+
 (regex) @string.regexp
+
 (number) @constant.numeric
+
 (string) @string
+
 [
   (identifier)
   (field_ref)
 ] @variable
+
 (func_call
   name: (identifier) @function)
+
 (func_def
   name: (identifier) @function)
+
 (field_ref
   (_) @variable)
+
 (ns_qualified_name
   "::" @operator)
+
 (ns_qualified_name
   (namespace) @namespace)

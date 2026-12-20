@@ -1,9 +1,12 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 ([
   (line_comment)
   (multiline_comment)
 ] @injection.content
   (#set! injection.language "comment"))
+
+; There are 3 ways to define a regex
+;    - "[abc]?".toRegex()
 ((call_expression
   (navigation_expression
     (string_literal
@@ -12,6 +15,8 @@
       ((simple_identifier) @_function
         (#eq? @_function "toRegex")))))
   (#set! injection.language "regex"))
+
+;    - Regex("[abc]?")
 ((call_expression
   ((simple_identifier) @_function
     (#eq? @_function "Regex"))
@@ -21,6 +26,8 @@
         (string_literal
           (string_content) @injection.content)))))
   (#set! injection.language "regex"))
+
+;    - Regex.fromLiteral("[abc]?")
 ((call_expression
   (navigation_expression
     ((simple_identifier) @_class

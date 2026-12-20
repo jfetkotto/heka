@@ -1,4 +1,4 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 [
   (function_definition
     [
@@ -16,19 +16,26 @@
       (nonbacktrackable_predicate_rule)
     ] @function.inside)
 ] @function.around
+
 (import_declaration
   (atom) @function.around)
+
 (parameters
   ((_) @parameter.inside
     .
     ","? @parameter.around) @parameter.around)
+
 (arguments
   ((_) @parameter.inside
     .
     ","? @parameter.around) @parameter.around)
+
 (comment) @comment.inside
+
 (comment)+ @comment.around
+
 (array_expression
   (_) @entry.around)
+
 (list_expression
   (_) @entry.around)

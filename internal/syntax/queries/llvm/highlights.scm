@@ -1,29 +1,37 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 [
   (local_var)
   (global_var)
 ] @variable
+
 (type) @type
+
 (type_keyword) @type.builtin
+
 (global_type
   (local_var) @type)
+
 (type
   [
     (local_var)
     (global_var)
   ] @type)
+
 (function_header
   (argument_list
     (argument
       (value
         (var
           (local_var) @variable.parameter)))))
+
 (_
   inst_name: _ @keyword.operator)
+
 [
   "catch"
   "filter"
 ] @keyword.operator
+
 [
   "to"
   "nneg"
@@ -42,6 +50,7 @@
   (fcmp_cond)
   (fast_math)
 ] @keyword.control
+
 (_
   callee: (value
     (var
@@ -49,17 +58,21 @@
         (local_var)
         (global_var)
       ] @function.call)))
+
 (declare
   (function_header
     name: _ @function.declaration))
+
 (fn_define
   (function_header
     name: _ @function.definition))
+
 [
   "declare"
   "define"
   (calling_conv)
 ] @keyword.function
+
 [
   "target"
   "triple"
@@ -106,27 +119,36 @@
   (unnamed_addr)
   (attribute_name)
 ] @keyword
+
 (function_header
   [
     (linkage)
     (calling_conv)
     (unnamed_addr)
   ] @keyword.function)
+
 [
   (string)
   (cstring)
 ] @string
+
 (number) @constant.numeric.integer
+
 (comment) @comment
+
 (label) @label
+
 (_
   inst_name: "ret" @keyword.control.return)
+
 (float) @constant.numeric.float
+
 [
   (struct_value)
   (array_value)
   (vector_value)
 ] @constructor
+
 [
   "("
   ")"
@@ -139,20 +161,24 @@
   "<{"
   "}>"
 ] @punctuation.bracket
+
 [
   ","
   ":"
 ] @punctuation.delimiter
+
 [
   "="
   "|"
   "x"
   "..."
 ] @operator
+
 [
   "true"
   "false"
 ] @constant.builtin.boolean
+
 [
   "undef"
   "poison"

@@ -1,4 +1,4 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 [
   "and"
   "any"
@@ -43,6 +43,7 @@
   (super)
   (this)
 ] @keyword
+
 [
   "boolean"
   "float"
@@ -50,7 +51,9 @@
   "date"
   "string"
 ] @type.builtin
+
 (annotName) @attribute
+
 [
   "<"
   "<="
@@ -65,6 +68,7 @@
   "+"
   "::"
 ] @operator
+
 [
   "("
   ")"
@@ -73,22 +77,32 @@
   "["
   "]"
 ] @punctuation.bracket
+
 [
   ","
   "|"
 ] @punctuation.delimiter
+
 (className) @type
+
 (varName) @variable
+
 (integer) @constant.numeric.integer
+
 (float) @constant.numeric.float
+
 [
   (false)
   (true)
 ] @constant.builtin.boolean
+
 (string) @string
+
 (aritylessPredicateExpr
   (literalId) @function)
+
 (predicateName) @function
+
 [
   (line_comment)
   (block_comment)
