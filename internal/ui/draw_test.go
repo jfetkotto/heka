@@ -374,21 +374,21 @@ func TestDrawHints(t *testing.T) {
    1
 
 
-                ┌─ z ────────────────────────────────────────────────┐
-                │ z  Scroll the cursor to the centre                 │
-                │ t  Scroll the cursor to the top                    │
-                │ b  Scroll the cursor to the bottom                 │
-                │ j  Scroll down                                     │
-                │ k  Scroll up                                       │
-                │ a  Close the fold at the cursor, or open it        │
-                │ o  Open the fold at the cursor                     │
-                │ c  Close the fold at the cursor                    │
-                │ O  Open the fold at the cursor and all in it       │
-                │ C  Close the fold at the cursor and all in it      │
-                │ R  Open all folds                                  │
-                │ M  Close all folds                                 │
-                │ f  Put markers of a fold around the selected lines │
-                └────────────────────────────────────────────────────┘
+                         ┌─ z ───────────────────────────────────────┐
+                         │ z  Scroll cursor to centre                │
+                         │ t  Scroll cursor to top                   │
+                         │ b  Scroll cursor to bottom                │
+                         │ j  Scroll down                            │
+                         │ k  Scroll up                              │
+                         │ a  Toggle fold                            │
+                         │ o  Open fold                              │
+                         │ c  Close fold                             │
+                         │ O  Open fold and all inside               │
+                         │ C  Close fold and all inside              │
+                         │ R  Open all folds                         │
+                         │ M  Close all folds                        │
+                         │ f  Add fold markers around selected lines │
+                         └───────────────────────────────────────────┘
  NORMAL  [scratch]                                       z  1:1  100%
 `)
 	keys(t, ed, "esc")

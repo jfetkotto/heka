@@ -14,13 +14,14 @@ import (
 )
 
 // objectKinds are the text objects that depend on the language, with the key
-// that stands for each after mi, ma, ] and [.
+// that stands for each after mi, ma, ] and [. The name is for the queries and
+// for commands, the label for people.
 var objectKinds = []struct {
-	key  rune
-	name string
+	key         rune
+	name, label string
 }{
-	{'f', "function"}, {'t', "class"}, {'a', "parameter"}, {'b', "block"},
-	{'i', "instance"}, {'e', "entry"}, {'c', "comment"}, {'T', "test"},
+	{'f', "function", "Function"}, {'t', "class", "Class or type"}, {'a', "parameter", "Parameter or argument"}, {'b', "block", "Block"},
+	{'i', "instance", "Module instance"}, {'e', "entry", "Entry in list or map"}, {'c', "comment", "Comment"}, {'T', "test", "Test"},
 }
 
 // growth is one step of expanding the selection.

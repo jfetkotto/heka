@@ -70,7 +70,7 @@ func (e *Editor) openHierarchy(kind hierarchy, s *server, items []lsp.HierarchyI
 	for _, it := range items {
 		h.roots = append(h.roots, &branch{HierarchyItem: it})
 	}
-	p := &Picker{Title: kind.title + " (right opens, left closes)", tree: h, cancel: cancel}
+	p := &Picker{Title: kind.title + " (right: open, left: close)", tree: h, cancel: cancel}
 	p.source = func(item int) (*Document, string) {
 		path, _ := h.place(h.shown[item])
 		return e.docOrPath(path)

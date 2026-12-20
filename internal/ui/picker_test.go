@@ -78,7 +78,7 @@ func TestDrawPalette(t *testing.T) {
 	draw(s, ed, plainLook)
 	keys(t, ed, "space", "?", "^", ":", "v", "s", "p")
 	draw(s, ed, plainLook)
-	want := "│ :vsplit                           Split the view s…  :vs │"
+	want := "│ :vsplit                           Split side by si…  :vs │"
 	if got := strings.Split(s.String(), "\n")[3]; got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}

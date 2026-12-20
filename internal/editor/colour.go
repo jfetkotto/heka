@@ -58,7 +58,7 @@ func (e *Editor) chooseNotation(s *server, d *Document, version int, asked map[s
 		e.say("there is no other way to write it")
 		return
 	}
-	p := &Picker{Title: "Write the colour as"}
+	p := &Picker{Title: "Colour formats"}
 	for _, w := range ways {
 		p.items = append(p.items, w.Label)
 	}

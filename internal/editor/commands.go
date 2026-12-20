@@ -52,59 +52,59 @@ func init() {
 		})},
 		{"move_line_down", "Move down", func(e *Editor) { e.moveLines(e.view, e.times()) }},
 		{"move_line_up", "Move up", func(e *Editor) { e.moveLines(e.view, -e.times()) }},
-		{"next_word_start", "Move to the start of the next word", word(wordMotion{starts: true})},
-		{"next_word_end", "Move to the end of the next word", word(wordMotion{})},
-		{"prev_word_start", "Move to the start of the previous word", word(wordMotion{back: true})},
-		{"next_long_word_start", "Move to the start of the next WORD", word(wordMotion{starts: true, long: true})},
-		{"next_long_word_end", "Move to the end of the next WORD", word(wordMotion{long: true})},
-		{"prev_long_word_start", "Move to the start of the previous WORD", word(wordMotion{back: true, long: true})},
-		{"find_char", "Move to the next occurrence of a character", find(false, false)},
-		{"find_till_char", "Move till the next occurrence of a character", find(false, true)},
-		{"find_char_back", "Move to the previous occurrence of a character", find(true, false)},
-		{"find_till_char_back", "Move till the previous occurrence of a character", find(true, true)},
-		{"repeat_find", "Repeat the last move to a character", func(e *Editor) {
+		{"next_word_start", "Move to start of next word", word(wordMotion{starts: true})},
+		{"next_word_end", "Move to end of next word", word(wordMotion{})},
+		{"prev_word_start", "Move to start of previous word", word(wordMotion{back: true})},
+		{"next_long_word_start", "Move to start of next word, with punctuation", word(wordMotion{starts: true, long: true})},
+		{"next_long_word_end", "Move to end of next word, with punctuation", word(wordMotion{long: true})},
+		{"prev_long_word_start", "Move to start of previous word, with punctuation", word(wordMotion{back: true, long: true})},
+		{"find_char", "Find next character", find(false, false)},
+		{"find_till_char", "Find next character, stop short of it", find(false, true)},
+		{"find_char_back", "Find previous character", find(true, false)},
+		{"find_till_char_back", "Find previous character, stop short of it", find(true, true)},
+		{"repeat_find", "Repeat last character find", func(e *Editor) {
 			if e.findLast != nil {
 				e.findLast(e)
 			}
 		}},
-		{"goto_line_start", "Go to the start of the line", move(func(t text.Rope, at, _ int) int { return t.LineStart(t.Line(at)) })},
-		{"goto_line_end", "Go to the end of the line", (*Editor).gotoLineEnd},
-		{"goto_first_nonblank", "Go to the first character of the line that is not a space", move(func(t text.Rope, at, _ int) int {
+		{"goto_line_start", "Go to line start", move(func(t text.Rope, at, _ int) int { return t.LineStart(t.Line(at)) })},
+		{"goto_line_end", "Go to line end", (*Editor).gotoLineEnd},
+		{"goto_first_nonblank", "Go to first non-blank in line", move(func(t text.Rope, at, _ int) int {
 			line := t.Line(at)
 			return t.LineStart(line) + len(leadingSpace(t, t.LineStart(line), t.LineEnd(line)))
 		})},
-		{"goto_file_start", "Go to the start of the file, or to the line of the count", func(e *Editor) { e.gotoLine(max(e.count, 1)) }},
-		{"goto_line", "Go to the line of the count", func(e *Editor) {
+		{"goto_file_start", "Go to first line (or line [count])", func(e *Editor) { e.gotoLine(max(e.count, 1)) }},
+		{"goto_line", "Go to line [count]", func(e *Editor) {
 			if e.count > 0 {
 				e.gotoLine(e.count)
 			}
 		}},
-		{"goto_last_line", "Go to the last line", func(e *Editor) { e.gotoLine(lastLine(e.view.doc.text) + 1) }},
-		{"goto_last_position", "Go to where the cursor was when the file was last closed", func(e *Editor) {
+		{"goto_last_line", "Go to last line", func(e *Editor) { e.gotoLine(lastLine(e.view.doc.text) + 1) }},
+		{"goto_last_position", "Go to position when last closed", func(e *Editor) {
 			if d := e.view.doc; d.hasLast {
 				e.setSelection(e.view, edit.Select(0, e.moveTo(d.text, e.view.sel.Primary(), d.last.Primary().Head)))
 			} else {
 				e.fail(errors.New("it is not known where the cursor was last"))
 			}
 		}},
-		{"goto_window_top", "Go to the top of the window", func(e *Editor) { e.gotoWindow(0) }},
-		{"goto_window_centre", "Go to the centre of the window", func(e *Editor) { e.gotoWindow(e.view.height / 2) }},
-		{"goto_window_bottom", "Go to the bottom of the window", func(e *Editor) { e.gotoWindow(e.view.height - 1) }},
-		{"next_paragraph", "Go to the next paragraph", func(e *Editor) { e.moveParagraph(nextParagraph) }},
-		{"previous_paragraph", "Go to the previous paragraph", func(e *Editor) { e.moveParagraph(prevParagraph) }},
-		{"half_page_down", "Move half a page down", func(e *Editor) { e.page(e.view, half(e.view)*e.times()) }},
-		{"half_page_up", "Move half a page up", func(e *Editor) { e.page(e.view, -half(e.view)*e.times()) }},
-		{"page_down", "Move a page down", func(e *Editor) { e.page(e.view, page(e.view)*e.times()) }},
-		{"page_up", "Move a page up", func(e *Editor) { e.page(e.view, -page(e.view)*e.times()) }},
+		{"goto_window_top", "Go to top of window", func(e *Editor) { e.gotoWindow(0) }},
+		{"goto_window_centre", "Go to centre of window", func(e *Editor) { e.gotoWindow(e.view.height / 2) }},
+		{"goto_window_bottom", "Go to bottom of window", func(e *Editor) { e.gotoWindow(e.view.height - 1) }},
+		{"next_paragraph", "Go to next paragraph", func(e *Editor) { e.moveParagraph(nextParagraph) }},
+		{"previous_paragraph", "Go to previous paragraph", func(e *Editor) { e.moveParagraph(prevParagraph) }},
+		{"half_page_down", "Half page down", func(e *Editor) { e.page(e.view, half(e.view)*e.times()) }},
+		{"half_page_up", "Half page up", func(e *Editor) { e.page(e.view, -half(e.view)*e.times()) }},
+		{"page_down", "Page down", func(e *Editor) { e.page(e.view, page(e.view)*e.times()) }},
+		{"page_up", "Page up", func(e *Editor) { e.page(e.view, -page(e.view)*e.times()) }},
 		{"scroll_down", "Scroll down", func(e *Editor) { e.scroll(e.view, e.times()) }},
 		{"scroll_up", "Scroll up", func(e *Editor) { e.scroll(e.view, -e.times()) }},
-		{"align_view_centre", "Scroll the cursor to the centre", func(e *Editor) { e.align(e.view.height / 2) }},
-		{"align_view_top", "Scroll the cursor to the top", func(e *Editor) { e.align(0) }},
-		{"align_view_bottom", "Scroll the cursor to the bottom", func(e *Editor) { e.align(e.view.height - 1) }},
+		{"align_view_centre", "Scroll cursor to centre", func(e *Editor) { e.align(e.view.height / 2) }},
+		{"align_view_top", "Scroll cursor to top", func(e *Editor) { e.align(0) }},
+		{"align_view_bottom", "Scroll cursor to bottom", func(e *Editor) { e.align(e.view.height - 1) }},
 
-		{"next_buffer", "Go to the next buffer", func(e *Editor) { e.cycle(e.times()) }},
-		{"previous_buffer", "Go to the previous buffer", func(e *Editor) { e.cycle(-e.times()) }},
-		{"last_accessed_buffer", "Go to the buffer shown before this one", func(e *Editor) {
+		{"next_buffer", "Next buffer", func(e *Editor) { e.cycle(e.times()) }},
+		{"previous_buffer", "Previous buffer", func(e *Editor) { e.cycle(-e.times()) }},
+		{"last_accessed_buffer", "Last used buffer", func(e *Editor) {
 			if !slices.Contains(e.docs, e.last) {
 				e.fail(errors.New("there is no other buffer"))
 				return
@@ -112,106 +112,106 @@ func init() {
 			e.show(e.last)
 		}},
 
-		{"vsplit", "Split the view side by side", func(e *Editor) { e.fail(e.splitView(true)) }},
-		{"hsplit", "Split the view one above the other", func(e *Editor) { e.fail(e.splitView(false)) }},
-		{"close_view", "Close the view", func(e *Editor) { e.fail(e.closeView()) }},
-		{"close_other_views", "Close all other views", (*Editor).closeOthers},
-		{"next_view", "Go to the next view", (*Editor).focusNext},
-		{"view_left", "Go to the view on the left", func(e *Editor) { e.focusTowards(-1, 0) }},
-		{"view_right", "Go to the view on the right", func(e *Editor) { e.focusTowards(1, 0) }},
-		{"view_up", "Go to the view above", func(e *Editor) { e.focusTowards(0, -1) }},
-		{"view_down", "Go to the view below", func(e *Editor) { e.focusTowards(0, 1) }},
+		{"vsplit", "Split side by side", func(e *Editor) { e.fail(e.splitView(true)) }},
+		{"hsplit", "Split top and bottom", func(e *Editor) { e.fail(e.splitView(false)) }},
+		{"close_view", "Close split", func(e *Editor) { e.fail(e.closeView()) }},
+		{"close_other_views", "Close other splits", (*Editor).closeOthers},
+		{"next_view", "Go to next split", (*Editor).focusNext},
+		{"view_left", "Go to split on the left", func(e *Editor) { e.focusTowards(-1, 0) }},
+		{"view_right", "Go to split on the right", func(e *Editor) { e.focusTowards(1, 0) }},
+		{"view_up", "Go to split above", func(e *Editor) { e.focusTowards(0, -1) }},
+		{"view_down", "Go to split below", func(e *Editor) { e.focusTowards(0, 1) }},
 
-		{"select_mode", "Make motions extend the selection, or stop doing so", func(e *Editor) {
+		{"select_mode", "Toggle select mode", func(e *Editor) {
 			if e.mode == Select {
 				e.mode = Normal
 			} else {
 				e.mode = Select
 			}
 		}},
-		{"normal_mode", "Go to normal mode", func(e *Editor) {
+		{"normal_mode", "Normal mode", func(e *Editor) {
 			if e.mode == Insert {
 				e.endWord()
 				e.endFill()
 			}
 			e.mode = Normal
 		}},
-		{"extend_line_below", "Select the line, or one more", (*Editor).extendLine},
-		{"extend_to_line_bounds", "Extend the selection to whole lines", func(e *Editor) {
+		{"extend_line_below", "Select line (repeatable)", (*Editor).extendLine},
+		{"extend_to_line_bounds", "Extend selection to whole lines", func(e *Editor) {
 			e.transform(func(t text.Rope, r edit.Range) edit.Range { return directed(linesOf(t, r), r) })
 		}},
-		{"select_all", "Select the whole file", func(e *Editor) {
+		{"select_all", "Select whole file", func(e *Editor) {
 			e.setSelection(e.view, edit.Select(0, edit.Range{Head: e.view.doc.text.Len()}))
 		}},
-		{"select_regex", "Select all matches of a regex in the selection", func(e *Editor) { e.promptSelect(false) }},
-		{"split_selection", "Split the selection at matches of a regex", func(e *Editor) { e.promptSelect(true) }},
-		{"split_selection_on_newline", "Split the selection at line ends", (*Editor).splitLines},
-		{"copy_selection_on_next_line", "Add a selection on the next line", func(e *Editor) { e.copySelection(1) }},
-		{"copy_selection_on_prev_line", "Add a selection on the previous line", func(e *Editor) { e.copySelection(-1) }},
-		{"keep_primary_selection", "Keep only the primary selection", func(e *Editor) { e.setSelection(e.view, e.view.sel.OnlyPrimary()) }},
-		{"remove_primary_selection", "Remove the primary selection", func(e *Editor) {
+		{"select_regex", "Select regex matches in selection", func(e *Editor) { e.promptSelect(false) }},
+		{"split_selection", "Split selection at regex matches", func(e *Editor) { e.promptSelect(true) }},
+		{"split_selection_on_newline", "Split selection into lines", (*Editor).splitLines},
+		{"copy_selection_on_next_line", "Add cursor on next line", func(e *Editor) { e.copySelection(1) }},
+		{"copy_selection_on_prev_line", "Add cursor on previous line", func(e *Editor) { e.copySelection(-1) }},
+		{"keep_primary_selection", "Keep only primary selection", func(e *Editor) { e.setSelection(e.view, e.view.sel.OnlyPrimary()) }},
+		{"remove_primary_selection", "Remove primary selection", func(e *Editor) {
 			e.setSelection(e.view, e.view.sel.Remove(e.view.sel.PrimaryIndex()))
 		}},
-		{"collapse_selection", "Collapse the selection to the cursor", func(e *Editor) {
+		{"collapse_selection", "Collapse selection to cursor", func(e *Editor) {
 			e.transform(func(t text.Rope, r edit.Range) edit.Range { return edit.Point(r.Cursor(t)) })
 		}},
-		{"flip_selections", "Swap the cursor and the anchor", func(e *Editor) {
+		{"flip_selections", "Swap cursor and other end of selection", func(e *Editor) {
 			e.transform(func(_ text.Rope, r edit.Range) edit.Range { return r.Flip() })
 		}},
-		{"ensure_selections_forward", "Put the cursor at the end of the selection", func(e *Editor) {
+		{"ensure_selections_forward", "Move cursor to end of selection", func(e *Editor) {
 			e.transform(func(_ text.Rope, r edit.Range) edit.Range { return edit.Range{Anchor: r.From(), Head: r.To()} })
 		}},
-		{"rotate_selections_forward", "Make the next selection the primary", func(e *Editor) { e.setSelection(e.view, e.view.sel.Rotate(e.times())) }},
-		{"rotate_contents_forward", "Move the text of each selection to the next one", func(e *Editor) { e.rotateContents(e.times()) }},
-		{"rotate_contents_backward", "Move the text of each selection to the previous one", func(e *Editor) { e.rotateContents(-e.times()) }},
-		{"rotate_selections_backward", "Make the previous selection the primary", func(e *Editor) { e.setSelection(e.view, e.view.sel.Rotate(-e.times())) }},
-		{"trim_selections", "Leave spaces at the ends out of the selection", (*Editor).trim},
+		{"rotate_selections_forward", "Make next selection primary", func(e *Editor) { e.setSelection(e.view, e.view.sel.Rotate(e.times())) }},
+		{"rotate_contents_forward", "Rotate text between selections forwards", func(e *Editor) { e.rotateContents(e.times()) }},
+		{"rotate_contents_backward", "Rotate text between selections backwards", func(e *Editor) { e.rotateContents(-e.times()) }},
+		{"rotate_selections_backward", "Make previous selection primary", func(e *Editor) { e.setSelection(e.view, e.view.sel.Rotate(-e.times())) }},
+		{"trim_selections", "Trim spaces from ends of selection", (*Editor).trim},
 
-		{"expand_selection", "Expand the selection to the syntax around it", (*Editor).expand},
-		{"shrink_selection", "Shrink the selection to the syntax in it", (*Editor).shrink},
-		{"select_next_sibling", "Select the syntax after the selection", func(e *Editor) { e.sibling(false) }},
-		{"select_prev_sibling", "Select the syntax before the selection", func(e *Editor) { e.sibling(true) }},
-		{"match_brackets", "Go to the matching bracket", (*Editor).matchBracket},
-		{"select_textobject_around", "Select around an object", func(e *Editor) { e.selectObject(true) }},
-		{"select_textobject_inside", "Select inside an object", func(e *Editor) { e.selectObject(false) }},
-		{"surround_add", "Put a pair around the selection", (*Editor).surroundAdd},
-		{"surround_replace", "Replace the pair around the selection", (*Editor).surroundReplace},
-		{"surround_delete", "Delete the pair around the selection", (*Editor).surroundDelete},
+		{"expand_selection", "Expand selection to enclosing syntax", (*Editor).expand},
+		{"shrink_selection", "Shrink selection to inner syntax", (*Editor).shrink},
+		{"select_next_sibling", "Select next syntax node", func(e *Editor) { e.sibling(false) }},
+		{"select_prev_sibling", "Select previous syntax node", func(e *Editor) { e.sibling(true) }},
+		{"match_brackets", "Go to matching bracket", (*Editor).matchBracket},
+		{"select_textobject_around", "Select around object", func(e *Editor) { e.selectObject(true) }},
+		{"select_textobject_inside", "Select inside object", func(e *Editor) { e.selectObject(false) }},
+		{"surround_add", "Surround selection with pair", (*Editor).surroundAdd},
+		{"surround_replace", "Replace surrounding pair", (*Editor).surroundReplace},
+		{"surround_delete", "Delete surrounding pair", (*Editor).surroundDelete},
 
-		{"insert_mode", "Insert before the selection", func(e *Editor) {
+		{"insert_mode", "Insert before selection", func(e *Editor) {
 			e.enterInsert(func(_ text.Rope, r edit.Range) edit.Range { return edit.Range{Anchor: r.To(), Head: r.From()} })
 		}},
-		{"append_mode", "Insert after the selection", func(e *Editor) {
+		{"append_mode", "Insert after selection", func(e *Editor) {
 			e.enterInsert(func(_ text.Rope, r edit.Range) edit.Range { return edit.Range{Anchor: r.From(), Head: r.To()} })
 		}},
-		{"insert_at_line_start", "Insert at the start of the line", func(e *Editor) {
+		{"insert_at_line_start", "Insert at line start", func(e *Editor) {
 			e.enterInsert(func(t text.Rope, r edit.Range) edit.Range {
 				line := t.Line(r.Cursor(t))
 				return edit.Point(t.LineStart(line) + len(leadingSpace(t, t.LineStart(line), t.LineEnd(line))))
 			})
 		}},
-		{"insert_at_line_end", "Insert at the end of the line", func(e *Editor) {
+		{"insert_at_line_end", "Insert at line end", func(e *Editor) {
 			e.enterInsert(func(t text.Rope, r edit.Range) edit.Range { return edit.Point(t.LineEnd(t.Line(r.Cursor(t)))) })
 		}},
-		{"open_below", "Open a line below and insert there", func(e *Editor) { e.openLine(false) }},
-		{"open_above", "Open a line above and insert there", func(e *Editor) { e.openLine(true) }},
-		{"delete_selection", "Delete the selection", func(e *Editor) { e.yank(e.registers.take()); e.deleteSelection() }},
-		{"delete_selection_noyank", "Delete the selection without yanking it", func(e *Editor) { e.deleteSelection() }},
-		{"change_selection", "Delete the selection and insert", func(e *Editor) { e.yank(e.registers.take()); e.changeSelection() }},
-		{"change_selection_noyank", "Delete the selection without yanking it, and insert", func(e *Editor) { e.changeSelection() }},
-		{"yank", "Yank the selection", func(e *Editor) { e.yankAndSay(e.registers.take()) }},
-		{"yank_to_clipboard", "Yank the selection to the clipboard", func(e *Editor) { e.yankAndSay(clipboardRegister) }},
-		{"paste_after", "Paste after the selection", func(e *Editor) { e.pasteRegister(e.registers.take(), pasteAfter) }},
-		{"paste_before", "Paste before the selection", func(e *Editor) { e.pasteRegister(e.registers.take(), pasteBefore) }},
-		{"replace_with_yanked", "Replace the selection with yanked text", func(e *Editor) { e.pasteRegister(e.registers.take(), pasteOver) }},
-		{"paste_clipboard_after", "Paste the clipboard after the selection", func(e *Editor) { e.pasteRegister(clipboardRegister, pasteAfter) }},
-		{"paste_clipboard_before", "Paste the clipboard before the selection", func(e *Editor) { e.pasteRegister(clipboardRegister, pasteBefore) }},
-		{"replace_with_clipboard", "Replace the selection with the clipboard", func(e *Editor) { e.pasteRegister(clipboardRegister, pasteOver) }},
-		{"select_register", "Choose the register for the next command", func(e *Editor) {
+		{"open_below", "Insert on new line below", func(e *Editor) { e.openLine(false) }},
+		{"open_above", "Insert on new line above", func(e *Editor) { e.openLine(true) }},
+		{"delete_selection", "Delete selection", func(e *Editor) { e.yank(e.registers.take()); e.deleteSelection() }},
+		{"delete_selection_noyank", "Delete selection without yanking", func(e *Editor) { e.deleteSelection() }},
+		{"change_selection", "Change selection (delete and insert)", func(e *Editor) { e.yank(e.registers.take()); e.changeSelection() }},
+		{"change_selection_noyank", "Change selection without yanking", func(e *Editor) { e.changeSelection() }},
+		{"yank", "Yank selection", func(e *Editor) { e.yankAndSay(e.registers.take()) }},
+		{"yank_to_clipboard", "Yank selection to clipboard", func(e *Editor) { e.yankAndSay(clipboardRegister) }},
+		{"paste_after", "Paste after selection", func(e *Editor) { e.pasteRegister(e.registers.take(), pasteAfter) }},
+		{"paste_before", "Paste before selection", func(e *Editor) { e.pasteRegister(e.registers.take(), pasteBefore) }},
+		{"replace_with_yanked", "Replace selection with yanked text", func(e *Editor) { e.pasteRegister(e.registers.take(), pasteOver) }},
+		{"paste_clipboard_after", "Paste clipboard after selection", func(e *Editor) { e.pasteRegister(clipboardRegister, pasteAfter) }},
+		{"paste_clipboard_before", "Paste clipboard before selection", func(e *Editor) { e.pasteRegister(clipboardRegister, pasteBefore) }},
+		{"replace_with_clipboard", "Replace selection with clipboard", func(e *Editor) { e.pasteRegister(clipboardRegister, pasteOver) }},
+		{"select_register", "Choose register for next command", func(e *Editor) {
 			e.onChar, e.charHints = func(c rune) { e.registers.chosen = c }, e.registerHints(true)
 		}},
-		{"register_picker", "See what is in the registers, and choose one to paste or play", (*Editor).pickRegister},
-		{"replace", "Replace every character of the selection", func(e *Editor) {
+		{"register_picker", "Show registers", (*Editor).pickRegister},
+		{"replace", "Replace each character in selection", func(e *Editor) {
 			e.onChar = func(c rune) {
 				s := string(c)
 				if c == '\n' {
@@ -220,113 +220,113 @@ func init() {
 				e.mapGraphemes(func(string) string { return s })
 			}
 		}},
-		{"switch_case", "Switch the case of the selection", func(e *Editor) { e.mapGraphemes(switchCase) }},
-		{"switch_to_lowercase", "Make the selection lower case", func(e *Editor) { e.mapGraphemes(strings.ToLower) }},
-		{"switch_to_uppercase", "Make the selection upper case", func(e *Editor) { e.mapGraphemes(strings.ToUpper) }},
-		{"format_selections", "Lay out the selected lines as the language has it", (*Editor).formatSelections},
-		{"indent", "Indent the lines", (*Editor).indentLines},
-		{"unindent", "Take a level of indentation off the lines", (*Editor).unindentLines},
-		{"increment", "Add to the number", func(e *Editor) { e.increment(e.times()) }},
-		{"decrement", "Subtract from the number", func(e *Editor) { e.increment(-e.times()) }},
-		{"accept_inlay_hints", "Write the inlay hints in the selection into the text", (*Editor).acceptInlayHints},
-		{"toggle_comments", "Make the lines comments, or take that away", (*Editor).toggleComments},
-		{"join_selections", "Join the lines", (*Editor).joinLines},
-		{"repeat_change", "Make the last change again", (*Editor).repeatChange},
-		{"record_macro", "Record what is typed, or stop doing so", (*Editor).recordMacro},
-		{"replay_macro", "Type what was recorded", (*Editor).replayMacro},
+		{"switch_case", "Switch case", func(e *Editor) { e.mapGraphemes(switchCase) }},
+		{"switch_to_lowercase", "Make lower case", func(e *Editor) { e.mapGraphemes(strings.ToLower) }},
+		{"switch_to_uppercase", "Make upper case", func(e *Editor) { e.mapGraphemes(strings.ToUpper) }},
+		{"format_selections", "Format selected lines", (*Editor).formatSelections},
+		{"indent", "Indent lines", (*Editor).indentLines},
+		{"unindent", "Unindent lines", (*Editor).unindentLines},
+		{"increment", "Increase number", func(e *Editor) { e.increment(e.times()) }},
+		{"decrement", "Decrease number", func(e *Editor) { e.increment(-e.times()) }},
+		{"accept_inlay_hints", "Insert the selected inlay hints as text", (*Editor).acceptInlayHints},
+		{"toggle_comments", "Toggle comments", (*Editor).toggleComments},
+		{"join_selections", "Join lines", (*Editor).joinLines},
+		{"repeat_change", "Repeat last change", (*Editor).repeatChange},
+		{"record_macro", "Start or stop recording macro", (*Editor).recordMacro},
+		{"replay_macro", "Play macro", (*Editor).replayMacro},
 		{"undo", "Undo", func(e *Editor) { e.travel("there is nothing to undo", (*edit.History).Undo) }},
 		{"redo", "Redo", func(e *Editor) { e.travel("there is nothing to redo", (*edit.History).Redo) }},
-		{"earlier", "Go to the state before this one in time", func(e *Editor) {
+		{"earlier", "Go to earlier state (across undo branches)", func(e *Editor) {
 			n := e.times()
 			e.count = 0
 			e.travel("this is the earliest state", func(h *edit.History) (edit.Transaction, bool) { return h.Earlier(n) })
 		}},
-		{"later", "Go to the state after this one in time", func(e *Editor) {
+		{"later", "Go to later state (across undo branches)", func(e *Editor) {
 			n := e.times()
 			e.count = 0
 			e.travel("this is the latest state", func(h *edit.History) (edit.Transaction, bool) { return h.Later(n) })
 		}},
 
-		{"search", "Search for a regex", func(e *Editor) { e.promptSearch(false) }},
-		{"search_back", "Search backwards for a regex", func(e *Editor) { e.promptSearch(true) }},
-		{"search_next", "Go to the next match", func(e *Editor) { e.searchAgain(false) }},
-		{"search_prev", "Go to the previous match", func(e *Editor) { e.searchAgain(true) }},
-		{"search_selection", "Search for the selected text", (*Editor).searchSelection},
-		{"file_picker", "Choose a file of the project to open", func(e *Editor) { e.pickFileFrom(true) }},
-		{"file_picker_in_current_directory", "Choose a file below the working directory to open", func(e *Editor) { e.pickFileFrom(false) }},
-		{"buffer_picker", "Choose an open buffer", (*Editor).pickBuffer},
-		{"undo_picker", "Choose from all the states the text has been in, undone ones too", (*Editor).pickUndo},
-		{"recent_files", "Choose a file that was open before", (*Editor).pickRecent},
-		{"global_search", "Search the files of the project for a regex", (*Editor).grep},
-		{"jump_backward", "Go back to where the view was before a jump", func(e *Editor) { e.goBack(e.times()) }},
-		{"jump_forward", "Go forward again after going back", func(e *Editor) { e.goBack(-e.times()) }},
-		{"save_jump", "Add this place to the jumps", func(e *Editor) { e.view.jumps.push(e.here()); e.say("added to the jumps") }},
-		{"jump_picker", "Choose a jump to go back to", (*Editor).pickJump},
-		{"goto_word", "Go to a word in sight by typing the letters shown on it", (*Editor).gotoWord},
-		{"goto_definition", "Go to where this is defined", func(e *Editor) { e.gotoAnswer("definition", "definition", "Definitions", nil) }},
-		{"goto_declaration", "Go to where this is declared", func(e *Editor) { e.gotoAnswer("declaration", "declaration", "Declarations", nil) }},
-		{"goto_type_definition", "Go to where the type of this is defined", func(e *Editor) { e.gotoAnswer("typeDefinition", "type definition", "Type definitions", nil) }},
-		{"goto_implementation", "Go to what implements this", func(e *Editor) { e.gotoAnswer("implementation", "implementation", "Implementations", nil) }},
-		{"goto_references", "Choose from where this is used", func(e *Editor) {
+		{"search", "Search (regex)", func(e *Editor) { e.promptSearch(false) }},
+		{"search_back", "Search backwards (regex)", func(e *Editor) { e.promptSearch(true) }},
+		{"search_next", "Go to next match", func(e *Editor) { e.searchAgain(false) }},
+		{"search_prev", "Go to previous match", func(e *Editor) { e.searchAgain(true) }},
+		{"search_selection", "Search for selected text", (*Editor).searchSelection},
+		{"file_picker", "Find file in the project", func(e *Editor) { e.pickFileFrom(true) }},
+		{"file_picker_in_current_directory", "Find file in the working directory", func(e *Editor) { e.pickFileFrom(false) }},
+		{"buffer_picker", "Switch buffer", (*Editor).pickBuffer},
+		{"undo_picker", "Show undo tree", (*Editor).pickUndo},
+		{"recent_files", "Open recent file", (*Editor).pickRecent},
+		{"global_search", "Search project (regex)", (*Editor).grep},
+		{"jump_backward", "Jump back", func(e *Editor) { e.goBack(e.times()) }},
+		{"jump_forward", "Jump forward", func(e *Editor) { e.goBack(-e.times()) }},
+		{"save_jump", "Save position to jumps", func(e *Editor) { e.view.jumps.push(e.here()); e.say("added to the jumps") }},
+		{"jump_picker", "Show jumps", (*Editor).pickJump},
+		{"goto_word", "Jump to word by label", (*Editor).gotoWord},
+		{"goto_definition", "Go to definition", func(e *Editor) { e.gotoAnswer("definition", "definition", "Definitions", nil) }},
+		{"goto_declaration", "Go to declaration", func(e *Editor) { e.gotoAnswer("declaration", "declaration", "Declarations", nil) }},
+		{"goto_type_definition", "Go to type definition", func(e *Editor) { e.gotoAnswer("typeDefinition", "type definition", "Type definitions", nil) }},
+		{"goto_implementation", "Go to implementation", func(e *Editor) { e.gotoAnswer("implementation", "implementation", "Implementations", nil) }},
+		{"goto_references", "List references", func(e *Editor) {
 			e.gotoAnswer("references", "reference", "References", map[string]any{"context": map[string]any{"includeDeclaration": true}})
 		}},
-		{"hover", "Show what this is", (*Editor).showHover},
-		{"goto_next_diagnostic", "Go to the next error, or whatever else was found", func(e *Editor) { e.gotoDiagnostic(false) }},
-		{"goto_prev_diagnostic", "Go to the previous error, or whatever else was found", func(e *Editor) { e.gotoDiagnostic(true) }},
-		{"goto_last_diagnostic", "Go to the last error, or whatever else was found", func(e *Editor) { e.gotoEndDiagnostic(true) }},
-		{"goto_first_diagnostic", "Go to the first error, or whatever else was found", func(e *Editor) { e.gotoEndDiagnostic(false) }},
-		{"diagnostics_picker", "Choose from the errors and warnings in this file", (*Editor).pickDiagnostic},
-		{"workspace_diagnostics_picker", "Choose from the errors and warnings in the project", (*Editor).pickProjectDiagnostic},
-		{"symbol_picker", "Choose a symbol of this file", (*Editor).pickSymbol},
-		{"workspace_symbol_picker", "Choose a symbol of the project", (*Editor).pickWorkspaceSymbol},
-		{"set_mark", "Mark this place with a character", func(e *Editor) { e.onChar = e.setMark }},
-		{"goto_mark", "Go to the place marked with a character", func(e *Editor) { e.onChar, e.charHints = e.goToMark, e.markHints() }},
-		{"remove_mark", "Remove the mark on this line, the last set if there are several", (*Editor).removeMarkHere},
-		{"mark_picker", "Choose a mark to go to", (*Editor).pickMark},
-		{"command_palette", "Choose a command", (*Editor).pickCommand},
-		{"command_mode", "Type a command", (*Editor).promptCommand},
-		{"suspend", "Suspend the editor", func(e *Editor) { e.suspend = true }},
+		{"hover", "Show documentation", (*Editor).showHover},
+		{"goto_next_diagnostic", "Go to next error or warning", func(e *Editor) { e.gotoDiagnostic(false) }},
+		{"goto_prev_diagnostic", "Go to previous error or warning", func(e *Editor) { e.gotoDiagnostic(true) }},
+		{"goto_last_diagnostic", "Go to last error or warning", func(e *Editor) { e.gotoEndDiagnostic(true) }},
+		{"goto_first_diagnostic", "Go to first error or warning", func(e *Editor) { e.gotoEndDiagnostic(false) }},
+		{"diagnostics_picker", "List errors and warnings in this file", (*Editor).pickDiagnostic},
+		{"workspace_diagnostics_picker", "List errors and warnings in the project", (*Editor).pickProjectDiagnostic},
+		{"symbol_picker", "Find symbol in this file", (*Editor).pickSymbol},
+		{"workspace_symbol_picker", "Find symbol in the project", (*Editor).pickWorkspaceSymbol},
+		{"set_mark", "Set mark", func(e *Editor) { e.onChar = e.setMark }},
+		{"goto_mark", "Go to mark", func(e *Editor) { e.onChar, e.charHints = e.goToMark, e.markHints() }},
+		{"remove_mark", "Remove mark from line", (*Editor).removeMarkHere},
+		{"mark_picker", "Show marks", (*Editor).pickMark},
+		{"command_palette", "Show all commands", (*Editor).pickCommand},
+		{"command_mode", "Enter command", (*Editor).promptCommand},
+		{"suspend", "Suspend heka", func(e *Editor) { e.suspend = true }},
 
-		{"insert_newline", "Insert a line end", (*Editor).insertNewline},
-		{"insert_tab", "Go to the next stop of a snippet, or insert a level of indentation", func(e *Editor) {
+		{"insert_newline", "Insert new line", (*Editor).insertNewline},
+		{"insert_tab", "Indent, or go to next snippet field", func(e *Editor) {
 			if !e.nextStop(1) {
 				e.insertText(e.view.doc.indent)
 			}
 		}},
-		{"prev_snippet_stop", "Go back to the previous stop of a snippet", func(e *Editor) { e.nextStop(-1) }},
-		{"select_uses", "Select all uses in this file of what is at the cursor", (*Editor).selectUses},
-		{"write_colour", "Choose another way to write the colour at the cursor", (*Editor).writeColour},
-		{"goto_file", "Open the file or web page named at the cursor", (*Editor).gotoFile},
-		{"goto_hint", "Go to what the inlay hint beside the cursor is about", (*Editor).gotoHint},
-		{"callers", "Show what calls the function at the cursor, and what calls that", func(e *Editor) { e.pickHierarchy(callers) }},
-		{"calls", "Show what the function at the cursor calls, and what that calls", func(e *Editor) { e.pickHierarchy(callees) }},
-		{"supertypes", "Show what the type at the cursor is made from or stands for", func(e *Editor) { e.pickHierarchy(supers) }},
-		{"subtypes", "Show what is made from the type at the cursor, or stands for it", func(e *Editor) { e.pickHierarchy(subs) }},
-		{"goto_next_hunk", "Go to the next change since the last commit", func(e *Editor) { e.gotoHunk(false) }},
-		{"goto_prev_hunk", "Go to the previous change since the last commit", func(e *Editor) { e.gotoHunk(true) }},
-		{"stage_hunk", "Stage the changes here, for the next commit", func(e *Editor) { e.fail(e.stageHunks(false)) }},
-		{"unstage_hunk", "Unstage the changes here", func(e *Editor) { e.fail(e.stageHunks(true)) }},
-		{"changes_picker", "Show all changes, to stage and commit them", (*Editor).pickChange},
-		{"commit", "Write the message for what is staged, and commit it", (*Editor).startCommit},
-		{"blame_line", "Show the commit that the line is from, and again for the one before", func(e *Editor) { e.fail(e.blame()) }},
-		{"file_history", "Show all commits that changed the file, on every branch", func(e *Editor) { e.fail(e.pickHistory()) }},
-		{"diff_view", "Compare the file to the last commit side by side, or stop that", func(e *Editor) { e.fail(e.compareCommitted()) }},
-		{"reset_hunk", "Undo the changes here that are not staged", func(e *Editor) { e.fail(e.resetHunks()) }},
-		{"toggle_fold", "Close the fold at the cursor, or open it", (*Editor).toggleFold},
-		{"open_fold", "Open the fold at the cursor", func(e *Editor) { e.openFold(false) }},
-		{"close_fold", "Close the fold at the cursor", func(e *Editor) { e.closeFold(false) }},
-		{"open_folds_inside", "Open the fold at the cursor and all in it", func(e *Editor) { e.openFold(true) }},
-		{"close_folds_inside", "Close the fold at the cursor and all in it", func(e *Editor) { e.closeFold(true) }},
+		{"prev_snippet_stop", "Go to previous snippet field", func(e *Editor) { e.nextStop(-1) }},
+		{"select_uses", "Select all uses of symbol in this file", (*Editor).selectUses},
+		{"write_colour", "Change colour format", (*Editor).writeColour},
+		{"goto_file", "Open file or URL at cursor", (*Editor).gotoFile},
+		{"goto_hint", "Go to source of inlay hint", (*Editor).gotoHint},
+		{"callers", "Show callers", func(e *Editor) { e.pickHierarchy(callers) }},
+		{"calls", "Show calls made by function", func(e *Editor) { e.pickHierarchy(callees) }},
+		{"supertypes", "Show supertypes", func(e *Editor) { e.pickHierarchy(supers) }},
+		{"subtypes", "Show subtypes", func(e *Editor) { e.pickHierarchy(subs) }},
+		{"goto_next_hunk", "Go to next hunk", func(e *Editor) { e.gotoHunk(false) }},
+		{"goto_prev_hunk", "Go to previous hunk", func(e *Editor) { e.gotoHunk(true) }},
+		{"stage_hunk", "Stage hunk", func(e *Editor) { e.fail(e.stageHunks(false)) }},
+		{"unstage_hunk", "Unstage hunk", func(e *Editor) { e.fail(e.stageHunks(true)) }},
+		{"changes_picker", "Show all changes", (*Editor).pickChange},
+		{"commit", "Commit staged changes", (*Editor).startCommit},
+		{"blame_line", "Line blame (repeatable)", func(e *Editor) { e.fail(e.blame()) }},
+		{"file_history", "Show file history", func(e *Editor) { e.fail(e.pickHistory()) }},
+		{"diff_view", "Toggle side-by-side diff", func(e *Editor) { e.fail(e.compareCommitted()) }},
+		{"reset_hunk", "Discard unstaged changes in hunk", func(e *Editor) { e.fail(e.resetHunks()) }},
+		{"toggle_fold", "Toggle fold", (*Editor).toggleFold},
+		{"open_fold", "Open fold", func(e *Editor) { e.openFold(false) }},
+		{"close_fold", "Close fold", func(e *Editor) { e.closeFold(false) }},
+		{"open_folds_inside", "Open fold and all inside", func(e *Editor) { e.openFold(true) }},
+		{"close_folds_inside", "Close fold and all inside", func(e *Editor) { e.closeFold(true) }},
 		{"open_all_folds", "Open all folds", (*Editor).openAllFolds},
 		{"close_all_folds", "Close all folds", (*Editor).closeAllFolds},
-		{"goto_next_fold", "Go to the next fold", func(e *Editor) { e.gotoFold(false) }},
-		{"goto_prev_fold", "Go to the previous fold", func(e *Editor) { e.gotoFold(true) }},
-		{"mark_fold", "Put markers of a fold around the selected lines", (*Editor).markFold},
-		{"goto_related", "Go to what has to do with the error at the cursor", (*Editor).gotoRelated},
-		{"rename_symbol", "Give what is at the cursor another name, wherever it is used", (*Editor).renameSymbol},
-		{"code_action", "Choose from what the language server can do here, such as to mend an error", (*Editor).pickAction},
-		{"completion", "Show what the word at the cursor can become", func(e *Editor) { e.complete("", true) }},
-		{"insert_register", "Insert the contents of a register", func(e *Editor) {
+		{"goto_next_fold", "Go to next fold", func(e *Editor) { e.gotoFold(false) }},
+		{"goto_prev_fold", "Go to previous fold", func(e *Editor) { e.gotoFold(true) }},
+		{"mark_fold", "Add fold markers around selected lines", (*Editor).markFold},
+		{"goto_related", "Go to code related to error", (*Editor).gotoRelated},
+		{"rename_symbol", "Rename symbol everywhere", (*Editor).renameSymbol},
+		{"code_action", "Show fixes and other code actions", (*Editor).pickAction},
+		{"completion", "Show completions", func(e *Editor) { e.complete("", true) }},
+		{"insert_register", "Insert register", func(e *Editor) {
 			e.charHints = e.registerHints(false)
 			e.onChar = func(c rune) {
 				if values := e.registers.read(c); len(values) > 0 {
@@ -334,12 +334,12 @@ func init() {
 				}
 			}
 		}},
-		{"commit_undo_checkpoint", "Make what is typed from here a new step to undo", func(e *Editor) { e.view.doc.history.Checkpoint() }},
-		{"delete_char_backward", "Delete the character before the cursor", func(e *Editor) { e.deleteBackward() }},
-		{"delete_char_forward", "Delete the character after the cursor", func(e *Editor) {
+		{"commit_undo_checkpoint", "Start new undo step", func(e *Editor) { e.view.doc.history.Checkpoint() }},
+		{"delete_char_backward", "Delete previous character", func(e *Editor) { e.deleteBackward() }},
+		{"delete_char_forward", "Delete next character", func(e *Editor) {
 			e.deleteTo(func(t text.Rope, at int) int { return t.NextGrapheme(at) })
 		}},
-		{"delete_word_backward", "Delete the word before the cursor", func(e *Editor) {
+		{"delete_word_backward", "Delete previous word", func(e *Editor) {
 			e.deleteTo(func(t text.Rope, at int) int {
 				start := t.LineStart(t.Line(at))
 				if at == start {
@@ -348,10 +348,10 @@ func init() {
 				return start + wordStart(t.Text(start, at), at-start)
 			})
 		}},
-		{"delete_word_forward", "Delete the word after the cursor", func(e *Editor) {
+		{"delete_word_forward", "Delete next word", func(e *Editor) {
 			e.deleteTo(func(t text.Rope, at int) int { return moveWord(t, edit.Point(at), wordMotion{}, 1).Head })
 		}},
-		{"kill_to_line_start", "Delete to the start of the line", func(e *Editor) {
+		{"kill_to_line_start", "Delete to line start", func(e *Editor) {
 			e.deleteTo(func(t text.Rope, at int) int {
 				if start := t.LineStart(t.Line(at)); start < at {
 					return start
@@ -359,7 +359,7 @@ func init() {
 				return t.PrevGrapheme(at)
 			})
 		}},
-		{"kill_to_line_end", "Delete to the end of the line", func(e *Editor) {
+		{"kill_to_line_end", "Delete to line end", func(e *Editor) {
 			e.deleteTo(func(t text.Rope, at int) int {
 				if end := t.LineEnd(t.Line(at)); end > at {
 					return end
@@ -370,8 +370,8 @@ func init() {
 	}
 	for _, k := range objectKinds {
 		commandList = append(commandList,
-			Command{"goto_next_" + k.name, "Go to the next " + k.name, func(e *Editor) { e.gotoObject(k.name, false) }},
-			Command{"goto_prev_" + k.name, "Go to the previous " + k.name, func(e *Editor) { e.gotoObject(k.name, true) }})
+			Command{"goto_next_" + k.name, "Go to next " + strings.ToLower(k.label), func(e *Editor) { e.gotoObject(k.name, false) }},
+			Command{"goto_prev_" + k.name, "Go to previous " + strings.ToLower(k.label), func(e *Editor) { e.gotoObject(k.name, true) }})
 	}
 	for i := range commandList {
 		commands[commandList[i].Name] = &commandList[i]

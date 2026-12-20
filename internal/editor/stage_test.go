@@ -176,7 +176,7 @@ func TestGitHint(t *testing.T) {
 	e.options.KeyHints = true
 	feed(t, e, " ")
 	_, hints := e.Hints()
-	if !slices.Contains(hints, Hint{"g", "git"}) {
+	if !slices.Contains(hints, Hint{"g", "Git"}) {
 		t.Errorf("there is no git in %v", hints)
 	}
 }
