@@ -23,7 +23,7 @@ var files embed.FS
 // names has the files by the names that they get. A Go file among ours would be built
 // with heka.
 var names = []struct{ name, from string }{
-	{"tutorial.md", "tutorial.md"}, {"shopping.txt", "shopping.txt"}, {"shapes.go", "shapes.go.txt"},
+	{"tutorial.md", "tutorial.md"}, {"shopping.txt", "shopping.txt"}, {"shapes.go", "shapes.go.txt"}, {"omens.txt", "omens.txt"},
 }
 
 // Text returns the lessons.
@@ -105,7 +105,7 @@ func repository(dir string) error {
 		{"config", "commit.gpgsign", "false"},
 		{"config", "core.hooksPath", ".git/hooks"},
 		{"config", "core.autocrlf", "false"},
-		{"add", "tutorial.md", "shopping.txt", "shapes.go"},
+		{"add", "tutorial.md", "shopping.txt", "shapes.go", "omens.txt"},
 		{"commit", "-q", "-m", "Begin the tutorial"},
 	} {
 		cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)

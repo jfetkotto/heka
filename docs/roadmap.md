@@ -165,7 +165,7 @@ In this order, adjusted by the fallback list:
 1. **Hardening:** large files (highlighting off above a size limit), long lines, soft wrap, odd encodings and line endings, slow network file systems.
 2. **Quicklist and project replace:** keep grep, reference or diagnostic results; replace with a preview; undo per file.
 3. **File explorer:** sidebar with create, rename and delete.
-4. **Git review UI:** conflict resolution.
+4. **Git review UI:** done. Conflicts are read from the marks in the text, so solving them needs no git, and undo brings one back. `space g m` shows the file between ours and theirs, `heka diff` and `:diff` compare files or versions, and `heka merge` is for `git mergetool`. Left out: comparing directories, and a column for what both sides came from.
 5. Reconsider scripting (perhaps `tickle`), RTL hierarchy and sessions once there is real use to judge by.
 
 ## Verification
