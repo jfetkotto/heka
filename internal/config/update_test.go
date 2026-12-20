@@ -94,7 +94,7 @@ func TestUpdate(t *testing.T) {
 }
 
 func TestUpdateKeepsOrder(t *testing.T) {
-	_, out := update(t, "theme = \"nord\"\n\n[editor]\nrestore-position = false\npersistent-undo = true\ntrim-whitespace = true\nkey-hints = true\nsemantic-highlighting = true\nsymbol-highlights = true\n\n# mine\n[editor.cursor-shape]\nnormal = \"bar\"\nselect = \"bar\"\ninsert = \"bar\"\n")
+	_, out := update(t, "theme = \"nord\"\n\n[editor]\nrestore-position = false\npersistent-undo = true\ntrim-whitespace = true\nkey-hints = true\nsemantic-highlighting = true\nsymbol-highlights = true\nlinked-editing = true\n\n# mine\n[editor.cursor-shape]\nnormal = \"bar\"\nselect = \"bar\"\ninsert = \"bar\"\n")
 	want := `theme = "nord"
 
 [editor]
@@ -104,6 +104,7 @@ trim-whitespace = true
 key-hints = true
 semantic-highlighting = true
 symbol-highlights = true
+linked-editing = true
 
 # Type the closing bracket or quote along with the opening one.
 auto-pairs = true

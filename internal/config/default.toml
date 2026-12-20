@@ -32,6 +32,10 @@ semantic-highlighting = true
 # space h selects all of them.
 symbol-highlights = true
 
+# Change what is linked to the name being typed along with it, such as the closing
+# tag in HTML with the opening one, if the language server knows of it.
+linked-editing = true
+
 # Lines in the indentation, one for each level.
 [editor.indent-guides]
 show = true

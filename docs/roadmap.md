@@ -143,7 +143,7 @@ Done, but for the exit below, which takes some weeks of use to tell.
    1. Foundations: dynamic registration, watched files, changed settings, progress, questions and documents that a server shows, renaming and deleting files, `willSave`, file operations, workspace folders.
    2. Semantic tokens over tree-sitter (full, delta and range), inlay hints, highlights of the symbol at the cursor, document colours.
    3. Diagnostics that are asked for (document and workspace), related places of a diagnostic.
-   4. Formatting of a selection and while typing, linked editing, selection ranges.
+   4. Formatting of a selection and while typing, linked editing, selection ranges where there is no syntax tree.
    5. Call and type hierarchy, document links, and what inlay hints say and link to when one asks.
    6. Folding, which the editor itself has to learn first.
    7. The rest of completion: defaults of a list, insert or replace, commit characters, label details, edits that come late.

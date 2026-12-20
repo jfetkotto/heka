@@ -30,6 +30,7 @@ func (s settings) options(c config.Editor, l config.Languages, snippets []snippe
 		SemanticHighlighting: c.SemanticHighlighting,
 		InlayHints:           editor.InlayOptions(c.InlayHints),
 		SymbolHighlights:     c.SymbolHighlights,
+		LinkedEditing:        c.LinkedEditing,
 		ColourPreviews:       c.ColourPreviews.Show,
 
 		Tabs: map[config.ShowBufferline]editor.ShowTabs{
