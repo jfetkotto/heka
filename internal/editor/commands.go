@@ -293,6 +293,8 @@ func init() {
 		{"prev_snippet_stop", "Go back to the previous stop of a snippet", func(e *Editor) { e.nextStop(-1) }},
 		{"select_uses", "Select all uses in this file of what is at the cursor", (*Editor).selectUses},
 		{"write_colour", "Choose another way to write the colour at the cursor", (*Editor).writeColour},
+		{"goto_file", "Open the file or web page named at the cursor", (*Editor).gotoFile},
+		{"goto_hint", "Go to what the inlay hint beside the cursor is about", (*Editor).gotoHint},
 		{"callers", "Show what calls the function at the cursor, and what calls that", func(e *Editor) { e.pickHierarchy(callers) }},
 		{"calls", "Show what the function at the cursor calls, and what that calls", func(e *Editor) { e.pickHierarchy(callees) }},
 		{"supertypes", "Show what the type at the cursor is made from or stands for", func(e *Editor) { e.pickHierarchy(supers) }},

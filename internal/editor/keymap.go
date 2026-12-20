@@ -53,6 +53,7 @@ var normalKeys = [][2]string{
 	{"g n", "next_buffer"}, {"g p", "previous_buffer"}, {"g a", "last_accessed_buffer"}, {"g w", "goto_word"},
 	{"g '", "goto_last_position"},
 	{"g d", "goto_definition"}, {"g D", "goto_declaration"}, {"g y", "goto_type_definition"}, {"g i", "goto_implementation"}, {"g r", "goto_references"}, {"g R", "goto_related"},
+	{"g f", "goto_file"}, {"g H", "goto_hint"},
 	{"g C", "callers"}, {"g O", "calls"}, {"g S", "supertypes"}, {"g B", "subtypes"},
 	{"] d", "goto_next_diagnostic"}, {"[ d", "goto_prev_diagnostic"}, {"] D", "goto_last_diagnostic"}, {"[ D", "goto_first_diagnostic"},
 	{"space d", "diagnostics_picker"}, {"space D", "workspace_diagnostics_picker"},

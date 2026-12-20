@@ -79,6 +79,12 @@ func (e *Editor) showHover() {
 		}
 		blocks := hoverBlocks(said)
 		return func(e *Editor) {
+			if hints := e.hintBlocks(); len(hints) > 0 {
+				if len(blocks) > 0 {
+					blocks = append(blocks, block{rule: true})
+				}
+				blocks = append(blocks, hints...)
+			}
 			found := e.diagnosticsAt()
 			for i := len(found) - 1; i >= 0; i-- {
 				if len(blocks) > 0 {

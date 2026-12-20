@@ -125,6 +125,7 @@ func (s *server) handle(ctx context.Context, conn *jsonrpc2.Conn, r *jsonrpc2.Re
 		}
 		caps["callHierarchyProvider"], caps["typeHierarchyProvider"] = true, true
 		caps["implementationProvider"] = false
+		caps["documentLinkProvider"] = map[string]any{"resolveProvider": true}
 		caps["renameProvider"] = map[string]any{"prepareProvider": !s.modes["unprepared"]}
 		caps["documentFormattingProvider"] = true
 		caps["documentRangeFormattingProvider"] = s.modes["ranges"]

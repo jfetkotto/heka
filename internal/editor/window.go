@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net/url"
 	"os/exec"
 	"reflect"
 	"runtime"
@@ -197,19 +196,7 @@ func (e *Editor) showDocument(s *server, show lsp.Show, done func(error)) {
 	path, isFile := lsp.Path(show.URI)
 	open := func() error {
 		if !isFile || show.External {
-			u, err := url.Parse(show.URI)
-			if err != nil {
-				return err
-			}
-			// Whatever else could start any program there is.
-			if u.Scheme != "http" && u.Scheme != "https" {
-				return fmt.Errorf("heka does not open %s", show.URI)
-			}
-			if err := e.openURL(show.URI); err != nil {
-				return fmt.Errorf("%s cannot be opened: %w", show.URI, err)
-			}
-			e.say("opened %s", show.URI)
-			return nil
+			return e.openPage(show.URI)
 		}
 		at := lsp.Location{Path: path}
 		if show.Selection != nil {
