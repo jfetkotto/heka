@@ -80,6 +80,7 @@ type Editor struct {
 	questions    []userQuestion     // that servers have, for when nothing else is being done
 	openURL      func(string) error // replaced in tests
 	uses         uses
+	linked       linked
 	edits        int         // counts them, to see when there are none for a while
 	hover        *Hover      // or nil
 	completion   *Completion // or nil
@@ -113,6 +114,9 @@ type Options struct {
 	// SymbolHighlights shows where else the name at the cursor is used, and
 	// ColourPreviews what a colour in the text looks like.
 	SymbolHighlights, ColourPreviews bool
+	// LinkedEditing changes what is linked to a name along with it, such as the
+	// other tag of an element.
+	LinkedEditing bool
 	// Tabs is when the open documents show above the views.
 	Tabs ShowTabs
 	// Languages are the settings for each, by name.
@@ -465,6 +469,7 @@ func (e *Editor) pasted(s string) {
 
 // settle brings everything into order after something was done.
 func (e *Editor) settle() {
+	e.copyLinked()
 	v := e.view
 	if v.doc.seen != e.seen || e.seen == 0 {
 		e.seen++
@@ -488,6 +493,7 @@ func (e *Editor) settle() {
 	e.placeBoxes()
 	e.keepUp()
 	e.findUses()
+	e.findLinked()
 }
 
 // placeBoxes gives what is shown beside the cursor its place.
@@ -514,7 +520,9 @@ func (e *Editor) apply(c edit.ChangeSet, after edit.Selection) {
 	if !c.Empty() {
 		v.doc.history.Record(e.now(), v.doc.text, c, v.sel, after)
 	}
+	e.linked.typing = true
 	e.put(edit.Transaction{Changes: c, Selection: after})
+	e.linked.typing = false
 }
 
 // put makes a change that the history knows of already.
@@ -535,6 +543,7 @@ func (e *Editor) changeDoc(d *Document, c edit.ChangeSet) {
 	for _, s := range d.servers {
 		e.changedFor(s, d)
 	}
+	e.linked.change(d, c)
 	d.changeDiagnostics(old, c)
 	d.tellChange(old, c)
 	e.movePlaces(d, c)

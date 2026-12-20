@@ -2,11 +2,13 @@ package editor
 
 import (
 	"cmp"
+	"encoding/json"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/lsp"
 	"github.com/jfetkotto/heka/internal/syntax"
 	"github.com/jfetkotto/heka/internal/text"
 )
@@ -29,6 +31,12 @@ type growth struct {
 
 func (e *Editor) expand() {
 	v := e.view
+	if v.doc.structure() == nil {
+		if _, err := e.serverFor("selectionRange", "selection ranges"); err == nil {
+			e.expandByServer()
+			return
+		}
+	}
 	tree := e.structure()
 	if tree == nil {
 		return
@@ -46,6 +54,57 @@ func (e *Editor) expand() {
 		}
 		v.grown = append(v.grown, growth{before, v.sel, v.doc.version})
 	}
+}
+
+// expandByServer has the language server say what is around what is selected, for
+// a text that heka has no syntax tree of.
+func (e *Editor) expandByServer() {
+	v, n := e.view, e.times()
+	d, version, before := v.doc, v.doc.version, v.sel
+	s, err := e.serverFor("selectionRange", "selection ranges")
+	if err != nil {
+		e.fail(err)
+		return
+	}
+	var positions []lsp.Position
+	for _, r := range before.Ranges() {
+		positions = append(positions, s.client.Encoding().Position(d.text, r.From()))
+	}
+	params := map[string]any{"textDocument": map[string]any{"uri": d.uri}, "positions": positions}
+	e.request(s, "textDocument/selectionRange", params, func(s *server, answer json.RawMessage) (func(*Editor), error) {
+		around, err := lsp.ParseSelectionRanges(answer)
+		if err != nil {
+			return nil, err
+		}
+		return func(e *Editor) {
+			if e.view != v || v.doc != d || d.version != version || !v.sel.Equal(before) || len(around) != len(before.Ranges()) {
+				return
+			}
+			enc := s.client.Encoding()
+			for range n {
+				was := v.sel
+				ranges := slices.Clone(was.Ranges())
+				for i, r := range ranges {
+					for _, o := range around[i] {
+						a, b := enc.Offset(d.text, o.Start), enc.Offset(d.text, o.End)
+						if a <= r.From() && r.To() <= b && b-a > r.Len() {
+							ranges[i] = directed(edit.Range{Anchor: a, Head: b}, r)
+							break
+						}
+					}
+				}
+				next := edit.Select(was.PrimaryIndex(), ranges...)
+				if next.Equal(was) {
+					break
+				}
+				e.setSelection(v, next)
+				v.grown = append(v.grown, growth{was, v.sel, version})
+				if len(v.sel.Ranges()) != len(around) {
+					break // some have become one
+				}
+			}
+		}, nil
+	})
 }
 
 // shrink goes back to what the selection was expanded from, if that is how it

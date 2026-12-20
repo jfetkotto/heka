@@ -35,6 +35,8 @@ type Editor struct {
 	SemanticHighlighting bool `toml:"semantic-highlighting"`
 	// SymbolHighlights shows where else the name at the cursor is used.
 	SymbolHighlights bool `toml:"symbol-highlights"`
+	// LinkedEditing changes the other tag of an element with the one at the cursor.
+	LinkedEditing bool `toml:"linked-editing"`
 
 	CursorShape CursorShape `toml:"cursor-shape"`
 	Bufferline  Bufferline  `toml:"bufferline"`
@@ -87,6 +89,7 @@ func Default() Config {
 
 			SemanticHighlighting: true,
 			SymbolHighlights:     true,
+			LinkedEditing:        true,
 
 			CursorShape: CursorShape{
 				Normal: Shape(term.BlockCursor),
