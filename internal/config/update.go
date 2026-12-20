@@ -56,9 +56,19 @@ type table struct {
 // Update adds the settings that one of Files in dir does not have, with their
 // defaults and comments. All that is in the file stays as it is, also what
 // heka does not know. If there is an error the file was not changed.
-func Update(dir, file string) (Updated, error) {
+func Update(dir, file string) (Updated, error) { return inspect(dir, file, true) }
+
+// Check returns what Update would do, and changes nothing. Created is set if there is no
+// such file.
+func Check(dir, file string) (Updated, error) { return inspect(dir, file, false) }
+
+func inspect(dir, file string, write bool) (Updated, error) {
 	u := Updated{Path: filepath.Join(dir, file)}
 	data, err := os.ReadFile(u.Path)
+	if errors.Is(err, fs.ErrNotExist) && !write {
+		u.Created = true
+		return u, nil
+	}
 	if errors.Is(err, fs.ErrNotExist) {
 		u.Created = true
 		_, err := Setup(dir, file)
@@ -113,7 +123,7 @@ func Update(dir, file string) (Updated, error) {
 			text = added
 		}
 	}
-	if len(u.Added) > 0 {
+	if len(u.Added) > 0 && write {
 		// Not by renaming a new file, which would replace a link to one elsewhere.
 		if err := os.WriteFile(u.Path, []byte(text), 0o644); err != nil {
 			return u, err

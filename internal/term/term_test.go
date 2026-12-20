@@ -344,3 +344,17 @@ func TestInputInterrupt(t *testing.T) {
 		}
 	}
 }
+
+func TestAnswers(t *testing.T) {
+	for said, want := range map[string]Answers{
+		"":                             {},
+		"\x1b[?62;4c":                  {Answered: true},
+		"\x1b[?0u":                     {Keyboard: true},
+		"\x1b_Gi=1;OK\x1b\\\x1b[?1;2c": {Answered: true},
+		"\x1b_Gi=4152000;OK\x1b\\\x1b]11;rgb:0/0/0\x07\x1b[?5u\x1b[?62c": {true, true, true},
+	} {
+		if got := answers([]byte(said)); got != want {
+			t.Errorf("%q says %+v, want %+v", said, got, want)
+		}
+	}
+}

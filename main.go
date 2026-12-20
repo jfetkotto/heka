@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/jfetkotto/heka/internal/config"
+	"github.com/jfetkotto/heka/internal/health"
 	"github.com/jfetkotto/heka/internal/ui"
 	"github.com/jfetkotto/heka/internal/version"
 )
@@ -16,6 +17,8 @@ import (
 const usage = `usage: heka [file ...]
        heka setup           write the config files with the default settings
        heka setup update    add the settings that the config files do not have
+       heka health          say what works here, and what is missing
+       heka health go       the same for a language, or for a file
        heka version
        heka help
 
@@ -52,6 +55,10 @@ func command(args []string) (run func() error, err error) {
 			return func() error { return update(os.Stdout) }, nil
 		}
 		run = setup
+	case "health":
+		if len(rest) <= 1 {
+			return func() error { return health.Report(os.Stdout, strings.Join(rest, "")) }, nil
+		}
 	case "version":
 		run = show("heka " + version.String() + "\n")
 	case "help", "-h", "--help":

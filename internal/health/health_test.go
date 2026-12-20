@@ -1,0 +1,91 @@
+package health
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// place sets up a home with files of settings, and programs to find.
+func place(t *testing.T, files map[string]string, programs ...string) {
+	t.Helper()
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "cfg"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(dir, "state"))
+	t.Setenv("PATH", filepath.Join(dir, "bin"))
+	put := func(path, s string, mode os.FileMode) {
+		path = filepath.Join(dir, path)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(s), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, s := range files {
+		put("cfg/heka/"+name, s, 0o644)
+	}
+	for _, name := range programs {
+		put("bin/"+name, "#!/bin/sh\necho "+name+" version 1.2\n", 0o755)
+	}
+}
+
+func reported(t *testing.T, about, fails string, want ...string) {
+	t.Helper()
+	var sb strings.Builder
+	err := Report(&sb, about)
+	if fails == "" && err != nil || fails != "" && (err == nil || !strings.Contains(err.Error(), fails)) {
+		t.Errorf("the error is %v, want %q", err, fails)
+	}
+	for _, s := range want {
+		if !strings.Contains(sb.String(), s) {
+			t.Errorf("there is no %q in\n%s", s, sb.String())
+		}
+	}
+}
+
+func TestReport(t *testing.T) {
+	place(t, nil, "git", "gopls")
+	reported(t, "", "", "config.toml    not there", "✓ git            1.2", "! ripgrep        not found", "✓ gopls          for go: ~/bin/gopls",
+		"! sigils         for systemverilog: sigils is not installed", "✓ state          ~/state/heka")
+	if _, err := os.Stat(filepath.Join(os.Getenv("HOME"), "cfg")); err == nil {
+		t.Error("it made the settings")
+	}
+	if _, err := os.Stat(filepath.Join(os.Getenv("HOME"), "state")); err == nil {
+		t.Error("it made the state")
+	}
+
+	place(t, map[string]string{"config.toml": "theme = \"nord\"\n", "languages.toml": "[server.gopls]\nenable = false\n[language.go]\nformatter = [\"gofumpt\"]\n"})
+	reported(t, "", "", "✓ theme          nord", "heka setup update", "gopls          turned off", "! go             formats go: gofumpt is not installed")
+	if s, _ := os.ReadFile(filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "heka/config.toml")); string(s) != "theme = \"nord\"\n" {
+		t.Errorf("it changed the settings to %q", s)
+	}
+
+	place(t, map[string]string{"config.toml": "thame = \"nord\"\n", "languages.toml": "x = [\n"})
+	reported(t, "", "2 things", "✗ config.toml", "line 1: there is no setting thame", "✗ languages.toml")
+	place(t, map[string]string{"config.toml": "theme = \"none such\"\n"})
+	reported(t, "", "one thing", "✗ theme")
+	place(t, map[string]string{"config.toml": "[editor.git.aliases]\nw = \"push\"\n"})
+	reported(t, "", "one thing", "✗ aliases")
+}
+
+func TestReportLanguage(t *testing.T) {
+	place(t, nil, "gopls")
+	dir := t.TempDir()
+	t.Chdir(dir)
+	if err := os.MkdirAll("p/q", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, s := range map[string]string{"p/go.mod": "module x\n", "p/q/script": "#!/bin/bash\n"} {
+		if err := os.WriteFile(name, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reported(t, "p/q/x.go", "", "go\n", "✓ colours", "✓ folding", "✓ gopls", "/p\n", "it is formatted")
+	reported(t, "golang", "", "go\n")
+	reported(t, "p/q/script", "", "bash\n", "none is set")
+	reported(t, "sv", "", "systemverilog\n", "sigils is not installed")
+	reported(t, "nonsense", "there is no language nonsense")
+}
