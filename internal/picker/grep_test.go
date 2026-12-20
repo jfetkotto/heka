@@ -54,7 +54,7 @@ func TestSearch(t *testing.T) {
 			s    Search
 			want []string
 		}{
-			{Search{Pattern: "one"}, []string{".dot:0:[one]", "a.go:0:[one]", "a.go:1:Two [one]", "changed:0:[one]", "long:0:" + strings.Repeat("x", 400) + "[]", "long:1:[one]", "sub/b:0:\ufffd [one]"}},
+			{Search{Pattern: "one"}, []string{".dot:0:[one]", "a.go:0:[one]", "a.go:1:Two [one]", "changed:0:[one]", "long:0:" + strings.Repeat("x", 400) + "[]", "long:1:[one]", "sub/b:0:ÿ [one]"}},
 			{Search{Pattern: "two", IgnoreCase: true}, []string{"-e:0:[two]", "a.go:1:[Two] one"}},
 			{Search{Pattern: "two"}, []string{"-e:0:[two]"}},
 			{Search{Pattern: "^th|w[o]$", Instead: map[string]string{"changed": "a\nnow\r\nthen\n"}}, []string{"-e:0:t[wo]", "a.go:2:[th]ree", "changed:2:[th]en"}},

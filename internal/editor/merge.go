@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jfetkotto/heka/internal/charset"
 	"github.com/jfetkotto/heka/internal/diff"
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/git"
@@ -416,10 +417,11 @@ func FindMerge(ours, theirs, file string) (*Merge, error) {
 		if err != nil {
 			return nil, err
 		}
-		if strings.Contains(string(data), "\x00") {
+		s, _ := charset.Decode(string(data))
+		if strings.Contains(s, "\x00") {
 			return nil, fmt.Errorf("%s: %w", file, errBinary)
 		}
-		*x.out = string(data)
+		*x.out = s
 	}
 	return m, nil
 }
@@ -430,7 +432,7 @@ func (m *Merge) Solved() error {
 	if err != nil {
 		return err
 	}
-	if diff.Marked(string(data)) {
+	if s, _ := charset.Decode(string(data)); diff.Marked(s) {
 		return errors.New("there still are conflicts in " + m.file)
 	}
 	return nil

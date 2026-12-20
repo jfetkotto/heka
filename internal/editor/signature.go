@@ -119,7 +119,8 @@ func (e *Editor) placeSignature() {
 	v := e.view
 	t := v.doc.text
 	head := v.sel.Primary().Head
-	row := v.Y + v.RowOf(t.Line(head))
+	row, _ := v.at(head)
+	row += v.Y
 	h.lay(max(min(maxHoverWidth, e.w-4), 1))
 	h.W, h.H = min(h.widest()+4, e.w), len(h.lines)+2
 	menu := e.Completion()
@@ -141,7 +142,8 @@ func (e *Editor) placeSignature() {
 	if t.Line(at) != t.Line(head) {
 		at = head
 	}
-	h.X = max(min(v.X+v.Gutter+v.doc.shownColumn(at)-v.left-1, e.w-h.W), 0)
+	_, x := v.at(at)
+	h.X = max(min(v.X+v.Gutter+x-1, e.w-h.W), 0)
 }
 
 // changeAhead keeps what is shown about the cursor with the text it is about.

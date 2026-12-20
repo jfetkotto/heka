@@ -197,10 +197,24 @@ func (v *View) nth(n int) int {
 
 // LineAt returns the line on a row of the view, which is past the end of the text
 // if there is none. Of a row that is left empty it is the line after.
-func (v *View) LineAt(row int) int { return v.lineIn(v.firstRow() + row) }
+func (v *View) LineAt(row int) int {
+	if v.wrapped() {
+		p, past := v.move(v.first(), row)
+		if past > 0 {
+			return v.doc.text.Lines()
+		}
+		return p.line
+	}
+	return v.lineIn(v.firstRow() + row)
+}
 
-// RowOf returns the row that a line is on, or would be if the view were larger.
-func (v *View) RowOf(line int) int { return v.rowIn(line) - v.firstRow() }
+// RowOf returns the row that a line starts on, or would if the view were larger.
+func (v *View) RowOf(line int) int {
+	if v.wrapped() {
+		return v.rowOf(rowPlace{v.head(line), 0})
+	}
+	return v.rowIn(line) - v.firstRow()
+}
 
 // step returns the line that is some rows from another, or the first or last there
 // is.

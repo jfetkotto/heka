@@ -63,7 +63,8 @@ func (e *Editor) HandleMouse(m term.MouseEvent) {
 		e.focus(v)
 		at := v.offsetAt(m.X, m.Y)
 		v.doc.history.Checkpoint()
-		if line := v.doc.text.Line(at); v.Hidden(line) > 0 && m.X-v.X-v.Gutter+v.left > v.doc.shownColumn(v.doc.text.LineEnd(line)) {
+		line := v.doc.text.Line(at)
+		if row, x := v.at(v.doc.text.LineEnd(line)); v.Hidden(line) > 0 && m.Y-v.Y == row && m.X-v.X-v.Gutter > x {
 			e.setSelection(v, edit.Select(0, edit.Point(at)))
 			e.openFold(false) // by what says how much is in it
 			break
@@ -123,6 +124,13 @@ func (e *Editor) wheel(v *View, lines int) {
 // or of the nearest one there is.
 func (v *View) offsetAt(x, y int) int {
 	t := v.doc.text
+	if v.wrapped() {
+		p, _ := v.move(v.first(), max(y-v.Y, 0))
+		if last := v.head(lastLine(t)); p.line > last {
+			p = rowPlace{last, len(v.rowsOf(last)) - 1}
+		}
+		return v.offsetIn(p, max(x-v.X-v.Gutter, 0))
+	}
 	line := v.head(max(min(v.LineAt(y-v.Y), lastLine(t)), 0))
 	return v.doc.atShownColumn(line, max(x-v.X-v.Gutter, 0)+v.left)
 }

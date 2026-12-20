@@ -119,6 +119,8 @@ type Options struct {
 	AutoPairs bool
 	// TrimWhitespace removes spaces that nobody sees when a file is written.
 	TrimWhitespace bool
+	// SoftWrap has lines that are too long go on in the next row.
+	SoftWrap bool
 	// AutoReload reads files again that something else has changed, unless there are
 	// changes to them that are not written.
 	AutoReload bool
@@ -307,7 +309,7 @@ func (e *Editor) show(d *Document) {
 
 func (e *Editor) showIn(v *View, d *Document) {
 	v.doc.sel, v.doc.top = v.sel, v.top
-	v.doc, v.top, v.left, v.lead, v.fillers = d, d.top, 0, 0, nil
+	v.doc, v.top, v.skip, v.left, v.lead, v.fillers = d, d.top, 0, 0, 0, nil
 	e.setSelection(v, d.sel)
 }
 

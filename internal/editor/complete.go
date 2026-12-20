@@ -432,7 +432,7 @@ func (e *Editor) placeCompletion() {
 	if c == nil || e.w == 0 || len(c.items) == 0 {
 		return
 	}
-	v, t := c.view, c.doc.text
+	v := c.view
 	c.LabelW, c.DetailW = 0, 0
 	kind := 0
 	for _, it := range c.items {
@@ -448,7 +448,8 @@ func (e *Editor) placeCompletion() {
 		c.W, c.DetailW = min(c.W-c.DetailW-1, e.w), 0
 	}
 	at := v.sel.Primary().Head
-	row := v.Y + v.RowOf(t.Line(at))
+	row, _ := v.at(at)
+	row += v.Y
 	above, below := row, e.h-row-2 // the last row has messages
 	c.H = min(len(c.items), completionRows)
 	up := c.H > below && above > below
@@ -463,7 +464,8 @@ func (e *Editor) placeCompletion() {
 	if c.items[0].path {
 		start = c.items[0].from
 	}
-	c.X = max(min(v.X+v.Gutter+v.doc.shownColumn(min(start, at))-v.left-1, e.w-c.W), 0)
+	_, x := v.at(min(start, at))
+	c.X = max(min(v.X+v.Gutter+x-1, e.w-c.W), 0)
 	if c.chosen >= 0 {
 		c.top = max(min(c.top, c.chosen), c.chosen-c.H+1)
 	}
