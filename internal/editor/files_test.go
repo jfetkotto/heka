@@ -4,8 +4,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func writeTestFile(t *testing.T, path, s string, mode fs.FileMode) {
@@ -276,5 +278,39 @@ func TestDifference(t *testing.T) {
 		if got := e.view.doc.text.String(); got != c[1] {
 			t.Errorf("%q to %q gives %q", c[0], c[1], got)
 		}
+	}
+}
+
+// A file with another time but the same text was not changed, and is written without a word.
+func TestWriteTouched(t *testing.T) {
+	project(t, "a=1\n")
+	e := openTest(t, "a")
+	feed(t, e, "Ax<esc>")
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes("a", later, later); err != nil {
+		t.Fatal(err)
+	}
+	feed(t, e, ":w<ret>")
+	if got := onDisk(t, "a"); got != "1x\n" {
+		t.Errorf("the file has %q", got)
+	}
+	feed(t, e, "Ay<esc>")
+	writeTestFile(t, "a", "2x\n", 0o644) // as long as it was
+	if err := os.Chtimes("a", later, later); err != nil {
+		t.Fatal(err)
+	}
+	feed(t, e, ":w<ret>")
+	if got := onDisk(t, "a"); got != "2x\n" {
+		t.Errorf("what something else wrote became %q", got)
+	}
+}
+
+func TestFilesThere(t *testing.T) {
+	project(t, "a=1\n", "b=2\n", "d/c=3\n")
+	if got := filesThere([]string{"b", "none", "d", "a"}, time.Minute); !slices.Equal(got, []string{"b", "a"}) {
+		t.Errorf("there are %q", got)
+	}
+	if got := filesThere([]string{"b"}, 0); len(got) > 1 {
+		t.Errorf("there are %q", got)
 	}
 }

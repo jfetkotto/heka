@@ -4,7 +4,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/jfetkotto/heka/internal/term"
 )
@@ -105,12 +107,40 @@ func (e *Editor) recent(most int) []string {
 	if e.store == nil {
 		return nil
 	}
-	var out []string
-	for _, path := range e.store.Recent(maxRecent) {
-		if len(out) == most {
-			break
+	paths := slices.DeleteFunc(e.store.Recent(maxRecent), func(path string) bool { return path == e.view.doc.path })
+	there := filesThere(paths, recentLimit)
+	return there[:min(len(there), most)]
+}
+
+// recentLimit is how long to wait for the disks that the recent files are on. One can be
+// at the other end of a network that is down, and heka is to start all the same.
+const recentLimit = 300 * time.Millisecond
+
+// filesThere returns those of the paths that have a file, as far as that shows in time.
+func filesThere(paths []string, limit time.Duration) (out []string) {
+	type answer struct {
+		i  int
+		ok bool
+	}
+	answers := make(chan answer, len(paths)) // for late ones not to wait for anybody
+	for i, path := range paths {
+		go func() {
+			info, err := os.Stat(path)
+			answers <- answer{i, err == nil && info.Mode().IsRegular()}
+		}()
+	}
+	there, late := make([]bool, len(paths)), time.After(limit)
+	for range paths {
+		select {
+		case a := <-answers:
+			there[a.i] = a.ok
+			continue
+		case <-late:
 		}
-		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && path != e.view.doc.path {
+		break
+	}
+	for i, path := range paths {
+		if there[i] {
 			out = append(out, path)
 		}
 	}

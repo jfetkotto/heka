@@ -166,6 +166,8 @@ func (m filesChanged) apply(e *Editor) {
 			e.fileWatcher.forget(d) // it was written, read or closed meanwhile
 		case c.fresh == nil:
 			gone = append(gone, d.Name()) // the text stays, to be written again
+		case d.diskSum == c.fresh.diskSum && d.disk.exists:
+			d.disk = c.fresh.disk // only its time is another
 		case d.text.String() == c.fresh.text.String():
 			e.replaceText(d, c.fresh) // only what is known of the file is another
 		case d.Modified():

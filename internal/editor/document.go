@@ -3,10 +3,12 @@ package editor
 import (
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -34,6 +36,7 @@ type Document struct {
 	indent            string // one level of it
 	indented          bool   // whether the text itself shows what indent is
 	disk              diskState
+	diskSum           uint64 // of what is in the file, for when only its time is another
 	syntax            structure
 	folded            folded
 	git               gitState
@@ -71,6 +74,29 @@ type diskState struct {
 	exists  bool
 	size    int64
 	modTime time.Time
+}
+
+var sumSeed = maphash.MakeSeed()
+
+// sumOf returns the sum of a file that has this in it.
+func sumOf(t text.Rope) uint64 {
+	var h maphash.Hash
+	h.SetSeed(sumSeed)
+	for s := range t.Chunks(0, t.Len()) {
+		_, _ = h.WriteString(s) // which cannot fail
+	}
+	return h.Sum64()
+}
+
+// touched reports whether a file has the same in it as when it was last read or written,
+// though it looks changed. Network file systems can give it another time later on, and so
+// does going to another branch and back.
+func (d *Document) touched(path string, now fs.FileInfo) bool {
+	if !d.disk.exists || now.Size() != d.disk.size {
+		return false
+	}
+	data, err := os.ReadFile(path)
+	return err == nil && maphash.Bytes(sumSeed, data) == d.diskSum
 }
 
 // errChanged is returned by save when the file on disk is not as it was left.
@@ -131,6 +157,7 @@ func (d *Document) read() error {
 	if err != nil {
 		return err
 	}
+	d.diskSum = maphash.Bytes(sumSeed, data)
 	s, in := charset.Decode(string(data))
 	d.text, d.encoding, d.encoded = text.New(s), in, in
 	d.disk = stateOf(info)
@@ -208,6 +235,28 @@ func (d *Document) detect() {
 	}
 }
 
+// knownDir is the working directory, and what PWD was when that was found out.
+var knownDir struct {
+	sync.Mutex
+	pwd, dir string
+}
+
+// workDir returns the working directory. Names are shown each time that something is drawn,
+// and os.Getwd looks at the disk, which can be a slow one at the other end of a network.
+func workDir() (string, error) {
+	k := &knownDir
+	k.Lock()
+	defer k.Unlock()
+	if pwd := os.Getenv("PWD"); k.dir == "" || k.pwd != pwd {
+		dir, err := os.Getwd()
+		if err != nil {
+			return "", err
+		}
+		k.pwd, k.dir = pwd, dir
+	}
+	return k.dir, nil
+}
+
 // Name returns the path to show: relative if it is below the working
 // directory.
 func (d *Document) Name() string {
@@ -217,7 +266,7 @@ func (d *Document) Name() string {
 	if d.path == "" {
 		return "[scratch]"
 	}
-	if wd, err := os.Getwd(); err == nil {
+	if wd, err := workDir(); err == nil {
 		if rel, err := filepath.Rel(wd, d.path); err == nil && filepath.IsLocal(rel) {
 			return rel
 		}
@@ -281,7 +330,7 @@ func (d *Document) save(force bool) error {
 		info = nil
 	case err != nil:
 		return err
-	case !force && stateOf(info) != d.disk:
+	case !force && stateOf(info) != d.disk && !d.touched(path, info):
 		return errChanged
 	}
 	t := d.text
@@ -295,7 +344,7 @@ func (d *Document) save(force bool) error {
 	if err := writeFile(path, info, t); err != nil {
 		return err
 	}
-	d.encoded = d.encoding
+	d.encoded, d.diskSum = d.encoding, sumOf(t)
 	if info, err = os.Stat(path); err != nil {
 		return err
 	}
