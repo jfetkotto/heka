@@ -99,6 +99,8 @@ func (e *Editor) solve(keep sides) error {
 	e.changeIn(v, changes)
 	if n := len(d.Conflicts()); n > 0 {
 		e.say("%s left", countedConflicts(n))
+	} else if d == e.toSolve {
+		e.say("no conflicts left: :wq gives it back to git")
 	} else if f := d.git.file; f != nil && f.Conflict {
 		e.say("no conflicts left: space g s stages the file")
 	} else {

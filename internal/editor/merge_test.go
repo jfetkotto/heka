@@ -281,3 +281,46 @@ func TestPickSide(t *testing.T) {
 		t.Error("to leave it solves it")
 	}
 }
+
+func TestMergeForGit(t *testing.T) {
+	project(t, "ours.go=1\nours 1\nours 2\n", "theirs.go=1\ntheirs\n", "a.go=1\n"+conflictA, "bin=\x00")
+	start := func(width int) (*Editor, *Merge) {
+		t.Helper()
+		m, err := FindMerge("ours.go", "theirs.go", "a.go")
+		if err != nil {
+			t.Fatal(err)
+		}
+		e := openTest(t)
+		e.Resize(width, 20)
+		if err := e.ShowMerge(m); err != nil {
+			t.Fatal(err)
+		}
+		until(t, e, "shown", func() bool { return e.view.compared != nil || strings.Contains(e.status, "too narrow") })
+		return e, m
+	}
+	for _, width := range []int{130, 80} {
+		writeTestFile(t, "a.go", "1\n"+conflictA, 0o644)
+		e, m := start(width)
+		feed(t, e, ":q<ret>")
+		wantError(t, e, "1 conflict left: :q! leaves all of the file for later")
+		feed(t, e, ":q!<ret>")
+		if !e.quit || m.Solved() == nil {
+			t.Errorf("at %d: giving up leaves: %v, %v", width, e.quit, m.Solved())
+		}
+		e, m = start(width)
+		feed(t, e, " gt")
+		wantStatus(t, e, "no conflicts left: :wq gives it back to git")
+		feed(t, e, ":q<ret>")
+		wantError(t, e, "not written")
+		feed(t, e, ":wq<ret>")
+		if got, _ := os.ReadFile("a.go"); !e.quit || m.Solved() != nil || string(got) != "1\ntheirs\n" {
+			t.Errorf("at %d: left: %v, %v with %q", width, e.quit, m.Solved(), got)
+		}
+	}
+	if _, err := FindMerge("ours.go", "theirs.go", "bin"); err == nil {
+		t.Error("it merges what is not text")
+	}
+	if _, err := FindMerge("ours.go", "nothing", "a.go"); err == nil {
+		t.Error("it merges what is not there")
+	}
+}
