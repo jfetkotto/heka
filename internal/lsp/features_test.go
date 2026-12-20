@@ -2,6 +2,7 @@ package lsp_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -110,6 +111,28 @@ func TestParseSignature(t *testing.T) {
 		}
 		if err != nil || got != want {
 			t.Errorf("%s gives %q, %v, want %q", in, got, err, want)
+		}
+	}
+}
+
+func TestLabelDetails(t *testing.T) {
+	for _, c := range []struct{ detail, from, signature, origin string }{
+		{"(a int) error", "fmt", "(a int) error", "fmt"},
+		{"[T any](x T)", "", "[T any](x T)", ""},
+		{"<T>(x)", "", "<T>(x)", ""},
+		{" (use a::b)", "", " (use a::b)", ""},
+		{" as b", "", " as b", ""},
+		{"", "fmt", "", "fmt"},
+		{"struct{...}", "", "", "struct{...}"},
+		{"struct{...}", "pkg", "", "struct{...}  pkg"},
+		{"*Person", "", "", "*Person"},
+		{"[]string", "", "", "[]string"},
+		{"[3]int", "", "", "[3]int"},
+		{"<-chan int", "", "", "<-chan int"},
+	} {
+		got, _, err := lsp.ParseCompletions(json.RawMessage(fmt.Sprintf(`[{"label":"a","labelDetails":{"detail":%q,"description":%q}}]`, c.detail, c.from)))
+		if err != nil || len(got) != 1 || got[0].Signature != c.signature || got[0].Origin != c.origin {
+			t.Errorf("%q gives %+v, %v", c.detail, got, err)
 		}
 	}
 }

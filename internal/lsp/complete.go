@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf16"
@@ -46,6 +47,10 @@ type Completion struct {
 	// Raw is all of it, to ask the server for more.
 	Raw json.RawMessage
 }
+
+// afterName matches what can stand right after a name: parameters, also those that are
+// types, and what some servers have after a space. []T and <-chan T are types.
+var afterName = regexp.MustCompile(`^($|[(?!\s]|<[^-]|\[\pL)`)
 
 var completionKinds = []string{"", "text", "method", "function", "constructor", "field", "variable", "class", "interface", "module",
 	"property", "unit", "value", "enum", "keyword", "snippet", "color", "file", "reference", "folder", "enum member", "constant",
@@ -185,6 +190,13 @@ func parseCompletion(data json.RawMessage, defaults completionDefaults) (Complet
 		Snippet: cmp.Or(p.Format, defaults.Format) == snippet, AsIs: cmp.Or(p.Mode, defaults.Mode) == asIs,
 		Edits: p.Edits, Commit: p.Commit, Command: p.Command, Preselect: p.Preselect,
 		Deprecated: p.Deprecated || slices.Contains(p.Tags, deprecated), Raw: data,
+	}
+	if strings.HasPrefix(p.Details.Detail, " ") && c.Signature != "" {
+		c.Signature = " " + c.Signature // the server's way to keep it off the name
+	}
+	if !afterName.MatchString(c.Signature) {
+		// A type, as gopls has it there, which would look like more of the name.
+		c.Signature, c.Origin = "", strings.TrimSpace(c.Signature+"  "+c.Origin)
 	}
 	if p.Kind > 0 && p.Kind < len(completionKinds) {
 		c.Kind = completionKinds[p.Kind]
