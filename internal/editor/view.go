@@ -34,10 +34,17 @@ type View struct {
 	fillers  []filler
 	lead     int
 
+	// wrap is set if lines that are too long go on in the next row, skip is how many rows
+	// of the line in the corner are out of sight then.
+	wrap      bool
+	skip      int
+	wrappings wrappings
+
 	// goals are the display columns that moving up and down aims for, one for
 	// each range. They outlive lines too short to have them, and are dropped
-	// by any other motion.
-	goals []int
+	// by any other motion. With goalsInRows they are from the start of the row.
+	goals       []int
+	goalsInRows bool
 }
 
 const (
@@ -148,6 +155,15 @@ func (v *View) follow(cursor int) {
 	t := v.doc.text
 	line := t.Line(cursor)
 	off := min(scrollOff, max(v.height-1, 0)/2)
+	if v.wrapped() {
+		p := v.placeOf(cursor)
+		if row := v.rowOf(p); row < off {
+			v.showPlace(p, off)
+		} else if row > v.height-1-off {
+			v.showPlace(p, v.height-1-off)
+		}
+		return
+	}
 	if row := v.RowOf(line); row < off {
 		v.scrollTo(v.rowIn(line) - off)
 	} else if row > v.height-1-off {
@@ -167,22 +183,31 @@ func (v *View) follow(cursor int) {
 // scroll moves the view by lines, and the cursor only if it would go out of
 // sight.
 func (e *Editor) scroll(v *View, lines int) {
-	t := v.doc.text
-	v.scrollBy(lines)
+	if v.wrapped() {
+		v.showPlace(v.first(), -lines)
+	} else {
+		v.scrollBy(lines)
+	}
 	off := min(scrollOff, max(v.height-1, 0)/2)
-	line := t.Line(e.cursor(v))
-	row := v.RowOf(line)
+	row, _ := v.at(e.cursor(v))
 	lo, hi := off, max(v.height-1-off, 0)
-	if v.firstRow() <= 0 {
+	if v.top == 0 && v.skip == 0 && v.firstRow() <= 0 {
 		lo = 0
 	}
-	if to := max(min(row, hi), lo); to != row {
-		e.moveLines(v, v.linesTo(line, to-row))
+	if to := max(min(row, hi), lo); to != row && v.wrapped() {
+		e.moveRows(v, to-row)
+	} else if to != row {
+		e.moveLines(v, v.linesTo(v.doc.text.Line(e.cursor(v)), to-row))
 	}
 }
 
 // page scrolls by lines and takes the cursor along.
 func (e *Editor) page(v *View, lines int) {
+	if v.wrapped() {
+		v.showPlace(v.first(), -lines)
+		e.moveRows(v, lines)
+		return
+	}
 	line := v.doc.text.Line(e.cursor(v))
 	v.scrollBy(lines)
 	e.moveLines(v, v.linesTo(line, lines))
@@ -193,7 +218,7 @@ func (e *Editor) moveLines(v *View, lines int) {
 	t := v.doc.text
 	ranges := v.sel.Ranges()
 	goals := v.goals
-	if len(goals) != len(ranges) {
+	if len(goals) != len(ranges) || v.goalsInRows {
 		goals = make([]int, len(ranges))
 		for i, r := range ranges {
 			goals[i] = Column(t, e.headOf(t, r))
@@ -207,5 +232,5 @@ func (e *Editor) moveLines(v *View, lines int) {
 		return e.moveTo(t, r, to)
 	})
 	e.setSelection(v, sel)
-	v.goals = goals
+	v.goals, v.goalsInRows = goals, false
 }

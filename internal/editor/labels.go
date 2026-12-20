@@ -11,6 +11,7 @@ import (
 // beginning of the word.
 type Label struct {
 	Line, Column int // the display column in the line
+	Row, X       int // where that is in the view
 	Keys         string
 	word         edit.Range
 }
@@ -74,27 +75,32 @@ func (e *Editor) wordsInSight() []Label {
 	v := e.view
 	t, cursor := v.doc.text, e.cursor(v)
 	var before, after []Label
-	for row := range v.height {
-		if v.Filler(row) {
+	isWord := func(at int) bool {
+		c, _ := utf8.DecodeRuneInString(t.Text(at, t.NextGrapheme(at)))
+		return classify(c) == wordChar
+	}
+	for i, row := range v.TextRows(v.height) {
+		if row.Filler {
 			continue
 		}
-		line := v.LineAt(row)
-		if line >= t.Lines() {
-			break
+		line := row.Line
+		col, start, startCol, chars := row.Col, -1, 0, 0
+		end, right := min(t.LineEnd(line), row.End), row.Left+row.Width
+		hints, shift := v.doc.lineHints(line), row.Shift // which take up columns too
+		for len(hints) > 0 && hints[0].At < row.At {
+			hints = hints[1:]
 		}
-		col, start, startCol, chars := 0, -1, 0, 0
-		end := t.LineEnd(line)
-		hints, shift := v.doc.lineHints(line), 0 // which take up columns too
-		for at := t.LineStart(line); ; {
+		// A long word can have begun in the row above.
+		cut := !row.First && row.At < end && isWord(row.At) && isWord(t.PrevGrapheme(row.At))
+		for at := row.At; ; {
 			inWord := false
 			next := at
 			for ; len(hints) > 0 && hints[0].At <= at; hints = hints[1:] {
 				shift += hints[0].Width
 			}
-			if at < end && col+shift < v.left+v.width {
+			if at < end && col+shift < right {
 				next = t.NextGrapheme(at)
-				c, _ := utf8.DecodeRuneInString(t.Text(at, next))
-				inWord = classify(c) == wordChar
+				inWord = isWord(at)
 			}
 			switch {
 			case inWord && start < 0:
@@ -102,9 +108,13 @@ func (e *Editor) wordsInSight() []Label {
 			case inWord:
 				chars++
 			case start >= 0:
-				l := Label{Line: line, Column: startCol, word: edit.Range{Anchor: start, Head: at}}
+				wordEnd := at
+				for !row.Last && at == end && wordEnd < t.LineEnd(line) && isWord(wordEnd) {
+					wordEnd = t.NextGrapheme(wordEnd) // it goes on in the row below
+				}
+				l := Label{Line: line, Column: startCol, Row: i, X: startCol - row.Left, word: edit.Range{Anchor: start, Head: wordEnd}}
 				switch {
-				case chars < 2 || startCol < v.left || startCol+2 > v.left+v.width:
+				case chars < 2 || startCol < row.Left || startCol+2 > right || cut && start == row.At:
 				case start > cursor:
 					after = append(after, l)
 				case at <= cursor:

@@ -98,6 +98,7 @@ func init() {
 		{[]string{"config-open"}, "Open config.toml", false, func(e *Editor, _ string, _ bool) error { return e.openConfig("config") }},
 		{[]string{"languages-open"}, "Open languages.toml", false, func(e *Editor, _ string, _ bool) error { return e.openConfig("languages") }},
 		{[]string{"config-reload"}, "Reload config.toml and languages.toml", false, func(e *Editor, _ string, _ bool) error { return e.reloadConfig() }},
+		{[]string{"toggle-soft-wrap"}, "Toggle soft wrap", false, func(e *Editor, _ string, _ bool) error { e.toggleSoftWrap(); return nil }},
 		{[]string{"toggle-inlay-hints"}, "Toggle inlay hints", false, func(e *Editor, _ string, _ bool) error { e.toggleInlayHints(); return nil }},
 		{[]string{"lsp-log"}, "Show language server log", false, func(e *Editor, _ string, _ bool) error { return e.showLog() }},
 		{[]string{"lsp-restart"}, "Restart language servers", false, func(e *Editor, _ string, _ bool) error { return e.restartServers() }},

@@ -25,6 +25,10 @@ trim-whitespace = true
 # changes that are not written stays as it is, and heka says so. If false, :reload
 # does it.
 auto-reload = true
+# Show the rest of lines that are too long for the window in the rows below, and not
+# by scrolling sideways. The text stays as it is. :toggle-soft-wrap switches it. j and k
+# then go by rows, but with a count by lines, as the line numbers do.
+soft-wrap = false
 
 # Show what can follow the keys typed so far of a command, such as space or g.
 key-hints = true

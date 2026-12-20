@@ -121,7 +121,7 @@ func (m drafted) apply(e *Editor) {
 		d.commit.empty = m.Message
 	}
 	e.setSelection(e.view, edit.Select(0, edit.Point(0)))
-	e.view.top = 0
+	e.view.top, e.view.skip = 0, 0
 	if m.Message == "" {
 		e.mode = Insert
 	}

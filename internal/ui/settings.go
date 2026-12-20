@@ -30,6 +30,7 @@ func (s settings) options(c config.Editor, l config.Languages, snippets []snippe
 		AutoPairs:       c.AutoPairs,
 		TrimWhitespace:  c.TrimWhitespace,
 		AutoReload:      c.AutoReload,
+		SoftWrap:        c.SoftWrap,
 		KeyHints:        c.KeyHints,
 
 		SemanticHighlighting: c.SemanticHighlighting,

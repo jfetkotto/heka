@@ -50,8 +50,8 @@ func init() {
 			}
 			return at
 		})},
-		{"move_line_down", "Move down", func(e *Editor) { e.moveLines(e.view, e.times()) }},
-		{"move_line_up", "Move up", func(e *Editor) { e.moveLines(e.view, -e.times()) }},
+		{"move_line_down", "Move down", func(e *Editor) { e.moveVertically(1) }},
+		{"move_line_up", "Move up", func(e *Editor) { e.moveVertically(-1) }},
 		{"next_word_start", "Move to start of next word", word(wordMotion{starts: true})},
 		{"next_word_end", "Move to end of next word", word(wordMotion{})},
 		{"prev_word_start", "Move to start of previous word", word(wordMotion{back: true})},
@@ -482,6 +482,10 @@ func (e *Editor) gotoWindow(row int) {
 func (e *Editor) align(row int) {
 	v := e.view
 	e.openAtCursors(v) // it can have just got there
+	if v.wrapped() {
+		v.showPlace(v.placeOf(e.cursor(v)), row)
+		return
+	}
 	v.scrollTo(v.rowIn(v.doc.text.Line(e.cursor(v))) - row)
 }
 

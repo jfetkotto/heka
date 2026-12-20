@@ -130,7 +130,8 @@ func (e *Editor) placeHover() {
 	}
 	h.lay(max(min(maxHoverWidth, e.w-4), 1))
 	at := e.cursor(v)
-	row := v.Y + v.RowOf(v.doc.text.Line(at))
+	row, x := v.at(at)
+	row += v.Y
 	above, below := row, e.h-row-1
 	h.W, h.H = min(h.widest()+4, e.w), min(len(h.lines)+2, max(e.h/2, 5))
 	if h.H <= below || below >= above {
@@ -140,7 +141,7 @@ func (e *Editor) placeHover() {
 		h.H = min(h.H, above)
 		h.Y = row - h.H
 	}
-	h.X = max(min(v.X+v.Gutter+v.doc.shownColumn(at)-v.left, e.w-h.W), 0)
+	h.X = max(min(v.X+v.Gutter+x, e.w-h.W), 0)
 	h.scroll(0)
 }
 
