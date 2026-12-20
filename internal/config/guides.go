@@ -58,6 +58,12 @@ type InlayHints struct {
 	Length     int  `toml:"length"`
 }
 
+// ColourPreviews shows colours that are in the text, such as #ff0000.
+type ColourPreviews struct {
+	Show   bool   `toml:"show"`
+	Symbol string `toml:"symbol"`
+}
+
 // check returns an error for a symbol that does not fit in one cell, as
 // everything after it on the screen would move, and for a ruler that is
 // nowhere.
@@ -66,6 +72,7 @@ func (e *Editor) check() error {
 		{"indent-guides.symbol", e.IndentGuides.Symbol},
 		{"rulers.symbol", e.Rulers.Symbol},
 		{"visible-tabs.symbol", e.VisibleTabs.Symbol},
+		{"colour-previews.symbol", e.ColourPreviews.Symbol},
 		{"diagnostics.error", e.Diagnostics.Error},
 		{"diagnostics.warning", e.Diagnostics.Warning},
 		{"diagnostics.info", e.Diagnostics.Info},

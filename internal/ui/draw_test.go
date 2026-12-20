@@ -9,6 +9,7 @@ import (
 	"github.com/jfetkotto/heka/internal/config"
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/editor"
+	"github.com/jfetkotto/heka/internal/lsp"
 	"github.com/jfetkotto/heka/internal/term"
 	"github.com/jfetkotto/heka/internal/text"
 )
@@ -428,5 +429,27 @@ func TestDrawInlay(t *testing.T) {
 		if got, x := draw(c.left, c.cursor, c.mode); got != c.want || x != c.x {
 			t.Errorf("%+v is %q with the cursor at %d", c, got, x)
 		}
+	}
+}
+
+// Uses of a name come by themselves, so they must be seen and yet not be taken for
+// a selection.
+func TestUsesStyle(t *testing.T) {
+	for _, name := range config.Themes("") {
+		l := lookOf("", name)
+		for _, st := range l.uses {
+			if over := st.Over(l.text); over == l.text || over.Bg == l.selected.Over(l.text).Bg && st.Underline == 0 {
+				t.Errorf("%s shows them as %+v", name, st)
+			}
+		}
+	}
+}
+
+func TestDrawColour(t *testing.T) {
+	s := term.NewScreen(12, 1)
+	h := editor.InlayHint{At: 0, Width: 2, Ahead: true, Colour: &lsp.Colour{Red: 1, Alpha: 1}}
+	drawLine(s, plainLook, lineView{text.New("red"), 0, 3, 0, 0, 12, 0, make([]term.Style, 3), []editor.InlayHint{h}}, nil, edit.Point(-1), -1, editor.Normal)
+	if got := strings.TrimSpace(s.String()); got != "■ red" || s.Cell(0, 0).Style.Fg != term.RGB(255, 0, 0) {
+		t.Errorf("it is %q in %v", got, s.Cell(0, 0).Style)
 	}
 }

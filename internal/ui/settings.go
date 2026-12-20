@@ -29,6 +29,8 @@ func (s settings) options(c config.Editor, l config.Languages, snippets []snippe
 
 		SemanticHighlighting: c.SemanticHighlighting,
 		InlayHints:           editor.InlayOptions(c.InlayHints),
+		SymbolHighlights:     c.SymbolHighlights,
+		ColourPreviews:       c.ColourPreviews.Show,
 
 		Tabs: map[config.ShowBufferline]editor.ShowTabs{
 			config.BufferlineAlways:   editor.TabsAlways,

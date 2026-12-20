@@ -79,9 +79,10 @@ type Editor struct {
 	asking       asking
 	questions    []userQuestion     // that servers have, for when nothing else is being done
 	openURL      func(string) error // replaced in tests
-	hover        *Hover             // or nil
-	completion   *Completion        // or nil
-	notFormatted error              // why the last file that was written is not
+	uses         uses
+	hover        *Hover      // or nil
+	completion   *Completion // or nil
+	notFormatted error       // why the last file that was written is not
 	signature    signature
 	fill         *fill  // the snippet being filled in, or nil
 	home         string // the project that a file is opened from, or ""
@@ -107,6 +108,9 @@ type Options struct {
 	// SemanticHighlighting has colours from what language servers know of names.
 	SemanticHighlighting bool
 	InlayHints           InlayOptions
+	// SymbolHighlights shows where else the name at the cursor is used, and
+	// ColourPreviews what a colour in the text looks like.
+	SymbolHighlights, ColourPreviews bool
 	// Tabs is when the open documents show above the views.
 	Tabs ShowTabs
 	// Languages are the settings for each, by name.
@@ -477,6 +481,7 @@ func (e *Editor) settle() {
 	e.settlePicker()
 	e.placeBoxes()
 	e.keepUp()
+	e.findUses()
 }
 
 // placeBoxes gives what is shown beside the cursor its place.

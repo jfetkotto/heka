@@ -124,8 +124,11 @@ func (e *Editor) startServer(conf lsp.Server, key serverKey, crashes []time.Time
 					send(serverSays{s, m})
 				}
 				return
-			case "workspace/semanticTokens/refresh", "workspace/inlayHint/refresh":
-				send(outdated{s, method == "workspace/inlayHint/refresh"})
+			case "workspace/semanticTokens/refresh":
+				send(outdated{s, tokens})
+				return
+			case "workspace/inlayHint/refresh":
+				send(outdated{s, inlays})
 				return
 			case "textDocument/publishDiagnostics":
 			default:

@@ -144,11 +144,11 @@ Done, but for the exit below, which takes some weeks of use to tell.
    2. Semantic tokens over tree-sitter (full, delta and range), inlay hints, highlights of the symbol at the cursor, document colours.
    3. Diagnostics that are asked for (document and workspace), related places of a diagnostic.
    4. Formatting of a selection and while typing, linked editing, selection ranges.
-   5. Call and type hierarchy, code lenses, document links, and what inlay hints say and link to when one asks.
+   5. Call and type hierarchy, document links, and what inlay hints say and link to when one asks.
    6. Folding, which the editor itself has to learn first.
    7. The rest of completion: defaults of a list, insert or replace, commit characters, label details, edits that come late.
 
-   Left out, as there is nothing in heka for them to act on: inline values (they need a debugger), notebooks and monikers (for indexers).
+   Left out, as there is nothing in heka for them to act on: inline values (they need a debugger), notebooks and monikers (for indexers). Code lenses are left out by choice.
 
 ### M6: Git basics, release v0.1.0
 
