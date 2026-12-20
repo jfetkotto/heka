@@ -100,7 +100,7 @@ func Default() Config {
 			Rulers:       Rulers{Columns: []int{80}, Symbol: "│"},
 			VisibleTabs:  VisibleTabs{Symbol: "→"},
 			Diagnostics:  Diagnostics{Gutter: true, Underline: true, Message: true, Error: "●", Warning: "●", Info: "●", Hint: "●"},
-			Completion:   Completion{Auto: true, Length: 2, Documentation: true, SignatureHelp: true, Snippets: true},
+			Completion:   Completion{Auto: true, Length: 2, Documentation: true, SignatureHelp: true, Snippets: true, Paths: true},
 			InlayHints:   InlayHints{Show: true, Parameters: true, Types: true, Length: 30},
 
 			ColourPreviews: ColourPreviews{Show: true, Symbol: "■"},

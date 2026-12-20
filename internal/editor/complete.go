@@ -28,6 +28,7 @@ type Completion struct {
 	asked   bool // by a key, and so there is to be a message if there is nothing
 	trigger string
 	lists   []*completionList
+	paths   *pathList // or nil if the cursor is not at a path
 
 	items  []*CompletionItem // that go with what is typed, the best first
 	chosen int               // or -1
@@ -49,7 +50,8 @@ type completionList struct {
 // CompletionItem is something to choose.
 type CompletionItem struct {
 	lsp.Completion
-	s        *server // or nil for a snippet of the user's
+	s        *server // or nil for a snippet of the user's, or a path
+	path     bool
 	list     *completionList
 	from, to int // what it takes the place of
 	rank     int
@@ -112,6 +114,9 @@ func (e *Editor) complete(trigger string, asked bool) {
 	e.completion = c
 	for _, s := range v.doc.servers {
 		e.askCompletion(c, s)
+	}
+	if q := e.pathAtCursor(asked); q != nil {
+		e.askPaths(c, q)
 	}
 	e.updateCompletion()
 	e.nothingToComplete()
@@ -235,6 +240,7 @@ func (e *Editor) updateCompletion() {
 	if c.trigger == "" {
 		c.items = append(c.items, e.userSnippets(t.Text(lineStart, at), at, c.asked)...)
 	}
+	c.items = append(c.items, e.pathItems(c)...)
 	slices.SortStableFunc(c.items, func(a, b *CompletionItem) int {
 		if n := cmp.Compare(a.rank, b.rank); n != 0 {
 			return n
@@ -364,6 +370,9 @@ func (e *Editor) aboutChosen() {
 	}
 	it.resolved = true
 	var blocks []block
+	if it.path {
+		return // the name says it all
+	}
 	if it.s == nil {
 		blocks = append(blocks, codeBlock(strings.Split(strings.ReplaceAll(it.Text, "\t", "    "), "\n"), c.doc.Language()))
 	} else if it.Detail != "" {
@@ -414,7 +423,11 @@ func (e *Editor) placeCompletion() {
 		c.H = max(min(c.H, below), 0)
 		c.Y = row + 1
 	}
-	c.X = max(min(v.X+v.Gutter+v.doc.shownColumn(min(c.start, at))-v.left-1, e.w-c.W), 0)
+	start := c.start
+	if c.items[0].path {
+		start = c.items[0].from
+	}
+	c.X = max(min(v.X+v.Gutter+v.doc.shownColumn(min(start, at))-v.left-1, e.w-c.W), 0)
 	if c.chosen >= 0 {
 		c.top = max(min(c.top, c.chosen), c.chosen-c.H+1)
 	}
@@ -486,7 +499,7 @@ func (e *Editor) menuKey(k term.KeyEvent) (a *accepted, done bool) {
 // acceptable returns what it is to put an item in.
 func (e *Editor) acceptable(it *CompletionItem) *accepted {
 	at := e.view.sel.Primary().Head
-	a := &accepted{text: it.Text, snippet: it.Snippet, before: at - it.from, after: it.to - at}
+	a := &accepted{text: it.Text, snippet: it.Snippet, path: it.path, before: at - it.from, after: it.to - at}
 	if len(it.Edits) == 0 {
 		return a
 	}
@@ -565,6 +578,8 @@ func (e *Editor) typedAhead(in input, doc *Document, version int) {
 		char := in.key.Text
 		if e.options.Completion.Auto && e.completes(char) && !d.inComment(at) {
 			e.complete(char, false)
+		} else if e.typedPath(char) {
+			// It has done all there is to do.
 		} else if classify([]rune(char)[0]) != wordChar {
 			e.closeCompletion()
 		} else if c != nil {
@@ -574,6 +589,11 @@ func (e *Editor) typedAhead(in input, doc *Document, version int) {
 		} else if e.options.Completion.Auto && e.longEnough(at) && !d.inComment(at) {
 			e.complete("", false)
 		}
+	case in.accept != nil && in.accept.path && strings.HasSuffix(in.accept.text, "/"):
+		e.complete("/", false) // what is in that directory
+	case c != nil && changed && c.paths != nil && (key == "backspace" || key == "C-h" || key == "S-backspace") && c.paths.same(e.pathAtCursor(c.asked)):
+		e.refreshCompletion()
+		e.updateCompletion()
 	case c != nil && changed && (key == "backspace" || key == "C-h" || key == "S-backspace") && at >= c.start && (at > c.start || c.trigger != "" || c.asked):
 		e.refreshCompletion()
 		e.updateCompletion()

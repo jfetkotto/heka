@@ -74,6 +74,10 @@ documentation = true
 # Show the parameters of the function whose arguments are being typed.
 signature-help = true
 snippets = true
+# Show the names of files while a path is being typed, from the directory of the
+# file and from where heka was started. ~ and environment variables such as $HOME
+# work, and stay in the text as they are.
+paths = true
 
 # What the language server has to add to the text, shown in it but not a part of
 # it: the names of parameters before what is given for them, types that are not

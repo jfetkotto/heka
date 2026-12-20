@@ -148,6 +148,7 @@ func (e *Editor) endFill() {
 type accepted struct {
 	text          string
 	snippet       bool
+	path          bool
 	before, after int // how much around the cursor it takes the place of
 	// edits are made elsewhere, the first time only.
 	edits func(d *Document) []edit.Change
@@ -183,7 +184,7 @@ func (e *Editor) accept(a *accepted) {
 			return insertAt(r, from, s.Text)
 		}
 		return edit.Change{From: from, To: to, Text: s.Text}, func(at int) edit.Range {
-			if stops == nil {
+			if stops == nil && a.snippet {
 				stops = make([][]stopAt, len(s.Stops))
 			}
 			cursor := i + 1

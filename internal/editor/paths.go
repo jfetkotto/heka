@@ -73,7 +73,11 @@ func pathCompleter() func(path string) (from int, items []string) {
 			dir = "."
 		}
 		if dir != listed {
-			listed, names = dir, list(dir)
+			listed, names = dir, nil
+			found, _ := list(dir) // there is nothing to go on with if it fails
+			for _, n := range found {
+				names = append(names, strings.ReplaceAll(n, "$", `\$`)) // as one would type it
+			}
 		}
 		part := path[from:]
 		shown := names
@@ -84,18 +88,18 @@ func pathCompleter() func(path string) (from int, items []string) {
 	}
 }
 
-// list returns what is in a directory, as one would type it.
-func list(dir string) []string {
-	entries, _ := os.ReadDir(dir) // there is nothing to go on with if it fails
+// list returns what is in a directory. Directories end in a /.
+func list(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
 	var names []string
 	for _, f := range entries {
-		name := strings.ReplaceAll(f.Name(), "$", `\$`)
+		name := f.Name()
 		if f.IsDir() || f.Type()&fs.ModeSymlink != 0 && isDir(filepath.Join(dir, f.Name())) {
 			name += "/"
 		}
 		names = append(names, name)
 	}
-	return names
+	return names, err
 }
 
 func isDir(path string) bool {
