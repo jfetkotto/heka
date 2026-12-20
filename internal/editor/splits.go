@@ -75,6 +75,7 @@ func (v *View) place(x, y, w, h int) {
 
 // layout places all the views.
 func (e *Editor) layout() {
+	e.settleCompared()
 	if e.w > 0 {
 		tabs := e.tabRows()
 		e.splits.layout(0, tabs, e.w, e.h-tabs)
@@ -96,6 +97,7 @@ func (e *Editor) splitView(beside bool) error {
 	}
 	c := *v
 	c.jumps = v.jumps.clone()
+	c.compared, c.fillers, c.lead = nil, nil, 0
 	p, i := e.splits.parent(v)
 	switch {
 	case p == nil:
@@ -113,11 +115,20 @@ func (e *Editor) splitView(beside bool) error {
 // closeView takes the view off the screen. Its document stays open. The last
 // one cannot be closed.
 func (e *Editor) closeView() error {
-	p, i := e.splits.parent(e.view)
-	if p == nil {
+	if c := e.view.compared; c != nil {
+		e.endCompare(c)
+		return nil
+	}
+	if len(e.views) == 1 {
 		return errors.New("this is the only view")
 	}
-	v := e.view
+	e.removeView(e.view)
+	return nil
+}
+
+// removeView takes a view that is not the only one off the screen.
+func (e *Editor) removeView(v *View) {
+	p, i := e.splits.parent(v)
 	next := p.nodes[max(i-1, 0)]
 	if i == 0 {
 		next = p.nodes[1]
@@ -128,12 +139,18 @@ func (e *Editor) closeView() error {
 		*p = *p.nodes[0]
 	}
 	e.views = e.splits.views()
-	e.focus(next.views()[0])
-	return nil
+	if v == e.view {
+		e.focus(next.views()[0])
+	}
 }
 
 // closeOthers leaves only the view that keys go to.
 func (e *Editor) closeOthers() {
+	for _, v := range slices.Clone(e.views) {
+		if v.compared != nil {
+			e.endCompare(v.compared)
+		}
+	}
 	for _, v := range e.views {
 		if v != e.view {
 			v.doc.sel, v.doc.top = v.sel, v.top

@@ -38,12 +38,9 @@ func (e *Editor) blameHere() *blaming {
 // blame shows which commit the line at the cursor comes from, and after that the one
 // that the line had been from before.
 func (e *Editor) blame() error {
-	f, err := e.gitFile()
+	path, err := e.gitPath()
 	if err != nil {
 		return err
-	}
-	if !f.Head.Exists() {
-		return errors.New("no commit has this file yet")
 	}
 	d, b := e.view.doc, e.blameHere()
 	if b == nil {
@@ -56,7 +53,7 @@ func (e *Editor) blame() error {
 	if b.line > 0 && d.text.LineStart(b.line) == d.text.Len() {
 		return errors.New("there is no line here")
 	}
-	repo, path, t, line, was := f.Repo, f.Path, d.text, b.line, b.found
+	t, line, was := d.text, b.line, b.found
 	before := 0
 	if was != nil {
 		var ok bool
@@ -72,10 +69,16 @@ func (e *Editor) blame() error {
 		ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
 		defer cancel()
 		m := blameFound{b: b}
-		if was == nil {
-			m.found, m.err = repo.BlameText(ctx, path, line, t.String())
-		} else {
-			m.found, m.err = repo.BlameCommit(ctx, was.Before, was.BeforePath, before)
+		f, err := git.Read(ctx, path, nil)
+		switch {
+		case err != nil:
+			m.err = err
+		case !f.Head.Exists():
+			m.err = errors.New("no commit has this file yet")
+		case was == nil:
+			m.found, m.err = f.Repo.BlameText(ctx, f.Path, line, t.String())
+		default:
+			m.found, m.err = f.Repo.BlameCommit(ctx, was.Before, was.BeforePath, before)
 		}
 		if m.err == nil {
 			m.blocks = blameBlocks(m.found, time.Now())

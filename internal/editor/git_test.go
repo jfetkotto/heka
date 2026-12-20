@@ -199,3 +199,21 @@ func TestGitWhileTyping(t *testing.T) {
 	}
 	wantBars(t, e, ".~.")
 }
+
+// Git is asked about a file before any key, and what asks it anew need not wait for that.
+func TestGitAtOnce(t *testing.T) {
+	repository(t, "a=1\n2\n")
+	writeTestFile(t, "a", "x\n2\n", 0o644)
+	e := openTest(t, "a")
+	e.options.Git = true
+	e.Resize(100, 20)
+	until(t, e, "asked", func() bool { return e.view.doc.git.file != nil })
+
+	e = openTest(t, "a")
+	e.options.Git = true
+	feed(t, e, " gd")
+	until(t, e, "compared", func() bool { return e.view.compared != nil || e.statusErr })
+	if e.view.compared == nil {
+		t.Error(e.status)
+	}
+}

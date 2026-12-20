@@ -107,6 +107,7 @@ type Git struct {
 	Added        string `toml:"added"`
 	Changed      string `toml:"changed"`
 	Deleted      string `toml:"deleted"`
+	Filler       string `toml:"filler"`
 	BranchSymbol string `toml:"branch-symbol"`
 }
 
@@ -170,7 +171,7 @@ func (e *Editor) check() error {
 		{"rulers.symbol", e.Rulers.Symbol},
 		{"visible-tabs.symbol", e.VisibleTabs.Symbol},
 		{"colour-previews.symbol", e.ColourPreviews.Symbol}, {"folding.symbol", e.Folding.Symbol},
-		{"git.added", e.Git.Added}, {"git.changed", e.Git.Changed}, {"git.deleted", e.Git.Deleted},
+		{"git.added", e.Git.Added}, {"git.changed", e.Git.Changed}, {"git.deleted", e.Git.Deleted}, {"git.filler", e.Git.Filler},
 		{"diagnostics.error", e.Diagnostics.Error},
 		{"diagnostics.warning", e.Diagnostics.Warning},
 		{"diagnostics.info", e.Diagnostics.Info},

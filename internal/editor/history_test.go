@@ -87,7 +87,7 @@ func TestHistory(t *testing.T) {
 		t.Errorf("it shows\n%s", s)
 	}
 
-	feed(t, e, "<ret>")
+	feed(t, e, "<C-v>")
 	until(t, e, "open", func() bool { return e.view.doc.path == "" })
 	d := e.view.doc
 	if !strings.HasPrefix(d.Name(), "a.go @ ") || d.text.String() != "x\n2\n3\n4\n5\n6\n7\n8\n" || d.Language() != "go" || d.Modified() || e.view.doc.text.Line(e.cursor(e.view)) != 2 {

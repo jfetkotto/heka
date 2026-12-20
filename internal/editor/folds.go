@@ -136,9 +136,9 @@ func (d *Document) hidden() []hiddenRun {
 }
 
 // hidden returns the lines that do not show in the view. A preview has no folds, as
-// it is there to show something.
+// it is there to show something, and nor do views that are compared.
 func (v *View) hidden() []hiddenRun {
-	if v.Preview {
+	if v.Preview || v.compared != nil {
 		return nil
 	}
 	return v.doc.hidden()
@@ -196,11 +196,11 @@ func (v *View) nth(n int) int {
 }
 
 // LineAt returns the line on a row of the view, which is past the end of the text
-// if there is none.
-func (v *View) LineAt(row int) int { return v.nth(v.count(v.top) + row) }
+// if there is none. Of a row that is left empty it is the line after.
+func (v *View) LineAt(row int) int { return v.lineIn(v.firstRow() + row) }
 
 // RowOf returns the row that a line is on, or would be if the view were larger.
-func (v *View) RowOf(line int) int { return v.count(line) - v.count(v.top) }
+func (v *View) RowOf(line int) int { return v.rowIn(line) - v.firstRow() }
 
 // step returns the line that is some rows from another, or the first or last there
 // is.

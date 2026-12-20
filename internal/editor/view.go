@@ -26,6 +26,14 @@ type View struct {
 	top, left     int
 	height, width int
 
+	// compared is set if it is one of two views that are compared, and fillers are the
+	// rows that are left empty for that, in their order. lead is how many of those above
+	// the line in the corner are in sight. It is less than none if rows below that line
+	// are not.
+	compared *comparison
+	fillers  []filler
+	lead     int
+
 	// goals are the display columns that moving up and down aims for, one for
 	// each range. They outlive lines too short to have them, and are dropped
 	// by any other motion.
@@ -107,9 +115,9 @@ func (v *View) follow(cursor int) {
 	line := t.Line(cursor)
 	off := min(scrollOff, max(v.height-1, 0)/2)
 	if row := v.RowOf(line); row < off {
-		v.top = v.step(line, -off)
+		v.scrollTo(v.rowIn(line) - off)
 	} else if row > v.height-1-off {
-		v.top = v.step(line, off+1-v.height)
+		v.scrollTo(v.rowIn(line) + off + 1 - v.height)
 	}
 
 	col := v.doc.shownColumn(cursor)
@@ -126,22 +134,24 @@ func (v *View) follow(cursor int) {
 // sight.
 func (e *Editor) scroll(v *View, lines int) {
 	t := v.doc.text
-	v.top = v.step(v.top, lines)
+	v.scrollBy(lines)
 	off := min(scrollOff, max(v.height-1, 0)/2)
-	row := v.RowOf(t.Line(e.cursor(v)))
+	line := t.Line(e.cursor(v))
+	row := v.RowOf(line)
 	lo, hi := off, max(v.height-1-off, 0)
-	if v.top == 0 {
+	if v.firstRow() <= 0 {
 		lo = 0
 	}
 	if to := max(min(row, hi), lo); to != row {
-		e.moveLines(v, to-row)
+		e.moveLines(v, v.linesTo(line, to-row))
 	}
 }
 
 // page scrolls by lines and takes the cursor along.
 func (e *Editor) page(v *View, lines int) {
-	v.top = v.step(v.top, lines)
-	e.moveLines(v, lines)
+	line := v.doc.text.Line(e.cursor(v))
+	v.scrollBy(lines)
+	e.moveLines(v, v.linesTo(line, lines))
 }
 
 // moveLines moves every cursor up or down, aiming for its goal column.

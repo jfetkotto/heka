@@ -76,6 +76,9 @@ func byPlace(a, b InlayHint) int { return cmp.Compare(a.At, b.At) }
 // InlayHints returns the hints from one place in the text to another, both
 // included, in their order.
 func (d *Document) InlayHints(from, to int) []InlayHint {
+	if d.bare {
+		return nil
+	}
 	var out []InlayHint
 	for _, u := range d.upkeep {
 		if !u.have || len(u.hints) == 0 {

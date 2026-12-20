@@ -80,11 +80,12 @@ func (e *Editor) stageHunks(unstage bool) error {
 	if e.mode == Select {
 		e.mode = Normal
 	}
-	if _, err := e.gitFile(); err != nil {
+	path, err := e.gitPath()
+	if err != nil {
 		return err
 	}
 	d := e.view.doc
-	path, t, spans, modified := d.path, d.text, e.selectedSpans(), d.Modified()
+	t, spans, modified := d.text, e.selectedSpans(), d.Modified()
 	touched := func(_ diff.Hunk, first, last int) bool { return spans.touch(first, last) }
 	e.gitDo(func(ctx context.Context) (string, error) {
 		// As it is by now: something before this can have staged more.

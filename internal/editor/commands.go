@@ -309,6 +309,7 @@ func init() {
 		{"commit", "Write the message for what is staged, and commit it", (*Editor).startCommit},
 		{"blame_line", "Show the commit that the line is from, and again for the one before", func(e *Editor) { e.fail(e.blame()) }},
 		{"file_history", "Show all commits that changed the file, on every branch", func(e *Editor) { e.fail(e.pickHistory()) }},
+		{"diff_view", "Compare the file to the last commit side by side, or stop that", func(e *Editor) { e.fail(e.compareCommitted()) }},
 		{"reset_hunk", "Undo the changes here that are not staged", func(e *Editor) { e.fail(e.resetHunks()) }},
 		{"toggle_fold", "Close the fold at the cursor, or open it", (*Editor).toggleFold},
 		{"open_fold", "Open the fold at the cursor", func(e *Editor) { e.openFold(false) }},
@@ -469,7 +470,7 @@ func (e *Editor) gotoWindow(row int) {
 func (e *Editor) align(row int) {
 	v := e.view
 	e.openAtCursors(v) // it can have just got there
-	v.top = v.step(v.doc.text.Line(e.cursor(v)), -row)
+	v.scrollTo(v.rowIn(v.doc.text.Line(e.cursor(v))) - row)
 }
 
 func (e *Editor) moveParagraph(f func(t text.Rope, line, n int) int) {
