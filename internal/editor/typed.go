@@ -328,6 +328,9 @@ func (e *Editor) save(d *Document, force bool) error {
 	}
 	d.tellSaved()
 	d.git.stale = true
+	if f := d.git.file; f != nil && e.gitWatcher != nil {
+		e.gitWatcher.ask(f.Repo.Root)
+	}
 	for _, s := range d.servers {
 		e.outdate(s, pulls) // some only look at files that are written
 	}
