@@ -390,7 +390,7 @@ func (r *gitRow) move(ctx context.Context, whole bool) (string, error) {
 		return f.Path + " unstaged", f.Reset(ctx)
 	}
 	if f.Conflict {
-		if data, err := os.ReadFile(f.Name()); err == nil && strings.Contains("\n"+string(data), "\n<<<<<<< ") {
+		if data, err := os.ReadFile(f.Name()); err == nil && diff.Marked(string(data)) {
 			return "", errors.New("there still are conflicts in " + f.Path)
 		}
 	}

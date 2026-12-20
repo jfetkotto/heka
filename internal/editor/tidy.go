@@ -9,10 +9,11 @@ import (
 
 // tidy makes the text as a file should be before it is written: it ends with a
 // line ending, and, if that is in the settings, has no spaces that nobody sees.
-// It is one change, that can be undone.
+// Conflicts stay as both
+// sides wrote them. It is one change, that can be undone.
 func (e *Editor) tidy(d *Document) {
 	var changes []edit.Change
-	if e.options.TrimWhitespace && !d.needsSpaces() {
+	if e.options.TrimWhitespace && !d.needsSpaces() && len(d.Conflicts()) == 0 {
 		changes = strayWhitespace(d.text.String(), d.Language() == "markdown")
 	}
 	if n := d.text.Len(); n > 0 && d.text.Byte(n-1) != '\n' {

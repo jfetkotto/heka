@@ -314,7 +314,7 @@ func (e *Editor) gotoDifference(back bool) {
 		}
 		starts = append(starts, min(at, lastLine(v.doc.text)))
 	}
-	e.gotoStart(starts, back)
+	e.gotoStart(starts, back, "change")
 }
 
 // compareCommitted shows what has changed since the last commit, or ends that.

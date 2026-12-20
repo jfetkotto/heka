@@ -64,6 +64,7 @@ var normalKeys = [][2]string{
 	{"] d", "goto_next_diagnostic"}, {"[ d", "goto_prev_diagnostic"}, {"] D", "goto_last_diagnostic"}, {"[ D", "goto_first_diagnostic"},
 	{"space d", "diagnostics_picker"}, {"space D", "workspace_diagnostics_picker"},
 	{"] g", "goto_next_hunk"}, {"[ g", "goto_prev_hunk"}, {"space g s", "stage_hunk"}, {"space g u", "unstage_hunk"}, {"space g g", "changes_picker"}, {"space g c", "commit"}, {"space g b", "blame_line"}, {"space g d", "diff_view"}, {"space g h", "file_history"}, {"space g r", "reset_hunk"},
+	{"] x", "goto_next_conflict"}, {"[ x", "goto_prev_conflict"}, {"space g o", "take_ours"}, {"space g t", "take_theirs"}, {"space g a", "take_both"}, {"space g n", "take_neither"},
 	{"space r", "rename_symbol"}, {"space a", "code_action"}, {"space i", "accept_inlay_hints"}, {"space h", "select_uses"}, {"space C", "write_colour"},
 	{"space k", "hover"}, {"space s", "symbol_picker"}, {"space S", "workspace_symbol_picker"},
 	{"] p", "next_paragraph"}, {"[ p", "previous_paragraph"},
