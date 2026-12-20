@@ -71,11 +71,19 @@ func (v *View) place(x, y, w, h int) {
 	}
 	v.width, v.height = max(w-v.Gutter, 1), max(h-1, 1)
 	v.top = v.head(min(v.top, lines-1))
+	if v.wrapped() {
+		v.skip, v.left = v.first().part, 0
+	} else {
+		v.skip = 0
+	}
 }
 
 // layout places all the views.
 func (e *Editor) layout() {
 	e.settleCompared()
+	for _, v := range e.views {
+		v.wrap = e.options.SoftWrap
+	}
 	if e.w > 0 {
 		tabs := e.tabRows()
 		e.splits.layout(0, tabs, e.w, e.h-tabs)
@@ -183,10 +191,8 @@ func (e *Editor) focusNext() {
 // focusTowards goes to the nearest view in a direction, level with the cursor.
 func (e *Editor) focusTowards(dx, dy int) {
 	v := e.view
-	t := v.doc.text
-	cursor := e.cursor(v)
-	x := v.X + min(v.Gutter+v.doc.shownColumn(cursor)-v.left, max(v.W-1, 0))
-	y := v.Y + v.RowOf(t.Line(cursor))
+	row, col := v.at(e.cursor(v))
+	x, y := v.X+min(v.Gutter+col, max(v.W-1, 0)), v.Y+row
 	switch {
 	case dx < 0:
 		x = v.X - 2 // past the line between them

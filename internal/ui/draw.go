@@ -340,15 +340,12 @@ func (l *look) styles(d *editor.Document, from, to int, found []editor.Diagnosti
 
 // foundInSight returns what was found in the text that a view shows, or in what is folded
 // there. It can be a hundred thousand things in a whole file.
-func foundInSight(v *editor.View) []editor.Diagnostic {
+func foundInSight(v *editor.View, rows []editor.TextRow) []editor.Diagnostic {
 	all, t := v.Doc().Diagnostics(), v.Doc().Text()
-	if len(all) == 0 {
+	if len(all) == 0 || len(rows) == 0 {
 		return nil
 	}
-	first, last := min(v.LineAt(0), t.Lines()-1), 0
-	for row := range max(v.H-1, 1) {
-		last = max(last, min(v.LineAt(row), t.Lines()-1))
-	}
+	first, last := min(rows[0].Line, t.Lines()-1), min(rows[len(rows)-1].Line, t.Lines()-1)
 	from, to := t.LineStart(first), t.LineStart(last+v.Hidden(last)+1)
 	var out []editor.Diagnostic
 	for i := range all { // they are in order
@@ -425,7 +422,7 @@ func draw(s *term.Screen, ed *editor.Editor, l *look) {
 		}
 		if v == ed.View() {
 			for _, label := range ed.Labels() {
-				s.Text(v.X+v.Gutter+label.Column-v.Left(), v.Y+v.RowOf(label.Line), v.X+v.W, label.Keys, l.label)
+				s.Text(v.X+v.Gutter+label.X, v.Y+label.Row, v.X+v.W, label.Keys, l.label)
 			}
 		}
 		drawStatus(s, ed, l, v)
@@ -507,23 +504,30 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		}
 	}
 	ranges := sel.Ranges()
-	near := foundInSight(v)
+	rows := v.TextRows(v.H - 1)
+	near := foundInSight(v, rows)
 	worst, inLines := worstLast(near), byLine(t, near)
 	// The styles are those of lines that follow each other, up to a closed fold.
 	var styles []term.Style
 	from, to := 0, -1
-	style := func(row int) {
-		line := v.LineAt(row)
-		n := 1
-		for row+n < v.H-1 && v.LineAt(row+n) == line+n && line+n < t.Lines() {
-			n++
+	style := func(i int) {
+		row, n := rows[i], 1
+		line := row.Line
+		for _, r := range rows[i+1:] {
+			if r.Line == line+n && line+n < t.Lines() {
+				n++
+			} else if r.Line != line+n-1 {
+				break
+			}
 		}
 		from, to = t.LineStart(line), t.LineStart(line+n)
 		if to-from > maxStyled {
 			// Only what is in sight, line by line: the rest can be millions of characters.
-			from, _ = editor.AtColumn(t, line, firstColumn(v, line))
-			to, _ = editor.AtColumn(t, line, v.Left()+v.W)
-			to = t.NextGrapheme(to)
+			if from, to = row.At, row.End; row.First && row.Last {
+				from, _ = editor.AtColumn(t, line, firstColumn(v, line))
+				to, _ = editor.AtColumn(t, line, v.Left()+v.W)
+				to = t.NextGrapheme(to)
+			}
 		}
 		styles = l.styles(v.Doc(), from, to, worst)
 		if v.Preview {
@@ -548,7 +552,7 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		}
 	}
 	found := map[int]lsp.Severity{} // by line
-	ends := map[int]int{}           // the column on the screen after each line
+	ends := map[int]lineEnd{}       // after each line
 	if l.found.Gutter {
 		for line, o := range inLines {
 			at := v.Shown(line)
@@ -557,19 +561,15 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 			}
 		}
 	}
-	for row := range v.H - 1 {
-		if v.Filler(row) {
+	for row, r := range rows {
+		if r.Filler {
 			for x := v.X + v.Gutter; x < v.X+v.W; x++ {
 				s.Set(x, v.Y+row, l.git.Filler, l.filler)
 			}
 			continue
 		}
-		line := v.LineAt(row)
-		if line >= t.Lines() {
-			break
-		}
-		start, end := t.LineStart(line), t.LineStart(line+1)
-		if row == 0 || end > to {
+		line, start, end := r.Line, t.LineStart(r.Line), t.LineStart(r.Line+1)
+		if row == 0 || r.End > to {
 			style(row)
 		}
 		empty := line > 0 && start == t.Len() // what follows the last line end
@@ -588,7 +588,7 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 				styles[i-from] = l.number
 			}
 		}
-		if v.Gutter > 0 && !empty {
+		if v.Gutter > 0 && !empty && r.First {
 			away := 0
 			if !v.Preview { // or there is nothing to count from
 				away = v.Away(line, current)
@@ -626,17 +626,25 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		for len(ranges) > 0 && ranges[0].To() < start {
 			ranges = ranges[1:]
 		}
-		ends[line] = drawLine(s, l, lineView{t, start, end, v.Left(), v.X + v.Gutter, v.X + v.W, v.Y + row, styles, from, v.Doc().InlayHints(start, t.LineEnd(line))}, ranges, primary, cursor, mode)
+		hints := v.Doc().InlayHints(start, t.LineEnd(line))
+		for r.At > start && len(hints) > 0 && hints[0].At < r.At {
+			hints = hints[1:]
+		}
+		x0 := v.X + v.Gutter
+		x := drawLine(s, l, lineView{t, r.At, end, r.Left, x0, x0 + r.Width, v.Y + row, styles, from, hints, r.Col, r.Shift}, ranges, primary, cursor, mode)
 		if differs {
 			l.differs[d.Kind].behind(s, l, v, v.Y+row)
 		} else if part > editor.ConflictMark {
 			l.conflicts[part].behind(s, l, v, v.Y+row)
 		}
-		if l.guides.Show {
+		if l.guides.Show && r.First {
 			drawGuides(s, l, v, row, indentOf(t, line))
 		}
-		if n := v.Hidden(line); n > 0 {
-			ends[line] = drawFolded(s, l, v, v.Y+row, ends[line], line, n, cursor)
+		if n := v.Hidden(line); n > 0 && r.Last {
+			x = drawFolded(s, l, v, v.Y+row, x, line, n, cursor)
+		}
+		if r.Last {
+			ends[line] = lineEnd{x, v.Y + row}
 		}
 		if v.Reveal && line == t.Line(primary.From()) {
 			drawRevealed(s, l, v, v.Y+row)
@@ -692,17 +700,20 @@ func drawRevealed(s *term.Screen, l *look, v *editor.View, y int) {
 	}
 }
 
+// lineEnd is where on the screen a line ends.
+type lineEnd struct{ x, y int }
+
 // drawInline shows what was found in a line after its text: the worst of it, and
 // how much more there is.
-func drawInline(s *term.Screen, l *look, v *editor.View, found map[int]foundInLine, ends map[int]int, current int, insert bool) {
+func drawInline(s *term.Screen, l *look, v *editor.View, found map[int]foundInLine, ends map[int]lineEnd, current int, insert bool) {
 	for line, o := range found {
 		f := o.worst
-		x, ok := ends[line]
+		end, ok := ends[line]
 		// While a line is being typed, what is wrong with it is rarely news.
 		if !ok || line == current && insert || line != current && l.found.Inline == config.InlineCursor {
 			continue
 		}
-		x += 2
+		x := end.x + 2
 		more := ""
 		if n := o.count - 1; n > 0 {
 			more = fmt.Sprintf(" (+%d)", n)
@@ -712,7 +723,7 @@ func drawInline(s *term.Screen, l *look, v *editor.View, found map[int]foundInLi
 		if x < v.X+v.Gutter || room < minInline {
 			continue // the last line of the screen still has it
 		}
-		s.Text(x, v.Y+v.RowOf(line), v.X+v.W, style.symbol+" "+fit(f.Text(), room)+more, style.plain)
+		s.Text(x, end.y, v.X+v.W, style.symbol+" "+fit(f.Text(), room)+more, style.plain)
 	}
 }
 
@@ -775,13 +786,14 @@ type lineView struct {
 	styles     []term.Style // of each byte in sight
 	styled     int          // where those begin
 	hints      []editor.InlayHint
+	col, shift int // the column that start has without hints, and what those before take up
 }
 
 // drawLine returns the column on the screen that the line ends before.
 func drawLine(s *term.Screen, look *look, l lineView, ranges []edit.Range, primary edit.Range, cursor int, mode editor.Mode) int {
 	insert, shape := mode == editor.Insert, look.shapes[mode]
-	at, col, shift := l.start, 0, 0 // shift is what the hints so far take up
-	if l.left > maxSkipped {
+	at, col, shift := l.start, l.col, l.shift // shift is what the hints so far take up
+	if l.col+l.shift == 0 && l.left > maxSkipped {
 		at, col = editor.AtColumn(l.t, l.t.Line(l.start), max(l.left-hintsWidth(l.hints), 0))
 		for ; len(l.hints) > 0 && l.hints[0].At < at; l.hints = l.hints[1:] {
 			shift += l.hints[0].Width

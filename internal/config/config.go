@@ -32,6 +32,8 @@ type Editor struct {
 	// AutoReload reads files again that something else has changed, unless there are
 	// changes to them that are not written.
 	AutoReload bool `toml:"auto-reload"`
+	// SoftWrap has lines that are too long for the view go on in the next row.
+	SoftWrap bool `toml:"soft-wrap"`
 	// KeyHints shows what can follow the keys typed so far of a command.
 	KeyHints bool `toml:"key-hints"`
 	// SemanticHighlighting has colours from what language servers know of names.

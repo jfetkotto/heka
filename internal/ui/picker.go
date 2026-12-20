@@ -160,7 +160,7 @@ func drawDiff(s *term.Screen, l *look, lines []editor.DiffLine, x0, y0, x1, y1 i
 			styles[i] = style
 		}
 		none := edit.Point(-1)
-		drawLine(s, l, lineView{text.New(d.Text), 0, len(d.Text), 0, x, x1, y, styles, 0, nil}, nil, none, -1, editor.Normal)
+		drawLine(s, l, lineView{text.New(d.Text), 0, len(d.Text), 0, x, x1, y, styles, 0, nil, 0, 0}, nil, none, -1, editor.Normal)
 	}
 }
 
