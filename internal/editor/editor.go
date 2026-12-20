@@ -92,6 +92,7 @@ type Editor struct {
 	messages     chan Message
 	gitWatcher   *gitWatcher // or nil
 	committing   bool
+	blamed       *blaming      // or nil
 	gitLast      chan struct{} // closed when git has done what it was last given, or nil
 
 	now     func() time.Time
@@ -395,6 +396,7 @@ func (e *Editor) key(k term.KeyEvent) {
 		}
 		e.hover = nil
 		if k.String() == "esc" {
+			e.blamed = nil
 			return
 		}
 	}
@@ -502,6 +504,9 @@ func (e *Editor) settle() {
 	v.follow(e.cursor(v))
 	for _, d := range e.docs {
 		e.parse(d)
+	}
+	if e.blameHere() == nil {
+		e.blamed = nil // coming back to the line begins anew
 	}
 	e.askNext()
 	e.settlePicker()
