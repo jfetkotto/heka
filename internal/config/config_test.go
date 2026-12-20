@@ -27,6 +27,8 @@ func TestLoad(t *testing.T) {
 	guides.Editor.IndentGuides.Show = false
 	guides.Editor.Rulers = Rulers{true, []int{80, 100}, " "}
 	guides.Editor.VisibleTabs = VisibleTabs{true, "▸"}
+	markers := Default()
+	markers.Editor.ProjectMarkers = []string{".top", ".git"}
 	for _, c := range []struct {
 		toml string
 		want Config
@@ -51,6 +53,8 @@ func TestLoad(t *testing.T) {
 		{"[editor.indent-guides]\nsymbol = ''\n", Default(), "is not one symbol"},
 		{"[editor.indent-guides]\nsymbol = '界'\n", Default(), "is not one symbol"},
 		{"[editor.indent-guides]\nsymbol = \"\\t\"\n", Default(), "is not one symbol"},
+		{"[editor]\nproject-markers = ['.top', '.git']\n", markers, ""},
+		{"[editor]\nproject-markers = ['']\n", Default(), "editor.project-markers: \"\" is not the name"},
 		{"\n[editor\n", Default(), "config.toml:2: "},
 	} {
 		dir := t.TempDir()

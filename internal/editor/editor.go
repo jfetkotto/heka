@@ -126,6 +126,9 @@ type Options struct {
 	// LinkedEditing changes what is linked to a name along with it, such as the
 	// other tag of an element.
 	LinkedEditing bool
+	// ProjectMarkers are the files or directories that the top of a project has, those
+	// that count for more first.
+	ProjectMarkers []string
 	// PreviewBelow has the preview of a picker below its list, and not beside it.
 	PreviewBelow bool
 	Folding      FoldingOptions

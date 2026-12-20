@@ -38,6 +38,9 @@ type Editor struct {
 	// LinkedEditing changes the other tag of an element with the one at the cursor.
 	LinkedEditing bool `toml:"linked-editing"`
 
+	// ProjectMarkers are the files or directories that the top of a project has.
+	ProjectMarkers []string `toml:"project-markers"`
+
 	CursorShape CursorShape `toml:"cursor-shape"`
 	Bufferline  Bufferline  `toml:"bufferline"`
 	Statusline  Statusline  `toml:"statusline"`
@@ -93,6 +96,8 @@ func Default() Config {
 			SemanticHighlighting: true,
 			SymbolHighlights:     true,
 			LinkedEditing:        true,
+
+			ProjectMarkers: []string{".git"},
 
 			CursorShape: CursorShape{
 				Normal: Shape(term.BlockCursor),

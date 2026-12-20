@@ -27,7 +27,7 @@ func (e *Editor) grep() {
 		e.fail(err)
 		return
 	}
-	dir = picker.Root(dir)
+	dir = picker.Root(dir, e.options.ProjectMarkers)
 	p := &Picker{Title: "Search", search: &searching{}}
 	var re *regexp.Regexp
 	p.source = func(item int) (*Document, string) {

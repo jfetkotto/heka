@@ -33,6 +33,7 @@ func (s settings) options(c config.Editor, l config.Languages, snippets []snippe
 		InlayHints:           editor.InlayOptions(c.InlayHints),
 		SymbolHighlights:     c.SymbolHighlights,
 		LinkedEditing:        c.LinkedEditing,
+		ProjectMarkers:       c.ProjectMarkers,
 		Folding: editor.FoldingOptions{
 			Markers:     c.Folding.Markers,
 			Marker:      [2]string(c.Folding.Marker),

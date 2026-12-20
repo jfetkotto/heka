@@ -53,7 +53,7 @@ func TestFilesOutsideGit(t *testing.T) {
 		t.Fatal(err)
 	}
 	files(t, dir, "a/c", "b", "link")
-	if got := Root(filepath.Join(dir, "a")); got != filepath.Join(dir, "a") {
+	if got := Root(filepath.Join(dir, "a"), []string{".git"}); got != filepath.Join(dir, "a") {
 		t.Errorf("the root is %s", got)
 	}
 	if err := Files(t.Context(), filepath.Join(dir, "none"), func([]string) {}); err == nil {
@@ -78,9 +78,69 @@ func TestFilesInGit(t *testing.T) {
 	files(t, dir, ".gitignore", "inner/y", "inner/z.o", "new ü\n.txt", "src/a.go")
 	files(t, filepath.Join(dir, "src"), "a.go")
 	files(t, filepath.Join(dir, "out"), "x")
-	if got := Root(filepath.Join(dir, "src")); got != dir {
+	if got := Root(filepath.Join(dir, "src"), []string{".git"}); got != dir {
 		t.Errorf("the root is %s, not %s", got, dir)
 	}
 	t.Setenv("PATH", "")
 	files(t, filepath.Join(dir, "src"), "a.go", "a.o")
+}
+
+// A project of several repositories, which is in none itself.
+func TestProjectOfRepositories(t *testing.T) {
+	top := t.TempDir()
+	write(t, top, ".top", "readme", "one/.gitignore=*.o\n", "one/a.go=find me\n", "one/a.o=find me\n", "deep/two/.gitignore=out/\n", "deep/two/b=find me\n", "deep/two/out/x=find me\n", "deep/plain=find me\n")
+	for _, r := range []string{"one", "deep/two"} {
+		git(t, filepath.Join(top, r), "init", "-q")
+	}
+	in := filepath.Join(top, "deep", "two")
+	for _, c := range []struct {
+		markers []string
+		want    string
+	}{
+		{[]string{".git"}, in},
+		{[]string{".top", ".git"}, top}, // though .git is nearer
+		{[]string{".git", ".top"}, in},
+		{[]string{".none", ".git"}, in},
+		{nil, in},
+	} {
+		if got := Root(in, c.markers); got != c.want {
+			t.Errorf("with %q the root is %s, want %s", c.markers, got, c.want)
+		}
+	}
+	if got := Root(filepath.Join(top, "deep"), []string{".git"}); got != filepath.Join(top, "deep") {
+		t.Errorf("outside of the repositories the root is %s", got)
+	}
+
+	var got []string
+	if err := Files(t.Context(), top, func(f []string) { got = append(got, f...) }); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"deep/plain", "deep/two/.gitignore", "deep/two/b", "one/.gitignore", "one/a.go", "readme"}; !slices.Equal(got, want) {
+		t.Errorf("there are %q, want %q", got, want)
+	}
+
+	search := func() {
+		t.Helper()
+		var hits []string
+		if err := (Search{Dir: top, Pattern: "find me"}).Run(t.Context(), func(h []Hit) {
+			for _, h := range h {
+				hits = append(hits, h.Path)
+			}
+		}); err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(hits)
+		if want := []string{"deep/plain", "deep/two/b", "one/a.go"}; !slices.Equal(hits, want) {
+			t.Errorf("it finds %q, want %q", hits, want)
+		}
+	}
+	search() // with rg, if there is one
+	dir, path := t.TempDir(), ""
+	if path, _ = exec.LookPath("git"); path != "" {
+		if err := os.Symlink(path, filepath.Join(dir, "git")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir)
+	search()
 }

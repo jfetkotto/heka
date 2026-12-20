@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
@@ -220,6 +221,12 @@ func (e *Editor) check() error {
 	for _, n := range e.Rulers.Columns {
 		if n < 1 {
 			return fmt.Errorf("editor.rulers.columns: there is no column %d", n)
+		}
+	}
+	for _, m := range e.ProjectMarkers {
+		// Every directory has these, so that the first one would do.
+		if clean := filepath.Clean(m); clean == "." || clean == ".." || filepath.IsAbs(m) {
+			return fmt.Errorf("editor.project-markers: %q is not the name of a file or directory", m)
 		}
 	}
 	if e.Completion.Length < 1 {
