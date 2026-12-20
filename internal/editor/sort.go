@@ -9,6 +9,8 @@ import (
 	"github.com/jfetkotto/heka/internal/text"
 )
 
+const inOrder = "it is in order already"
+
 // sort puts the selected lines in order, those of each selection by themselves. If
 // there are several selections, and each is in one line, it is their texts that
 // change places.
@@ -52,41 +54,58 @@ func (e *Editor) sortLines(order func(a, b string) int) {
 			}
 		}
 	}
-	e.applySorted(changes, v.sel) // each range is as long as it was
+	e.reorder(changes, v.sel, inOrder) // each range is as long as it was
 }
 
 func (e *Editor) sortSelections(order func(a, b string) int) {
+	e.permute(func(all []string) { slices.SortStableFunc(all, order) }, 0, inOrder)
+}
+
+// rotateContents moves the text of each selection to the one n further on, and those
+// at the end to the start. The primary selection goes with its text.
+func (e *Editor) rotateContents(n int) {
+	k := e.view.sel.Len()
+	if k < 2 {
+		e.say("select several texts to have them change places")
+		return
+	}
+	n = (n%k + k) % k
+	e.permute(func(all []string) { copy(all, slices.Concat(all[k-n:], all[:k-n])) }, n, "the selected texts are all the same")
+}
+
+// permute has the texts of the selections change places. The primary one is then n
+// further on. same is what to say if that changes nothing.
+func (e *Editor) permute(f func([]string), n int, same string) {
 	v, t := e.view, e.view.doc.text
 	ranges := v.sel.Ranges()
 	all := make([]string, len(ranges))
-	changes := make([]edit.Change, len(ranges))
+	ends := make([]int, len(ranges))
 	for i, r := range ranges {
-		// Not with the end of the line, which the last one can be without.
-		from, to := r.From(), r.To()
-		all[i] = t.Text(from, min(to, max(from, t.LineEnd(t.Line(from)))))
-		changes[i] = edit.Change{From: from, To: from + len(all[i])}
+		// Not with the end of the last line, which can be without one.
+		_, last := lines(t, r)
+		ends[i] = max(r.From(), min(r.To(), t.LineEnd(last)))
+		all[i] = t.Text(r.From(), ends[i])
 	}
-	sorted := slices.Clone(all)
-	slices.SortStableFunc(sorted, order)
-	if slices.Equal(all, sorted) {
-		changes = nil
-	}
+	moved := slices.Clone(all)
+	f(moved)
+	var changes []edit.Change
 	after := make([]edit.Range, len(ranges))
-	moved := 0
+	by := 0
 	for i, r := range ranges {
-		grown := len(sorted[i]) - len(all[i])
-		after[i] = directed(edit.Range{Anchor: r.From() + moved, Head: r.To() + moved + grown}, r)
-		moved += grown
-		if changes != nil {
-			changes[i].Text = sorted[i]
+		if moved[i] != all[i] {
+			changes = append(changes, edit.Change{From: r.From(), To: ends[i], Text: moved[i]})
 		}
+		grown := len(moved[i]) - len(all[i])
+		after[i] = directed(edit.Range{Anchor: r.From() + by, Head: r.To() + by + grown}, r)
+		by += grown
 	}
-	e.applySorted(changes, edit.Select(v.sel.PrimaryIndex(), after...))
+	e.reorder(changes, edit.Select((v.sel.PrimaryIndex()+n)%len(ranges), after...), same)
 }
 
-func (e *Editor) applySorted(changes []edit.Change, sel edit.Selection) {
+func (e *Editor) reorder(changes []edit.Change, sel edit.Selection, same string) {
 	if len(changes) == 0 {
-		e.say("it is in order already")
+		e.setSelection(e.view, sel)
+		e.say("%s", same)
 		return
 	}
 	c, err := edit.NewChangeSet(e.view.doc.text.Len(), changes...)

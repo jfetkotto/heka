@@ -44,3 +44,28 @@ func TestSort(t *testing.T) {
 		t.Error("it is still selecting")
 	}
 }
+
+func TestRotateContents(t *testing.T) {
+	for _, c := range []struct{ in, keys, want string }{
+		{"f(#[a|]#, #(bb|)#)\n", "<A-)>", "f(#(bb|)#, #[a|]#)\n"},
+		{"#(a|)# #[bb|]# #(|ccc)#\n", "<A-)>", "#(ccc|)# #(a|)# #[|bb]#\n"},
+		{"#(a|)# #[bb|]# #(|ccc)#\n", "<A-(>", "#[bb|]# #(ccc|)# #(|a)#\n"},
+		{"#[a|]# #(b|)# #(c|)#\n", "2<A-)>", "#(b|)# #(c|)# #[a|]#\n"},
+		{"#[a|]# #(b|)# #(c|)#\n", "7<A-(>", "#(b|)# #(c|)# #[a|]#\n"},
+		{"#[a|]# #(b|)# #(c|)#\n", "<A-)>.", "#(b|)# #(c|)# #[a|]#\n"},
+		// Whole lines and blocks of them, the last one without an end.
+		{"#[a\nb\n|]#x\n#(c|)#", "<A-)>", "#(c\n|)#x\n#[a\nb|]#"},
+	} {
+		e := newTest(t, c.in)
+		feed(t, e, c.keys)
+		if got := shown(e); got != c.want {
+			t.Errorf("%s of %q gives %q, want %q", c.keys, c.in, got, c.want)
+		}
+	}
+	e := newTest(t, "#[a|]#b\n")
+	feed(t, e, "<A-)>")
+	wantStatus(t, e, "select several texts")
+	e = newTest(t, "#[a|]# #(a|)#\n")
+	feed(t, e, "<A-)>")
+	wantStatus(t, e, "all the same")
+}

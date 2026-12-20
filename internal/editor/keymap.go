@@ -84,6 +84,7 @@ var normalKeys = [][2]string{
 	{",", "keep_primary_selection"}, {"A-,", "remove_primary_selection"},
 	{";", "collapse_selection"}, {"A-;", "flip_selections"}, {"A-:", "ensure_selections_forward"},
 	{"(", "rotate_selections_backward"}, {")", "rotate_selections_forward"},
+	{"A-(", "rotate_contents_backward"}, {"A-)", "rotate_contents_forward"},
 	{"_", "trim_selections"},
 	{"A-o", "expand_selection"}, {"A-up", "expand_selection"}, {"A-i", "shrink_selection"}, {"A-down", "shrink_selection"},
 	{"A-n", "select_next_sibling"}, {"A-right", "select_next_sibling"}, {"A-p", "select_prev_sibling"}, {"A-left", "select_prev_sibling"},
