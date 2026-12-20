@@ -51,6 +51,7 @@ type look struct {
 	active                    term.Style // the parameter being typed
 	border                    term.Style // of what opens over the text
 	picked, match             term.Style // in a picker
+	revealed                  term.Color // behind the line that a preview is to show
 	mark                      term.Style // in the gutter
 	added, removed            term.Style // in a difference
 	label                     term.Style // of words to go to
@@ -159,6 +160,13 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 	if l.picked.Bg == l.text.Bg {
 		l.picked = l.text
 		l.picked.Attrs ^= term.Reverse
+	}
+	// What themes have for the line of the cursor can hardly be seen in most of
+	// them, so it is a fainter selection.
+	sel := cmp.Or(t.Style("ui.selection").Bg, t.Style("ui.selection.primary").Bg)
+	l.revealed = cmp.Or(sel, l.picked.Bg)
+	if c, ok := mix(l.text.Bg, sel, 65); ok && apart(l.text.Bg, c) >= 18 {
+		l.revealed = c
 	}
 	l.match = t.Style("special")
 	l.match.Bg = 0
@@ -414,12 +422,30 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		if l.guides.Show {
 			drawGuides(s, l, v, row, indentOf(t, line))
 		}
+		if v.Reveal && line == t.Line(primary.From()) {
+			drawRevealed(s, l, v, v.Y+row)
+		}
 	}
 	if l.rulers.Show && !v.Preview {
 		drawRulers(s, l, v)
 	}
 	if l.found.Inline != config.InlineNever && !v.Preview {
 		drawInline(s, l, v, ends, t.Line(max(cursorOf(t, v.Selection().Primary(), mode == editor.Insert), 0)), mode == editor.Insert)
+	}
+}
+
+// drawRevealed puts a colour behind all of a row of text, but for what has one.
+func drawRevealed(s *term.Screen, l *look, v *editor.View, y int) {
+	for x := v.X + v.Gutter; x < v.X+v.W; x++ {
+		s.Restyle(x, y, func(st term.Style) term.Style {
+			switch st.Bg {
+			case l.text.Bg:
+				st.Bg = l.revealed
+			case l.revealed:
+				st.Underline = term.LineUnderline // what is selected has the same one
+			}
+			return st
+		})
 	}
 }
 
@@ -626,6 +652,15 @@ func mix(a, b term.Color, percent int) (term.Color, bool) {
 	}
 	m := func(x, y uint8) uint8 { return uint8(int(x) + (int(y)-int(x))*percent/100) }
 	return term.RGB(m(r1, r2), m(g1, g2), m(b1, b2)), true
+}
+
+// apart returns how much two colours differ in what they differ most in, red, green
+// or blue.
+func apart(a, b term.Color) int {
+	r1, g1, b1, _ := a.RGB()
+	r2, g2, b2, _ := b.RGB()
+	d := func(x, y uint8) int { return int(max(x, y) - min(x, y)) }
+	return max(d(r1, r2), d(g1, g2), d(b1, b2))
 }
 
 // drawInlay shows as much of a hint as is in view.

@@ -133,3 +133,33 @@ func TestBorderColour(t *testing.T) {
 		t.Errorf("a theme's own border is %x", own.border.Fg)
 	}
 }
+
+// The line that a place is in is to be seen at once, and so is what is selected in
+// it.
+func TestRevealedLine(t *testing.T) {
+	ed := open(t, "one\n\ttwo three\nfour\n")
+	s := term.NewScreen(100, 16)
+	draw(s, ed, plainLook)
+	keys(t, ed, "j", "w", "M", "a", "g", "g", "space", "m")
+	if ed.Picker() == nil {
+		t.Fatal("there is no picker of marks")
+	}
+	for _, name := range append(config.Themes(""), "") {
+		l := lookOf("", name)
+		if l.revealed == 0 || l.revealed == l.text.Bg {
+			t.Errorf("%s: the line looks like the others", name)
+		}
+		draw(s, ed, l)
+		v, _ := ed.Picker().Preview()
+		if v == nil {
+			t.Fatal("there is no preview")
+		}
+		for row, want := range []bool{false, true, false} {
+			for _, x := range []int{v.X + v.Gutter, v.X + v.W - 1} {
+				if got := s.Cell(x, v.Y+row).Style.Bg == l.revealed; got != want {
+					t.Errorf("%s: row %d is highlighted at %d: %v", name, row, x, got)
+				}
+			}
+		}
+	}
+}

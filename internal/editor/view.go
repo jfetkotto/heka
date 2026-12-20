@@ -19,6 +19,8 @@ type View struct {
 
 	// Preview is set if it is only to look at, and has no cursor.
 	Preview bool
+	// Reveal is set if it is there to show the line that the selection is in.
+	Reveal bool
 
 	// The line and display column in its corner, and how many of each fit.
 	top, left     int
