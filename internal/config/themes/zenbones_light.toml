@@ -1,0 +1,152 @@
+# zenbones_light
+# Zenbones light, based on https://github.com/zenbones-theme/zenbones.nvim
+#
+# Like zenbones.nvim, syntax is mostly monochrome: structure comes from
+# bold (statements/keywords), italic (comments, constants, strings) and a
+# dimmer foreground (types, constants, punctuation). Hue is reserved for
+# diagnostics, diffs, search and a few UI accents.
+
+# --- syntax -----------------------------------------------------------------
+
+"comment" = { fg = "gray", modifiers = ["italic"] }
+
+"constant" = { fg = "fg_dim", modifiers = ["italic"] }
+"constant.numeric" = { fg = "fg_dim", modifiers = ["italic"] }
+"constant.builtin" = { fg = "fg_dim", modifiers = ["italic"] }
+"constant.character.escape" = { fg = "fg_dim", modifiers = ["bold"] }
+"string" = { fg = "fg_dim", modifiers = ["italic"] }
+"string.regexp" = { fg = "fg_dim", modifiers = ["italic"] }
+"string.special" = { fg = "fg_dim", modifiers = ["italic", "underlined"] }
+
+"keyword" = { modifiers = ["bold"] }
+"keyword.operator" = { modifiers = ["bold"] }
+"keyword.directive" = { modifiers = ["bold"] }
+"label" = { modifiers = ["bold"] }
+"attribute" = { fg = "fg_dim" }
+
+"type" = "fg_dim"
+"type.builtin" = "fg_dim"
+"constructor" = "fg_dim"
+"namespace" = "fg_dim"
+"module" = "fg_dim"
+
+"function" = "fg"
+"function.macro" = { fg = "fg", modifiers = ["bold"] }
+"variable" = "fg"
+"variable.builtin" = { fg = "fg", modifiers = ["italic"] }
+"variable.parameter" = "fg"
+"tag" = "fg"
+
+"operator" = "fg_dim"
+"punctuation" = "fg_dim"
+"special" = { fg = "fg_dim", modifiers = ["bold"] }
+
+# --- markup -----------------------------------------------------------------
+
+"markup.heading" = { modifiers = ["bold"] }
+"markup.heading.marker" = "gray"
+"markup.list" = "fg_dim"
+"markup.list.unchecked" = "gray"
+"markup.bold" = { modifiers = ["bold"] }
+"markup.italic" = { modifiers = ["italic"] }
+"markup.strikethrough" = { modifiers = ["crossed_out"] }
+"markup.link" = { modifiers = ["underlined"] }
+"markup.link.url" = { fg = "fg_dim", modifiers = ["underlined"] }
+"markup.link.label" = "fg_dim"
+"markup.quote" = { fg = "gray", modifiers = ["italic"] }
+"markup.raw" = "fg_dim"
+
+# --- diff -------------------------------------------------------------------
+
+"diff.plus" = "leaf"
+"diff.minus" = "rose"
+"diff.delta" = "water"
+
+# --- ui ---------------------------------------------------------------------
+
+"ui.background" = { fg = "fg", bg = "bg" }
+"ui.background.separator" = { fg = "bg_border" }
+
+"ui.text" = { fg = "fg" }
+"ui.text.focus" = { fg = "fg", bg = "bg_sel_dim", modifiers = ["bold"] }
+"ui.text.inactive" = { fg = "gray" }
+"ui.text.directory" = { fg = "fg", modifiers = ["bold"] }
+
+"ui.cursor" = { fg = "bg", bg = "fg_dim" }
+"ui.cursor.primary" = { fg = "bg", bg = "fg" }
+"ui.cursor.match" = { bg = "bg_sel", modifiers = ["bold"] }
+
+"ui.cursorline.primary" = { bg = "bg_cursorline" }
+"ui.cursorcolumn.primary" = { bg = "bg_cursorline" }
+
+"ui.selection" = { bg = "bg_sel_dim" }
+"ui.selection.primary" = { bg = "sel_primary" }
+
+"ui.gutter" = { bg = "bg" }
+"ui.linenr" = { fg = "gray_dim" }
+"ui.linenr.selected" = { fg = "fg", modifiers = ["bold"] }
+
+"ui.statusline" = { fg = "fg" }
+"ui.statusline.inactive" = { fg = "gray" }
+"ui.statusline.normal" = { fg = "bg", bg = "water", modifiers = ["bold"] }
+"ui.statusline.insert" = { fg = "bg", bg = "leaf", modifiers = ["bold"] }
+"ui.statusline.select" = { fg = "bg", bg = "blossom", modifiers = ["bold"] }
+"ui.statusline.separator" = { fg = "bg_border" }
+
+"ui.bufferline" = { fg = "gray", bg = "bg_status" }
+"ui.bufferline.active" = { fg = "fg", bg = "bg", modifiers = ["bold"] }
+"ui.bufferline.background" = { bg = "bg_status" }
+
+"ui.popup" = { fg = "fg", bg = "bg_light" }
+"ui.window" = { fg = "bg_border", bg = "bg" }
+"ui.help" = { fg = "fg", bg = "bg_light" }
+"ui.menu" = { fg = "fg", bg = "bg_light" }
+"ui.menu.selected" = { bg = "bg_sel", modifiers = ["bold"] }
+"ui.menu.scroll" = { fg = "gray", bg = "bg_status" }
+
+"ui.picker.header" = { fg = "gray", modifiers = ["bold"] }
+"ui.picker.header.column.active" = { fg = "fg", modifiers = ["bold"] }
+
+"ui.virtual" = { fg = "gray_dim" }
+"ui.virtual.ruler" = { bg = "bg_cursorline" }
+"ui.virtual.inlay-hint" = { fg = "gray", modifiers = ["italic"] }
+"ui.virtual.jump-label" = { fg = "blossom", modifiers = ["bold"] }
+
+"ui.highlight" = { bg = "bg_sel_dim" }
+"ui.debug.breakpoint" = { fg = "rose" }
+"ui.debug.active" = { fg = "wood" }
+
+# --- diagnostics ------------------------------------------------------------
+
+"error" = { fg = "rose" }
+"warning" = { fg = "wood" }
+"info" = { fg = "water" }
+"hint" = { fg = "blossom" }
+
+"diagnostic.error" = { underline = { color = "rose", style = "curl" } }
+"diagnostic.warning" = { underline = { color = "wood", style = "curl" } }
+"diagnostic.info" = { underline = { color = "water", style = "curl" } }
+"diagnostic.hint" = { underline = { color = "blossom", style = "curl" } }
+"diagnostic.unnecessary" = { modifiers = ["dim"] }
+"diagnostic.deprecated" = { modifiers = ["crossed_out"] }
+
+# --- palette ----------------------------------------------------------------
+
+[palette]
+bg = "#f0edec"
+bg_light = "#f7f5f4"
+bg_status = "#e3dedc"
+bg_cursorline = "#e8e4e2"
+bg_sel = "#cbd9e3"
+sel_primary = "#f0d9a8"
+bg_sel_dim = "#dde3e7"
+bg_border = "#cfc1ba"
+fg = "#2c363c"
+fg_dim = "#4f5e68"
+gray = "#948985"
+gray_dim = "#cfc1ba"
+rose = "#a8334c"
+leaf = "#4f6c31"
+wood = "#944927"
+water = "#286486"
+blossom = "#88507d"

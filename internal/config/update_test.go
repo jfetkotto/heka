@@ -1,0 +1,197 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func update(t *testing.T, in string) (Updated, string) {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	if err := os.WriteFile(path, []byte(in), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	u, err := Update(dir, "config.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u, string(out)
+}
+
+// isIn reports whether all lines of a are in b, in the same order.
+func isIn(a, b string) bool {
+	rest := strings.Split(b, "\n")
+	for line := range strings.SplitSeq(strings.TrimSuffix(a, "\n"), "\n") {
+		i := slices.Index(rest, line)
+		if i < 0 {
+			return false
+		}
+		rest = rest[i+1:]
+	}
+	return true
+}
+
+func TestUpdate(t *testing.T) {
+	for _, in := range []string{
+		"",
+		"# nothing but this\n",
+		"theme = 'nord'",
+		"[editor]\nauto-pairs = false\n",
+		"# mine\n[editor] # of text\nauto-pairs = false\n# off: key-hints = false\n\n# the shape\n[editor.cursor-shape]\nnormal = 'bar'\n",
+		"[editor.statusline]\na = [\n  'mode',\n  'file',\n]\n[editor.rulers]\nshow = true\n",
+		"[editor.statusline]\nz = []\n\n[editor]\npersistent-undo = false\n",
+		"theme = 'nord'\r\n[editor]\r\nauto-pairs = false\r\n",
+		"[editor]\nold-thing = 1\n[old]\nx = 2\n",
+		string(defaultFile),
+	} {
+		before, err := values([]byte(in))
+		if err != nil {
+			t.Fatal(err)
+		}
+		u, out := update(t, in)
+		if !isIn(in, out) {
+			t.Errorf("%q\nhas lost something in\n%s", in, out)
+		}
+		if strings.Contains(in, "\r\n") && strings.Count(out, "\n") != strings.Count(out, "\r\n") {
+			t.Errorf("%q has two kinds of line ending", in)
+		}
+		after, err := values([]byte(out))
+		if err != nil || !keeps(after, before) {
+			t.Errorf("%q has other values in\n%s", in, out)
+		}
+		if len(u.NotAdded) > 0 || u.Invalid != nil {
+			t.Errorf("%q gives %+v", in, u)
+		}
+		defaults, _ := values(defaultFile)
+		for name, has := range map[string]map[string]any{"": after} {
+			var look func(string, map[string]any, map[string]any)
+			look = func(path string, want, has map[string]any) {
+				for k, v := range want {
+					if in, ok := v.(map[string]any); ok {
+						sub, _ := has[k].(map[string]any)
+						look(path+k+".", in, sub)
+					} else if _, ok := has[k]; !ok {
+						t.Errorf("%q still has no %s%s", in, path, k)
+					}
+				}
+			}
+			look(name, defaults, has)
+		}
+		// Once is enough.
+		if again, same := update(t, out); len(again.Added) > 0 || same != out {
+			t.Errorf("%q is changed again by %v", in, again.Added)
+		}
+	}
+}
+
+func TestUpdateKeepsOrder(t *testing.T) {
+	_, out := update(t, "theme = \"nord\"\n\n[editor]\nrestore-position = false\npersistent-undo = true\ntrim-whitespace = true\nauto-reload = true\nkey-hints = true\nsemantic-highlighting = true\nsymbol-highlights = true\nlinked-editing = true\nproject-markers = [\".git\"]\nexclude = []\n\n# mine\n[editor.cursor-shape]\nnormal = \"bar\"\nselect = \"bar\"\ninsert = \"bar\"\n")
+	want := `theme = "nord"
+
+[editor]
+restore-position = false
+persistent-undo = true
+trim-whitespace = true
+auto-reload = true
+key-hints = true
+semantic-highlighting = true
+symbol-highlights = true
+linked-editing = true
+project-markers = [".git"]
+exclude = []
+
+# Type the closing bracket or quote along with the opening one.
+auto-pairs = true
+
+# mine
+[editor.cursor-shape]
+normal = "bar"
+select = "bar"
+insert = "bar"
+
+# `
+	if !strings.HasPrefix(out, want) {
+		t.Errorf("got\n%s\nwant it to start with\n%s", out, want)
+	}
+}
+
+func TestUpdateFinds(t *testing.T) {
+	u, _ := update(t, strings.Replace(string(defaultFile), "[editor]\n", "[editor]\nline-number = \"relative\"\n", 1)+"\n[lsp]\nenable = true\n")
+	if len(u.Unknown) != 2 || u.Unknown[0].Name != "editor.line-number" || u.Unknown[0].Line != 9 || u.Unknown[1].Name != "lsp" {
+		t.Errorf("out of date are %+v", u.Unknown)
+	}
+	if u.Invalid != nil || len(u.Added) > 0 {
+		t.Errorf("there is %+v", u)
+	}
+
+	u, _ = update(t, "[editor.cursor-shape]\nnormal = 'round'\n")
+	if u.Invalid == nil || !strings.Contains(u.Invalid.Error(), "not a cursor shape") {
+		t.Errorf("a wrong value gives %v", u.Invalid)
+	}
+	u, _ = update(t, "[editor.rulers]\ncolumns = [-1]\n[old]\nx = 1\n")
+	if u.Invalid == nil || len(u.Unknown) != 1 {
+		t.Errorf("a wrong value beside one out of date gives %+v", u)
+	}
+
+	// Nothing can be added to a table in braces.
+	in := "[editor]\nrulers = { show = true }\ncursor-shape.normal = 'bar'\n"
+	u, out := update(t, in)
+	if want := []string{"editor.rulers.columns", "editor.rulers.symbol", "editor.cursor-shape.select", "editor.cursor-shape.insert"}; !sameNames(u.NotAdded, want) {
+		t.Errorf("not added are %v, want %v", u.NotAdded, want)
+	}
+	if !isIn(in, out) || !slices.Contains(u.Added, "editor.statusline.a") {
+		t.Errorf("the rest is not added:\n%s", out)
+	}
+}
+
+func sameNames(a, b []string) bool {
+	return reflect.DeepEqual(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
+}
+
+func TestUpdateWithoutFile(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "heka")
+	if u, err := Update(dir, "config.toml"); err != nil || !u.Created {
+		t.Errorf("there is %+v, %v", u, err)
+	}
+	if c, err := Load(dir); err != nil || !reflect.DeepEqual(c, Default()) {
+		t.Errorf("the file gives %+v, %v", c, err)
+	}
+
+	path := filepath.Join(dir, "config.toml")
+	if err := os.WriteFile(path, []byte("theme = \n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Update(dir, "config.toml"); err == nil || !strings.Contains(err.Error(), "config.toml:1: ") {
+		t.Errorf("a broken file gives %v", err)
+	}
+	if data, _ := os.ReadFile(path); string(data) != "theme = \n" {
+		t.Errorf("a broken file was changed to %q", data)
+	}
+}
+
+func TestAliases(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	if err := os.WriteFile(path, []byte("[editor.git.aliases]\nmine = \"log -3\"\ngss = \"\"\ngp = \"push -v\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, when := range []string{"before", "after"} {
+		c, err := Load(dir)
+		if a := c.Editor.Git.Aliases; err != nil || a["mine"] != "log -3" || a["gss"] != "" || a["gp"] != "push -v" || a["gl"] != "pull" {
+			t.Errorf("%s the update there is %v, %v", when, a, err)
+		}
+		u, err := Update(dir, "config.toml")
+		if err != nil || len(u.Unknown) > 0 || u.Invalid != nil || len(u.NotAdded) > 0 {
+			t.Errorf("updating gives %+v, %v", u, err)
+		}
+	}
+}

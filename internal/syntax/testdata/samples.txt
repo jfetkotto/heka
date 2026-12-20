@@ -1,0 +1,2248 @@
+=== rust ===
+fn main() { let x = 1; }
+=== sway ===
+abi Empty {}
+
+abi Counter {
+    #[storage(read, write)]
+    fn increment();
+
+    #[storage(read, write)]
+    fn decrement();
+
+    #[storage(read)]
+    fn count() -> u64;
+}
+
+abi OtherContract {
+    #[payable]
+    fn external_call();
+}
+
+abi IdentityExample {
+    #[storage(read)]
+    fn access_control_with_identity();
+    fn cast_to_identity();
+    fn different_executions(my_identity: Identity);
+    fn identity_to_contract_id(my_identity: Identity);
+}
+
+abi MyAbi : MyTrait1 + MyTrait2 {
+    fn bar();
+} {
+    fn baz() {
+        Self::foo1();
+        Self::foo2();
+    }
+}
+=== awk ===
+{ print $1 }
+=== protobuf ===
+syntax = "proto3";
+
+service ABitOfEverythingService {
+	option (grpc.gateway.protoc_gen_openapiv2.options.openapiv2_tag) = {
+		description: "ABitOfEverythingService description"
+		external_docs: {
+			url: "https://github.com/grpc-ecosystem/grpc-gateway";
+			description: "Find out more about EchoService";
+		}
+	};
+
+	rpc Create(ABitOfEverything) returns (ABitOfEverything) {
+		option (google.api.http) = {
+			post: "/v1/example/a_bit_of_everything/{float_value}"
+		};
+	}
+}
+=== textproto ===
+name: "hello"
+=== eiffel ===
+class A
+inherit {NONE}
+  X Y Z
+
+inherit
+  W
+    undefine a
+    redefine c
+    rename e as f
+    export
+      {ANY}
+        -- Header comment
+        all
+    select g
+    end
+end
+=== elixir ===
+defmodule M do
+  def f(x), do: x
+end
+=== fennel ===
+(let [x 1] x)
+=== fish ===
+set x 1
+=== flatbuffers ===
+// Source: https://github.com/google/flatbuffers/blob/807adb73b20f0afd1cfe92c576339ac8d21592a7/tests/arrays_test.fbs#L19
+namespace MyGame.Example;
+
+enum TestEnum : byte { A, B, C }
+
+struct NestedStruct{
+  a:[int:2];
+  b:TestEnum;
+  c:[TestEnum:2];
+  d:[int64:2];
+}
+
+struct ArrayStruct{
+  a:float;
+  b:[int:0xF];
+  c:byte;
+  d:[NestedStruct:2];
+  e:int32;
+  f:[int64:2];
+}
+
+table ArrayTable{
+  a:ArrayStruct;
+}
+
+root_type ArrayTable;
+file_identifier "ARRT";
+file_extension "mon";
+=== mojo ===
+fn main():
+    print(1)
+=== janet ===
+(def x 1)
+=== json5 ===
+{ "key": "value" }
+=== c ===
+int main(void) { return 0; }
+=== cpp ===
+#include <iostream>
+int main() { std::cout << 1; return 0; }
+=== crystal ===
+x = 1
+=== c-sharp ===
+using System;
+=== c3 ===
+fn int? main(int argc, char** argv) {
+    int ret = 0;
+    return ret;
+}
+
+fn int add(int x, int y) @inline {
+    return x + y;
+}
+
+fn int multiply(int x, int y = 1) {
+    return x * y;
+}
+
+fn void with_attr_path() abc::@Foo {}
+
+fn int square_short(int x) => x * x;
+
+fn int short_name(String name) => name == "is_short";
+
+fn int quick(int speed) => speed >= 120;
+
+extern fn void printf(char* str, ...);
+
+extern fn int sum(int... ints);
+
+macro asdf($theta, double[2], $Type = double[2]**?) => $Type.nameof;
+=== cel ===
+"""text ends with quote" and two quotes"" here"""
+=== spicedb ===
+caveat only_on_tuesday(day_of_week string) {
+	object.spec.template.spec.containers.all(container,
+	  params.allowedRegistries.exists(registry,
+	    ((registry in ['docker.io', 'docker.io/library']) && !container.image.contains('/')) ||
+	    container.image.startsWith(registry)
+	  )
+	)
+}
+=== gomod ===
+module example.com/foo
+
+go 1.21
+=== gotmpl ===
+{{/* comment */}}
+{{- /* comment */ -}}
+{{/* comment */ -}}
+{{- /* comment */}}
+{{/* multi
+line
+comment */}}
+{{- /* multi
+line
+comment */ -}}
+=== gowork ===
+replace (
+    golang.org/x/net v1.2.3 => example.com/fork/net v1.4.5
+    golang.org/x/net => example.com/fork/net v1.4.5
+    golang.org/x/net v1.2.3 => ./fork/net
+    golang.org/x/net => ./fork/net
+)
+=== gosum ===
+example.org/a v1.2.3 h1:b3VyIHRlc3QgaGFzaCBmb3IgdGhpcyBzYW1wbGUgb2Y=
+=== go-format-string ===
+%s has %-5.2f of %d%%
+=== javascript ===
+function f() { return 1; }
+const x = () => x + 1;
+=== jsx ===
+function f() { return 1; }
+const x = () => x + 1;
+=== typescript ===
+function f(): number { return 1; }
+=== typespec ===
+import "@typespec/http";
+import "@typespec/rest";
+import "@typespec/versioning";
+
+using Versioning;
+
+@versioned(Versions)
+@service(#{ title: "Widget Service" })
+namespace DemoService;
+
+enum Versions {
+  v1,
+  v2,
+}
+
+using Http;
+using Rest;
+
+model Widget {
+  @key id: string;
+  weight: int32;
+  color: "red" | "blue";
+  @added(Versions.v2) name: string;
+}
+
+@error
+model Error {
+  code: int32;
+  message: string;
+}
+
+interface WidgetService extends Resource.ResourceOperations<Widget, Error> {
+  @added(Versions.v2)
+  @get
+  @route("customGet")
+  customGet(): Widget;
+}
+=== tsx ===
+function App(): JSX.Element {
+  const x = 1;
+  return <div>{x}</div>;
+}
+=== css ===
+body { color: red; }
+=== scss ===
+.a { color: red; }
+=== less ===
+body { color: red; }
+=== html ===
+<html><body>Hello</body></html>
+=== htmldjango ===
+<html>
+  {{ variable }}
+  {{ variable.item1.item2 }}
+  {{ variable|filter }}
+  {{ variable|filter:argument }}
+  {{ variable|filter:argument.item1.item2 }}
+  {{ variable|filter:"quoted argument" }}
+  {{ variable|filter:"quoted argument, with non-word characters!" }}
+  {{ variable|filter|filter:argument|filter:"quoted argument" }}
+</html>
+=== python ===
+def f():
+    return 1
+=== nickel ===
+1 + 2
+=== nix ===
+let x = 1; in x
+=== ruby ===
+def f
+  1
+end
+=== rshtml ===
+<p class="a">@name</p>
+=== php ===
+<?php echo 1;
+=== php-only ===
+function f($x) { return $x + 1; } // add
+=== blade ===
+@if (true)
+  <div>hello</div>
+@endif
+=== twig ===
+{{ name }}
+=== latex ===
+\documentclass{article}
+\begin{document}
+
+\texttt{foo :("@@@} foo foo
+foo foo \texttt{0xffe00fff} foo foo foo foo foo foo foo foo foo foo foo
+foo \texttt{0xfff00000}.
+
+foo foo foo foo foo foo foo foo foo foo foo foo foo foo foo
+foo.  foo foo foo foo foo foo foo foo foo foo
+foo foo foo foo foo foo
+\end{document}
+=== bibtex ===
+@article{key, author={A}}
+=== lean ===
+register_error_explanation lean.someError {
+  summary := "Short error description."
+  sinceVersion := "4.22.0"
+}
+
+register_builtin_option diagnostics : Bool := false
+
+unif_hint someHint (p : Prop) where x
+=== julia ===
+module M
+x = 1
+end
+=== java ===
+class Main { int x; }
+=== smali ===
+.class public LA/BC;
+.super Ljava/lang/Object;
+.source ""
+
+.method public simple()V
+	.param p1
+    .annotation build Landroidx/annotation/RecentlyNonNull;
+    .end annotation
+  .end param
+.end method
+=== ledger ===
+2024-01-01 Groceries
+  Expenses:Food  $50
+  Assets:Bank
+=== beancount ===
+2024-01-01 open Assets:Bank
+=== ocaml ===
+let x = 1
+=== ocaml-interface ===
+(* add *)
+val add : int -> int -> int
+=== dune ===
+(define x 1)
+=== lua ===
+local x = 1
+=== luap ===
+^%s*([%w_]+)%s*=(.-)$
+=== lua-format-string ===
+%s has %5.2f of %d%%
+=== teal ===
+local x: number = 1
+=== svelte ===
+<script lang="ts">
+  let count = 0;
+</script>
+<!-- a button -->
+{#if count < 5}
+  <button class="a" on:click={() => count++}>{count}</button>
+{/if}
+<style>
+  .a { color: red; }
+</style>
+=== vue ===
+<template>
+
+{{ number + 1 }}
+
+{{ ok ? 'YES' : 'NO' }}
+
+{{ message.split('').reverse().join('') }}
+
+<div v-bind:id="'list-' + id"></div>
+
+<!-- this is a statement, not an expression: -->
+{{ var a = 1 }}
+
+<!-- flow control won't work either, use ternary expressions -->
+{{ if (ok) { return message } }}
+
+</template>
+=== haskell ===
+module Main where
+import Data.List
+main :: IO ()
+main = putStrLn "hello"
+=== haskell-persistent ===
+  -- | Doc comment
+  Person  -- same line as entity name
+-- indented 1
+  -- indented 2
+    -- indented 3
+      -- indented 4
+    name Text -- field comment
+    -- between entity lines
+    email Text
+=== haskell-literate ===
+This is a literate program.
+
+\begin{code}% don't typecheck this code block
+module Main where
+
+main :: IO ()
+main = putStrLn "Hello, World!"
+\end{code}
+
+And more documentation.
+=== purescript ===
+module Main where
+=== zig ===
+const x: i32 = 1;
+=== picat ===
+main =>
+	print(" Welcome to PICAT’s world! \n "),
+	print(" Welcome to PICAT’s world! \n ");
+	print(" Welcome to PICAT’s world! \n "),
+	print(" Welcome to PICAT’s world! \n "),
+	print(" Welcome to PICAT’s world! \n ").
+=== prolog ===
+parent(tom, bob).
+=== tsq ===
+(program
+  (named_node
+    name: (identifier)
+    (supertype/subtype)))
+
+(program
+  (named_node
+    name: (identifier)
+    (supertype/"anonymous subtype")))
+=== cmake ===
+cmake_minimum_required(VERSION 3.10)
+=== make ===
+all:
+	@echo hi
+=== glsl ===
+void main() { gl_Position = vec4(0.0); }
+=== penrose ===
+-- types and predicates
+
+type Vertex
+type Node, Edge
+type Atom
+type Hydrogen <: Atom
+Oxygen <: Atom
+symmetric predicate Edge(Vertex, Vertex)
+asymmetric predicate Parent(Vertex a, Vertex b)
+
+function apply(LinearMap f, Vector) -> Vector
+constructor rayFrom(Point p) -> Ray
+constructor Point(Number x, Number y)
+
+notation "v1 + v2" ~ "addV(v1, v2)"
+value T : VectorSpace
+=== perl ===
+my $x = 1;
+=== embedded-perl ===
+% my $i = 3;
+<ul>
+  % for my $j (1 .. $i) {
+    <li>
+      %= $j
+    </li>
+  % }
+</ul>
+%% this line starts with a literal percent sign
+%# comment line
+%== '<strong>raw line</strong>'
+=== pod ===
+=pod
+
+=encoding UTF-8
+
+=head1 NAME
+
+C<my-tool> - does I<many B<nested> things>
+
+=head2 SYNOPSIS
+
+  my $x = shift;
+  print "A<B\n" if $x > 1;
+
+=over 4
+
+=item * first
+
+An escape: E<lt> and E<0x201E>, then C<< $a->method >> and
+a link L<perlpod/"Links">. Plain A > B.
+
+=item * second
+=back
+
+=begin comment
+
+Raw data B<not markup>
+=endless
+more
+
+=end comment
+
+=begin empty
+=end empty
+
+=for html <b>x</b>
+
+Last paragraph X<index>
+over two lines.
+
+=cut
+=== racket ===
+(define x 1)
+=== common-lisp ===
+(defun f () 1)
+=== comment ===
+TODO: implement feature
+=== wesl ===
+import package::util::{foo, bar};
+/* block /* nested */ comment */
+alias v = vec4<f32>;
+alias m = array<vec2<f32>, 4>;
+@group(0) @binding(0) var<uniform> u: array<vec4<f32>, 16>;
+@group(0) @binding(1) var<storage, read_write> s: array<atomic<u32>>;
+
+fn f(a: i32, b: i32) -> bool {
+    var x = a << 2u;
+    x <<= 1u;
+    x = x >> 3u;
+    x >>= 1u;
+    let p = a < b;
+    let q = a <= b;
+    let r = a > b;
+    let t = a >= b;
+    let w = vec3<f32>(1.0, 2.0, f32(a << 1u));
+    let y = array<i32, (4 >> 1)>(1, 2);
+    if (a < b || b > a) {
+        return false;
+    }
+    for (var i = 0; i < 4; i++) {
+        x += i;
+    }
+    return a < b && b > a;
+}
+=== wgsl ===
+fn main() {}
+=== llvm ===
+define i32 @main() {
+  call void @puts()
+  ret i32 0
+}
+=== llvm-mir ===
+bb.0:
+  %s32:_(s32) = G_IMPLICIT_DEF
+  %v2s32:_(<2 x s32>) = G_IMPLICIT_DEF
+  %s64:_(s64) = G_IMPLICIT_DEF
+  %v2s64:_(<2 x s64>) = G_IMPLICIT_DEF
+
+  ; CHECK: Shifts and rotates require operands to be either all scalars or all vectors
+  %shl:_(<2 x s64>) = G_SHL %v2s64, %s64
+
+  ; CHECK: Shifts and rotates require operands to be either all scalars or all vectors
+  %lshr:_(s32) = G_LSHR %s32, %v2s32
+
+  ; CHECK: Shifts and rotates require operands to be either all scalars or all vectors
+  %ashr:_(<2 x s32>) = G_ASHR %v2s32, %s64
+=== tablegen ===
+class PersonName<string name> {
+  assert !le(!size(name), 32), "person name is too long: " # name;
+  string Name = name;
+}
+
+class Person<string name, int age> : PersonName<name> {
+  assert !and(!ge(age, 1), !le(age, 120)), "person age is invalid: " # age;
+  int Age = age;
+}
+
+def Rec20 : Person<"Donald Knuth", 60> {
+}
+=== mail ===
+From: name1 <user1@example.com>
+To: name2 <user2@example.com>
+
+Hello world
+
+> Please tell me,
+> What's the first programming task?
+=== djot ===
+Hello world
+=== dart ===
+void main() {}
+=== scala ===
+object Main { def f(x: Int): Int = x + 1 }
+=== dockerfile ===
+FROM alpine
+RUN echo hi
+=== git-commit ===
+Initial commit
+=== git-notes ===
+Initial commit
+=== diff ===
+diff --git a/bin.dat b/bin.dat
+index d24dc6832d641b8bcae6c7bd4aaaf0fd11eb26ab..d0bcfe0b827560036eb120c0bd2f25f0755b5293 100644
+GIT binary patch
+literal 6
+NcmZSh&+tDg3IGWV0<!=B
+
+literal 11
+ScmZQzWMX#m^m7b~WB>pM^#RNP
+
+diff --git a/text.txt b/text.txt
+index ce01362..94954ab 100644
+--- a/text.txt
++++ b/text.txt
+@@ -1 +1,2 @@
+ hello
++world
+=== git-rebase ===
+pick abc1234 Initial commit
+reword def5678 Fix typo
+=== regex ===
+a+b*
+=== git-config ===
+[core]
+	bare = false
+=== git-attributes ===
+[[:alnum:]]
+[[:alpha:]]
+[[:blank:]]
+[[:cntrl:]]
+[[:digit:]]
+[[:graph:]]
+[[:lower:]]
+[[:print:]]
+[[:punct:]]
+[[:space:]]
+[[:upper:]]
+[[:xdigit:]]
+=== git-ignore ===
+*.o
+=== graphql ===
+type Query { hello: String }
+=== elm ===
+module Main exposing (main)
+main = 1
+=== iex ===
+iex> quote do
+...>   Enum.map(x, &(&1 + 1))
+...> end
+{{:., [], [{:__aliases__, [alias: false], [:Enum]}, :map]}, [],
+ [
+   {:x, [if_undefined: :apply], Elixir},
+   {:&, [], [{:+, [context: Elixir, import: Kernel], [{:&, [], [1]}, 1]}]}
+ ]}
+iex(1)> IO.puts("Hello world")
+Hello world
+:ok
+=== rescript ===
+1
+=== erlang ===
+-define(MIN(X, Y), if X < Y -> X; true -> Y end).
+-define(STRING(X), ?UINT32((size(X))), (X)/binary).
+
+%% this is a funny/cool usage from the ssh test suite in OTP:
+-define(BAD_PASSWORD, "NOT-"?PASSWORD).
+
+-define(GOOD_FORMAT(Format),
+        Format =:= ?GOOD;
+        binary_part(Format, 0, 4) =:= <<"good">>).
+
+%% This comes up throughout the OTP stdlib test suites.
+%% I'm not really sure it makes sense though, it never gets used.
+-define(line, put(line, ?LINE), ).
+
+%% Used to define a guard.
+-define(ASCII(CP1,CP2), CP1 < 256, CP2 < 256, CP1 =/= $\r).
+=== kotlin ===
+fun main() {
+    val x: Int? = null
+    println(x)
+}
+=== hcl ===
+a = 1
+=== tfvars ===
+a = 1
+=== packer ===
+a = 1
+=== org ===
+* TODO Heading
+=== solidity ===
+pragma solidity ^0.8.0;
+=== gleam ===
+pub fn main() {}
+=== ron ===
+(x: 1)
+=== robot ===
+*** Test Cases ***
+Multiple EXCEPT branches
+    TRY
+        Some Keyword
+    EXCEPT    Error message    # Try matching this first.
+        Error Handler 1
+    EXCEPT    Another error    # Try this if above did not match.
+        Error Handler 2
+    EXCEPT    ${message}       # Last match attempt, this time using a variable.
+        Error Handler 3
+    END
+
+Multiple messages with one EXCEPT
+    TRY
+        Some Keyword
+    EXCEPT    Error message    Another error    ${message}    # Match any of these.
+        Error handler
+    END
+=== roc ===
+platform ""
+    requires { main! : List(Str) => { bytes : List(U8) } }
+    exposes [Metrics]
+    packages {}
+    provides { "roc_main": main_for_host! }
+    hosted { "roc_host_reset_allocations": Metrics.reset_allocations! }
+    targets: { inputs_dir: "targets/", arm64mac: { inputs: [app] } }
+
+main_for_host! = |args| main!(args)
+=== r ===
+x <- 1
+=== swift ===
+let x = 1
+=== erb ===
+<% if true %>
+  hello
+<% end %>
+=== ejs ===
+<% if true %>
+  hello
+<% end %>
+=== eex ===
+<%= 1 + 1 %>
+=== heex ===
+<main class="container">
+  <p class="alert alert-info" role="alert"
+    phx-click="lv:clear-flash"
+    phx-value-key="info"><%= live_flash(@flash, :info) %></p>
+
+  <p class="alert alert-danger" role="alert"
+    phx-click="lv:clear-flash"
+    phx-value-key="error"><%= live_flash(@flash, :error) %></p>
+
+  <%= @inner_content %>
+</main>
+=== sql ===
+CREATE FUNCTION add_one(a INT) RETURNS INT LANGUAGE plpgsql AS $body$
+BEGIN
+  RETURN a + 1;
+END;
+$body$;
+
+CREATE FUNCTION one() RETURNS INT LANGUAGE sql AS $$ SELECT 1; $$;
+
+CREATE FUNCTION f() RETURNS TEXT AS $$ SELECT 1 $$ LANGUAGE sql;
+=== gdscript ===
+extends Node
+=== godot-resource ===
+x = 1
+=== nu ===
+let x = 1
+=== hare ===
+export fn main() void = void;
+=== devicetree ===
+/dts-v1/;
+/ {
+};
+=== cairo ===
+// add
+fn add(a: felt252, b: felt252) -> felt252 {
+    let c = a + b;
+    c
+}
+=== cpon ===
+[
+  d"2020-01-23T12:13:14"
+  d"2020-01-23T12:13:14.123"
+  d"2020-01-23T12:13:14.123Z"
+  d"2020-01-23T12:13:14+1030"
+  d"2020-01-23T12:13:14.999-03"
+  d"2020-01-23T12:13:14.456Z"
+  d"2020-01-23T12:13:14Z"
+]
+=== odin ===
+package main
+=== meson ===
+message('hello')
+=== ssh_client_config ===
+HostbasedAcceptedAlgorithms ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521
+=== scheme ===
+(define x 1)
+=== v ===
+fn main() {}
+=== edoc ===
+```
+case X of
+    {ok, Val} -> Val;
+    error     -> Default
+end
+'''
+=== jsdoc ===
+/**
+ * @param {string} name
+ * @returns {number}
+ */
+=== openscad ===
+use <no_semi_file.scad>
+include <no_semi_file.scad>
+use <other_file.scad>;
+include <other_file.scad>;
+use <multiline
+valid.scad>;
+
+/* [Tweaks for My Model] some extra comments */
+my_parameter = 10;
+
+// [This is not a Customizer Group]
+another_parameter = false;
+
+function square(x) = x * x;
+
+module my_cylinder(r, height = square(4), $fn = 100)
+  cylinder(r = r, h = height);
+
+module big_module() {}
+
+function comma0(,) = 0;
+function comma1(x,) = 0;
+module comma0(,) {}
+module comma1(x,) {}
+=== prisma ===
+model User {
+  id Int @id
+}
+=== clojure ===
+(def x 1)
+=== starlark ===
+def f():
+    return 1
+=== elvish ===
+nop [a b][0 1] [&a=lorem &b=ipsum][a b] $list[(put 1)] $list[$indices] $list[0][0]
+=== fortran ===
+program hello
+  implicit none
+end program hello
+=== ungrammar ===
+Grammar =
+  Node*
+
+Node =
+  name:'ident' '=' Rule
+
+Rule =
+  'ident'                // Alphabetic identifier
+| 'token_ident'          // Single quoted string
+| Rule*                  // Concatenation
+| Rule ('|' Rule)*       // Alternation
+| Rule '?'               // Zero or one repetition
+| Rule '*'               // Kleene star
+| '(' Rule ')'           // Grouping
+| label:'ident' ':' Rule // Labeled rule
+=== dot ===
+digraph G { a -> b; }
+=== cue ===
+x: 1
+=== slang ===
+struct VsOut {
+	float4 position: SV_Position;
+    [[vk::location(0)]] float4 color: TEXCOORD0;
+    [[vk::location(1)]] float2 uv: TEXCOORD1;
+    [[vk::location(2)]] float3 normal: TEXCOORD2;
+    [[vk::location(3)]] nointerpolation uint material_id: TEXCOORD3;
+    [[vk::location(4)]] float3 tangent: TEXCOORD4;
+    [[vk::location(5)]] float3 bitangent: TEXCOORD5;
+    [[vk::location(6)]] float3 vs_pos: TEXCOORD6;
+    [[vk::location(7)]] float3 prev_vs_pos: TEXCOORD7;
+};
+=== slint ===
+/* outer /* inner */ still * / outer **/
+import { Button } from "std-widgets.slint";
+
+export component App inherits Window {
+    in property <string> name: "x"; /* a */
+    /*/ odd /**/ */
+    width: 100px; // line
+    Text {
+        text: "hello " + root.name;
+    }
+}
+=== task ===
+
+=== xit ===
+[ ] Task 1
+[ ] Task 2 with some long description
+    that spans multiple lines
+    like this
+[ ] Task 3
+
+Headline1
+[ ] Task 1
+[ ] Task 2 with some long description
+    that spans multiple lines
+    like this
+[ ] Task 3
+
+Headline2
+[ ] Task 1
+[ ] Task 2
+=== esdl ===
+module default {
+    type Movie {
+        required property address: str;
+        required overloaded property name: str;
+    }
+}
+=== pascal ===
+program Hello;
+var x: integer;
+begin
+  x := 42;
+end.
+=== sml ===
+(* A simple
+   block comment (* nested (* twice *) *) with * and ( inside **)
+structure Stack :> STACK = struct
+  type 'a stack = 'a list (*) the representation
+  exception Empty
+  val empty = [] (* nothing *) val one = 1
+  fun push (x, s) = x :: s
+    | push _ = raise Empty (*) (* not open
+  fun pop [] = raise Empty
+    | pop (x :: xs) = (* (*) a line comment *) with an end in it
+      still a block *) (x, xs)
+end
+
+signature STACK = sig
+  type 'a stack
+  val empty : 'a stack
+  (***)
+  val push : 'a * 'a stack -> 'a stack
+end
+
+val it = let val x = 2 * 3 in print "(* not a comment *)" ; x end
+=== jsonnet ===
+{ x: 1 }
+=== ada ===
+procedure Hello is
+begin
+  null;
+end Hello;
+=== astro ===
+---
+---
+<html><body>hello</body></html>
+=== bass ===
+(def x 1)
+=== wat ===
+(module
+  (func $add (param i32 i32) (result i32)
+    local.get 0
+    local.get 1
+    i32.add))
+=== wast ===
+;; add
+(module
+  (func (export "add") (param i32 i32) (result i32)
+    (i32.add (local.get 0) (local.get 1))))
+(assert_return (invoke "add" (i32.const 1) (i32.const 2)) (i32.const 3))
+=== d ===
+module m;
+int main() { return 0; }
+=== vhs ===
+Output ./renders/demo.gif
+Set FontSize 26
+Set Height 600
+Set Width 1200
+
+Type "Hello, there!"
+Sleep 500ms
+Ctrl+C
+Alt+C
+Sleep 500ms
+Type "Record terminal GIFs and test CLI apps."
+Sleep 500ms
+Ctrl+C
+Sleep 500ms
+Type "Let's try it out."
+Sleep 500ms
+Ctrl+U Sleep
+500ms
+Type "glow"
+Sleep 100ms
+Enter
+Sleep 2s
+Enter
+Sleep 1s
+Down@250ms 20
+Type "q"
+Sleep 2s
+=== kdl ===
+node_1 "arg\\n"
+node_2 "\"arg\\n\"and stuff"
+node_3 "#\"arg\\n\"#and stuff"
+=== xml ===
+<?xml version='1.0' encoding='utf8' standalone="no"?>
+<!--XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX   -->
+=== dtd ===
+<!--XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX   -->
+<!ELEMENT tag EMPTY>
+=== wit ===
+// sums
+record pair { a: u32, b: u32 }
+add: func(a: u32, b: u32) -> u32
+=== systemd ===
+[section]
+key = value
+=== ini ===
+[section]
+key = value
+=== inko ===
+match x {}
+match x { case _ -> true }
+match x { case _ -> true case _ -> false }
+match x { case _ -> true, case _ -> false, }
+match x { case a -> {} }
+match x { case mut a -> {} }
+match x { case 1 -> {} }
+match x { case 'a' -> {} }
+match x { case (1) -> {} }
+match x { case (1,2) -> {} }
+match x { case A -> {} }
+match x { case A() -> {} }
+match x { case A(1,2) -> {} }
+match x { case { @a = 1, @b = 2 } -> {} }
+match x { case 1 or 2 or 3 -> {} }
+match x { case 1 if true -> {} }
+match x { case true -> {} }
+match x { case false -> {} }
+match x { case a.B -> {} }
+match x { case [1,2] -> {} }
+=== bicep ===
+param name string
+=== qml ===
+MyItem {
+    id: root
+    emptySt: ;
+    withSt: with (Math) PI
+    ifSt: if(x) true; else false;
+    switchSt: switch (y) {
+    default: return undefined;
+    }
+    objectLit: {foo: false, bar: true}
+    memberExpr: member.expr
+    paren.expr: (true)
+    onBlock: {}
+    onFunction: function(a) {}
+    onArrow: (b) => {}
+    onTrySt: try { foo(); } catch (error) {}
+}
+=== mermaid ===
+flowchart TD
+A-->B
+=== d2 ===
+my_code: |||ts
+fn main() {
+   let numbers: Vec<i32> = vec![1, 2, 3];
+   
+   // using the map iterator adapter
+   let even_numbers: Vec<i32> = numbers.iter().map(|i| i * 2).collect();
+   
+   println!("numbers = {:?}", numbers);
+   println!("even_numbers = {:?}", even_numbers);
+}
+|||
+=== matlab ===
+1
+=== ponylang ===
+"""
+module docstring
+"""
+
+actor Main
+  """
+  actor docstring
+  """
+
+  let x: U8
+    "field docstring"
+  var y: String ref = "default"
+    """
+    long field docstring of field with default value
+    """
+  embed z: (U8 & Real[U8])
+
+  new ref create(env: Env) =>
+    """
+    constructor docstring
+    """
+    consume env
+
+  be with_param[Type: Constraint](arg: Type) =>
+    "snot"
+=== dhall ===
+let x = 1 in x
+=== sage ===
+def f():
+    return 1
+=== msbuild ===
+<?xml version='1.0' encoding='utf8' standalone="no"?>
+<!--XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX   -->
+=== pem ===
+-----BEGIN FOO-----
+MIICLDCCAdKgAwIBAgIBADAKBggqhkjOPQQDAjB9MQswCQYDVQQGEwJCRTEPMA0G
+-----END FOO-----
+-----BEGIN BAR-----
+MIICLDCCAdKgAwIBAgIBADAKBggqhkjOPQQDAjB9MQswCQYDVQQGEwJCRTEPMA0G
+-----END BAR-----
+=== passwd ===
+root:x:0:0:root:/root:/bin/sh
+=== hosts ===
+# local
+127.0.0.1 localhost
+::1 localhost ip6-localhost
+=== uxntal ===
+.Console
+
+.Console/write DEO
+
+,label
+.label
+;meta
+
+_label
+-label
+=label
+=== yuck ===
+(box :class "main" (label :text "hi"))
+=== prql ===
+let x = from_text format:json """{
+    "columns": ["a", "b", "c"],
+    "data": [
+        [1, "x", false],
+        [4, "y", null]
+    ]
+}"""
+
+let y = from_text format:json """
+    [
+        {"a": 1, "m": "5"},
+        {"a": 4, "n": "6"}
+    ]
+"""
+
+from x 
+join y (==a)
+=== po ===
+# A comment
+#: main.c:12
+msgid "Hello"
+msgstr "Bonjour"
+=== nasm ===
+wordvar dw      123
+        mov     ax,[wordvar]
+        mov     ax,[wordvar+1]
+        mov     ax,[es:wordvar+bx]
+
+        mov     eax,[ebx*2+ecx+offset]
+        mov     ax,[bp+di+8]
+
+    mov     eax,[ebx*5]             ; assembles as [ebx*4+ebx]
+    mov     eax,[label1*2-label2]   ; ie [label1+(label1-label2)]
+
+     mov eax,[ebx+8,ecx*4]   ; ebx=base, ecx=index, 4=scale, 8=disp
+=== rst ===
+Title
+=====
+=== capnp ===
+@0xdbb9ad1f14bf0b36;
+struct Person {
+  name @0 :Text;
+}
+=== smithy ===
+namespace example
+=== hdl ===
+// And of two
+CHIP And {
+    IN a, b;
+    OUT out;
+
+    PARTS:
+    Nand(a=a, b=b, out=c);
+    Nand(a=c, b=c, out=out);
+}
+=== vhdl ===
+-- comment
+=== rego ===
+package test.block
+
+not allow with input as {"user": "charlie", "method": "GET"}
+  with data.roles as {"dev": ["bob"]}
+=== nim ===
+echo "hello"
+=== hurl ===
+GET http://example.com
+HTTP 200
+=== markdoc ===
+{% foo={bar: true, baz: {test: "this is a test"}} %}
+{% foo={bar:true,baz:{test:"this is a test"}} %}
+=== opencl ===
+// add
+__kernel void add(__global const float *a, __global float *b) {
+    int i = get_global_id(0);
+    b[i] = a[i] + 1.0f;
+}
+=== just ===
+[an_attr, or_two("with param"), prompt("a builtin attr")]
+[another_attr]
+[another_attr("with param")]
+[linux]
+[group("grouped recipe")]
+@quiet_recipe a $b c=value $d="value" *variadic_param="some default value": d1 (d2 "abc" os() + arch()) && (d3 "42" os()) d4
+  #!/usr/bin/env bash -c command {{ with + interpolation() }}
+  @-echo line 1
+  -@echo line 2
+  @echo line 42
+  -echo line with a dash
+  echo {{ a }} with more {{ inter / polation + if os() == toto() { a } else { b } }} content
+=== gn ===
+# A program
+executable("a") {
+  sources = [ "a.cc" ]
+  deps = [ ":b" ]
+}
+=== forth ===
+: square dup * ;
+=== fsharp ===
+module M
+=== t32 ===
+GLOBALON PDRESETOFF DO run.cmm
+GLOBALON BOOTSTALL DO run.cmm
+GLOBALON CPUBOOTSTALL DO run.cmm
+GLOBALON TRACEHUBBREAK DO run.cmm
+GLOBALON PBREAKRESET DO run.cmm
+GLOBALON PBREAKVMENTRY DO run.cmm
+GLOBALON PBREAKVMEXIT DO run.cmm
+GLOBALON PBREAKSMMENTRY DO run.cmm
+GLOBALON PBREAKSMMEXIT DO run.cmm
+GLOBALON PBREAKGENERALDETECT DO run.cmm
+GLOBALON PBREAKINIT DO run.cmm
+GLOBALON PBREAKMACHINECHECK DO run.cmm
+GLOBALON PBREAKSHUTDOWN DO run.cmm
+GLOBALON PBREAKC6EXIT DO run.cmm
+GLOBALON PBREAKENCLU DO run.cmm
+=== webc ===
+<html><body>Hello</body></html>
+=== typst ===
+1
+=== nunjucks ===
+{% if x %}ok{% endif %}
+=== jinja ===
+{% if x %}ok{% endif %}
+=== jjdescription ===
+Title text goes here
+
+Extra comments for the commit
+message
+should go here and can be
+
+
+long
+JJ: This commit contains the following changes:
+JJ:     A .editorconfig
+JJ:     A .gitattributes
+JJ:     M .gitignore
+JJ:     A Cargo.toml
+JJ:     D Makefile
+JJ:     A src/tree_sitter/alloc.h
+JJ:     D src/tree_sitter/array.h
+JJ:     A src/tree_sitter/parser.h
+
+JJ: Lines starting with "JJ: " (like this one) will be removed.
+=== jjrevset ===
+trunk()..@ & author("x") | mine()
+=== jjtemplate ===
+if(empty, label("empty", "(empty)"), description.first_line()) ++ "\n"
+=== unison ===
+data.List.dropRightWhile.doc : Doc
+data.List.dropRightWhile.doc =
+  use List dropRightWhile
+  use Nat >
+  {{
+  `` dropRightWhile p xs `` removes elements from the end (i.e. from the right)
+  of the {type List} `xs` as long as the function `p` returns ``true``. It
+  removes the longest suffix whose elements all result in `` true `` when `p`
+  is applied to them.
+
+  ```
+  dropRightWhile (x -> x > 10) [1, 2, 3, 4, 500, 600, 700]
+  ```
+
+  Here, the last element doesn't match the predicate, so the list is left
+  alone:
+
+  ```
+  dropRightWhile (x -> x > 10) [1, 2, 3, 4, 500, 600, 700, 0]
+  ```
+  }}
+=== todotxt ===
+(A) Buy milk @store
+=== strace ===
+34724 <... ioctl resumed>, {c_iflag=ICRNL, c_oflag=NL0|CR0|TAB0|BS0|VT0|FF0|OPOST|ONLCR, c_cflag=B38400|CS8|CREAD, c_lflag=ISIG|ICANON|ECHO|ECHOE|ECHOK|IEXTEN|ECHOCTL|ECHOKE, ...}) = 0
+34724 <... ioctl resumed>, {c_iflag=ICRNL, c_oflag=NL0|CR0|TAB0|BS0|VT0|FF0|OPOST|ONLCR, c_cflag=B38400|CS8|CREAD, c_lflag=ISIG|ICANON|ECHO|ECHOE|ECHOK|IEXTEN|ECHOCTL|ECHOKE, ...}) = 0
+=== gemini ===
+# Title
+=> gemini://example.org/ A link
+* one
+> said
+text
+=== agda ===
+module M where
+=== templ ===
+templ T() { <div>ok</div> }
+=== dbml ===
+Table "test.abc" {
+  // leading comment
+  "id" int(10) [pk, not null, increment]
+  lucky_number int [primary key, unique, default: 123, note: 'Number']
+  price decimal(10, 2) [default: 1.5, check: `price > 0`]
+  source varchar(255) [default: 'direct']
+  created_at timestamp [default: `now()`]
+  active boolean [default: false]
+  deleted_at timestamp [null, default: NULL]
+}
+=== bitbake ===
+SUMMARY = "hello"
+=== log ===
+2015-12-09
+2015-12-09 09:29
+2015-12-09 09:29:02,258
+12/09/2016
+12.09.2016
+12-09-2016
+12-09-2015 09:29
+12-09-2015 09:29:02,258
+2017-01-11T15:26:11.803Z
+2017-01-11T15:26:11.803+01:00
+2017-01-11T15:26:11.803333+01:00
+2017-02-09 23:28:37.785 +01:00
+09:29
+09:29:02
+09:29:02,258
+=== hoon ===
+0wZZZab.  23999
+0w~~~~~.  -----.
+aAAaa
+0wABCDE.            ghZZk
+0vabcde.            gh09k
+0b1010.      1011
+0xAAaa.
+FF00
+123.   999
+=== hocon ===
+HOCON = Human-Optimized Config Object Notation
+
+"it's": "a JSON superset",
+
+features: [
+    less noisy / less pedantic syntax
+    ability to refer to another part of the configuration
+    import/include another configuration file into the current file
+    a mapping to a flat properties list such as Java's system properties
+    ability to get values from environment variables
+    # ability to write comments
+]
+
+
+specs url: "https://github.com/lightbend/config/blob/master/HOCON.md"
+
+it's: ${it's}. A ${HOCON}
+
+Try it out: conf is parsed online as you type
+=== koka ===
+fun f(x)
+	val g = fn(y)
+		y * 2
+	x
+	 ++ g
+	<| 3
+	if x
+		then 1
+		else 2
+	thenceforth(x)
+
+fun ends()
+  while
+      i < 10
+    println("x")
+  text(r"")
+  test { 1 }
+=== tolk ===
+fun onInternalMessage(in: InMessage) {
+    val msg = lazy AllowedMessage.fromSlice(in.body);
+
+    match (msg) {
+        IncreaseCounter => {
+            storage.save();
+        }
+
+        ResetCounter => {
+            storage.save();
+        }
+
+        else => {
+            assert (in.body.isEmpty()) throw 0xFFFF;
+        }
+    }
+}
+=== tact ===
+fun empty();
+abstract fun abstract();
+abstract fun abstractType(): Int;
+abstract fun abstractWithParam(param1: Int, );
+abstract fun abstractTypeWithParam(param1: Int, ): Int;
+
+fun basic(): Int {
+    return 0;
+}
+
+extends fun extendsType(self: String, ): String {
+    return self;
+}
+
+extends mutates fun extendsMutatesType(self: String, ) {
+    self = self + self;
+}
+
+get mutates extends virtual override inline abstract fun allAttr();
+
+fun paramAs(param: Slice as bytes32);
+
+get(crc32("tact") + 42) fun methodId();
+=== pkl ===
+x = 1
+=== groovy ===
+def x = 1
+=== fidl ===
+library example;
+type Foo = struct {};
+=== powershell ===
+$x = 1
+=== ld ===
+/* Default linker script, for normal executables.  */
+OUTPUT_FORMAT("elf32-littlearc", "elf32-bigarc",
+              "elf32-littlearc")
+
+OUTPUT_ARCH(arc)
+ENTRY(__start)
+
+SECTIONS
+{
+  /* Read-only sections, merged into text segment: */
+  PROVIDE (__start = 0x10000);
+  . = 0x10000 + SIZEOF_HEADERS;
+
+  .text           : {*(.text .stub .text.*)} =0
+  .tdata          : {.tdata = .; *(.tdata .tdata.* .gnu.linkonce.td.*) }
+}
+=== hy ===
+(define x 1)
+=== hyprlang ===
+general {
+}
+=== rpmspec ===
+%ifarch x86_64
+BuildRequires: foo
+%elif 0%{?fedora}
+BuildRequires: bar
+%elifos linux
+BuildRequires: baz
+%else
+BuildRequires: qux
+%endif
+
+%build
+%if 0%{?rhel}
+make rhel
+%elifarch aarch64
+make arm
+%endif
+
+%files
+%ifos linux
+/usr/bin/foo
+%elifarch s390x
+/usr/bin/bar
+%endif
+=== helm ===
+{{/* comment */}}
+{{- /* comment */ -}}
+{{/* comment */ -}}
+{{- /* comment */}}
+{{/* multi
+line
+comment */}}
+{{- /* multi
+line
+comment */ -}}
+=== glimmer ===
+<div class="{{bar}}"></div>
+<div class="prefix {{bar}}"></div>
+<div class="prefix {{bar}} suffix"></div>
+<div class="prefix {{bar}} suffix {{bar}}"></div>
+<div class="prefix {{"foo"}}"></div>
+=== ohm ===
+G {
+  Base
+    = ident            -- application
+    | ident <"1", "2"> -- applicationWithParams
+    | "0" .. "9"       -- range
+    | "..."            -- terminal
+    | ("...")          -- paren
+}
+=== earthfile ===
+FROM alpine
+=== ldif ===
+dn: CN=Jane Smith,OU=Accounting,DC=example,DC=com
+changetype: modify
+replace: employeeID
+employeeID: 5678
+-
+replace: employeeNumber
+employeeNumber: 76543
+-
+=== xtc ===
+P4_RETURN_STATEMENTS [1] * "text" 12
+; done
+=== move ===
+// A coin
+module 0x1::coin {
+    struct Coin has key { value: u64 }
+    public fun value(c: &Coin): u64 { c.value }
+}
+=== pest ===
+number     = @{ "-"? ~ int ~ ("." ~ ASCII_DIGIT+ ~ exp? | exp)? }
+int        = @{ "0" | ASCII_NONZERO_DIGIT ~ ASCII_DIGIT* }
+exp        = @{ ("E" | "e") ~ ("+" | "-")? ~ ASCII_DIGIT+ }
+=== elisp ===
+(message "hello")
+=== gjs ===
+<!-- we can put whatever we like here. this affects one line only.
+y * z;
+<!-- and here as well. these do not have to have matching close comments.
+
+x + 1; --> for some reason you can put text after a close comment.
+
+--> note that the x + 1 above should be rejected according to the spec.
+--> it should instead be rejected as invalid.
+--> you are supposed to only have whitespace or comments before
+--> an HTML close comment.
+=== gts ===
+import type {UserID, User} from "./User.js";
+import {type UserID, type User} from "./User.js";
+import typeof {jimiguitar as GuitarT} from "./User.js";
+import type UserID, {addUser, removeUser} from './User.js';
+
+import type from './User.js';
+import type, {addUser} from './User.js';
+import {type} from './User.js';
+import {addUser as type} from './User.js';
+import {type as addUser} from './User.js';
+import {type, addUser} from './User.js';
+import {addUser, type} from './User.js';
+import type, {addUser, type User} from './User.js';
+=== gherkin ===
+Feature: This is the name of a feature
+  Scenario: This is the title of a scenario
+    Given this is a given step
+    When this is a when step
+    Then this is a then step:
+	  | this is a cell | this another cell | this a third column |
+	  | this is a cell | this another cell | this a third column |
+	  | this is a ce/l | this @aother c€l? | thi$ a th!rd column |
+    And this is a then step
+	  | this is a cell | this another cell | this a third column |
+	  | this is a cell | this another cell | this a third column |
+	  | this is a ce/l | this @aother c€l? | thi$ a th!rd column |
+=== thrift ===
+struct Foo {}
+=== circom ===
+template Main() {}
+=== snakemake ===
+match x:
+    case Something(): # no args
+        foo1()
+    case Something.Else(): # more complex class name
+        foo2()
+    case Point2D(0, 1, 2): # three args
+        foo3()
+    case Point3D(x=0, y=0, z=0): # kw args
+        foo4()
+    case Point3D(34, x=0, y=0, z=0): # positional + kw args
+        foo5()
+    case Point2D(0, 1, 2,): # three args + trail comma
+        foo6()
+    case Point3D(x=0, y=0, z=0,): # kw args + trail comma
+        foo7()
+    case Point3D(34, x=0, y=0, z=0,): # positional + kw args + trail comma
+        foo8()
+=== cylc ===
+[scheduling]
+=== quint ===
+val _ = 
+  match L_k(x) {
+    | L_1(x_1) => e_1
+    | L_2(x_2) => e_2
+    | L_3      => e_3
+  }
+
+// no pipe required if only one case:
+val expected = match Some(42) { _ => "default" }
+
+// also allow no cases:
+val unreachble = match void { }
+=== spade ===
+#[no_mangle]
+#[no_mangle(all)]
+#[optimize(pass1, pass2)]
+#[wal_trace(clk = foo, rst = bar)]
+#[wal_trace(clk = foo, rst = 1,)]
+extern fn a(
+    #[no_mangle]
+    #[no_mangle(all)]
+    #[optimize(pass1, pass2)]
+    #[wal_trace(clk = foo, rst = bar)]
+    #[wal_trace(clk = foo, rst = 1,)]
+    arg: int<4>
+);
+=== amber ===
+main {
+    mv "source.txt", "dest.txt"
+}
+=== koto ===
+import foo
+import foo as bar
+from foo import 'bar'
+from foo import *
+from foo.bar import x, 'y'
+from 'hello' import foo
+from foo import bar as x, baz as y
+=== gpr ===
+abstract project Hello_World is
+end Hello_World;
+=== vento ===
+{{ set user = "Alice" }}
+{{ if user }}
+  {{ slot header }}
+    <h1>Welcome {{ user }}</h1>
+  {{ /slot }}
+
+  {{ echo user }}
+
+  {{ default content }}
+    <p>Default content for {{ user }}</p>
+  {{ /default }}
+
+  {{ for i of [1, 2, 3] }}
+    {{ set item }}Item {{ i }}{{ /set }}
+    {{ echo item }}
+  {{ /for }}
+{{ /if }}
+=== nginx ===
+http {
+  server {
+    listen 80;
+    server_name example.com;
+  }
+}
+=== codeql ===
+from int x where x = 1 select x
+=== gren ===
+module Main exposing (Msg(..), main, update, view)
+
+import Browser
+import Html exposing (Html, button, div, text)
+import Html.Events exposing (onClick)
+
+
+main =
+    Browser.sandbox { init = 0, update = update, view = view }
+
+
+type Msg
+    = Increment
+    | Decrement
+
+
+update msg model =
+    when msg is
+        Increment ->
+            model + 1
+
+        Decrement ->
+            model - 1
+
+{- Test comment -}
+view model =
+    div []
+        [ button [ onClick Decrement ] [ text "-" ]
+        , div [] [ text (String.fromInt model) ]
+        , button [ onClick Increment ] [ text "+" ]
+        ]
+=== ghostty ===
+keybind = ctrl+up=toggle
+keybind = ctrl+down=toggle
+keybind = ctrl+left=toggle
+keybind = ctrl+right=toggle
+keybind = ctrl+plus=toggle
+keybind = ctrl+minus=toggle
+keybind = ctrl+f1=toggle
+keybind = ctrl+f2=toggle
+keybind = ctrl+f3=toggle
+keybind = ctrl+f4=toggle
+keybind = ctrl+f5=toggle
+keybind = ctrl+f6=toggle
+keybind = ctrl+f7=toggle
+keybind = ctrl+f8=toggle
+keybind = ctrl+f9=toggle
+keybind = ctrl+f10=toggle
+keybind = ctrl+f11=toggle
+keybind = ctrl+f12=toggle
+=== tera ===
+---
+title = "{{ page.title }}"
+a-b = "--"
+---
+<h1>{{ title }}</h1> --- { not a tag }
+---
+{% raw %}{{ not }} {% if %} { {%- endif %}{% endraw %}
+{%- raw -%}{%- endraw -%}
+{% raw %}
+text
+{%-   endraw   -%}
+{% if a %}b{% elif c %}d{% else %}e{% endif %}
+{# comment #}
+=== fga ===
+model
+  schema 1.1
+
+type user
+
+type group
+  relations
+    define member: [user]
+
+type folder
+  relations
+    define can_create_file: owner
+    define owner: [user]
+    define parent: [folder]
+    define viewer: [user, user:*, group#member] or owner or viewer from parent
+
+type doc
+  relations
+    define can_change_owner: owner
+    define can_read: viewer or owner or viewer from parent
+    define can_share: owner or owner from parent
+    define can_write: owner or owner from parent
+    define owner: [user]
+    define parent: [folder]
+    define viewer: [user, user:*, group#member]
+=== csv ===
+1,"Apple, Microsoft",Google,3,-213.25,,Meta & Instagram,0.8
+2,"Music",Dance,999,0,,Simon & Garfunkel,0.00001
+,"Music",Dub,500,0,,Chat & Fob,0.7
+=== yara ===
+import "pe"
+/* c */
+rule a : t {
+  meta:
+    author = "x \"y\" z"
+  strings:
+    $a = "a\\b" nocase
+    $r = /ab+c\/d/ 
+    $h = { 4D 5A ? }
+  condition:
+    $a and $r
+}
+=== ink ===
+== back_in_london ==
+
+We arrived into London at 9.45pm exactly.
+
+*	"There is not a moment to lose!"[] I declared.
+	-> hurry_outside
+
+*	"Monsieur, let us savour this moment!"[] I declared.
+	My master clouted me firmly around the head and dragged me out of the door.
+	-> dragged_outside
+
+*	[We hurried home] -> hurry_outside
+
+
+== hurry_outside ==
+We hurried home to Savile Row -> as_fast_as_we_could
+
+
+== dragged_outside ==
+He insisted that we hurried home to Savile Row
+-> as_fast_as_we_could
+
+
+== as_fast_as_we_could ==
+<> as fast as we could.
+=== sourcepawn ===
+new a[16];
+new players[MAXPLAYERS + 1];
+new String:d[12] = "hello world";
+new Float:origin[3] = {1.0, 2.0, 3.0};
+new numbers[] = {1, 3, 5, 7, 9};
+static chatColorInfo[][ChatColorInfo] =
+{
+	// Code , alternative	, Is Supported?	Chat color subject type 		   Color name
+	{ '\x01', 0	/* None	 */	, true,			ChatColorSubjectType_none,	},	// Orange
+	{ '\x03', 9	/* Green */	, true,			ChatColorSubjectType:2		},	// Red
+	{ '\x03', 9	/* Green */	, true,			ChatColorSubjectType_player	},	// Team
+};
+=== vim ===
+echo
+"\ comment
+\ "hello, world"
+
+func foo(
+  "\ a ludicrously long but necessary description that won't fit
+  \ first_argument_with_a_long_name,
+  "\ another ludicrously long but necessary description that won't fit
+  \ second_argument_with_a_long_name)
+  "\ if you don't include this the function will run even after an error
+  \ abort
+  return first_argument_with_a_long_name + second_argument_with_a_long_name
+endfunc
+
+let x =<< END
+"\ this is not a comment
+END
+
+let array = [
+    "\ first entry comment
+    \ 'first',
+    "\ second entry comment
+    \ 'second',
+    \ ]
+=== tlaplus ===
+---- MODULE Test ----
+====
+=== werk ===
+let input = "foo.cpp"
+let result = input
+    | match {
+        "%.c" => "{%}.o"
+        "%" => "fallback"
+    }
+    | assert-eq "fallback"
+=== debian ===
+Description:
+ Provide limited super user privileges to specific users
+ Sudo is a program designed to allow a sysadmin to give limited root
+ privileges to users and log root activity.
+ .
+ The basic philosophy is to give as few privileges as possible but still
+ allow people to get their work done.
+=== pug ===
+p hello
+=== dunstrc ===
+[global] ignored
+    ix_regex = true
+	color = "#FFFFFF" # comment
+    
+    [a]
+  fdsa =
+=== rust-format-args ===
+{:0>5} padded with zeroes, right-aligned
+{:0<5} padded with zeroes, left-aligned
+{:0^5} padded with zeroes, centered
+=== rust-format-args-macro ===
+fn main() { let x = 1; }
+=== clarity ===
+;; mainnet principal: 'M0R8C3RD1EHAP2A37ERSSSZSWCS9T2GY5FGXNALC.sip-010-trait
+
+(define-trait sip-010-trait
+  (
+    ;; Transfer from the caller to a new principal
+    (transfer (uint principal principal (optional (buff 34))) (response bool uint))
+  )
+)
+=== alloy ===
+// this is a comment
+log_level = "debug"
+
+
+loki.source.journal "kubelet" {
+  forward_to = [loki.write.default.receiver]
+}
+
+this_is_an_unlabeled_block {
+  replicas = 10
+  dogs = 1.5
+  was_running = false
+  test_array = [1, "true", false]
+
+  blocks_can_be_nested {
+    nested_attribute = "wow!"
+  }
+
+  headers = {
+    contentType = "application/json",
+    "kubernetes.io/hostname" = "ip-xx-xxx-xx-xxx"
+  }
+
+  realHostname = coalesce(sys.env("HOSTNAME"), "node")
+
+  noValue = null
+}
+=== luau ===
+type Decode<T, U> = (z: T) -> U
+
+local gendec: <T, U>(method: string) -> Decode<T, U>
+gendec = function<T, U>(method: string)
+  if method == "buffer2str" then
+    return buffer.tostring :: Decode<buffer, string>
+  end
+end
+
+local b2s = gendec<<buffer, string>>("buffer2str")
+=== caddyfile ===
+example.com
+
+reverse_proxy example.com
+reverse_proxy example.com:8080
+reverse_proxy http://example.com
+reverse_proxy http://example.com:8080
+reverse_proxy https://example.com
+reverse_proxy https://example.com:8080
+
+reverse_proxy my.really.dumb.hostname
+reverse_proxy https://my.really.dumb.hostname
+=== properties ===
+key=value
+=== robots.txt ===
+User-agent: googlebot        # all Google services
+Disallow: /private/          # disallow this directory
+
+User-agent: googlebot-news   # only the news service
+Disallow: /                  # disallow everything
+
+User-agent: *                # any robot
+Disallow: /something/        # disallow this directory
+=== pip-requirements ===
+flask==2.0
+=== kconfig ===
+config FOO
+  bool "Enable foo"
+=== doxyfile ===
+# foo
+  # bar
+_ = YES
+    # zir
+=== cython ===
+match x:
+    case Something(): # no args
+        foo1()
+    case Something.Else(): # more complex class name
+        foo2()
+    case Point2D(0, 1, 2): # three args
+        foo3()
+    case Point3D(x=0, y=0, z=0): # kw args
+        foo4()
+    case Point3D(34, x=0, y=0, z=0): # positional + kw args
+        foo5()
+    case Point2D(0, 1, 2,): # three args + trail comma
+        foo6()
+    case Point3D(x=0, y=0, z=0,): # kw args + trail comma
+        foo7()
+    case Point3D(34, x=0, y=0, z=0,): # positional + kw args + trail comma
+        foo8()
+=== shellcheckrc ===
+
+=== strictdoc ===
+[DOCUMENT]
+TITLE: A title
+
+[REQUIREMENT]
+UID: R-1
+STATEMENT: It shall work.
+=== docker-bake ===
+a = 1
+=== wikitext ===
+[[File:Wappers - Episodes from September Days 1830 on the Place de l’Hôtel de Ville in Brussels.JPG|thumb|left|<span style="white-space:nowrap;">''Episode of the [[Belgian Revolution]] of 1830''</span> (1834), <span style="white-space:nowrap;">by [[Egide Charles Gustave Wappers]],</span> <span style="white-space:nowrap;">[[Royal Museums of Fine Arts of Belgium|Museum of Ancient Art, Brussels]]</span>]]
+=== slisp ===
+(ext context-create '(LLVM . LLVMContextCreate)
+  ()
+  "Create an LLVM context."
+  pointer)
+
+(ext execv 'c
+  ((path string) (argv pointers))
+  i32)
+
+(ext execvp 'c
+  ((path string) (argv strings))
+  i32)
+=== nearley ===
+# sums
+main -> num "+" num {% id %}
+num -> [0-9]:+
+=== kcl ===
+sketch001 = sketch(on = XY) {
+  line1 = line(start = [var -2.11mm, var -4.63mm], end = [var 0mm, var 8.75mm])
+  vertical([line1.end, ORIGIN])
+  line2 = line(start = [var 0mm, var 8.75mm], end = [var 2.43mm, var -4.17mm])
+  coincident([line1.end, line2.start])
+  line3 = line(start = [var 2.43mm, var -4.17mm], end = [var -2.11mm, var -4.63mm])
+  coincident([line2.end, line3.start])
+  coincident([line3.end, line1.start])
+}
+region001 = region(segments = [sketch001.line1, sketch001.line2], direction = CW)
+=== haxe ===
+class Main {
+  static function main() {}
+}
+=== basic ===
+10 FOR I = 1 TO 3
+20 FOR J = 1 TO 3
+30 PRINT I; J
+40 NEXT J
+50 NEXT I
+=== freebasic ===
+SUB greet(name AS STRING)
+    PRINT "Hello, "; name
+END SUB
+=== scfg ===
+train "Shinkansen" {
+	model "E5" {
+		max-speed 320km/h
+		weight 453.5t
+
+		lines-served "Tōhoku" "Hokkaido"
+	}
+	model "E7" {
+		max-speed 275km/h
+		weight 540t
+
+		lines-served "Hokuriku" "Jōetsu"
+	}
+}
+=== sgf ===
+(;FF[4]GM[19]RU[full:edgeless,superprong]BO[11][19]WO[91][99]NP[16]NR[7]NS[2]CS[46CD]MS[33]SS[84]TS[73]AS[46CD:56]RP[46CD];B[33+B!];W[84-86-68xDxAB])
+=== ripple ===
+import { track } from 'ripple';
+import type { Component } from 'ripple';
+import * as Ripple from 'ripple';
+=== chuck ===
+//  Listing 9.5 Redefining BPM's variables as static
+
+public class BPM
+{
+    // global variables  // (1) Declaring variables as static makes
+                         // them global to all instances of BPM
+    static dur quarterNote, eighthNote, sixteenthNote, thirtysecondNote;
+
+    fun void tempo(float beat) {
+        // beat argument is BPM, example 120 beats per minute
+        60.0/(beat) => float SPB; // seconds per beat
+        SPB :: second => quarterNote;
+        quarterNote*0.5 => eighthNote;
+        eighthNote*0.5 => sixteenthNote;
+        quarterNote*0.5 => thirtysecondNote;
+    }
+}
+=== klog ===
+2020-01-01 (8h!)
+I walked #based
+It was so nice
+    +3m bla
+    8:30  -  10:30 Layout draft #project=478
+    10:30-??? Phone #call="Liz Jones"
+    5h A short summary.
+    -120m This is a longer summary, which
+        is continued on the next line.
+    14:00 - ?
+        Summaries can also start on the
+        subsequent line.
+=== styx ===
+outer (
+    (
+        inner-a
+        inner-b
+    )
+    (
+        inner-c
+        inner-d
+    )
+)
+=== tilt ===
+def f():
+    return 1
+=== gnuplot ===
+splot datafile using 1:2:($3/$4) with points notitle, \
+      sin(x) + cos(int(y+0.5)) notitle
+=== ebnf ===
+rule = "a" ;
+=== proverif ===
+  (* Denial of service for I. *)
+  query XkAminus: skey, XIDA: pkey, XinitA: channel, XacceptA: channel, XconnectA: channel, XSIA: idset, XNI: nonce, XNR: nonce, XxR: G, XgrpinfoR: grpinfo, XtR: key, XxI: G, XIDRp: pkey, XsaI: sainfo;
+    inj-event(enddosi(XIDA, XNI)) ==>
+    (inj-event(mess2rec(XIDA, XNI, XNR, XxR, XgrpinfoR, XtR, XxI, XIDRp, XsaI)) ==>
+    (inj-event(mess1(XIDA, XNI, XxI, XinitA, XIDRp, XsaI)) ==>
+     inj-event(initev(XinitA, XIDRp, XsaI))))
+   && event(princ(XkAminus, XIDA, XinitA, XacceptA, XconnectA, XSIA)).
+=== ptx ===
+.version 7.0
+.target sm_70
+.address_size 64
+// add
+.visible .entry add(.param .u64 a) {
+    .reg .u32 %r<3>;
+    add.u32 %r1, %r2, 1;
+    ret;
+}
+=== tql ===
+activity_name = "Launch"
+activity_id = 1
+actor.process = {
+  file: {
+    path: path,
+    parent_folder: std::path::parent(src.event_data.ParentImage),
+    name: std::path::file_name(src.event_data.ParentImage),
+    "type": "Unknown",
+    type_id: 0,
+  },
+  pid: int(src.event_data.ParentProcessId),
+}
+drop src.event_data.ParentImage, src.event_data.ParentProcessId
+=== moonbit ===
+type T0 = (Int) -> Int raise
+type T1 = (Int) -> Int? raise
+type T2 = (Int) -> Int raise Error
+type T3 = (Int) -> Int? raise Error
+type T4 = () -> ((Int) -> Int) raise Error
+type T5 = () -> ((Int) -> Int)? raise Error
+fn f() -> Int raise {}
+fn f() -> Int? raise {}
+fn f() -> Int raise Error {}
+fn f() -> Int? raise Error {}
+fn f() -> Int raise? {}
+fn f() -> Int? raise? {}
+fn f() -> (Int) -> Int raise Error {}
+fn f() -> ((Int) -> Int) raise Error {}
+fn f() raise {}
+fn f() raise Error {}
+fn f() raise? {}
+fn f() noraise {}
+=== concerto ===
+namespace test
+concept AllFields {
+  o String name
+  o Boolean active
+  o DateTime created
+  o Integer count
+  o Long bigNum
+  o Double price
+  o MyType custom
+  --> MyType ref
+}
+=== puppet ===
+class hello {}
+=== p ===
+machine M {
+  state S {
+    entry {
+      receive {
+        case eData: { return; }
+        case eErr: { return; }
+      }
+    }
+  }
+}
+=== xwiki ===
+{{code language="java" other="field"}}
+System.out.println("Hello, World");
+{{/code}}
+=== varlink ===
+# comment
+interface tld.sub
+
+type MyType (a)
+
+method MyMethod () -> (
+    t: T,
+    b: bool,
+    i: int,
+    f: float,
+    s: string,
+    o: object,
+    y: any,
+    d: [string]int,
+    a: ?[]()
+)
+
+error MyError ()
+=== metamath ===
+mp2 $p |- ch $= wph wps wch min maj mp $.
+=== batch ===
+SET gimp_loc="%userprofile%\AppData\Local\Programs\GIMP" "%programfiles(x86)%\GIMP" "%programfiles%\GIMP"
+=== structurizr ===
+workspace {
+  model {
+    custom = element "Element"
+    system = softwareSystem "System" {
+      app = container "App"
+    }
+
+    live = deploymentEnvironment "Live" {
+      deploymentNode "Live" {
+        infra = infrastructureNode "Infrastructure Node" {
+          custom -> this
+        }
+
+        deploymentNode "Node" {
+          infra -> this
+
+          softwareSystemInstance system {
+            infra -> this
+          }
+
+          containerInstance app {
+            infra -> this
+          }
+        }
+      }
+    }
+  }
+}
+=== goose ===
+fn f() {
+    const if has_default<a> && (n == 1 || !same<T, u8>) { print(1); } else const if LIMIT > 2 { } else { }
+    let p = Point { const if same<T, i64> { x: 1, } else { x: 2, }, .. };
+    match s { const if DEBUG { Dot => 0, } else { Dot => 1, }, _ => 2 }
+}
+=== sudoers ===
+alice ALL = sha512:cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e /usr/bin/passwd

@@ -1,0 +1,244 @@
+package syntax
+
+import (
+	"cmp"
+	"slices"
+	"sort"
+	"strings"
+
+	ts "github.com/odvcencio/gotreesitter"
+
+	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/text"
+)
+
+// Tree is the structure of a text. It is not changed after it is made, so any
+// goroutine can read it.
+type Tree struct {
+	lang *Language
+	gram *grammar
+	src  []byte
+	tree *ts.Tree
+	// inner are the parts that are in a language of their own, in order.
+	inner []layer
+}
+
+type layer struct {
+	from, to int
+	tree     *Tree // with offsets that start at from
+}
+
+// MaxSize is the longest text that is parsed. The time that takes shows
+// nowhere, as it is not done where keys are handled, but the memory would: a tree
+// takes up to 70 times as much as its text.
+const MaxSize = 8 << 20
+
+// Parse returns the structure of t, or nil if there is none to be had. old can
+// be the tree of an earlier text, and since the change from that one to t:
+// most languages are then much quicker to parse.
+func (l *Language) Parse(t text.Rope, old *Tree, since edit.ChangeSet) *Tree {
+	if t.Len() > MaxSize {
+		return nil
+	}
+	var prior *ts.Tree
+	if old != nil && old.lang == l && l.reuses {
+		prior = old.edited(t, since)
+	}
+	tree := l.parse([]byte(t.String()), prior, old)
+	if tree != nil {
+		// The first use of a query takes a while for the larger grammars. That
+		// is better done here than where the result is drawn.
+		tree.Spans(0, min(len(tree.src), 200))
+	}
+	return tree
+}
+
+// parse parses src. A mistake in a parser must not take the editor down with
+// it, so a panic counts as a text that has no structure.
+func (l *Language) parse(src []byte, prior *ts.Tree, old *Tree) (out *Tree) {
+	defer func() {
+		if recover() != nil {
+			out = nil
+		}
+	}()
+	g := l.get()
+	if g == nil {
+		return nil
+	}
+	p := ts.NewParser(g.lang)
+	var tree *ts.Tree
+	var err error
+	if prior != nil {
+		tree, err = p.ParseIncremental(src, prior)
+	} else {
+		tree, err = p.Parse(src)
+	}
+	if err != nil || tree == nil || tree.RootNode() == nil {
+		return nil
+	}
+	t := &Tree{lang: l, gram: g, src: src, tree: tree}
+	t.parseInner(old)
+	return t
+}
+
+// edited returns a copy of the tree with its offsets moved to where they are
+// in now, which is what the parser needs to find what it can keep. It returns
+// nil if there were so many changes that nothing would be gained.
+func (t *Tree) edited(now text.Rope, since edit.ChangeSet) *ts.Tree {
+	const most = 100
+	n := 0
+	for range since.Changes() {
+		if n++; n > most {
+			return nil
+		}
+	}
+	point := func(off int) ts.Point {
+		line := now.Line(off)
+		return ts.Point{Row: uint32(line), Column: uint32(off - now.LineStart(line))}
+	}
+	out := t.tree.Copy()
+	// One at a time, from the front. What is before a change is then as it is
+	// now, so only where the deleted text ended has to be worked out.
+	for c, at := range since.Changes() {
+		start := point(at)
+		gone := t.src[c.From:c.To]
+		end := start
+		for _, b := range gone {
+			if end.Column++; b == '\n' {
+				end.Row, end.Column = end.Row+1, 0
+			}
+		}
+		out.Edit(ts.InputEdit{
+			StartByte: uint32(at), OldEndByte: uint32(at + len(gone)), NewEndByte: uint32(at + len(c.Text)),
+			StartPoint: start, OldEndPoint: end, NewEndPoint: point(at + len(c.Text)),
+		})
+	}
+	return out
+}
+
+// parseInner parses the parts in other languages, such as the code blocks of
+// Markdown. Those that are in old too are taken from there.
+func (t *Tree) parseInner(old *Tree) {
+	q := t.gram.injections
+	if q == nil {
+		return
+	}
+	type key struct {
+		lang *Language
+		src  string
+	}
+	known := map[key]*Tree{}
+	if old != nil {
+		for _, l := range old.inner {
+			known[key{l.tree.lang, string(l.tree.src)}] = l.tree
+		}
+	}
+	cur := q.Exec(t.tree.RootNode(), t.gram.lang, t.src)
+	for {
+		m, ok := cur.NextMatch()
+		if !ok {
+			break
+		}
+		name := ""
+		if set := m.SetValues(q, "injection.language"); len(set) > 0 {
+			name = set[0]
+		}
+		var content *ts.Node
+		for _, c := range m.Captures {
+			switch c.Name {
+			case "injection.language":
+				name = c.Text(t.src)
+			case "injection.content":
+				content = c.Node
+			}
+		}
+		lang := Lookup(strings.TrimSpace(name))
+		if lang == nil || content == nil || lang == t.lang {
+			continue
+		}
+		from, to := int(content.StartByte()), int(content.EndByte())
+		if from >= to {
+			continue
+		}
+		k := key{lang, string(t.src[from:to])}
+		in := known[k]
+		if in == nil {
+			if in = lang.parse([]byte(k.src), nil, nil); in == nil {
+				continue
+			}
+			known[k] = in
+		}
+		t.inner = append(t.inner, layer{from, to, in})
+	}
+	slices.SortStableFunc(t.inner, func(a, b layer) int { return cmp.Compare(a.from, b.from) })
+}
+
+// Span is a part of a text and what it is, as a scope that themes have a style
+// for.
+type Span struct {
+	From, To int
+	Scope    string
+}
+
+// Spans returns what is in a part of the text, in the order to draw it: where
+// two overlap, the later one goes over the other.
+func (t *Tree) Spans(from, to int) (out []Span) {
+	defer func() {
+		if recover() != nil {
+			out = nil // as for parse
+		}
+	}()
+	out = t.own(from, to)
+	i := sort.Search(len(t.inner), func(i int) bool { return t.inner[i].to > from })
+	for ; i < len(t.inner) && t.inner[i].from < to; i++ {
+		l := t.inner[i]
+		for _, s := range l.tree.Spans(max(from-l.from, 0), min(to, l.to)-l.from) {
+			out = append(out, Span{s.From + l.from, s.To + l.from, s.Scope})
+		}
+	}
+	return out
+}
+
+func (t *Tree) own(from, to int) []Span {
+	q := t.gram.highlights
+	if q == nil || from >= to {
+		return nil
+	}
+	type capture struct {
+		Span
+		pattern int
+	}
+	var all []capture
+	cur := q.Exec(t.tree.RootNode(), t.gram.lang, t.src)
+	cur.SetByteRange(uint32(from), uint32(to))
+	for {
+		m, ok := cur.NextMatch()
+		if !ok {
+			break
+		}
+		for _, c := range m.Captures {
+			a, b := c.ByteRange()
+			s := Span{int(a), int(b), c.Name}
+			if s.From < to && s.To > from && !strings.HasPrefix(s.Scope, "_") {
+				all = append(all, capture{s, m.PatternIndex})
+			}
+		}
+	}
+	// What is inside goes over what it is in.
+	slices.SortStableFunc(all, func(a, b capture) int {
+		return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(b.To, a.To), cmp.Compare(a.pattern, b.pattern))
+	})
+	out := make([]Span, 0, len(all))
+	for _, c := range all {
+		if n := len(out); n > 0 && out[n-1].From == c.From && out[n-1].To == c.To {
+			out[n-1] = c.Span // of two on one node, the later pattern counts
+		} else {
+			out = append(out, c.Span)
+		}
+	}
+	// Only now, or the one inside could not be told from the one outside.
+	for i := range out {
+		out[i].From, out[i].To = max(out[i].From, from), min(out[i].To, to)
+	}
+	return out
+}

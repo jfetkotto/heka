@@ -1,0 +1,277 @@
+package syntax
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/text"
+)
+
+// scopeOf returns what the first place in src that has word in it is drawn as.
+func scopeOf(t *testing.T, tree *Tree, src, word string) string {
+	t.Helper()
+	at := strings.Index(src, word)
+	if at < 0 {
+		t.Fatalf("no %q in the sample", word)
+	}
+	scope := ""
+	for _, s := range tree.Spans(0, len(src)) {
+		if s.From <= at && s.To > at {
+			scope = s.Scope
+		}
+	}
+	return scope
+}
+
+var samples = map[string]string{
+	"go": `package main
+
+// A comment.
+import "fmt"
+
+type shape interface{ Area(x int) float64 }
+
+const limit = 42
+
+func (s *thing) Run(name string) error {
+	if len(name) > limit {
+		fmt.Println("x\n", true)
+	}
+	return nil
+}
+`,
+	"systemverilog": "`include \"defs.svh\"\n" + `module adder #(parameter int Width = 8) (
+  input  logic clk_i,
+  output logic [Width-1:0] sum_o
+);
+  // a comment
+  localparam int Depth = 4;
+  typedef enum logic { Idle, Busy } state_e;
+  fifo_sync #(.Deep(Depth)) u_fifo (.clk_i(clk_i));
+  always_ff @(posedge clk_i) begin
+    if (sum_o == 8'hff) $display("done %0d", 12);
+    sum_o <= pkg::next(sum_o);
+  end
+  function automatic int twice(int value); return 2 * value; endfunction
+endmodule
+`,
+	"toml":     "# note\n[table]\nkey = \"text\"\nnumber = 12\nflag = true\n",
+	"yaml":     "# note\nkey: text\nlist:\n  - 12\n  - true\n  - \"quoted\"\n",
+	"json":     `{"key": "text", "number": 12, "flag": true}` + "\n",
+	"tcl":      "# note\nproc greet {name} {\n  set x 12\n  puts \"hi $name\"\n  if {$x > 3} { return 1 }\n}\n",
+	"bash":     "#!/bin/bash\n# note\nname=\"value\"\nif [ -n \"$name\" ]; then\n  echo \"hi\" | grep -q h\nfi\ngreet() { return 0; }\n",
+	"markdown": "# Title\n\nSome *slanted* and **heavy** text, and `code`.\n\n```go\nfunc main() {}\n```\n\n- item [link](http://x.y)\n",
+}
+
+func TestHighlights(t *testing.T) {
+	for lang, words := range map[string]map[string]string{
+		"go": {
+			"package": "keyword.control.import", "// A": "comment", "\"fmt\"": "string", "Area": "function.method",
+			"limit": "constant", "42": "constant.numeric.integer", "Run": "function.method", "Println": "function.method",
+			"\\n": "constant.character.escape", "true": "constant.builtin.boolean", "error": "type.builtin", "len": "function.builtin",
+		},
+		"systemverilog": {
+			"`include": "keyword.directive", "module": "keyword", "adder": "function", "Width": "constant", "8)": "constant.numeric",
+			"logic": "type", "// a": "comment", "Depth": "constant", "state_e": "type", "Idle": "constant", "fifo_sync": "type",
+			"Deep": "variable.other.member", "u_fifo": "variable", "always_ff": "keyword", "posedge": "keyword",
+			"$display": "function.builtin", "\"done": "string", "pkg": "namespace", "twice": "function", "12)": "constant.numeric",
+		},
+		"toml":     {"# note": "comment", "table": "type", "key": "variable.other.member", "\"text": "string", "12": "constant.numeric.integer", "true": "constant.builtin.boolean"},
+		"yaml":     {"# note": "comment", "key": "variable.other.member", "text": "string", "12": "constant.numeric.integer", "true": "constant.builtin.boolean", "\"quoted": "string"},
+		"json":     {"\"key": "variable.other.member", "\"text": "string", "12": "constant.numeric", "true": "constant.builtin.boolean"},
+		"tcl":      {"# note": "comment", "proc": "keyword.function", "set": "keyword", "\"hi": "string", "if": "keyword.control.conditional"},
+		"bash":     {"# note": "comment", "name=": "variable", "\"value": "string", "if": "keyword.control.conditional", "echo": "function.builtin", "grep": "function"},
+		"markdown": {"Title": "markup.heading.1", "slanted": "markup.italic", "heavy": "markup.bold", "code": "markup.raw.inline", "func": "keyword.function", "http": "markup.link.url", "- item": "markup.list.unnumbered"},
+	} {
+		l := Lookup(lang)
+		src := samples[lang]
+		tree := l.Parse(text.New(src), nil, edit.ChangeSet{})
+		if tree == nil {
+			t.Errorf("%s does not parse", lang)
+			continue
+		}
+		for word, want := range words {
+			if got := scopeOf(t, tree, src, word); got != want {
+				t.Errorf("%s: %q is %q, want %q", lang, word, got, want)
+			}
+		}
+	}
+}
+
+// Every language must load, with all of its queries.
+func TestLanguagesLoad(t *testing.T) {
+	for _, l := range languages {
+		g, err := l.open()
+		if err != nil {
+			t.Errorf("%s: %v", l.Name, err)
+		} else if g.highlights == nil {
+			t.Errorf("%s has no highlights", l.Name)
+		}
+	}
+}
+
+// What is drawn of a part must be what is drawn there of the whole.
+func TestSpansOfPart(t *testing.T) {
+	for lang, src := range samples {
+		tree := Lookup(lang).Parse(text.New(src), nil, edit.ChangeSet{})
+		whole := paint(tree, 0, len(src))
+		for from := 0; from < len(src); from += 7 {
+			to := min(from+25, len(src))
+			if got := paint(tree, from, to); !slices.Equal(got, whole[from:to]) {
+				t.Errorf("%s: %d to %d differ\n got %q\nwant %q", lang, from, to, got, whole[from:to])
+				break
+			}
+		}
+	}
+}
+
+// paint returns the scope of each byte.
+func paint(t *Tree, from, to int) []string {
+	out := make([]string, to-from)
+	for _, s := range t.Spans(from, to) {
+		for i := s.From; i < s.To; i++ {
+			out[i-from] = s.Scope
+		}
+	}
+	return out
+}
+
+// Parsing after an edit has to give what parsing afresh gives.
+func TestIncremental(t *testing.T) { testIncremental(t, samples) }
+
+func testIncremental(t *testing.T, samples map[string]string) {
+	inserts := []string{"x", "(", ")", "{", "}", "\"", "\n", " ", "// ", "# ", "漢", "if ", "*", "`"}
+	for lang, src := range samples {
+		t.Run(lang, func(t *testing.T) {
+			t.Parallel()
+			l := Lookup(lang)
+			r := rand.New(rand.NewPCG(1, 2))
+			src = strings.Repeat(src, 3)
+			now := text.New(src)
+			tree := l.Parse(now, nil, edit.ChangeSet{})
+			bad, edits := 0, 100
+			if !l.reuses {
+				edits = 5 // each is a fresh parse anyway
+			}
+			for range edits {
+				var changes []edit.Change
+				at := 0
+				for range 1 + r.IntN(2) {
+					if at = now.NextGrapheme(at + r.IntN(now.Len()-at+1)); at >= now.Len() {
+						break
+					}
+					to := at
+					if r.IntN(3) == 0 {
+						to = now.NextGrapheme(at)
+					}
+					changes = append(changes, edit.Change{From: at, To: to, Text: inserts[r.IntN(len(inserts))]})
+					at = to
+				}
+				c, err := edit.NewChangeSet(now.Len(), changes...)
+				if err != nil {
+					t.Fatal(err)
+				}
+				before := paint(tree, 0, now.Len())
+				next := c.Apply(now)
+				got := l.Parse(next, tree, c)
+				want := l.Parse(next, nil, edit.ChangeSet{})
+				if (got == nil) != (want == nil) {
+					t.Fatalf("%s: one parses and the other does not", lang)
+				}
+				if got == nil {
+					continue
+				}
+				if !slices.Equal(paint(got, 0, next.Len()), paint(want, 0, next.Len())) {
+					bad++
+				}
+				if !slices.Equal(before, paint(tree, 0, now.Len())) {
+					t.Fatalf("%s: parsing changed the old tree", lang)
+				}
+				if r.IntN(10) == 0 { // and start again, or it is all errors
+					now, tree = text.New(src), l.Parse(text.New(src), nil, edit.ChangeSet{})
+				} else {
+					now, tree = next, got
+				}
+			}
+			if bad > 0 {
+				t.Errorf("%s: %d of %d edits give something else than a fresh parse", lang, bad, edits)
+			}
+		})
+	}
+}
+
+func TestDetect(t *testing.T) {
+	for _, c := range [][3]string{
+		{"/a/b.go", "", "go"}, {"x.svh", "", "systemverilog"}, {"x.v", "", "systemverilog"}, {"README.md", "", "markdown"},
+		{"run", "#!/bin/sh -e", "bash"}, {"run", "#!/usr/bin/env bash", "bash"}, {"run", "#!/usr/bin/env -S bash -e", "bash"},
+		{"run", "#!/usr/bin/tclsh8.6", "tcl"}, {"run", "#!/usr/bin/python3", "python"}, {"run", "#!/usr/bin/nothing", ""}, {"run", "#!", ""}, {"", "", ""}, {".bashrc", "", "bash"},
+		{"/a/Makefile", "", "make"}, {"/a/CMakeLists.txt", "", "cmake"}, {"a.txt", "", ""}, {"/a/.git/config", "", "git-config"}, {"/a/config", "", ""},
+		{"Dockerfile", "", "dockerfile"}, {"docker-compose.yml", "", "yaml"}, {"a.py", "", "python"}, {"a.rs", "", "rust"}, {"a.c", "", "c"}, {"a.tsx", "", "tsx"},
+	} {
+		got := ""
+		if l := Detect(c[0], c[1]); l != nil {
+			got = l.Name
+		}
+		if got != c[2] {
+			t.Errorf("%s with %q is %q, want %q", c[0], c[1], got, c[2])
+		}
+	}
+}
+
+// Set HEKA_CORPUS to a directory of sources to parse all of it.
+func TestCorpus(t *testing.T) {
+	dir := os.Getenv("HEKA_CORPUS")
+	if dir == "" {
+		t.Skip("HEKA_CORPUS is not set")
+	}
+	n := map[string]int{}
+	_ = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() {
+			return nil
+		}
+		l := Detect(p, "")
+		if l == nil {
+			return nil
+		}
+		src, err := os.ReadFile(p)
+		if err != nil {
+			return nil
+		}
+		tree := l.Parse(text.New(string(src)), nil, edit.ChangeSet{})
+		if tree == nil {
+			t.Errorf("%s does not parse", p)
+			return nil
+		}
+		tree.Spans(0, len(src))
+		n[l.Name]++
+		return nil
+	})
+	t.Log(n)
+}
+
+func BenchmarkParse(b *testing.B) {
+	for _, lang := range []string{"go", "systemverilog", "markdown"} {
+		l := Lookup(lang)
+		src := text.New(strings.Repeat(samples[lang], 200))
+		c, _ := edit.NewChangeSet(src.Len(), edit.Change{From: src.Len() / 2, To: src.Len() / 2, Text: " "})
+		next := c.Apply(src)
+		tree := l.Parse(src, nil, edit.ChangeSet{})
+		b.Run(fmt.Sprintf("%s/edit/%dlines", lang, src.Lines()), func(b *testing.B) {
+			for b.Loop() {
+				l.Parse(next, tree, c)
+			}
+		})
+		b.Run(lang+"/spans", func(b *testing.B) {
+			mid := src.Lines() / 2
+			for b.Loop() {
+				tree.Spans(src.LineStart(mid), src.LineStart(mid+60))
+			}
+		})
+	}
+}

@@ -1,0 +1,255 @@
+package picker
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Hit is a line that a search found.
+type Hit struct {
+	Path     string // from the directory that was searched
+	Line     int    // counting from 0
+	Text     string // of the line, without the space it starts with
+	From, To int    // where the match is in Text
+}
+
+// Search is what to look for.
+type Search struct {
+	Dir        string
+	Pattern    string // a regex, which has to be valid
+	IgnoreCase bool
+	// Instead has text to search in place of what is in some files, by path:
+	// those that were changed and not written.
+	Instead map[string]string
+	Exclude Exclude // of the project that Dir is the top of
+}
+
+const (
+	maxHits     = 10_000  // nobody goes through more
+	maxText     = 400     // bytes of a line that are kept
+	maxSearched = 8 << 20 // the size of a file that is searched without rg
+	often       = 50 * time.Millisecond
+)
+
+var errEnough = fmt.Errorf("only the first %d lines are listed", maxHits)
+
+// Run searches the files that Files would list, and gives what it finds to
+// found, some at a time and in no order. It uses rg if there is one, which is
+// much faster.
+func (s Search) Run(ctx context.Context, found func([]Hit)) error {
+	re, err := s.regex()
+	if err != nil {
+		return err
+	}
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	c := &collector{found: found, stop: stop, last: time.Now()}
+	out := s.Exclude.matcher("")
+	for path, text := range s.Instead {
+		if !out(path, false) {
+			c.add(searchText(re, path, text)...)
+		}
+	}
+	if rg, err := exec.LookPath("rg"); err == nil {
+		err = s.ripgrep(ctx, rg, re, c)
+		return c.end(err)
+	}
+	return c.end(s.search(ctx, re, c))
+}
+
+func (s Search) regex() (*regexp.Regexp, error) {
+	if s.IgnoreCase {
+		return regexp.Compile("(?i)" + s.Pattern)
+	}
+	return regexp.Compile(s.Pattern)
+}
+
+// collector gathers hits from several goroutines, to pass them on in batches.
+type collector struct {
+	sync.Mutex
+	found func([]Hit)
+	stop  func()
+	batch []Hit
+	n     int
+	last  time.Time
+}
+
+func (c *collector) add(hits ...Hit) {
+	c.Lock()
+	defer c.Unlock()
+	if over := c.n + len(hits) - maxHits; over > 0 {
+		hits = hits[:max(len(hits)-over, 0)]
+		defer c.stop()
+	}
+	c.n += len(hits)
+	c.batch = append(c.batch, hits...)
+	if len(c.batch) > 0 && time.Since(c.last) > often {
+		c.found(c.batch)
+		c.batch, c.last = nil, time.Now()
+	}
+}
+
+func (c *collector) end(err error) error {
+	c.Lock()
+	defer c.Unlock()
+	if len(c.batch) > 0 {
+		c.found(c.batch)
+	}
+	if c.n >= maxHits {
+		return errEnough
+	}
+	return err
+}
+
+func (s Search) ripgrep(ctx context.Context, rg string, re *regexp.Regexp, c *collector) error {
+	args := []string{"--no-config", "--no-messages", "--color=never", "--no-heading", "--with-filename", "--line-number", "--null"}
+	if s.IgnoreCase {
+		args = append(args, "--ignore-case")
+	} else {
+		args = append(args, "--case-sensitive")
+	}
+	if _, ok := repository(s.Dir); ok {
+		// There git knows which hidden files matter.
+		args = append(args, "--hidden", "--glob=!.git")
+	}
+	args = append(args, s.Exclude.ripgrep()...)
+	// Without a path it could wait for something on its input.
+	cmd := exec.CommandContext(ctx, rg, append(args, "--regexp="+s.Pattern, "--", "./")...)
+	cmd.Dir = s.Dir
+	var complaint bytes.Buffer
+	cmd.Stderr = &complaint
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	r, excluded := bufio.NewReaderSize(out, 64<<10), s.Exclude.matcher("")
+	for {
+		line, err := readLine(r)
+		if err != nil {
+			break
+		}
+		path, rest, ok := strings.Cut(line, "\x00")
+		number, text, ok2 := strings.Cut(rest, ":")
+		n, err := strconv.Atoi(number)
+		if !ok || !ok2 || err != nil {
+			continue // it says something about a binary file
+		}
+		path = strings.TrimPrefix(path, "./")
+		if _, changed := s.Instead[path]; !changed && !excluded(path, false) {
+			c.add(hit(re, path, n-1, text))
+		}
+	}
+	err = cmd.Wait()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && ctx.Err() == nil {
+		if exit.ExitCode() == 1 {
+			return nil // it found nothing
+		}
+		// Files that cannot be read are not worth a word, with what there is
+		// in others. --no-messages leaves only what is wrong with the regex.
+		first, _, _ := strings.Cut(strings.TrimSpace(complaint.String()), "\n")
+		if first == "" {
+			return nil
+		}
+		return errors.New(first)
+	}
+	return err
+}
+
+// readLine reads a line, of which it drops what is beyond the buffer: some
+// files have everything on one.
+func readLine(r *bufio.Reader) (string, error) {
+	part, err := r.ReadSlice('\n')
+	line := string(part)
+	for errors.Is(err, bufio.ErrBufferFull) {
+		_, err = r.ReadSlice('\n')
+	}
+	if errors.Is(err, io.EOF) && line != "" {
+		err = nil
+	}
+	return strings.TrimRight(line, "\r\n"), err
+}
+
+// hit returns a line as a hit, cut down to what can be shown of it.
+func hit(re *regexp.Regexp, path string, n int, line string) Hit {
+	line = strings.ToValidUTF8(line, "\ufffd")
+	h := Hit{Path: path, Line: n, Text: strings.TrimLeft(line, " \t")}
+	if m := re.FindStringIndex(line); m != nil {
+		cut := len(line) - len(h.Text)
+		h.From, h.To = max(m[0]-cut, 0), max(m[1]-cut, 0)
+	}
+	if len(h.Text) > maxText {
+		h.Text = strings.ToValidUTF8(h.Text[:maxText], "")
+		h.From, h.To = min(h.From, len(h.Text)), min(h.To, len(h.Text))
+	}
+	h.Text = strings.ReplaceAll(h.Text, "\t", " ")
+	return h
+}
+
+func searchText(re *regexp.Regexp, path, text string) []Hit {
+	var out []Hit
+	for n := 0; text != ""; n++ {
+		line, rest, _ := strings.Cut(text, "\n")
+		line = strings.TrimSuffix(line, "\r")
+		if re.MatchString(line) {
+			if out = append(out, hit(re, path, n, line)); len(out) > maxHits {
+				break
+			}
+		}
+		text = rest
+	}
+	return out
+}
+
+// search does what rg does, for when there is none.
+func (s Search) search(ctx context.Context, re *regexp.Regexp, c *collector) error {
+	paths := make(chan string)
+	var wg sync.WaitGroup
+	for range runtime.GOMAXPROCS(0) {
+		wg.Go(func() {
+			for path := range paths {
+				full := filepath.Join(s.Dir, path)
+				info, err := os.Stat(full)
+				if err != nil || !info.Mode().IsRegular() || info.Size() > maxSearched {
+					continue
+				}
+				data, err := os.ReadFile(full)
+				if err != nil || bytes.IndexByte(data[:min(len(data), 8000)], 0) >= 0 {
+					continue
+				}
+				c.add(searchText(re, path, string(data))...)
+			}
+		})
+	}
+	err := Files(ctx, s.Dir, s.Exclude, "", func(files []string) {
+		for _, path := range files {
+			if _, changed := s.Instead[path]; changed {
+				continue
+			}
+			select {
+			case paths <- path:
+			case <-ctx.Done():
+				return
+			}
+		}
+	})
+	close(paths)
+	wg.Wait()
+	return err
+}

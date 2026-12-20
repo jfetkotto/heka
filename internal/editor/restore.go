@@ -1,0 +1,254 @@
+package editor
+
+import (
+	"errors"
+	"slices"
+	"strings"
+
+	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/state"
+	"github.com/jfetkotto/heka/internal/text"
+)
+
+// restore gives a document that was just opened what is known about it from
+// before: the history, where the cursor was, and changes that were lost.
+func (e *Editor) restore(d *Document) {
+	if e.store == nil {
+		return
+	}
+	found := e.store.Load(d.path)
+	d.found = found
+	lost := found.Lost
+	last := found.Last
+	if ownState(d.path) {
+		last = nil
+	}
+
+	// The history of what was lost goes on from the one before it, so if it
+	// is newer it is the one to take.
+	var base *state.File
+	if last != nil && last.Full && e.options.PersistentUndo {
+		base = last
+	}
+	if len(lost) > 0 && lost[0].History.Len() > 0 && (base == nil || lost[0].Time.After(base.Time)) {
+		base, lost = lost[0], lost[1:]
+		if base.History.Modified() {
+			d.unsaved = base.History.At()
+		}
+	}
+
+	disk := d.text
+	switch {
+	case base != nil:
+		was, sel := base.Text, base.Selection
+		d.history = base.History
+		if t, ok := d.history.GotoSaved(); ok {
+			was, sel = t.Changes.Apply(was), sel.Map(t.Changes)
+		}
+		// If something else has changed the file, that is one more change
+		// to it, and undo goes back through it.
+		if c := changeTo(was, disk); !c.Empty() {
+			after := sel.Map(c)
+			d.history.Record(e.now(), was, c, sel, after)
+			sel = after
+		}
+		d.history.MarkSaved()
+		d.setLast(sel.Primary().Cursor(disk), base.Row)
+	case last != nil:
+		line := min(last.Line, disk.Lines()-1)
+		at := min(disk.LineStart(line)+last.Column, disk.LineEnd(line))
+		// Between characters, if the line is not what it was.
+		d.setLast(disk.PrevGrapheme(disk.NextGrapheme(at)), last.Row)
+	}
+	if !e.options.RestorePosition {
+		d.sel, d.top = edit.Selection{}, 0
+	}
+
+	// Anything else that was lost becomes a branch of its own. The newest
+	// comes last, so that it is the one to recover.
+	inBase := d.unsaved > 0 // newer than the rest
+	for _, f := range slices.Backward(lost) {
+		c := changeTo(disk, f.Text)
+		if c.Empty() {
+			continue
+		}
+		d.history.Record(e.now(), disk, c, d.sel, d.sel.Map(c))
+		if !inBase {
+			d.unsaved = d.history.At()
+		}
+		d.history.GotoSaved()
+	}
+	if d.unsaved == 0 {
+		e.store.Drop(found)
+		d.found.Lost = nil
+	}
+}
+
+// setLast notes where the cursor was, and puts it there.
+func (d *Document) setLast(at, row int) {
+	d.last, d.hasLast = edit.Select(0, edit.Point(at)), true
+	d.sel, d.top = d.last, max(d.text.Line(at)-row, 0)
+}
+
+// changeTo returns the change that makes b of a.
+func changeTo(a, b text.Rope) edit.ChangeSet {
+	c, err := edit.NewChangeSet(a.Len(), difference(a.String(), b.String())...)
+	if err != nil {
+		panic(err) // a single change inside a
+	}
+	return c
+}
+
+// ownState reports whether a file is one that git writes anew each time, such
+// as a commit message. Where the cursor was in the last one means nothing.
+func ownState(path string) bool { return strings.Contains(path, "/.git/") }
+
+func (e *Editor) sayFound(d *Document) {
+	if d.unsaved > 0 {
+		e.say("unsaved changes from %s were found: see :recover", d.found.Lost[0].Time.Format("2 Jan 15:04"))
+	} else if d.found.Elsewhere {
+		e.say("%s is being changed in another heka", d.Name())
+	}
+}
+
+// RestoreScratch looks for a document without a file that was lost.
+func (e *Editor) RestoreScratch() {
+	d := e.view.doc
+	if e.store == nil || d.path != "" {
+		return
+	}
+	e.restore(d)
+	d.found.Elsewhere = false // the others are other documents
+	e.setSelection(e.view, d.sel)
+	e.sayFound(d)
+}
+
+func (e *Editor) recover() error {
+	d := e.view.doc
+	if d.unsaved == 0 {
+		return errors.New("there is nothing to recover")
+	}
+	t, ok := d.history.Goto(d.unsaved)
+	d.unsaved = 0
+	if ok {
+		e.put(t)
+	}
+	if e.store != nil {
+		e.KeepRecovery() // before what it came from is removed
+		e.dropFound(d)
+	}
+	e.say("recovered: :w writes it, and u goes back")
+	return nil
+}
+
+func (e *Editor) dropFound(d *Document) {
+	e.store.Drop(d.found)
+	d.found, d.unsaved = state.Found{}, 0
+}
+
+// file returns the state of a document.
+func (e *Editor) file(d *Document, full bool) *state.File {
+	sel := d.sel
+	v := e.viewOf(d)
+	if v != nil {
+		sel = v.sel
+	}
+	at := sel.Primary().Cursor(d.text)
+	line := d.text.Line(at)
+	row := line - d.top
+	if v != nil {
+		row = v.RowOf(line)
+	}
+	f := &state.File{
+		Path: d.path, Time: e.now(),
+		Line: line, Column: at - d.text.LineStart(line), Row: max(row, 0),
+	}
+	if e.options.Folding.Remember {
+		f.Folded, f.Folds = true, d.foldsKept()
+	}
+	if full {
+		f.Full, f.Text, f.Selection, f.History = true, d.text, sel, d.history.Snapshot()
+	}
+	return f
+}
+
+// keep keeps the state of a document that was written or is being closed. Its
+// history has in it whatever was lost or is now given up.
+func (e *Editor) keep(d *Document) {
+	if e.store == nil {
+		return
+	}
+	if d.path != "" && !ownState(d.path) && (d.disk.exists || d.history.Len() > 0) {
+		e.store.Save(e.file(d, e.options.PersistentUndo && d.history.Len() > 0))
+	}
+	if !d.Modified() {
+		e.keepMarks(d)
+	}
+	e.forget(d)
+	if d.unsaved == 0 || e.options.PersistentUndo {
+		e.dropFound(d)
+	}
+}
+
+// keepLast is keep for a document that is closed. If there are changes to
+// recover that nothing was done about, they stay for the next time.
+func (e *Editor) keepLast(d *Document) {
+	if e.store == nil || d.unsaved > 0 {
+		if e.store != nil {
+			e.forget(d)
+		}
+		return
+	}
+	e.keep(d)
+}
+
+func (e *Editor) forget(d *Document) {
+	if d.kept > 0 {
+		e.store.Forget(d.id)
+		d.kept = 0
+	}
+}
+
+// NeedsRecovery reports whether there are changes that would be lost if the
+// editor stopped now.
+func (e *Editor) NeedsRecovery() bool {
+	return e.store != nil && slices.ContainsFunc(e.docs, func(d *Document) bool {
+		return d.Modified() && d.kept != d.version || !d.Modified() && d.kept > 0
+	})
+}
+
+// KeepRecovery writes such changes to where they can be recovered from.
+func (e *Editor) KeepRecovery() {
+	if e.store == nil {
+		return
+	}
+	for _, d := range e.docs {
+		switch {
+		case !d.Modified():
+			e.forget(d)
+		case d.kept != d.version && d.history.Fits(d.text.Len()):
+			// It may not fit if this is the last thing done in a panic. Then
+			// what was written before is better.
+			e.store.Recovery(d.id, e.file(d, true))
+			d.kept = d.version
+		}
+	}
+	if err := e.store.Err(); err != nil && !e.storeBad {
+		e.storeBad = true
+		e.fail(errors.New("changes cannot be kept for recovery: " + err.Error()))
+	}
+}
+
+// Close keeps the state of every document, for when the user quits.
+func (e *Editor) Close() {
+	for _, r := range e.gitRuns {
+		r.stop() // the user was told of them
+	}
+	e.finishGit()
+	for _, d := range e.docs {
+		if d != e.view.doc {
+			e.keepLast(d)
+		}
+	}
+	e.keepLast(e.view.doc) // so that it is the most recent
+}

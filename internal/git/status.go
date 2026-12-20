@@ -1,0 +1,164 @@
+package git
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+)
+
+// Status returns the files that are not the same in the last commit, in the index and
+// on disk, without their texts. Those that git is to ignore are left out.
+func (r *Repo) Status(ctx context.Context) ([]*File, error) {
+	out, err := run(ctx, r.Root, "", "status", "--porcelain=v2", "-z", "--untracked-files=all", "--no-renames")
+	if err != nil {
+		return nil, err
+	}
+	var files []*File
+	entry := func(mode, id string) Entry {
+		if strings.Trim(id, "0") == "" {
+			return Entry{} // it is not there
+		}
+		return Entry{Mode: mode, ID: id}
+	}
+	for _, line := range strings.Split(out, "\x00") {
+		kind, rest, _ := strings.Cut(line, " ")
+		f := &File{Repo: r}
+		switch kind {
+		case "?":
+			f.Path = rest
+		case "1": // XY sub mH mI mW hH hI path
+			p := strings.SplitN(rest, " ", 8)
+			if len(p) < 8 {
+				return nil, errors.New("git status says something unexpected")
+			}
+			f.Head, f.Index, f.Path = entry(p[2], p[5]), entry(p[3], p[6]), p[7]
+		case "u": // XY sub m1 m2 m3 mW h1 h2 h3 path
+			p := strings.SplitN(rest, " ", 10)
+			if len(p) < 10 {
+				return nil, errors.New("git status says something unexpected")
+			}
+			f.Conflict, f.Path = true, p[9]
+			f.sides = Sides{entry(p[2], p[6]), entry(p[3], p[7]), entry(p[4], p[8])}
+		default:
+			continue
+		}
+		files = append(files, f)
+	}
+	return files, nil
+}
+
+// Lines reports whether what git has of the file are lines of text, and not another
+// repository or a link.
+func (f *File) Lines() bool {
+	for _, e := range []Entry{f.Head, f.Index} {
+		if e.Exists() && !strings.HasPrefix(e.Mode, "100") {
+			return false
+		}
+	}
+	return true
+}
+
+// Load reads the texts of a file that Status returned.
+func (f *File) Load(ctx context.Context) error {
+	for _, e := range []*Entry{&f.Head, &f.Index} {
+		switch {
+		case !e.Exists():
+		case e == &f.Index && e.ID == f.Head.ID:
+			e.Text = f.Head.Text
+		default:
+			var err error
+			if e.Text, err = f.Repo.text(ctx, f.Path, e.ID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// Name returns the path of the file on disk.
+func (f *File) Name() string { return filepath.Join(f.Repo.Root, filepath.FromSlash(f.Path)) }
+
+// Add has the index take the file as it is on disk, also if it is not there any more.
+func (f *File) Add(ctx context.Context) error {
+	_, err := run(ctx, f.Repo.Root, "", "add", "-A", "--", f.Path)
+	return err
+}
+
+// Reset has the index take the file as the last commit has it.
+func (f *File) Reset(ctx context.Context) error {
+	_, err := run(ctx, f.Repo.Root, "", "reset", "-q", "--", f.Path)
+	return err
+}
+
+// ErrNotStaged is returned if a commit would have nothing in it.
+var ErrNotStaged = errors.New("nothing is staged: space g s stages the change at the cursor")
+
+// Draft is what there is to write a commit message with.
+type Draft struct {
+	Path string // of the file that git has for it
+	// Message is what to begin with: that of a merge, or the user's template.
+	Message string
+	// Template is set if it is the latter, which is no message by itself.
+	Template bool
+	Diff     string // what is staged
+}
+
+// Draft returns what there is for the next commit.
+func (r *Repo) Draft(ctx context.Context) (Draft, error) {
+	d := Draft{Path: filepath.Join(r.Dir, "COMMIT_EDITMSG")}
+	var err error
+	if d.Diff, err = run(ctx, r.Root, "", "diff", "--cached", "--no-color", "--no-ext-diff"); err != nil {
+		return d, err
+	}
+	_, merging := os.Stat(filepath.Join(r.Dir, "MERGE_HEAD"))
+	if d.Diff == "" && merging != nil {
+		return d, ErrNotStaged
+	}
+	for _, name := range []string{"MERGE_MSG", "SQUASH_MSG"} {
+		if data, err := os.ReadFile(filepath.Join(r.Dir, name)); err == nil {
+			d.Message = withoutComments(string(data))
+			return d, nil
+		}
+	}
+	if name, err := run(ctx, r.Root, "", "config", "--type=path", "commit.template"); err == nil {
+		name = strings.TrimSuffix(name, "\n")
+		if !filepath.IsAbs(name) {
+			name = filepath.Join(r.Root, name)
+		}
+		if data, err := os.ReadFile(name); err == nil {
+			d.Message, d.Template = withoutComments(string(data)), true
+		}
+	}
+	return d, nil
+}
+
+func withoutComments(s string) string {
+	var sb strings.Builder
+	for line := range strings.Lines(s) {
+		if !strings.HasPrefix(line, "#") {
+			sb.WriteString(line)
+		}
+	}
+	return strings.TrimSpace(sb.String())
+}
+
+// Commit commits what is staged, and returns the commit in a few words. If it fails the
+// error has all that git and the hooks had to say.
+func (r *Repo) Commit(ctx context.Context, message string) (string, error) {
+	// Hooks run in this, so it is to be as if the user had typed it.
+	cmd := exec.CommandContext(ctx, "git", "-C", r.Root, "commit", "-q", "--cleanup=whitespace", "-F", "-")
+	alone(cmd)
+	cmd.Stdin = strings.NewReader(message)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		if s := strings.TrimSpace(string(out)); s != "" {
+			return "", errors.New(s)
+		}
+		return "", err
+	}
+	short, err := run(ctx, r.Root, "", "log", "-1", "--format=%h %s")
+	return strings.TrimSpace(short), err
+}

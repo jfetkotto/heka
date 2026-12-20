@@ -1,0 +1,283 @@
+; From Mitos, under the Mozilla Public License 2.0.
+(identifier) @variable
+((identifier) @constant
+  (#match? @constant "^[A-Z][A-Z\\d_]*$"))
+[
+  "sizeof"
+  "offsetof"
+  "alignof"
+  "_Alignof"
+  "asm"
+  "__asm__"
+] @keyword
+[
+  "enum"
+  "struct"
+  "typedef"
+  "union"
+] @keyword.storage.type
+[
+  (type_qualifier)
+  (storage_class_specifier)
+] @keyword.storage.modifier
+[
+  "goto"
+  "break"
+  "continue"
+] @keyword.control
+[
+  "do"
+  "for"
+  "while"
+] @keyword.control.repeat
+[
+  "if"
+  "else"
+  "switch"
+  "case"
+  "default"
+] @keyword.control.conditional
+"return" @keyword.control.return
+[
+  "defined"
+  "#define"
+  "#elif"
+  "#else"
+  "#endif"
+  "#if"
+  "#ifdef"
+  "#ifndef"
+  "#elifdef"
+  "#elifndef"
+  "#include"
+  (preproc_directive)
+] @keyword.directive
+"..." @punctuation
+[
+  ","
+  "."
+  ":"
+  "::"
+  ";"
+  "->"
+] @punctuation.delimiter
+[
+  "("
+  ")"
+  "["
+  "]"
+  "{"
+  "}"
+  "[["
+  "]]"
+] @punctuation.bracket
+[
+  "+"
+  "-"
+  "*"
+  "/"
+  "++"
+  "--"
+  "%"
+  "=="
+  "!="
+  ">"
+  "<"
+  ">="
+  "<="
+  "&&"
+  "||"
+  "!"
+  "&"
+  "|"
+  "^"
+  "~"
+  "<<"
+  ">>"
+  "="
+  "+="
+  "-="
+  "*="
+  "/="
+  "%="
+  "<<="
+  ">>="
+  "&="
+  "^="
+  "|="
+  "?"
+] @operator
+(conditional_expression
+  ":" @operator)
+(pointer_declarator
+  "*" @type.builtin)
+(abstract_pointer_declarator
+  "*" @type.builtin)
+[
+  (true)
+  (false)
+] @constant.builtin.boolean
+(enumerator
+  name: (identifier) @constant)
+(string_literal) @string
+(system_lib_string) @string
+(null) @constant.builtin
+(number_literal) @constant.numeric
+(char_literal) @constant.character
+(escape_sequence) @constant.character.escape
+(field_identifier) @variable.other.member
+(statement_identifier) @label
+(type_identifier) @type
+(primitive_type) @type.builtin
+(sized_type_specifier) @type.builtin
+(type_definition
+  declarator: (type_identifier) @type.definition)
+(call_expression
+  function: (identifier) @function.call)
+(call_expression
+  function: (field_expression
+    field: (field_identifier) @function.call))
+(call_expression
+  (argument_list
+    (identifier) @variable))
+(function_declarator
+  declarator: [
+    (identifier)
+    (field_identifier)
+  ] @function.declaration)
+((call_expression
+  function: (identifier) @function.builtin.call)
+  (#match? @function.builtin.call "^__builtin_"))
+(parameter_declaration
+  declarator: (identifier) @variable.parameter)
+(parameter_declaration
+  (_
+    (identifier) @variable.parameter))
+(parameter_declaration
+  (_
+    (_
+      (identifier) @variable.parameter)))
+(parameter_declaration
+  (_
+    (_
+      (_
+        (identifier) @variable.parameter))))
+(parameter_declaration
+  (_
+    (_
+      (_
+        (_
+          (identifier) @variable.parameter)))))
+(parameter_declaration
+  (_
+    (_
+      (_
+        (_
+          (_
+            (identifier) @variable.parameter))))))
+(preproc_function_def
+  name: (identifier) @function.macro.definition)
+(attribute
+  name: (identifier) @attribute)
+[
+  "__attribute__"
+  "__declspec"
+  "__based"
+  "__cdecl"
+  "__clrcall"
+  "__stdcall"
+  "__fastcall"
+  "__thiscall"
+  "__vectorcall"
+] @attribute
+((identifier) @constant.builtin
+  (#any-of? @constant.builtin
+    "stderr" "stdin" "stdout" "__FILE__" "__LINE__" "__DATE__" "__TIME__" "__func__" "__FUNCTION__"
+    "__PRETTY_FUNCTION__" "__BASE_FILE__" "__STDC__" "__STDC_VERSION__" "__STDC_HOSTED__"
+    "__VA_ARGS__" "__VA_OPT__" "__cplusplus"))
+(comment) @comment
+(function_definition
+  declarator: (function_declarator
+    declarator: [
+      (identifier)
+      (field_identifier)
+    ] @function.definition))
+(function_definition
+  declarator: (_
+    declarator: (function_declarator
+      declarator: [
+        (identifier)
+        (field_identifier)
+      ] @function.definition)))
+(function_definition
+  declarator: (_
+    declarator: (_
+      declarator: (function_declarator
+        declarator: [
+          (identifier)
+          (field_identifier)
+        ] @function.definition))))
+(function_definition
+  declarator: (_
+    declarator: (_
+      declarator: (_
+        declarator: (function_declarator
+          declarator: [
+            (identifier)
+            (field_identifier)
+          ] @function.definition)))))
+(function_definition
+  declarator: (_
+    declarator: (_
+      declarator: (_
+        declarator: (_
+          declarator: (function_declarator
+            declarator: [
+              (identifier)
+              (field_identifier)
+            ] @function.definition))))))
+(function_definition
+  declarator: (_
+    declarator: (_
+      declarator: (_
+        declarator: (_
+          declarator: (_
+            declarator: (function_declarator
+              declarator: [
+                (identifier)
+                (field_identifier)
+              ] @function.definition)))))))
+[
+  "in"
+  "out"
+  "inout"
+  "uniform"
+  "shared"
+  "layout"
+  "attribute"
+  "varying"
+  "buffer"
+  "coherent"
+  "readonly"
+  "writeonly"
+  "precision"
+  "highp"
+  "mediump"
+  "lowp"
+  "centroid"
+  "sample"
+  "patch"
+  "smooth"
+  "flat"
+  "noperspective"
+  "invariant"
+  "precise"
+  "require"
+  "enable"
+  "warn"
+  "disable"
+] @keyword
+"subroutine" @keyword.function
+(extension_storage_class) @attribute
+((identifier) @variable.builtin
+  (#match? @variable.builtin "^gl_"))

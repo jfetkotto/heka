@@ -1,0 +1,258 @@
+# What heka does with the files of each language unless languages.toml says otherwise, with
+# the language servers that it uses if they are installed. None of this is in the file that
+# heka setup writes: that would be mostly about languages that one does not use, and keep
+# things as they were on the day it was written.
+
+[server.gopls]
+enable = true
+command = ["gopls"]
+languages = ["go"]
+roots = ["go.work", "go.mod"]
+
+# gopls has neither semantic tokens nor inlay hints unless told to.
+[server.gopls.settings]
+semanticTokens = true
+
+# More of these are assignVariableTypes, compositeLiteralFields,
+# compositeLiteralTypes, ignoredError and rangeVariableTypes.
+[server.gopls.settings.hints]
+constantValues = true
+functionTypeParameters = true
+parameterNames = true
+
+# The server for SystemVerilog, also for Verilog.
+[server.sigils]
+enable = true
+command = ["sigils"]
+languages = ["systemverilog"]
+roots = [".sigils.yaml"]
+
+[server.bash-language-server]
+enable = true
+command = ["bash-language-server", "start"]
+languages = ["bash"]
+roots = [".git"]
+
+[server.clangd]
+enable = true
+command = ["clangd"]
+languages = ["c", "cpp"]
+roots = ["compile_commands.json", ".clangd", "compile_flags.txt", ".git"]
+
+[server.clojure-lsp]
+enable = true
+command = ["clojure-lsp"]
+languages = ["clojure"]
+roots = ["deps.edn", "project.clj", ".git"]
+
+[server.cmake-language-server]
+enable = true
+command = ["cmake-language-server"]
+languages = ["cmake"]
+roots = ["CMakePresets.json", ".git"]
+
+[server.csharp-ls]
+enable = true
+command = ["csharp-ls"]
+languages = ["c-sharp"]
+roots = ["global.json", ".git"]
+
+[server.dart]
+enable = true
+command = ["dart", "language-server", "--protocol=lsp"]
+languages = ["dart"]
+roots = ["pubspec.yaml", ".git"]
+
+[server.docker-langserver]
+enable = true
+command = ["docker-langserver", "--stdio"]
+languages = ["dockerfile"]
+roots = [".git"]
+
+[server.elixir-ls]
+enable = true
+command = ["elixir-ls"]
+languages = ["elixir", "eex", "heex"]
+roots = ["mix.lock", "mix.exs", ".git"]
+
+[server.gleam]
+enable = true
+command = ["gleam", "lsp"]
+languages = ["gleam"]
+roots = ["gleam.toml", ".git"]
+
+[server.haskell-language-server]
+enable = true
+command = ["haskell-language-server-wrapper", "--lsp"]
+languages = ["haskell"]
+roots = ["hie.yaml", "cabal.project", "stack.yaml", ".git"]
+
+[server.intelephense]
+enable = true
+command = ["intelephense", "--stdio"]
+languages = ["php"]
+roots = ["composer.json", ".git"]
+
+[server.jdtls]
+enable = true
+command = ["jdtls"]
+languages = ["java"]
+roots = ["settings.gradle", "settings.gradle.kts", "gradlew", "mvnw", "pom.xml", ".git"]
+
+[server.kotlin-language-server]
+enable = true
+command = ["kotlin-language-server"]
+languages = ["kotlin"]
+roots = ["settings.gradle", "settings.gradle.kts", "pom.xml", ".git"]
+
+[server.lua-language-server]
+enable = true
+command = ["lua-language-server"]
+languages = ["lua"]
+roots = [".luarc.json", ".luarc.jsonc", ".git"]
+
+[server.marksman]
+enable = true
+command = ["marksman", "server"]
+languages = ["markdown"]
+roots = [".marksman.toml", ".git"]
+
+[server.metals]
+enable = true
+command = ["metals"]
+languages = ["scala"]
+roots = ["build.sbt", "build.sc", "build.mill", ".git"]
+
+[server.nil]
+enable = true
+command = ["nil"]
+languages = ["nix"]
+roots = ["flake.nix", ".git"]
+
+[server.ocamllsp]
+enable = true
+command = ["ocamllsp"]
+languages = ["ocaml", "ocaml-interface"]
+roots = ["dune-workspace", "dune-project", ".git"]
+
+[server.pyright]
+enable = true
+command = ["pyright-langserver", "--stdio"]
+languages = ["python"]
+roots = ["pyrightconfig.json", "pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", ".git"]
+
+[server.ruby-lsp]
+enable = true
+command = ["ruby-lsp"]
+languages = ["ruby"]
+roots = ["Gemfile", ".git"]
+
+[server.ruff]
+enable = true
+command = ["ruff", "server"]
+languages = ["python"]
+roots = ["ruff.toml", ".ruff.toml", "pyproject.toml", "setup.py", "setup.cfg", "requirements.txt", ".git"]
+
+[server.rust-analyzer]
+enable = true
+command = ["rust-analyzer"]
+languages = ["rust"]
+roots = ["Cargo.lock", "Cargo.toml", ".git"]
+
+[server.sourcekit-lsp]
+enable = true
+command = ["sourcekit-lsp"]
+languages = ["swift"]
+roots = ["Package.swift", ".git"]
+
+[server.svelteserver]
+enable = true
+command = ["svelteserver", "--stdio"]
+languages = ["svelte"]
+roots = ["package.json", ".git"]
+
+[server.taplo]
+enable = true
+command = ["taplo", "lsp", "stdio"]
+languages = ["toml"]
+roots = [".taplo.toml", "taplo.toml", ".git"]
+
+[server.terraform-ls]
+enable = true
+command = ["terraform-ls", "serve"]
+languages = ["hcl", "tfvars"]
+roots = [".terraform", ".git"]
+
+[server.texlab]
+enable = true
+command = ["texlab"]
+languages = ["latex", "bibtex"]
+roots = [".latexmkrc", "latexmkrc", ".texlabroot", "texlabroot", ".git"]
+
+[server.tinymist]
+enable = true
+command = ["tinymist", "lsp"]
+languages = ["typst"]
+roots = ["typst.toml", ".git"]
+
+[server.typescript-language-server]
+enable = true
+command = ["typescript-language-server", "--stdio"]
+languages = ["javascript", "jsx", "typescript", "tsx"]
+roots = ["tsconfig.json", "jsconfig.json", "package.json", ".git"]
+
+[server.vhdl_ls]
+enable = true
+command = ["vhdl_ls"]
+languages = ["vhdl"]
+roots = ["vhdl_ls.toml", ".git"]
+
+[server.vscode-css-language-server]
+enable = true
+command = ["vscode-css-language-server", "--stdio"]
+languages = ["css", "scss", "less"]
+roots = ["package.json", ".git"]
+
+[server.vscode-css-language-server.settings]
+provideFormatter = true
+
+[server.vscode-html-language-server]
+enable = true
+command = ["vscode-html-language-server", "--stdio"]
+languages = ["html"]
+roots = ["package.json", ".git"]
+
+[server.vscode-html-language-server.settings]
+provideFormatter = true
+
+[server.vscode-json-language-server]
+enable = true
+command = ["vscode-json-language-server", "--stdio"]
+languages = ["json"]
+roots = ["package.json", ".git"]
+
+[server.vscode-json-language-server.settings]
+provideFormatter = true
+
+[server.yaml-language-server]
+enable = true
+command = ["yaml-language-server", "--stdio"]
+languages = ["yaml"]
+roots = [".git"]
+
+[server.zls]
+enable = true
+command = ["zls"]
+languages = ["zig"]
+roots = ["build.zig", ".git"]
+
+[language.go]
+format-on-save = true
+organise-imports = false
+format-on-type = false
+formatter = []
+
+[language.systemverilog]
+format-on-save = false
+format-on-type = false
+formatter = []

@@ -1,0 +1,10 @@
+; From Mitos, under the Mozilla Public License 2.0.
+((html_text) @injection.content
+  (#set! injection.language "html")
+  (#set! injection.include-children)
+  (#set! injection.combined))
+
+((rust_text) @injection.content
+  (#set! injection.language "rust")
+  (#set! injection.include-children)
+  (#not-match? @injection.content "^else"))

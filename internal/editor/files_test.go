@@ -1,0 +1,280 @@
+package editor
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func writeTestFile(t *testing.T, path, s string, mode fs.FileMode) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(s), mode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func openTest(t *testing.T, paths ...string) *Editor {
+	t.Helper()
+	e := New(&fakeClipboard{}, nil, Options{})
+	e.Resize(85, 21)
+	for _, p := range paths {
+		if err := e.Open(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return e
+}
+
+func wantFile(t *testing.T, path, want string) {
+	t.Helper()
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != want {
+		t.Errorf("%s has %q, want %q", filepath.Base(path), got, want)
+	}
+}
+
+func wantError(t *testing.T, e *Editor, part string) {
+	t.Helper()
+	if msg, isErr := e.Status(); !isErr || !strings.Contains(msg, part) {
+		t.Errorf("status is %q (error: %v), want an error with %q", msg, isErr, part)
+	}
+}
+
+func TestSaveKeepsModeAndLink(t *testing.T) {
+	dir := t.TempDir()
+	file, link := filepath.Join(dir, "file"), filepath.Join(dir, "link")
+	writeTestFile(t, file, "one\n", 0o751)
+	if err := os.Symlink("file", link); err != nil {
+		t.Fatal(err)
+	}
+	e := openTest(t, link)
+	feed(t, e, "ix<esc>")
+	if !e.view.doc.Modified() {
+		t.Error("not modified after a change")
+	}
+	feed(t, e, ":w<ret>")
+	if e.view.doc.Modified() {
+		t.Error("modified after writing")
+	}
+	wantFile(t, file, "xone\n")
+	if info, err := os.Lstat(link); err != nil || info.Mode()&fs.ModeSymlink == 0 {
+		t.Errorf("the link is gone: %v %v", info, err)
+	}
+	if info, _ := os.Stat(file); info.Mode().Perm() != 0o751 {
+		t.Errorf("mode is %v", info.Mode())
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 2 {
+		t.Errorf("files left behind: %v", entries)
+	}
+	feed(t, e, "u")
+	if !e.view.doc.Modified() {
+		t.Error("not modified after undoing what was written")
+	}
+}
+
+func TestSaveKeepsHardLinks(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	writeTestFile(t, a, "one two\n", 0o644)
+	if err := os.Link(a, b); err != nil {
+		t.Skip(err)
+	}
+	e := openTest(t, a)
+	feed(t, e, "wd:w<ret>")
+	wantFile(t, a, "two\n")
+	wantFile(t, b, "two\n")
+}
+
+func TestSaveReadOnly(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can write anything")
+	}
+	file := filepath.Join(t.TempDir(), "file")
+	writeTestFile(t, file, "one\n", 0o444)
+	e := openTest(t, file)
+	feed(t, e, "xd:w<ret>")
+	wantError(t, e, "permission denied")
+	wantFile(t, file, "one\n")
+	if !e.view.doc.Modified() {
+		t.Error("taken as written")
+	}
+}
+
+func TestSaveNewFile(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "new")
+	e := openTest(t, file)
+	feed(t, e, "ihello<esc>:w<ret>")
+	wantFile(t, file, "hello\n") // a text file ends with a line end
+	if e.view.doc.Modified() {
+		t.Error("modified after writing")
+	}
+	info, _ := os.Stat(file)
+	if info.Mode().Perm() != newFileMode() {
+		t.Errorf("mode is %v, want %v", info.Mode(), newFileMode())
+	}
+}
+
+func TestSaveNoticesOtherChanges(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "file")
+	writeTestFile(t, file, "one\n", 0o644)
+	e := openTest(t, file)
+	feed(t, e, "ix<esc>")
+	writeTestFile(t, file, "other text\n", 0o644)
+	feed(t, e, ":w<ret>")
+	wantError(t, e, "changed on disk")
+	wantFile(t, file, "other text\n")
+
+	feed(t, e, ":reload<ret>")
+	wantError(t, e, "not written")
+	feed(t, e, ":reload!<ret>")
+	if got := e.view.doc.text.String(); got != "other text\n" || e.view.doc.Modified() {
+		t.Errorf("after reloading: %q, modified %v", got, e.view.doc.Modified())
+	}
+	feed(t, e, "u")
+	if got := e.view.doc.text.String(); got != "xone\n" || !e.view.doc.Modified() {
+		t.Errorf("after undoing it: %q, modified %v", got, e.view.doc.Modified())
+	}
+	feed(t, e, ":w<ret>")
+	wantFile(t, file, "xone\n")
+
+	writeTestFile(t, file, "again changed\n", 0o644)
+	feed(t, e, ":w!<ret>")
+	wantFile(t, file, "xone\n")
+}
+
+func TestSaveAs(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	writeTestFile(t, b, "keep\n", 0o644)
+	e := openTest(t)
+	feed(t, e, "ihi<esc>")
+	typed := func(s string) {
+		t.Helper()
+		e.status = ""
+		e.fail(e.runTyped(s))
+	}
+	typed("w " + b)
+	wantError(t, e, "exists")
+	wantFile(t, b, "keep\n")
+	if e.view.doc.path != "" {
+		t.Errorf("a failed write changed the name to %s", e.view.doc.path)
+	}
+	typed("w " + a)
+	wantFile(t, a, "hi\n")
+	if e.view.doc.path != a {
+		t.Errorf("the name is %s", e.view.doc.path)
+	}
+	typed("w! " + b)
+	wantFile(t, b, "hi\n")
+}
+
+func TestBuffers(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	writeTestFile(t, a, "1\n2\n3\n", 0o644)
+	writeTestFile(t, b, "b", 0o644)
+	e := openTest(t, a, b)
+	name := func(want string) {
+		t.Helper()
+		if got := filepath.Base(e.view.doc.path); got != want {
+			t.Errorf("showing %s, want %s", got, want)
+		}
+	}
+	if len(e.docs) != 2 {
+		t.Errorf("%d documents: the empty one should be gone", len(e.docs))
+	}
+	name("b")
+	feed(t, e, "gn")
+	name("a")
+	feed(t, e, "jjix<esc>ga")
+	name("b")
+	feed(t, e, "ix<esc>gp")
+	name("a")
+	if got := shown(e); got != "1\n2\nx#[|3]#\n" {
+		t.Errorf("the selection was not kept: %q", got)
+	}
+	feed(t, e, ":q<ret>")
+	wantError(t, e, "not written")
+	feed(t, e, ":bc<ret>")
+	wantError(t, e, "not written")
+	feed(t, e, ":wa<ret>")
+	wantFile(t, a, "1\n2\nx3\n")
+	wantFile(t, b, "xb\n")
+	feed(t, e, ":bc<ret>")
+	name("b")
+	feed(t, e, "ga")
+	wantError(t, e, "no other buffer")
+	feed(t, e, ":bc<ret>")
+	if e.view.doc.path != "" || len(e.docs) != 1 {
+		t.Errorf("after closing all: %s, %d documents", e.view.doc.path, len(e.docs))
+	}
+	feed(t, e, ":q<ret>")
+	if !e.Quit() {
+		t.Error("did not quit")
+	}
+}
+
+func TestOpenTwice(t *testing.T) {
+	a := filepath.Join(t.TempDir(), "a")
+	writeTestFile(t, a, "a\n", 0o644)
+	e := openTest(t, a, a)
+	if len(e.docs) != 1 {
+		t.Errorf("%d documents", len(e.docs))
+	}
+	if err := e.Open(t.TempDir()); err == nil {
+		t.Error("opened a directory")
+	}
+}
+
+func TestDetect(t *testing.T) {
+	for _, c := range []struct{ text, eol, indent string }{
+		{"", "\n", "\t"},
+		{"a\r\nb\r\n", "\r\n", "\t"},
+		{"a\n  b\n    c\n  d\n", "\n", "  "},
+		{"a\n    b\n        c\n", "\n", "    "},
+		{"/*\n * x\n */\na\n\tb\n", "\n", "\t"},
+	} {
+		e := newTest(t, "#[|]#"+c.text)
+		if d := e.view.doc; d.eol != c.eol || d.indent != c.indent {
+			t.Errorf("%q: %q and %q, want %q and %q", c.text, d.eol, d.indent, c.eol, c.indent)
+		}
+	}
+}
+
+func TestDefaultIndent(t *testing.T) {
+	for _, c := range []struct{ name, text, indent string }{
+		{"a.sv", "", "  "},
+		{"a.yaml", "a: 1\n", "  "},
+		{"a.go", "", "\t"},
+		{"a.sv", "module a;\n\twire b;\n", "\t"},
+		{"a.sv", "module a;\n    wire b;\n", "    "},
+		{"a", "", "\t"},
+	} {
+		file := filepath.Join(t.TempDir(), c.name)
+		writeTestFile(t, file, c.text, 0o644)
+		if got := openTest(t, file).view.doc.indent; got != c.indent {
+			t.Errorf("%s with %q: %q, want %q", c.name, c.text, got, c.indent)
+		}
+	}
+}
+
+func TestDifference(t *testing.T) {
+	for _, c := range [][2]string{
+		{"", ""}, {"a", "a"}, {"", "a"}, {"a", ""}, {"aa", "aaa"}, {"aaa", "aa"},
+		{"abc", "axc"}, {"é", "è"}, {"xéy", "xèy"}, {"日", "本"}, {"aba", "a"},
+	} {
+		e := newTest(t, "#[|]#"+c[0])
+		e.changeLines(difference(c[0], c[1]))
+		if got := e.view.doc.text.String(); got != c[1] {
+			t.Errorf("%q to %q gives %q", c[0], c[1], got)
+		}
+	}
+}

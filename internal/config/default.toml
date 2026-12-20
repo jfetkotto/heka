@@ -1,0 +1,227 @@
+# The settings of heka, with their default values. A setting that is left out
+# has its default.
+
+# A file in the themes directory beside this one, without its .toml. Themes
+# have the format of Helix. "default" uses the terminal's own colours.
+theme = "default"
+
+[editor]
+# Open a file where the cursor last was in it. If false, g ' still goes there.
+restore-position = true
+
+# Keep the undo history of files after they are closed. It is stored in
+# ~/.local/state/heka, and has text in it that was deleted from them.
+persistent-undo = true
+
+# Type the closing bracket or quote along with the opening one.
+auto-pairs = true
+
+# Remove spaces and tabs at the ends of lines, and blank lines at the end of the
+# file, when it is written. Patches stay as they are, and so do two spaces after
+# text in Markdown, which are a line break there.
+trim-whitespace = true
+
+# Read a file again when something else has changed it, which u undoes. One with
+# changes that are not written stays as it is, and heka says so. If false, :reload
+# does it.
+auto-reload = true
+
+# Show what can follow the keys typed so far of a command, such as space or g.
+key-hints = true
+
+# Colour names by what they stand for, as the language server knows it: a
+# parameter and a type can look the same to the syntax alone.
+semantic-highlighting = true
+
+# Show where else in view the name at the cursor is used, when it rests there.
+# space h selects all of them.
+symbol-highlights = true
+
+# Change what is linked to the name being typed along with it, such as the closing
+# tag in HTML with the opening one, if the language server knows of it.
+linked-editing = true
+
+# What the top directory of a project has in it: a file or a directory. space f
+# and space / look through the project that heka was started in, so through all
+# below that. The first of these that is found, going up from there, decides. For
+# a project of several repositories, put a file at its top and name it first, such
+# as [".my-project", ".git"]. With none found, the project is where heka started.
+project-markers = [".git"]
+
+# What space f, space F and space / leave out, also if git tracks it. A name such as
+# "build" stands for files and directories called that anywhere, and "build/" for
+# directories only. In a name * is for any characters, as in "*.runs". With a / before
+# the end it is a path from the top of the project: "/out", or "ip/*/docs", where ** is
+# for any directories. Such files can still be opened by name.
+exclude = []
+
+# Lines in the indentation, one for each level.
+[editor.indent-guides]
+show = true
+symbol = "│"
+
+# Lines down the whole view, after these many columns. With " " as the symbol
+# the column has another background instead.
+[editor.rulers]
+show = false
+columns = [80]
+symbol = "│"
+
+# A symbol at the start of each tab, to tell them from spaces.
+[editor.visible-tabs]
+show = false
+symbol = "→"
+
+# The errors and warnings of language servers: a symbol in the gutter, a line
+# under the text, and at the bottom the message for where the cursor is. A symbol
+# is there for each kind, which the status line shows too.
+[editor.diagnostics]
+gutter = true
+underline = true
+message = true
+# Show the messages after the lines that they are about: always, only for the line
+# with the cursor ("cursor"), or never. The line being typed in has none.
+inline = "always"
+error = "●"
+warning = "●"
+info = "●"
+hint = "●"
+
+# What the word being typed can become, from language servers and from your own
+# snippets. Those are files such as snippets/verilog.json beside this one, in the
+# format of VS Code.
+[editor.completion]
+# Show it without being asked, after this many characters of a word. Ctrl-x shows
+# it at any time.
+auto = true
+length = 2
+# Show what there is to say about the one that is chosen.
+documentation = true
+# Show the parameters of the function whose arguments are being typed.
+signature-help = true
+snippets = true
+# Show the names of files while a path is being typed, from the directory of the
+# file and from where heka was started. ~ and environment variables such as $HOME
+# work, and stay in the text as they are.
+paths = true
+# Replace the rest of the word after the cursor too. Alt-enter chooses the other way
+# round, whichever this is.
+replace = false
+# Put in the one that is chosen also when typing a character that can only come
+# after it, such as a dot. The language server says which those are.
+commit-characters = true
+
+# What the language server has to add to the text, shown in it but not a part of
+# it: the names of parameters before what is given for them, types that are not
+# written, and such. :toggle-inlay-hints hides and shows them, and space i writes
+# those at the cursor into the text, if the server lets it. length is how many
+# columns one can have. Which there are is up to the server: see languages.toml.
+[editor.inlay-hints]
+show = true
+parameters = true
+types = true
+length = 30
+
+# A symbol before each colour in the text, such as #ff0000, that has that colour.
+# space C writes the one at the cursor in another way.
+# Only some language servers know of colours, such as those for CSS.
+[editor.colour-previews]
+show = true
+symbol = "■"
+
+# Folding hides lines that belong together but for the first: z a closes and opens
+# one, z M and z R all. With markers, those are what is between two comments that
+# have these in them, as in // {{{ name and // }}}. z f puts them around the
+# selected lines. syntax folds what the grammar of the language says belongs
+# together, such as functions and blocks. start-closed is what is closed in a file that is opened: none,
+# markers or all. With remember, that is only so the first time, and later what was
+# closed when it was last open.
+[editor.folding]
+markers = true
+marker = ["{{{", "}}}"]
+syntax = true
+start-closed = "markers"
+remember = true
+symbol = "⋯"
+
+# Changes since the last commit show between the line numbers and the text, those that
+# are staged dimmer than the rest. deleted is at the line before what is gone.
+# filler is for where one side of a comparison has nothing.
+# branch-symbol goes before the name of the branch in the status line, such as one of
+# a Nerd Font, or is empty. branch-colours has the name in green if there is nothing to
+# commit, and in red if there is. branch-changes adds how many lines all files together
+# have more and less than the last commit.
+[editor.git]
+gutter = true
+added = "▎"
+changed = "▎"
+deleted = "▁"
+filler = "╱"
+branch-symbol = ""
+branch-colours = true
+branch-changes = true
+
+# Short names for git commands: :gss is :git status -s, and what follows it is added.
+# Others can be added here, and "" takes one away.
+[editor.git.aliases]
+gst = "status"
+gss = "status -s"
+ga = "add"
+gaa = "add --all"
+gc = "commit"
+gd = "diff"
+gds = "diff --staged"
+gf = "fetch"
+gl = "pull"
+gp = "push"
+gpf = "push --force-with-lease"
+gb = "branch"
+gba = "branch --all"
+gco = "checkout"
+gsw = "switch"
+gswc = "switch --create"
+gm = "merge"
+grb = "rebase"
+gsta = "stash push"
+gstp = "stash pop"
+gstl = "stash list"
+glog = "log --oneline --decorate --graph"
+
+# Where lists to choose from, such as that of files, show what is chosen: right of
+# the list, or below it.
+[editor.picker]
+preview = "right"
+
+# The shape of the cursor in each mode: block, bar or underline.
+[editor.cursor-shape]
+normal = "block"
+select = "underline"
+insert = "bar"
+
+# The line above the text with the open files. Show it always, never, or if
+# there are multiple. The separators are as those of the status line below:
+# section-separators go around the file in view, if the theme gives it another
+# background, and component-separators between the others.
+[editor.bufferline]
+show = "multiple"
+section-separators = "none"
+component-separators = "bar"
+
+# What the status line shows. Sections a, b and c are on the left, x, y and z on
+# the right, and a and z have the colour of the mode. There are:
+# branch, diagnostics, file, indent, keys, language, line-ending, lines, mode, percent,
+# position, progress (of language servers), recording and selections.
+[editor.statusline]
+a = ["mode"]
+b = ["branch"]
+c = ["file"]
+x = ["keys", "recording", "selections", "progress", "diagnostics", "language"]
+y = ["position"]
+z = ["percent"]
+
+# What goes between sections, where their backgrounds differ, and between the
+# things in one section. There are none, bar, block, dot and slash, and for a Nerd Font also
+# arrow, round and slant. Or give a symbol, or two with a space between them:
+# one for the left side and one for the right.
+section-separators = "none"
+component-separators = "bar"

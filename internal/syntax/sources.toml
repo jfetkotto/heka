@@ -1,0 +1,1506 @@
+# The grammars that heka converts, and where they are from.
+# docs/updating-grammars.md says how to update and add them. All others are those of
+# gotreesitter, at the version in go.mod.
+#
+# To be changed by hand: git, rev, subpath, licence (what a person has found it to
+# be under) and scanner-of. ./import writes the rest: checked is the rev that the
+# tables are made from, and the sums are of its licence files and its scanner.
+
+[grammar]
+[grammar.alloy]
+git = 'https://github.com/mattsre/tree-sitter-alloy'
+rev = '58d462b1cdb077682b130caa324f3822aeb00b8e'
+checked = '58d462b1cdb077682b130caa324f3822aeb00b8e'
+licence = 'MIT'
+licence-sum = 'e24a0ea562e8faa3'
+passes = 4
+tests = 4
+
+[grammar.amber]
+git = 'https://github.com/amber-lang/tree-sitter-amber'
+rev = '3dbffc618499fa684a7fbd1fa07e53fd1ea9b552'
+checked = '3dbffc618499fa684a7fbd1fa07e53fd1ea9b552'
+licence = 'MIT'
+licence-sum = '43684b37d9be98bc'
+passes = 4
+tests = 4
+
+[grammar.basic]
+git = 'https://github.com/Ra77a3l3-jar/tree-sitter-basic'
+rev = 'a98449c11d6c688b54c1ca132148a62d7e586a2a'
+checked = 'a98449c11d6c688b54c1ca132148a62d7e586a2a'
+licence = 'MIT'
+licence-sum = 'a4b6d9a82db96791'
+passes = 8
+tests = 11
+
+[grammar.batch]
+git = 'https://github.com/wharflab/tree-sitter-batch'
+rev = '5bfccb9ec37b510ff930ee5c02d716d71f70b44f'
+checked = '5bfccb9ec37b510ff930ee5c02d716d71f70b44f'
+licence = 'MIT'
+licence-sum = 'd65557d7717cc637'
+passes = 248
+tests = 248
+
+[grammar.c3]
+git = 'https://github.com/c3lang/tree-sitter-c3'
+rev = 'a279a2fe3c3ed07b40ded315cf72de8a76236dae'
+checked = 'a279a2fe3c3ed07b40ded315cf72de8a76236dae'
+licence = 'MIT'
+licence-sum = '071d09256e98b521'
+scanner-sum = '75fa9d6a05c2e4c8'
+passes = 55
+tests = 55
+
+[grammar.caddyfile]
+git = 'https://github.com/caddyserver/tree-sitter-caddyfile'
+rev = '65ed35dd8a7938e4f5cf330e336b49f94cab4b2b'
+checked = '65ed35dd8a7938e4f5cf330e336b49f94cab4b2b'
+licence = 'MIT'
+licence-sum = '28e228b9ff5fe49f'
+scanner-sum = '71445e3d2193c761'
+passes = 45
+tests = 45
+
+[grammar.cairo]
+git = 'https://github.com/starkware-libs/tree-sitter-cairo'
+rev = '638b096f276196e0e201970f39f665c2e4613b0d'
+checked = '638b096f276196e0e201970f39f665c2e4613b0d'
+licence = 'Apache-2.0'
+licence-sum = '4aab3dad5a2dfccc'
+passes = 0
+tests = 0
+
+[grammar.cel]
+git = 'https://github.com/bufbuild/tree-sitter-cel'
+rev = 'fd2e8efaa07e71e46dcc1d5c4c85556a742d8c36'
+checked = 'fd2e8efaa07e71e46dcc1d5c4c85556a742d8c36'
+licence = 'Apache-2.0'
+licence-sum = '361e9ad827b5982d'
+passes = 85
+tests = 85
+
+[grammar.chuck]
+git = 'https://github.com/tymbalodeon/tree-sitter-chuck'
+rev = '68fb7bdba480915d87177feaa5593a666c0bb602'
+checked = '68fb7bdba480915d87177feaa5593a666c0bb602'
+licence = 'MIT'
+licence-sum = 'a25c401380dcd2fe'
+passes = 784
+tests = 784
+
+[grammar.clarity]
+git = 'https://github.com/xlittlerag/tree-sitter-clarity'
+rev = 'f3b7520fa336e877fc7bb180902e325d465da052'
+checked = 'f3b7520fa336e877fc7bb180902e325d465da052'
+licence = 'MIT'
+licence-sum = 'df8a870d6f862498'
+passes = 22
+tests = 22
+
+[grammar.concerto]
+git = 'https://github.com/accordproject/concerto-tree-sitter'
+rev = '920ba23ea93af56b19dfc38fcddf80b3ddc62685'
+checked = '920ba23ea93af56b19dfc38fcddf80b3ddc62685'
+licence = 'Apache-2.0'
+licence-sum = '968b503de05fd279'
+passes = 120
+tests = 120
+
+[grammar.cpon]
+git = 'https://github.com/fvacek/tree-sitter-cpon'
+rev = 'd42786f6295db7046372c042b208b8094940e9cd'
+checked = 'd42786f6295db7046372c042b208b8094940e9cd'
+licence = 'MIT'
+licence-sum = '3b9f18b1cff6dd5c'
+passes = 11
+tests = 11
+
+[grammar.csv]
+git = 'https://github.com/weartist/rainbow-csv-tree-sitter'
+rev = 'fbf125bcedb15080980e8afaf69c4374412e5844'
+checked = 'fbf125bcedb15080980e8afaf69c4374412e5844'
+licence = 'MIT'
+licence-sum = 'a6dace49027ab29c'
+passes = 3
+tests = 3
+
+[grammar.cython]
+git = 'https://github.com/b0o/tree-sitter-cython'
+rev = '756a20c4d601b715f7b321eaad144f4cb14031bf'
+checked = '756a20c4d601b715f7b321eaad144f4cb14031bf'
+licence = 'MIT'
+licence-sum = '149019ecd948dc84'
+scanner-sum = 'd9b8d58684120ed9'
+passes = 154
+tests = 157
+
+[grammar.d2]
+git = 'https://github.com/ravsii/tree-sitter-d2'
+rev = '7bba28221d8c466d28b725124494bf89219326fd'
+checked = '7bba28221d8c466d28b725124494bf89219326fd'
+licence = 'MIT'
+licence-sum = '12562ada1082c001'
+passes = 57
+tests = 63
+
+[grammar.dbml]
+git = 'https://github.com/dynamotn/tree-sitter-dbml'
+rev = '5066af94a26dabceb2d71fd928ddb7a20f99b8a3'
+checked = '5066af94a26dabceb2d71fd928ddb7a20f99b8a3'
+licence = 'MIT'
+licence-sum = '35447a7431e9dc3c'
+passes = 27
+tests = 27
+
+[grammar.debian]
+git = 'https://gitlab.com/MggMuggins/tree-sitter-debian'
+rev = '9b3f4b78c45aab8a2f25a5f9e7bbc00995bc3dde'
+checked = '9b3f4b78c45aab8a2f25a5f9e7bbc00995bc3dde'
+licence = 'MIT'
+licence-sum = 'd721721097b63e07'
+passes = 15
+tests = 15
+
+[grammar.diff]
+git = 'https://github.com/the-mikedavis/tree-sitter-diff'
+rev = 'ada384ac7bfc1307f32de474620120add29998fb'
+checked = 'ada384ac7bfc1307f32de474620120add29998fb'
+licence = 'MIT'
+licence-sum = '7509639b0da66d17'
+passes = 28
+tests = 28
+
+[grammar.doxyfile]
+git = 'https://github.com/tingerrr/tree-sitter-doxyfile/'
+rev = '18e44c6da639632a4e42264c7193df34be915f34'
+checked = '18e44c6da639632a4e42264c7193df34be915f34'
+licence = 'MIT'
+licence-sum = '6c3dad9b4306e493'
+passes = 9
+tests = 9
+
+[grammar.dtd]
+git = 'https://github.com/KMikeeU/tree-sitter-dtd'
+rev = '6116becb02a6b8e9588ef73d300a9ba4622e156f'
+checked = '6116becb02a6b8e9588ef73d300a9ba4622e156f'
+licence = 'MIT'
+licence-sum = '1d7af1e20541cbb7'
+passes = 7
+tests = 7
+
+[grammar.dunstrc]
+git = 'https://github.com/rotmh/tree-sitter-dunstrc'
+rev = '9cb9d5cc51cf5e2a47bb2a0e2f2e519ff11c1431'
+checked = '9cb9d5cc51cf5e2a47bb2a0e2f2e519ff11c1431'
+licence = 'MIT'
+licence-sum = '4862297690bf76b6'
+passes = 1
+tests = 1
+
+[grammar.edoc]
+git = 'https://github.com/the-mikedavis/tree-sitter-edoc'
+rev = '74774af7b45dd9cefbf9510328fc6ff2374afc50'
+checked = '74774af7b45dd9cefbf9510328fc6ff2374afc50'
+licence = 'MIT'
+licence-sum = '62ee177c2073c431'
+passes = 26
+tests = 26
+
+[grammar.eiffel]
+git = 'https://github.com/imustafin/tree-sitter-eiffel'
+rev = 'ec098b67b98b7f5da10f8d66bdb6c52fc91341fc'
+checked = 'ec098b67b98b7f5da10f8d66bdb6c52fc91341fc'
+licence = 'MIT'
+licence-sum = '6be1ec08b5fb4524'
+passes = 113
+tests = 113
+
+[grammar.elvish]
+git = 'https://github.com/ckafi/tree-sitter-elvish'
+rev = '5e7210d945425b77f82cbaebc5af4dd3e1ad40f5'
+checked = '5e7210d945425b77f82cbaebc5af4dd3e1ad40f5'
+licence = '0BSD'
+licence-sum = '5867b406e6f0a2bf'
+passes = 24
+tests = 24
+
+[grammar.embedded-perl]
+git = 'https://github.com/jobindex-open/tree-sitter-embedded-perl'
+rev = '5557a53f1f59a67cbd54c25bacd0c56d43158818'
+checked = '5557a53f1f59a67cbd54c25bacd0c56d43158818'
+licence = 'MIT'
+licence-sum = '1f8b639fe2fdbac3'
+passes = 16
+tests = 17
+
+[grammar.erlang]
+git = 'https://github.com/the-mikedavis/tree-sitter-erlang'
+rev = 'd85b18e76962d6a3ba131bc5b514d77558e82762'
+checked = 'd85b18e76962d6a3ba131bc5b514d77558e82762'
+licence = 'Apache-2.0'
+licence-sum = 'da6b6122696b935e'
+passes = 50
+tests = 50
+
+[grammar.esdl]
+git = 'https://github.com/hongquan/tree-sitter-esdl'
+rev = '7e6692b2e2b4f73b03f1371e8d8b83f23bc1c6c8'
+checked = '7e6692b2e2b4f73b03f1371e8d8b83f23bc1c6c8'
+licence = 'MIT'
+licence-sum = 'd10df48ace7c4afa'
+scanner-sum = '274391fe7e5c8e4e'
+passes = 18
+tests = 21
+
+[grammar.fga]
+git = 'https://github.com/matoous/tree-sitter-fga'
+rev = 'b17d4593107baea124197bc8a034579c90e9ff12'
+checked = 'b17d4593107baea124197bc8a034579c90e9ff12'
+licence = 'MIT'
+licence-sum = 'e04547178033ea3a'
+passes = 15
+tests = 15
+
+[grammar.flatbuffers]
+git = 'https://github.com/yuanchenxi95/tree-sitter-flatbuffers'
+rev = '95e6f9ef101ea97e870bf6eebc0bd1fdfbaf5490'
+checked = '95e6f9ef101ea97e870bf6eebc0bd1fdfbaf5490'
+licence = 'MIT'
+licence-sum = 'a6067d47fe270b16'
+passes = 4
+tests = 4
+
+[grammar.freebasic]
+git = 'https://github.com/Ra77a3l3-jar/tree-sitter-freebasic'
+rev = 'dbf696adb4c0b9c020074e75043c90592981ee7f'
+checked = 'dbf696adb4c0b9c020074e75043c90592981ee7f'
+licence = 'MIT'
+licence-sum = '1dddde2c729d13f9'
+passes = 4
+tests = 9
+
+[grammar.gemini]
+git = 'https://git.sr.ht/~nbsp/tree-sitter-gemini'
+rev = 'b60a42df3f76bd4e8f988465309d705a007dc506'
+checked = 'b60a42df3f76bd4e8f988465309d705a007dc506'
+licence = 'MIT'
+licence-sum = '772fd43789b0e998'
+passes = 0
+tests = 0
+
+[grammar.gherkin]
+git = 'https://github.com/SamyAB/tree-sitter-gherkin'
+rev = '43873ee8de16476635b48d52c46f5b6407cb5c09'
+checked = '43873ee8de16476635b48d52c46f5b6407cb5c09'
+licence = 'MIT'
+licence-sum = '55d88f0b14f94ba3'
+passes = 32
+tests = 32
+
+[grammar.ghostty]
+git = 'https://github.com/bezhermoso/tree-sitter-ghostty'
+rev = 'a2075c3761a41449bb4faf69794c902dfef6d70e'
+checked = 'a2075c3761a41449bb4faf69794c902dfef6d70e'
+licence = 'MIT'
+licence-sum = '1c6c8c2c70fe9507'
+passes = 46
+tests = 46
+
+[grammar.gitattributes]
+git = 'https://github.com/mtoohey31/tree-sitter-gitattributes'
+rev = 'deb04fdbff485310ee5bac74ddc6ab624a602b7b'
+checked = 'deb04fdbff485310ee5bac74ddc6ab624a602b7b'
+licence = 'MIT'
+licence-sum = 'f368645bd5af650f'
+passes = 19
+tests = 19
+
+[grammar.glimmer]
+git = 'https://github.com/ember-tooling/tree-sitter-glimmer'
+rev = 'c67a73679db2945a686ca45d3e5318d86138e72a'
+checked = 'c67a73679db2945a686ca45d3e5318d86138e72a'
+licence = 'MIT'
+licence-sum = 'e523093c34167a00'
+scanner-sum = '64a240e93253a93e'
+passes = 44
+tests = 44
+
+[grammar.glimmer-javascript]
+git = 'https://github.com/ember-tooling/tree-sitter-glimmer-javascript'
+rev = 'd9cf7a2f1dad3c6b660148eaf77e955d418fdb8b'
+checked = 'd9cf7a2f1dad3c6b660148eaf77e955d418fdb8b'
+licence = 'MIT'
+licence-sum = '73df4ae6409be2b8'
+scanner-sum = '6c8af75d08f97789'
+passes = 99
+tests = 99
+
+[grammar.glimmer-typescript]
+git = 'https://github.com/ember-tooling/tree-sitter-glimmer-typescript'
+rev = '12d98944c1d5077b957cbdb90d663a7c4d50118c'
+checked = '12d98944c1d5077b957cbdb90d663a7c4d50118c'
+licence = 'MIT'
+licence-sum = '73df4ae6409be2b8'
+scanner-sum = '0dbeee71ee578023'
+passes = 115
+tests = 115
+
+[grammar.gn]
+git = 'https://github.com/willcassella/tree-sitter-gn'
+rev = 'fbaa7b3d52b958e3ac06e15416e1785138bde063'
+checked = 'fbaa7b3d52b958e3ac06e15416e1785138bde063'
+licence = 'Apache-2.0'
+licence-sum = '17b93b5b07d23b1a'
+passes = 0
+tests = 0
+
+[grammar.gnuplot]
+git = 'https://codeberg.org/maribu/tree-sitter-gnuplot'
+rev = '61d6509eeb507a5436f74951254f6c9e4808ce69'
+checked = '61d6509eeb507a5436f74951254f6c9e4808ce69'
+licence = '0BSD'
+licence-sum = '0f07bb093e8c0481'
+passes = 27
+tests = 27
+
+[grammar.go-format-string]
+git = 'https://codeberg.org/kpbaks/tree-sitter-go-format-string'
+rev = '06587ea641155db638f46a32c959d68796cd36bb'
+checked = '06587ea641155db638f46a32c959d68796cd36bb'
+licence = 'MIT'
+licence-sum = 'bbe3c90f7b6157f7'
+passes = 0
+tests = 0
+
+[grammar.goose]
+git = 'https://github.com/aardappel/goose'
+rev = '34cdaa04f3c2577c987ac957cdbb84ceae07b7e5'
+subpath = 'tree-sitter'
+checked = '34cdaa04f3c2577c987ac957cdbb84ceae07b7e5'
+licence = 'Apache-2.0'
+licence-sum = '7494761ca0213ef8'
+scanner-sum = '8d1ede48a1556997'
+passes = 32
+tests = 32
+
+[grammar.gosum]
+git = 'https://github.com/tree-sitter-grammars/tree-sitter-go-sum'
+rev = '27816eb6b7315746ae9fcf711e4e1396dc1cf237'
+checked = '27816eb6b7315746ae9fcf711e4e1396dc1cf237'
+licence = 'MIT'
+licence-sum = '3aefee4811b0843f'
+passes = 0
+tests = 0
+
+[grammar.gotmpl]
+git = 'https://github.com/ngalaiko/tree-sitter-go-template'
+rev = '06b2fd2ac32a7be71cdcf925eeeb868a68e2acde'
+checked = '06b2fd2ac32a7be71cdcf925eeeb868a68e2acde'
+licence = 'MIT'
+licence-sum = 'a73b1eeb38245aea'
+passes = 82
+tests = 90
+
+[grammar.gowork]
+git = 'https://github.com/omertuc/tree-sitter-go-work'
+rev = '949a8a470559543857a62102c84700d291fc984c'
+checked = '949a8a470559543857a62102c84700d291fc984c'
+licence = 'MIT'
+licence-sum = 'a88980874688d225'
+passes = 10
+tests = 10
+
+[grammar.gpr]
+git = 'https://github.com/brownts/tree-sitter-gpr'
+rev = 'cea857d3c18d1385d1f5b66cd09ea1e44173945c'
+checked = 'cea857d3c18d1385d1f5b66cd09ea1e44173945c'
+licence = 'MIT'
+licence-sum = 'fdb8d948cbfab940'
+passes = 2
+tests = 2
+
+[grammar.gren]
+git = 'https://github.com/MaeBrooks/tree-sitter-gren'
+rev = 'cecd8ce9b18f1803d37682f33b6224978fd04d31'
+checked = 'cecd8ce9b18f1803d37682f33b6224978fd04d31'
+licence = 'MIT'
+licence-sum = 'd7b8957d3e079624'
+scanner-sum = 'e846094ebbd81054'
+passes = 115
+tests = 115
+
+[grammar.haskell-literate]
+git = 'https://github.com/LaurentRDC/tree-sitter-haskell-literate'
+rev = '8ad7bd1b1595f4cc1a4ccc775d4a3c460f43a596'
+checked = '8ad7bd1b1595f4cc1a4ccc775d4a3c460f43a596'
+licence = 'MIT'
+licence-sum = '190365b0f59f59fc'
+passes = 7
+tests = 7
+
+[grammar.haskell-persistent]
+git = 'https://github.com/MercuryTechnologies/tree-sitter-haskell-persistent'
+rev = '577259b4068b2c281c9ebf94c109bd50a74d5857'
+checked = '577259b4068b2c281c9ebf94c109bd50a74d5857'
+licence = 'MIT'
+licence-sum = 'c2be263374da813b'
+scanner-sum = 'cf4c255aa49a712b'
+passes = 21
+tests = 21
+
+[grammar.hdl]
+git = 'https://github.com/quantonganh/tree-sitter-hdl'
+rev = '2199fdf1d302100a53002ea2cf540999119836a0'
+checked = '2199fdf1d302100a53002ea2cf540999119836a0'
+licence = 'MIT'
+licence-sum = '9561780fcf0d57df'
+passes = 0
+tests = 0
+
+[grammar.heex]
+git = 'https://github.com/phoenixframework/tree-sitter-heex'
+rev = '5842537f734d7c12685bf27d6005313e3e5a47a0'
+checked = '5842537f734d7c12685bf27d6005313e3e5a47a0'
+licence = 'MIT'
+licence-sum = 'ac943a6abe41b355'
+passes = 61
+tests = 62
+
+[grammar.hocon]
+git = 'https://github.com/antosha417/tree-sitter-hocon'
+rev = 'c390f10519ae69fdb03b3e5764f5592fb6924bcc'
+checked = 'c390f10519ae69fdb03b3e5764f5592fb6924bcc'
+licence = 'MIT'
+licence-sum = 'bd9205a6e30b1e32'
+passes = 17
+tests = 17
+
+[grammar.hoon]
+git = 'https://github.com/urbit-pilled/tree-sitter-hoon'
+rev = '1545137aadcc63660c47db9ad98d02fa602655d0'
+checked = '1545137aadcc63660c47db9ad98d02fa602655d0'
+licence = 'BSD-3-Clause'
+licence-sum = 'f6e6df4295a9a8a9'
+scanner-sum = 'c34997e77b322917'
+passes = 278
+tests = 278
+
+[grammar.hosts]
+git = 'https://github.com/ath3/tree-sitter-hosts'
+rev = '301b9379ce7dfc8bdbe2c2699a6887dcb73953f9'
+checked = '301b9379ce7dfc8bdbe2c2699a6887dcb73953f9'
+licence = 'Unlicense'
+licence-sum = 'd12482bbbc589589'
+passes = 0
+tests = 0
+
+[grammar.htmldjango]
+git = 'https://github.com/interdependence/tree-sitter-htmldjango'
+rev = 'a10318892603d9a0b925df7cc7771a840304b997'
+checked = 'a10318892603d9a0b925df7cc7771a840304b997'
+licence = 'MIT'
+licence-sum = 'a0576d6a33cb4e94'
+passes = 31
+tests = 31
+
+[grammar.iex]
+git = 'https://github.com/elixir-lang/tree-sitter-iex'
+rev = '39f20bb51f502e32058684e893c0c0b00bb2332c'
+checked = '39f20bb51f502e32058684e893c0c0b00bb2332c'
+licence = 'Apache-2.0'
+licence-sum = '8fcd208480c10c2e'
+passes = 11
+tests = 11
+
+[grammar.ink]
+git = 'https://github.com/wldmr/tree-sitter-ink'
+rev = 'a58dd59c5266aa4c834ad0b441ec2b822055da0e'
+checked = 'a58dd59c5266aa4c834ad0b441ec2b822055da0e'
+licence = 'MPL-2.0'
+licence-sum = '0a04f4b2518f95d2'
+scanner-sum = '6d7c6e33bc119e2f'
+passes = 112
+tests = 112
+
+[grammar.inko]
+git = 'https://github.com/inko-lang/tree-sitter-inko'
+rev = 'c982d0da981e4fe134cd7fd57e346099440a7942'
+checked = 'c982d0da981e4fe134cd7fd57e346099440a7942'
+licence = 'MPL-2.0'
+licence-sum = '4bf99addd723843b'
+passes = 42
+tests = 42
+
+[grammar.jjdescription]
+git = 'https://github.com/kareigu/tree-sitter-jjdescription'
+rev = '1613b8c85b6ead48464d73668f39910dcbb41911'
+checked = '1613b8c85b6ead48464d73668f39910dcbb41911'
+licence = 'MIT'
+licence-sum = '91a7f527e1e8d6e1'
+passes = 3
+tests = 3
+
+[grammar.jjrevset]
+git = 'https://github.com/bryceberger/tree-sitter-jjrevset'
+rev = 'd9af23944b884ec528b505f41d81923bb3136a51'
+checked = 'd9af23944b884ec528b505f41d81923bb3136a51'
+licence = 'MIT'
+licence-sum = '91cae64298be0f67'
+passes = 0
+tests = 0
+
+[grammar.jjtemplate]
+git = 'https://github.com/bryceberger/tree-sitter-jjtemplate'
+rev = '4313eda8ac31c60e550e3ad5841b100a0a686715'
+checked = '4313eda8ac31c60e550e3ad5841b100a0a686715'
+licence = 'MIT'
+licence-sum = '91cae64298be0f67'
+passes = 0
+tests = 0
+
+[grammar.just]
+git = 'https://codeberg.org/poliorcetics/tree-sitter-just'
+rev = '94d992e7ef78653eb0515dae64eef5a265872a1f'
+checked = '94d992e7ef78653eb0515dae64eef5a265872a1f'
+licence = 'MIT'
+licence-sum = 'f06e158641e0e884'
+passes = 215
+tests = 215
+
+[grammar.kcl]
+git = 'https://github.com/KittyCAD/tree-sitter-kcl'
+rev = 'f96734a2a1f097f382d99fcf8e83e813ddbefaa3'
+checked = 'f96734a2a1f097f382d99fcf8e83e813ddbefaa3'
+licence = 'MIT'
+licence-sum = 'b87eea9b38b50e74'
+passes = 27
+tests = 27
+
+[grammar.kdl]
+git = 'https://github.com/amaanq/tree-sitter-kdl'
+rev = 'e8ff98a113e175b84b92ec2096820517c1e10a66'
+checked = 'e8ff98a113e175b84b92ec2096820517c1e10a66'
+licence = 'MIT'
+licence-sum = '4acc96c778a55e52'
+scanner-sum = 'f93e035746d5eab0'
+passes = 211
+tests = 211
+
+[grammar.klog]
+git = 'https://github.com/Ansimorph/tree-sitter-klog/'
+rev = '0b215fe75bdeb8368546e3cee36aca8c19212d06'
+checked = '0b215fe75bdeb8368546e3cee36aca8c19212d06'
+licence = 'MIT'
+licence-sum = '9f968b9ddb05af7b'
+scanner-sum = '3917bb58a983917f'
+passes = 47
+tests = 47
+
+[grammar.koka]
+git = 'https://github.com/koka-community/tree-sitter-koka'
+rev = '07b1ce29a06656b552f7f198e572499062ccfffe'
+checked = '07b1ce29a06656b552f7f198e572499062ccfffe'
+licence = 'MIT'
+licence-sum = '6b3c88449c03afe3'
+scanner-sum = '84acacc79dbcdc8e'
+passes = 0
+tests = 0
+
+[grammar.koto]
+git = 'https://github.com/koto-lang/tree-sitter-koto'
+rev = 'e8d41cbaca867aa1b0213e1fc1caeaf593da7bf7'
+checked = 'e8d41cbaca867aa1b0213e1fc1caeaf593da7bf7'
+licence = 'MIT'
+licence-sum = '20e9e0662f14b259'
+scanner-sum = 'f158c17c4e655340'
+passes = 104
+tests = 104
+
+[grammar.latex]
+git = 'https://github.com/latex-lsp/tree-sitter-latex'
+rev = '8c75e93cd08ccb7ce1ccab22c1fbd6360e3bcea6'
+checked = '8c75e93cd08ccb7ce1ccab22c1fbd6360e3bcea6'
+licence = 'MIT'
+licence-sum = '3015f455ab566888'
+scanner-sum = '7be4ded6d4c40e5f'
+passes = 74
+tests = 75
+
+[grammar.ld]
+git = 'https://github.com/mtoohey31/tree-sitter-ld'
+rev = '0e9695ae0ede47b8744a8e2ad44d4d40c5d4e4c9'
+checked = '0e9695ae0ede47b8744a8e2ad44d4d40c5d4e4c9'
+licence = 'MIT'
+licence-sum = 'caa64008b002257e'
+passes = 1
+tests = 1
+
+[grammar.ldif]
+git = 'https://github.com/kepet19/tree-sitter-ldif'
+rev = '0a917207f65ba3e3acfa9cda16142ee39c4c1aaa'
+checked = '0a917207f65ba3e3acfa9cda16142ee39c4c1aaa'
+licence = 'MIT'
+licence-sum = '65fc6e8a10ff745d'
+passes = 3
+tests = 3
+
+[grammar.lean]
+git = 'https://github.com/Julian/tree-sitter-lean'
+rev = 'eb87b4b1387e7962652075f5d1506119a8dfdea4'
+checked = 'eb87b4b1387e7962652075f5d1506119a8dfdea4'
+licence = 'MIT'
+licence-sum = '3b5104d594711626'
+scanner-sum = '6feee96ee2f592a0'
+passes = 302
+tests = 302
+
+[grammar.llvm-mir]
+git = 'https://github.com/Flakebi/tree-sitter-llvm-mir'
+rev = 'd166ff8c5950f80b0a476956e7a0ad2f27c12505'
+checked = 'd166ff8c5950f80b0a476956e7a0ad2f27c12505'
+licence = 'MIT'
+licence-sum = '0c7d40842978a844'
+passes = 49
+tests = 49
+
+[grammar.log]
+git = 'https://github.com/Tudyx/tree-sitter-log'
+rev = '62cfe307e942af3417171243b599cc7deac5eab9'
+checked = '62cfe307e942af3417171243b599cc7deac5eab9'
+licence = 'MIT'
+licence-sum = 'd43fd9d4241d2bab'
+passes = 21
+tests = 21
+
+[grammar.lua-format-string]
+git = 'https://codeberg.org/kpbaks/tree-sitter-lua-format-string'
+rev = 'b275a217e651a71b0b90816ed8eb1e99bf6fdd25'
+checked = 'b275a217e651a71b0b90816ed8eb1e99bf6fdd25'
+licence = 'MIT'
+licence-sum = 'bbe3c90f7b6157f7'
+passes = 0
+tests = 0
+
+[grammar.luap]
+git = 'https://github.com/tree-sitter-grammars/tree-sitter-luap'
+rev = 'c134aaec6acf4fa95fe4aa0dc9aba3eacdbbe55a'
+checked = 'c134aaec6acf4fa95fe4aa0dc9aba3eacdbbe55a'
+licence = 'MIT'
+licence-sum = 'fd9a5350f1bff2e8'
+passes = 0
+tests = 0
+
+[grammar.luau]
+git = 'https://github.com/polychromatist/tree-sitter-luau'
+rev = '71b03e66b2c8dd04e0133c9b998a54a58f239ca4'
+checked = '71b03e66b2c8dd04e0133c9b998a54a58f239ca4'
+licence = 'MIT'
+licence-sum = 'c61663fcd282e5ab'
+scanner-sum = '005dde3506988e40'
+passes = 73
+tests = 73
+
+[grammar.mail]
+git = 'https://codeberg.org/ficd/tree-sitter-mail'
+rev = '5eddbfdbec4c893182c79047499901c196332e78'
+checked = '5eddbfdbec4c893182c79047499901c196332e78'
+licence = 'MIT'
+licence-sum = '58c88d35802edf5f'
+passes = 21
+tests = 21
+
+[grammar.markdoc]
+git = 'https://github.com/markdoc-extra/tree-sitter-markdoc'
+rev = 'e4211fe541a13350275e4684de79adfebe9a91f8'
+checked = 'e4211fe541a13350275e4684de79adfebe9a91f8'
+licence = 'MIT'
+licence-sum = '9c0602787dc07ae0'
+passes = 38
+tests = 38
+
+[grammar.metamath]
+git = 'https://git.sr.ht/~m4dh0rs3/tree-sitter-metamath'
+rev = 'f42e2e0242b0a98ffd57acdfa8f96c0fe9a9c03e'
+checked = 'f42e2e0242b0a98ffd57acdfa8f96c0fe9a9c03e'
+licence = 'CC0-1.0'
+licence-sum = '9dbb2ed20fc29ade'
+passes = 14
+tests = 14
+
+[grammar.moonbit]
+git = 'https://github.com/moonbitlang/tree-sitter-moonbit'
+rev = 'dfd97c9a2556bea9b1a72b193f8c61fb447aba52'
+checked = 'dfd97c9a2556bea9b1a72b193f8c61fb447aba52'
+licence = 'Apache-2.0'
+licence-sum = '055b2be09193f674'
+scanner-sum = '787fbc7ccbd492ee'
+passes = 311
+tests = 324
+
+[grammar.move]
+git = 'https://github.com/tzakian/tree-sitter-move'
+rev = '640ee15e4a7b0d09a4bc95dcc71336c28d97999b'
+checked = '640ee15e4a7b0d09a4bc95dcc71336c28d97999b'
+licence = 'MIT'
+licence-sum = '7ac513bf15d0792f'
+passes = 0
+tests = 0
+
+[grammar.nasm]
+git = 'https://github.com/naclsn/tree-sitter-nasm'
+rev = 'd1b3638d017f2a8585e26dcfc66fe1df94185e30'
+checked = 'd1b3638d017f2a8585e26dcfc66fe1df94185e30'
+licence = 'MIT'
+licence-sum = 'c493148ae9825c7a'
+passes = 67
+tests = 67
+
+[grammar.nearley]
+git = 'https://github.com/mi2ebi/tree-sitter-nearley'
+rev = '12d01113e194c8e83f6341aab8c2a5f21db9cac9'
+checked = '12d01113e194c8e83f6341aab8c2a5f21db9cac9'
+licence = 'MIT'
+licence-sum = 'e3ea6d04c808e248'
+passes = 0
+tests = 0
+
+[grammar.ocaml-interface]
+git = 'https://github.com/tree-sitter/tree-sitter-ocaml'
+rev = 'a1c562e73ab787dcc69fdc2e5510c53bbce5364f'
+subpath = 'grammars/interface'
+checked = 'a1c562e73ab787dcc69fdc2e5510c53bbce5364f'
+licence = 'MIT'
+licence-sum = 'ae752e642e22e20b'
+scanner-sum = '39102f79372987fe'
+scanner-of = 'ocaml'
+passes = 0
+tests = 0
+
+[grammar.ohm]
+git = 'https://github.com/novusnota/tree-sitter-ohm'
+rev = '9b24a72929be9b587d487f765bb44f5aa77cdbb2'
+checked = '9b24a72929be9b587d487f765bb44f5aa77cdbb2'
+licence = 'MIT'
+licence-sum = '0ad616480b97a424'
+scanner-sum = '51f8131bfe287d6d'
+passes = 9
+tests = 9
+
+[grammar.opencl]
+git = 'https://github.com/lefp/tree-sitter-opencl'
+rev = '8e1d24a57066b3cd1bb9685bbc1ca9de5c1b78fb'
+checked = '8e1d24a57066b3cd1bb9685bbc1ca9de5c1b78fb'
+licence = 'MIT'
+licence-sum = '170c38dacdc82432'
+passes = 0
+tests = 0
+
+[grammar.openscad]
+git = 'https://github.com/openscad/tree-sitter-openscad'
+rev = '27329e1905a346131d6beb6e2a32fed8cd7e2816'
+checked = '27329e1905a346131d6beb6e2a32fed8cd7e2816'
+licence = 'MIT'
+licence-sum = '3a6a5f5f2be4be65'
+passes = 20
+tests = 20
+
+[grammar.p]
+git = 'https://github.com/battesonb/tree-sitter-p'
+rev = '701dcc1c72f425f78bc128d2b8031686a60ae058'
+checked = '701dcc1c72f425f78bc128d2b8031686a60ae058'
+licence = 'MIT'
+licence-sum = '2f037e0d0a5b00b7'
+passes = 128
+tests = 128
+
+[grammar.passwd]
+git = 'https://github.com/ath3/tree-sitter-passwd'
+rev = '20239395eacdc2e0923a7e5683ad3605aee7b716'
+checked = '20239395eacdc2e0923a7e5683ad3605aee7b716'
+licence = 'Unlicense'
+licence-sum = 'd12482bbbc589589'
+passes = 0
+tests = 0
+
+[grammar.pem]
+git = 'https://github.com/mtoohey31/tree-sitter-pem'
+rev = '62842ea106ff66876f9af4cccdf87913d1ed912e'
+checked = '62842ea106ff66876f9af4cccdf87913d1ed912e'
+licence = 'MIT'
+licence-sum = 'ede0d5eec5c3e740'
+passes = 2
+tests = 2
+
+[grammar.penrose]
+git = 'https://github.com/klukaszek/tree-sitter-penrose'
+rev = 'd9368ff7f743b2ac2145a3342db13b1ad950cba5'
+checked = 'd9368ff7f743b2ac2145a3342db13b1ad950cba5'
+licence = 'MIT'
+licence-sum = '54d163aeafabd04b'
+passes = 3
+tests = 3
+
+[grammar.pest]
+git = 'https://github.com/pest-parser/tree-sitter-pest'
+rev = 'c19629a0c50e6ca2485c3b154b1dde841a08d169'
+checked = 'c19629a0c50e6ca2485c3b154b1dde841a08d169'
+licence = 'MIT'
+licence-sum = '5d699630af636b13'
+passes = 4
+tests = 4
+
+[grammar.php-only]
+git = 'https://github.com/tree-sitter/tree-sitter-php'
+rev = 'c1e13490bd656b8869cd47e6f74997ed46750a08'
+subpath = 'php_only'
+checked = 'c1e13490bd656b8869cd47e6f74997ed46750a08'
+licence = 'MIT'
+licence-sum = 'cbf47b6fe05a70cb'
+scanner-sum = '0832e12d5eac1833'
+scanner-of = 'php'
+passes = 0
+tests = 0
+
+[grammar.picat]
+git = 'https://github.com/dlr-ft/tree-sitter-picat'
+rev = 'ecb6b07d280f2cef8214bc4b999ad83ac1d9205c'
+checked = 'ecb6b07d280f2cef8214bc4b999ad83ac1d9205c'
+licence = 'MIT'
+licence-sum = '804124d0b28fe792'
+scanner-sum = '7ac0e53ca69b9896'
+passes = 10
+tests = 10
+
+[grammar.po]
+git = 'https://github.com/erasin/tree-sitter-po'
+rev = 'bd860a0f57f697162bf28e576674be9c1500db5e'
+checked = 'bd860a0f57f697162bf28e576674be9c1500db5e'
+licence = 'MIT'
+licence-sum = '63d0aa6be31aeb5f'
+passes = 0
+tests = 0
+
+[grammar.pod]
+git = 'https://github.com/tree-sitter-perl/tree-sitter-pod'
+rev = 'cd1931314beafeebc957964c65802961e283411e'
+checked = 'cd1931314beafeebc957964c65802961e283411e'
+licence = 'Artistic-2.0'
+licence-sum = '30282b655ce665de'
+scanner-sum = '3cf8965441ba0935'
+passes = 0
+tests = 0
+
+[grammar.ponylang]
+git = 'https://github.com/mfelsche/tree-sitter-ponylang'
+rev = 'cc8a0ff12f4f9e56f8a0d997c55155b702938dfe'
+checked = 'cc8a0ff12f4f9e56f8a0d997c55155b702938dfe'
+licence = 'MIT'
+licence-sum = 'f9283f55b2bee938'
+scanner-sum = '2c5a23f04b403c80'
+passes = 42
+tests = 42
+
+[grammar.proto]
+git = 'https://github.com/sdoerner/tree-sitter-proto'
+rev = '35a6a3b543e418b7037328261f40e912c767c598'
+checked = '35a6a3b543e418b7037328261f40e912c767c598'
+licence = 'MIT'
+licence-sum = '0545367c7c342f4c'
+passes = 17
+tests = 17
+
+[grammar.proverif]
+git = 'https://codeberg.org/maribu/tree-sitter-proverif'
+rev = '7741807092c4009c1fe4c3648da60ca72b1b80f1'
+checked = '7741807092c4009c1fe4c3648da60ca72b1b80f1'
+licence = '0BSD'
+licence-sum = '0f07bb093e8c0481'
+passes = 52
+tests = 52
+
+[grammar.prql]
+git = 'https://github.com/PRQL/tree-sitter-prql'
+rev = '09e158cd3650581c0af4c49c2e5b10c4834c8646'
+checked = '09e158cd3650581c0af4c49c2e5b10c4834c8646'
+licence = 'MIT'
+licence-sum = '710ca1676f334b61'
+passes = 65
+tests = 65
+
+[grammar.ptx]
+git = 'https://codeberg.org/jer-gremlin/tree-sitter-ptx'
+rev = '9b6684b808d64d3c96b6b925c9f11dc7fdaaf629'
+checked = '9b6684b808d64d3c96b6b925c9f11dc7fdaaf629'
+licence = 'MIT'
+licence-sum = '744b0750ddf1fc8a'
+passes = 0
+tests = 0
+
+[grammar.qmljs]
+git = 'https://github.com/yuja/tree-sitter-qmljs'
+rev = 'de96ed62abded51fcdfcbeaaa120e0dd0d20c697'
+checked = 'de96ed62abded51fcdfcbeaaa120e0dd0d20c697'
+licence = 'MIT'
+licence-sum = '511ea707dfb0f7ba'
+scanner-sum = '45748b364d330f7e'
+scanner-of = 'typescript'
+passes = 23
+tests = 23
+
+[grammar.query]
+git = 'https://github.com/tree-sitter-grammars/tree-sitter-query'
+rev = '8e9e223812ff30854fbc912adbec696ba5f0e023'
+checked = '8e9e223812ff30854fbc912adbec696ba5f0e023'
+licence = 'Apache-2.0'
+licence-sum = '055b2be09193f674'
+passes = 19
+tests = 19
+
+[grammar.quint]
+git = 'https://github.com/gruhn/tree-sitter-quint'
+rev = 'eebbd01edfeff6404778c92efe5554e42e506a18'
+checked = 'eebbd01edfeff6404778c92efe5554e42e506a18'
+licence = 'Apache-2.0'
+licence-sum = '330e09ff3038ea24'
+passes = 52
+tests = 52
+
+[grammar.rego]
+git = 'https://github.com/FallenAngel97/tree-sitter-rego'
+rev = 'da2a1f63cd877efb05d56de61fe516e90012b9a7'
+checked = 'da2a1f63cd877efb05d56de61fe516e90012b9a7'
+licence = 'MIT'
+licence-sum = '5747eaf72f9b36d3'
+passes = 90
+tests = 90
+
+[grammar.ripple]
+git = 'https://github.com/Ripple-TS/ripple'
+rev = '49762f0a63de0d1845fcd2e6632639c095995336'
+subpath = 'packages/tree-sitter'
+checked = '49762f0a63de0d1845fcd2e6632639c095995336'
+licence = 'MIT'
+licence-sum = '47fedb2e3ef9f646'
+scanner-sum = '13ee4dda3d8351ef'
+passes = 2
+tests = 30
+
+[grammar.robot]
+git = 'https://github.com/Hubro/tree-sitter-robot'
+rev = '85c0bf63b7146292404974e6b01d3f5cb2c80708'
+checked = '85c0bf63b7146292404974e6b01d3f5cb2c80708'
+licence = 'ISC'
+licence-sum = 'd998a0dd3bb935f1'
+passes = 56
+tests = 56
+
+[grammar.robots-txt]
+git = 'https://github.com/opa-oz/tree-sitter-robots-txt'
+rev = '0c066107e3548de79316a6a4ec771e2f7cf7c468'
+checked = '0c066107e3548de79316a6a4ec771e2f7cf7c468'
+licence = 'MIT'
+licence-sum = '9f1df21ab2606a03'
+scanner-sum = 'a745ab2c11a24e28'
+passes = 9
+tests = 9
+
+[grammar.roc]
+git = 'https://github.com/faldor20/tree-sitter-roc'
+rev = 'dbff3e8d78c7c2defd727188466fc91d4ee61ca8'
+checked = 'dbff3e8d78c7c2defd727188466fc91d4ee61ca8'
+licence = 'MIT'
+licence-sum = '794caad2b6381335'
+scanner-sum = '82713b0c3d6e99ff'
+passes = 187
+tests = 187
+
+[grammar.rpmspec]
+git = 'https://gitlab.com/cryptomilk/tree-sitter-rpmspec'
+rev = 'dad8553c2698b491a7a809b746874d37c566d3fa'
+subpath = 'rpmspec'
+checked = 'dad8553c2698b491a7a809b746874d37c566d3fa'
+licence = 'MIT'
+licence-sum = 'c815cf8e8e992c43'
+scanner-sum = '1f493997123b54f6'
+passes = 481
+tests = 481
+
+[grammar.rshtml]
+git = 'https://github.com/rshtml/tree-sitter-rshtml'
+rev = '5b87e030cb0effa914f35f2c211b9d2fb1276516'
+checked = '5b87e030cb0effa914f35f2c211b9d2fb1276516'
+licence = 'MIT'
+licence-sum = 'd005cc5a9b32de61'
+passes = 0
+tests = 0
+
+[grammar.rust-format-args]
+git = 'https://github.com/nik-rev/tree-sitter-rust-format-args'
+rev = '3cf8431a4951656bcf24ae06689fbd094fce0187'
+checked = '3cf8431a4951656bcf24ae06689fbd094fce0187'
+licence = 'MIT'
+licence-sum = 'f96e0cfe3975f1e9'
+passes = 13
+tests = 13
+
+[grammar.scfg]
+git = 'https://github.com/rockorager/tree-sitter-scfg'
+rev = 'd850fd470445d73de318a21d734d1e09e29b773c'
+checked = 'd850fd470445d73de318a21d734d1e09e29b773c'
+licence = 'MIT'
+licence-sum = 'f89b0e12a262a9ae'
+passes = 7
+tests = 7
+
+[grammar.sgf]
+git = 'https://github.com/lykahb/tree-sitter-sgf'
+rev = 'b7e0fb713b29495722e056fdc3dc4f889f6d6ed2'
+checked = 'b7e0fb713b29495722e056fdc3dc4f889f6d6ed2'
+licence = 'MIT'
+licence-sum = 'ce10910759cdb23a'
+passes = 22
+tests = 22
+
+[grammar.shellcheckrc]
+git = 'https://codeberg.org/kpbaks/tree-sitter-shellcheckrc'
+rev = 'ad3da4e8f7fd72dcc5e93a6b89822c59a7cd10ff'
+checked = 'ad3da4e8f7fd72dcc5e93a6b89822c59a7cd10ff'
+licence = 'MIT'
+licence-sum = '6deffbc09509f9ed'
+passes = 0
+tests = 1
+
+[grammar.slang]
+git = 'https://github.com/tree-sitter-grammars/tree-sitter-slang'
+rev = '1dbcc4abc7b3cdd663eb03d93031167d6ed19f56'
+checked = '1dbcc4abc7b3cdd663eb03d93031167d6ed19f56'
+licence = 'MIT'
+licence-sum = '86f01c8ed2f89ae8'
+scanner-sum = 'cbeaae29211addc6'
+passes = 34
+tests = 34
+
+[grammar.slint]
+git = 'https://github.com/slint-ui/tree-sitter-slint'
+rev = '0571ad2fddb0079bb5d0dc849a49ca872e21c954'
+checked = '0571ad2fddb0079bb5d0dc849a49ca872e21c954'
+licence = 'MIT'
+licence-sum = 'c4699ea3a3e0df48'
+scanner-sum = 'e42969749cf9bf0b'
+passes = 0
+tests = 0
+
+[grammar.slisp]
+git = 'https://git.sr.ht/~xguerin/tree-sitter-slisp'
+rev = 'b6acec50cdbfe0880b38fb3059de8aa9673d566e'
+checked = 'b6acec50cdbfe0880b38fb3059de8aa9673d566e'
+licence = 'BSD-2-Clause'
+licence-sum = '7df1d2ce336eddef'
+passes = 50
+tests = 50
+
+[grammar.smali]
+git = 'https://github.com/tree-sitter-grammars/tree-sitter-smali'
+rev = 'cdf4fd71a6e24cc1da5b1061420f2489fc9e8ff3'
+checked = 'cdf4fd71a6e24cc1da5b1061420f2489fc9e8ff3'
+licence = 'MIT'
+licence-sum = '8cd34fd37a3a38e1'
+scanner-sum = '56311ef2b7a85a27'
+passes = 22
+tests = 22
+
+[grammar.sml]
+git = 'https://github.com/Giorbo/tree-sitter-sml'
+rev = 'f56de7d96dd3b9bb8e0a529a647313b900817507'
+checked = 'f56de7d96dd3b9bb8e0a529a647313b900817507'
+licence = 'MIT'
+licence-sum = '91d931df20aabd32'
+scanner-sum = '629ef7a7d8b712ac'
+passes = 0
+tests = 0
+
+[grammar.snakemake]
+git = 'https://github.com/osthomas/tree-sitter-snakemake'
+rev = '68010430c3e51c0e84c1ce21c6551df0e2469f51'
+checked = '68010430c3e51c0e84c1ce21c6551df0e2469f51'
+licence = 'MIT'
+licence-sum = '38d0428be6c8bf68'
+scanner-sum = '78676c0a98c02d63'
+passes = 132
+tests = 133
+
+[grammar.sourcepawn]
+git = 'https://github.com/nilshelmig/tree-sitter-sourcepawn'
+rev = '2ef2d389c29b952f8b23909783f7d3c7972046f5'
+checked = '2ef2d389c29b952f8b23909783f7d3c7972046f5'
+licence = 'MIT'
+licence-sum = '7ab112e3d83f0b74'
+scanner-sum = '41cd5babac344f9b'
+passes = 263
+tests = 263
+
+[grammar.spade]
+git = 'https://codeberg.org/spade-lang/tree-sitter-spade'
+rev = '5c35cd2687f6260cfa4d5a33275b4a0d27f49aaf'
+checked = '5c35cd2687f6260cfa4d5a33275b4a0d27f49aaf'
+licence = 'MIT'
+licence-sum = '6a3286f68c4cbf60'
+passes = 129
+tests = 129
+
+[grammar.spicedb]
+git = 'https://github.com/jzelinskie/tree-sitter-spicedb'
+rev = '6bba27682a2f4e297a8f6fd19539f550d27009e2'
+checked = '6bba27682a2f4e297a8f6fd19539f550d27009e2'
+licence = 'MIT'
+licence-sum = '294318e3f73a4fa6'
+scanner-sum = 'bdf7d9770ca962bc'
+passes = 29
+tests = 42
+
+[grammar.sql]
+git = 'https://github.com/DerekStride/tree-sitter-sql'
+rev = '851e9cb257ba7c66cc8c14214a31c44d2f1e954e'
+checked = '851e9cb257ba7c66cc8c14214a31c44d2f1e954e'
+licence = 'MIT'
+licence-sum = 'f3a49e80bc4de5a2'
+scanner-sum = 'c232600c6155f22c'
+passes = 0
+tests = 0
+
+[grammar.ssh_client_config]
+git = 'https://github.com/metio/tree-sitter-ssh-client-config'
+rev = 'c7a5e62c04f82f31402bf210e37175d98c71eb52'
+checked = 'c7a5e62c04f82f31402bf210e37175d98c71eb52'
+licence = 'CC0-1.0'
+licence-sum = '65db92b5fd608be2'
+passes = 1309
+tests = 1414
+
+[grammar.strace]
+git = 'https://github.com/sigmaSd/tree-sitter-strace'
+rev = 'ac874ddfcc08d689fee1f4533789e06d88388f29'
+checked = 'ac874ddfcc08d689fee1f4533789e06d88388f29'
+licence = 'MIT'
+licence-sum = '8385856e6fea0e76'
+passes = 23
+tests = 23
+
+[grammar.strictdoc]
+git = 'https://github.com/manueldiagostino/tree-sitter-strictdoc'
+rev = 'bba07bd4d41835e3e5f456a9603ce601b1be1937'
+checked = 'bba07bd4d41835e3e5f456a9603ce601b1be1937'
+licence = 'MIT'
+licence-sum = 'f3ef194ef062f378'
+passes = 0
+tests = 0
+
+[grammar.structurizr]
+git = 'https://github.com/sinon/tree-sitter-structurizr'
+rev = '301152e1207534e792c0cd0aaea3436e2e26984c'
+subpath = 'crates/strz-grammar'
+checked = '301152e1207534e792c0cd0aaea3436e2e26984c'
+licence = 'MIT OR Apache-2.0'
+licence-sum = '4dfce282bf11edfe'
+passes = 31
+tests = 31
+
+[grammar.styx]
+git = 'https://github.com/bearcove/styx'
+rev = '5a8e4669562e560937c27308e2ece70de63e0ba8'
+subpath = 'crates/tree-sitter-styx'
+checked = '5a8e4669562e560937c27308e2ece70de63e0ba8'
+licence = 'MIT OR Apache-2.0'
+licence-sum = 'cefc603543c22905'
+scanner-sum = 'a6be58ce262fe831'
+passes = 68
+tests = 68
+
+[grammar.sudoers]
+git = 'https://opencommit.eu/erkinalp/tree-sitter-sudoers.git'
+rev = '5b54713922d27974abbbecae129554cb1773512f489de7391f2ad062f3666d4f'
+checked = '5b54713922d27974abbbecae129554cb1773512f489de7391f2ad062f3666d4f'
+licence = 'ISC'
+licence-sum = '3829f78462d05502'
+passes = 59
+tests = 59
+
+[grammar.svelte]
+git = 'https://github.com/themixednuts/tree-sitter-htmlx'
+rev = 'c9b9cc35709fff494a3a9e41cd9471b633649e45'
+subpath = 'crates/tree-sitter-svelte'
+checked = 'c9b9cc35709fff494a3a9e41cd9471b633649e45'
+licence = 'MIT'
+licence-sum = 'e0ce25023af676c3'
+scanner-sum = 'ded0ba804531dd34'
+passes = 0
+tests = 0
+
+[grammar.sway]
+git = 'https://github.com/FuelLabs/tree-sitter-sway'
+rev = '9b7845ce06ecb38b040c3940970b4fd0adc331d1'
+checked = '9b7845ce06ecb38b040c3940970b4fd0adc331d1'
+licence = 'Apache-2.0'
+licence-sum = '898df267c7b342d0'
+scanner-sum = 'ae3fa7c2641fa5b5'
+passes = 100
+tests = 100
+
+[grammar.systemverilog]
+git = 'https://github.com/gmlarumbe/tree-sitter-systemverilog'
+rev = '2cb57bd63138f79f9c96ba59f7ac168c44550500'
+checked = '2cb57bd63138f79f9c96ba59f7ac168c44550500'
+licence = 'MIT'
+licence-sum = '79c1246a853853fc'
+passes = 3000
+tests = 3000
+
+[grammar.t32]
+git = 'https://gitlab.com/xasc/tree-sitter-t32'
+rev = 'd36444f35ca71cc2dbd4c7db6ef872281fafedd1'
+checked = 'd36444f35ca71cc2dbd4c7db6ef872281fafedd1'
+licence = 'MIT'
+licence-sum = 'f128fbaee4ceffe8'
+scanner-sum = 'efef77020cfc48ae'
+passes = 113
+tests = 113
+
+[grammar.tablegen]
+git = 'https://github.com/Flakebi/tree-sitter-tablegen'
+rev = '3e9c4822ab5cdcccf4f8aa9dcd42117f736d51d9'
+checked = '3e9c4822ab5cdcccf4f8aa9dcd42117f736d51d9'
+licence = 'MIT'
+licence-sum = '0c7d40842978a844'
+scanner-sum = '7309f46bcc2fcaf0'
+scanner-of = 'tablegen'
+passes = 34
+tests = 34
+
+[grammar.tact]
+git = 'https://github.com/tact-lang/tree-sitter-tact'
+rev = '1c689f0a8bbe5910db628a62bfc26d37f54bf9be'
+checked = '1c689f0a8bbe5910db628a62bfc26d37f54bf9be'
+licence = 'MIT'
+licence-sum = 'faac4202f9039ce9'
+passes = 13
+tests = 13
+
+[grammar.task]
+git = 'https://github.com/alexanderbrevig/tree-sitter-task'
+rev = 'ed4fb3674dd2d889c36e121f7173099290452af2'
+checked = 'ed4fb3674dd2d889c36e121f7173099290452af2'
+licence = 'MIT'
+licence-sum = '4bfff8294fd039ba'
+passes = 1
+tests = 1
+
+[grammar.tera]
+git = 'https://github.com/uncenter/tree-sitter-tera'
+rev = '5fff1363a3e474765ee8dfd546630c2a8a7c6cc4'
+checked = '5fff1363a3e474765ee8dfd546630c2a8a7c6cc4'
+licence = 'MIT'
+licence-sum = '5fbccf182255e225'
+scanner-sum = 'ccb804fc13bda02d'
+passes = 0
+tests = 17
+
+[grammar.tolk]
+git = 'https://github.com/ton-blockchain/ton-language-server'
+rev = '342d87c26b5fab1e300015bf2831cafa59fda457'
+subpath = 'server/src/languages/tolk/tree-sitter-tolk'
+checked = '342d87c26b5fab1e300015bf2831cafa59fda457'
+licence = 'MIT'
+licence-sum = 'f708b11988de0488'
+passes = 48
+tests = 48
+
+[grammar.tql]
+git = 'https://github.com/tenzir/tree-sitter-tql'
+rev = 'ee34f433e42dfe9222b26c9b75172fee18f8dfac'
+checked = 'ee34f433e42dfe9222b26c9b75172fee18f8dfac'
+licence = 'Apache-2.0'
+licence-sum = '8132205d14d59eae'
+scanner-sum = '67958d6253d5852d'
+passes = 160
+tests = 160
+
+[grammar.typespec]
+git = 'https://github.com/happenslol/tree-sitter-typespec'
+rev = '6775617c3b7b2fe1bdcd39a14ba7de6c94bb4348'
+checked = '6775617c3b7b2fe1bdcd39a14ba7de6c94bb4348'
+licence = 'MIT'
+licence-sum = 'cfb3b51f53b4f7d4'
+passes = 32
+tests = 32
+
+[grammar.ungrammar]
+git = 'https://github.com/tree-sitter-grammars/tree-sitter-ungrammar'
+rev = 'debd26fed283d80456ebafa33a06957b0c52e451'
+checked = 'debd26fed283d80456ebafa33a06957b0c52e451'
+licence = 'MIT'
+licence-sum = 'b2fb53511fed17d8'
+passes = 4
+tests = 4
+
+[grammar.unison]
+git = 'https://github.com/kylegoetz/tree-sitter-unison'
+rev = 'bd385224a50baa039d0390fc749be0a0a3071b75'
+checked = 'bd385224a50baa039d0390fc749be0a0a3071b75'
+licence = 'MIT'
+licence-sum = '9608b90e766aba14'
+scanner-sum = 'db6f46b43eeb6f1f'
+passes = 5816
+tests = 5816
+
+[grammar.uxntal]
+git = 'https://github.com/Jummit/tree-sitter-uxntal'
+rev = '1a44f8d31053096b79c52f10a39da12479edbf64'
+checked = '1a44f8d31053096b79c52f10a39da12479edbf64'
+licence = 'MIT'
+licence-sum = '481b161b1d36fc43'
+passes = 7
+tests = 8
+
+[grammar.varlink]
+git = 'https://github.com/bachorp/tree-sitter-varlink'
+rev = '95f420e12b703fdc66cd0c2c46c801fe189a178b'
+checked = '95f420e12b703fdc66cd0c2c46c801fe189a178b'
+licence = 'MIT'
+licence-sum = 'd825eba2c9b38152'
+passes = 5
+tests = 6
+
+[grammar.vento]
+git = 'https://github.com/ventojs/tree-sitter-vento'
+rev = '4569bc1fb81f050ca4ef3ceefdd31cfeb35c4f0a'
+checked = '4569bc1fb81f050ca4ef3ceefdd31cfeb35c4f0a'
+licence = 'MIT'
+licence-sum = 'f07ea4152e4c4014'
+scanner-sum = '55aeab38ac141516'
+passes = 13
+tests = 13
+
+[grammar.vhs]
+git = 'https://github.com/charmbracelet/tree-sitter-vhs'
+rev = '0c6fae9d2cfc5b217bfd1fe84a7678f5917116db'
+checked = '0c6fae9d2cfc5b217bfd1fe84a7678f5917116db'
+licence = 'MIT'
+licence-sum = '1087b2d0d4f6b73e'
+passes = 29
+tests = 29
+
+[grammar.vim]
+git = 'https://github.com/tree-sitter-grammars/tree-sitter-vim'
+rev = '039c8d0aa1deae00ddeb0374dd70bcc0ec56938d'
+checked = '039c8d0aa1deae00ddeb0374dd70bcc0ec56938d'
+licence = 'MIT'
+licence-sum = 'bc29e09c7eede9df'
+scanner-sum = 'ae1ab42a1ca6901e'
+passes = 274
+tests = 274
+
+[grammar.vue]
+git = 'https://github.com/ikatyang/tree-sitter-vue'
+rev = '91fe2754796cd8fba5f229505a23fa08f3546c06'
+checked = '91fe2754796cd8fba5f229505a23fa08f3546c06'
+licence = 'MIT'
+licence-sum = '80938f6dbab1563b'
+scanner-sum = '2f6e916672598a82'
+passes = 9
+tests = 10
+
+[grammar.wast]
+git = 'https://github.com/wasm-lsp/tree-sitter-wasm'
+rev = '2ca28a9f9d709847bf7a3de0942a84e912f59088'
+subpath = 'wast'
+checked = '2ca28a9f9d709847bf7a3de0942a84e912f59088'
+licence = 'Apache-2.0 WITH LLVM-exception'
+licence-sum = '5dc4f538b06f48b1'
+passes = 0
+tests = 0
+
+[grammar.werk]
+git = 'https://github.com/little-bonsai/tree-sitter-werk'
+rev = '92b0f7fe98465c4c435794a58e961306193d1c1e'
+checked = '92b0f7fe98465c4c435794a58e961306193d1c1e'
+licence = 'MIT'
+licence-sum = '3e158a380cd24c81'
+scanner-sum = 'a20cf982ce5aad2a'
+passes = 22
+tests = 22
+
+[grammar.wesl]
+git = 'https://github.com/wgsl-tooling-wg/tree-sitter-wesl'
+rev = 'b600a65818e4dd7f4d32407d1427643c27f3c389'
+checked = 'b600a65818e4dd7f4d32407d1427643c27f3c389'
+licence = 'MIT OR Apache-2.0'
+licence-sum = '27511e041743085b'
+scanner-sum = 'd9a5fce5a9fa4206'
+passes = 0
+tests = 0
+
+[grammar.wikitext]
+git = 'https://github.com/santhoshtr/tree-sitter-wikitext'
+rev = 'ed3827f9bde7ef77ab8ba71554d66ab2ba0b7fe2'
+checked = 'ed3827f9bde7ef77ab8ba71554d66ab2ba0b7fe2'
+licence = 'MIT'
+licence-sum = '3cc8b6de8a59ea77'
+scanner-sum = 'af7567e7c51c3f0a'
+passes = 177
+tests = 203
+
+[grammar.wit]
+git = 'https://github.com/hh9527/tree-sitter-wit'
+rev = 'c917790ab9aec50c5fd664cbfad8dd45110cfff3'
+checked = 'c917790ab9aec50c5fd664cbfad8dd45110cfff3'
+licence = 'MIT'
+licence-sum = '550d10cfb0775480'
+passes = 0
+tests = 0
+
+[grammar.xit]
+git = 'https://github.com/synaptiko/tree-sitter-xit'
+rev = 'a4fad351bfa5efdcb379b40c36671413fbe9caac'
+checked = 'a4fad351bfa5efdcb379b40c36671413fbe9caac'
+licence = 'MIT'
+licence-sum = '7738fc986b8c8e08'
+passes = 11
+tests = 11
+
+[grammar.xml]
+git = 'https://github.com/RenjiSann/tree-sitter-xml'
+rev = '48a7c2b6fb9d515577e115e6788937e837815651'
+checked = '48a7c2b6fb9d515577e115e6788937e837815651'
+licence = 'MIT'
+licence-sum = '1d7af1e20541cbb7'
+passes = 9
+tests = 10
+
+[grammar.xtc]
+git = 'https://github.com/Alexis-Lapierre/tree-sitter-xtc'
+rev = '7bc11b736250c45e25cfb0215db2f8393779957e'
+checked = '7bc11b736250c45e25cfb0215db2f8393779957e'
+licence = 'MIT'
+licence-sum = '3b7a4ee78fa111a9'
+passes = 0
+tests = 0
+
+[grammar.xwiki]
+git = 'https://github.com/battesonb/tree-sitter-xwiki'
+rev = '58010c62c63fabbf5a94762bfa8849d4733d1f6c'
+checked = '58010c62c63fabbf5a94762bfa8849d4733d1f6c'
+licence = 'MIT'
+licence-sum = '2f037e0d0a5b00b7'
+passes = 4
+tests = 6
+
+[grammar.yara]
+git = 'https://github.com/egibs/tree-sitter-yara'
+rev = 'eb3ede203275c38000177f72ec0f9965312806ef'
+checked = 'eb3ede203275c38000177f72ec0f9965312806ef'
+licence = 'Apache-2.0'
+licence-sum = '739764a1ec3d7c76'
+passes = 0
+tests = 0

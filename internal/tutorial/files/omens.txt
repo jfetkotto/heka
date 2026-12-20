@@ -1,0 +1,29 @@
+Omens for the week, as both of us wrote them down
+
+Monday
+
+<<<<<<< Morwenna
+  The cat spoke. It wants better food.
+=======
+  The cat was quiet, which is worse.
+>>>>>>> Susan
+
+Wednesday
+
+<<<<<<< Morwenna
+  The fog has a face. It looked away first.
+=======
+  The fog has a face. It owes me money.
+>>>>>>> Susan
+
+Friday
+
+<<<<<<< Morwenna
+  The goat knows.
+=======
+  The goat will not say what it knows.
+>>>>>>> Susan
+
+Sunday
+
+  Nothing. We are told to enjoy it while it lasts.

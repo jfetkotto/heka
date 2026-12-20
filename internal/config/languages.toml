@@ -1,0 +1,39 @@
+# heka knows the common language servers, and uses those that are installed.
+# heka health lists those, and heka health python says what there is for a
+# language, installed or not.
+# Tables here change what heka does, or add to it. These are examples: take the
+# "# " away from the lines to use.
+
+# Turn a server off:
+#
+# [server.clangd]
+# enable = false
+
+# Give a server settings of its own, by the names that it has for them:
+#
+# [server.gopls.settings]
+# staticcheck = true
+
+# Add a server that heka does not know. command is the program with its
+# arguments. roots are the files that the top directory of its workspace has,
+# which is what the server works on: the first that is found, going up from the
+# file that is open, decides. This is not the project that space f lists, which
+# project-markers in config.toml is for.
+#
+# [server.my-server]
+# command = ["my-server", "--stdio"]
+# languages = ["python"]
+# roots = ["pyproject.toml", ".git"]
+
+# What to do with the files of a language. When they are written, format-on-save
+# lays them out, which heka does for Go unless told not to, and organise-imports
+# adds the imports that are missing and removes those not used. format-on-type
+# lays out what was just typed, which only some servers offer. formatter is a
+# program that gets the text and gives it back laid out. Without one the
+# language server does it.
+#
+# [language.python]
+# format-on-save = true
+# organise-imports = false
+# format-on-type = false
+# formatter = ["black", "-q", "-"]

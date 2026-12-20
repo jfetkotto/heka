@@ -1,0 +1,269 @@
+package syntax
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+
+	ts "github.com/odvcencio/gotreesitter"
+)
+
+// Object is a part of a text that has a meaning, such as a function, with what
+// is inside it. A comment is inside the run of comments that it is in.
+type Object struct {
+	From, To             int
+	InsideFrom, InsideTo int
+}
+
+// HasObjects reports whether the language can have objects of a kind, which is what its
+// query looks for.
+func (l *Language) HasObjects(kind string) bool {
+	g := l.get()
+	return g != nil && g.hasObjects(kind)
+}
+
+// HasObjects reports whether the text can have objects of a kind, in its own language or
+// in one that a part of it is in.
+func (t *Tree) HasObjects(kind string) bool {
+	return t.gram.hasObjects(kind) || slices.ContainsFunc(t.inner, func(l layer) bool { return l.tree.HasObjects(kind) })
+}
+
+func (g *grammar) hasObjects(kind string) bool {
+	return g.objects != nil && slices.Contains(g.objects.CaptureNames(), kind+".around")
+}
+
+// Objects returns the objects of a kind that overlap a part of the text, in
+// the order they start. The kinds are function, class, parameter, block,
+// instance, entry, comment and test.
+func (t *Tree) Objects(kind string, from, to int) (out []Object) {
+	defer func() {
+		if recover() != nil {
+			out = nil // as for parse
+		}
+	}()
+	q := t.gram.objects
+	if q == nil {
+		return nil
+	}
+	type found struct {
+		around, inside extent // with to before from if there is none
+		open, close    int    // or -1
+	}
+	var all []*found
+	known := map[extent]*found{}
+	cur := q.Exec(t.tree.RootNode(), t.gram.lang, t.src)
+	cur.SetByteRange(uint32(from), uint32(min(to+1, len(t.src))))
+	for {
+		m, ok := cur.NextMatch()
+		if !ok {
+			break
+		}
+		var around extent
+		have := false
+		for _, c := range m.Captures {
+			if c.Name == kind+".around" {
+				a, b := c.ByteRange()
+				around, have = extent{int(a), int(b)}, true
+			}
+		}
+		if !have {
+			continue
+		}
+		if kind == "comment" {
+			inner := around
+			around = t.commentRun(m, around)
+			all = append(all, &found{around: around, inside: inner, open: -1, close: -1})
+			continue
+		}
+		f := known[around]
+		if f == nil {
+			f = &found{around: around, inside: extent{1, 0}, open: -1, close: -1}
+			known[around] = f
+			all = append(all, f)
+		}
+		for _, c := range m.Captures {
+			a, b := c.ByteRange()
+			switch c.Name {
+			case kind + ".inside":
+				f.inside = extent{int(a), int(b)}
+			case kind + ".open":
+				f.open = max(f.open, int(b)) // after a label too
+			case kind + ".close":
+				f.close = int(a)
+			}
+		}
+	}
+	for _, f := range all {
+		// Some nodes have the line end after them.
+		a, b := t.trim(f.around.from, f.around.to)
+		o := Object{a, b, a, b}
+		if f.open >= 0 && f.close >= f.open {
+			o.InsideFrom, o.InsideTo = t.trim(f.open, f.close)
+		} else if f.inside.from <= f.inside.to {
+			o.InsideFrom, o.InsideTo = t.trim(f.inside.from, f.inside.to)
+		}
+		out = append(out, o)
+	}
+	for _, l := range t.inner {
+		if l.from < to && l.to > from {
+			for _, o := range l.tree.Objects(kind, max(from-l.from, 0), min(to, l.to)-l.from) {
+				out = append(out, Object{o.From + l.from, o.To + l.from, o.InsideFrom + l.from, o.InsideTo + l.from})
+			}
+		}
+	}
+	slices.SortStableFunc(out, func(a, b Object) int {
+		return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(b.To, a.To))
+	})
+	return out
+}
+
+type extent struct{ from, to int }
+
+// commentRun returns where the comments on neighbouring lines are that make
+// up one text with the comment of a match.
+func (t *Tree) commentRun(m ts.QueryMatch, at extent) extent {
+	if len(m.Captures) == 0 {
+		return at
+	}
+	first := m.Captures[0].Node
+	joined := func(from, to uint32) bool {
+		gap := string(t.src[from:to])
+		return strings.TrimSpace(gap) == "" && strings.Count(gap, "\n") <= 1
+	}
+	kind := first.Type(t.gram.lang)
+	for n := first; ; at.from = int(n.StartByte()) {
+		p := n.PrevSibling()
+		if p == nil || p.Type(t.gram.lang) != kind || !joined(p.EndByte(), n.StartByte()) {
+			break
+		}
+		n = p
+	}
+	for n := first; ; at.to = int(n.EndByte()) {
+		p := n.NextSibling()
+		if p == nil || p.Type(t.gram.lang) != kind || !joined(n.EndByte(), p.StartByte()) {
+			break
+		}
+		n = p
+	}
+	return at
+}
+
+// trim returns a part of the text without the spaces at its ends.
+func (t *Tree) trim(from, to int) (int, int) {
+	s := string(t.src[from:to])
+	left := len(s) - len(strings.TrimLeft(s, " \t\r\n"))
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return from, from
+	}
+	return from + left, from + left + len(s)
+}
+
+// nodes calls f with the nodes that have all of a part of the text in them,
+// from the smallest out, until it returns false. Nodes of the language that
+// the part is in come before those of the one around that.
+func (t *Tree) nodes(from, to, base int, f func(n *ts.Node, t *Tree, base int) bool) (more bool) {
+	for _, l := range t.inner {
+		if l.from <= from && to <= l.to {
+			if !l.tree.nodes(from-l.from, to-l.from, base+l.from, f) {
+				return false
+			}
+		}
+	}
+	n := t.tree.RootNode().DescendantForByteRange(uint32(from), uint32(to))
+	for ; n != nil; n = n.Parent() {
+		if !f(n, t, base) {
+			return false
+		}
+	}
+	return true
+}
+
+// Expand returns the smallest node that has a part of the text in it and more.
+func (t *Tree) Expand(from, to int) (a, b int, ok bool) {
+	defer func() { _ = recover() }() // as for parse, with ok false
+	t.nodes(from, to, 0, func(n *ts.Node, t *Tree, base int) bool {
+		a, b = t.trim(int(n.StartByte()), int(n.EndByte()))
+		a, b = a+base, b+base
+		ok = a <= from && b >= to && b-a > to-from
+		return !ok
+	})
+	return a, b, ok
+}
+
+// Shrink returns the first node inside the smallest one that has a part of the
+// text in it.
+func (t *Tree) Shrink(from, to int) (a, b int, ok bool) {
+	defer func() { _ = recover() }()
+	t.nodes(from, to, 0, func(n *ts.Node, t *Tree, base int) bool {
+		// Nodes with only one in them look the same, so go on down.
+		for n.NamedChildCount() > 0 {
+			n = n.NamedChild(0)
+			a, b = t.trim(int(n.StartByte()), int(n.EndByte()))
+			a, b = a+base, b+base
+			if b-a < to-from {
+				ok = a >= from && b <= to && a < b
+				break
+			}
+		}
+		return false
+	})
+	return a, b, ok
+}
+
+// Sibling returns the node after the smallest one that has a part of the text
+// in it, or the one before it. If there is none it looks further out.
+func (t *Tree) Sibling(from, to int, back bool) (a, b int, ok bool) {
+	defer func() { _ = recover() }()
+	t.nodes(from, to, 0, func(n *ts.Node, t *Tree, base int) bool {
+		for {
+			if back {
+				n = n.PrevSibling()
+			} else {
+				n = n.NextSibling()
+			}
+			if n == nil {
+				return true
+			}
+			if a, b = t.trim(int(n.StartByte()), int(n.EndByte())); n.IsNamed() && a < b {
+				a, b, ok = a+base, b+base, true
+				return false
+			}
+		}
+	})
+	return a, b, ok
+}
+
+// partners has what closes each kind of bracket, where that is one token.
+var partners = map[string]string{
+	"(": ")", "[": "]", "{": "}", "'{": "}", "[[": "]]", "((": "))", "${": "}", "$(": ")", "(*": "*)",
+	"begin": "end", "module": "endmodule", "function": "endfunction", "task": "endtask", "case": "endcase",
+	"class": "endclass", "package": "endpackage", "interface": "endinterface", "generate": "endgenerate",
+	"if": "fi", "do": "done",
+}
+
+// Match returns where the bracket is that goes with the one at an offset, also
+// if they are words such as begin and end. ok is false if there is none there.
+func (t *Tree) Match(at int) (to int, ok bool) {
+	defer func() { _ = recover() }()
+	t.nodes(at, at+1, 0, func(n *ts.Node, t *Tree, base int) bool {
+		kind := n.Type(t.gram.lang)
+		if n.ChildCount() > 0 || n.IsNamed() {
+			return false
+		}
+		for i := n.NextSibling(); i != nil; i = i.NextSibling() {
+			if want := partners[kind]; want != "" && i.Type(t.gram.lang) == want {
+				to, ok = int(i.StartByte())+base, true
+				return false
+			}
+		}
+		for i := n.PrevSibling(); i != nil; i = i.PrevSibling() {
+			if partners[i.Type(t.gram.lang)] == kind {
+				to, ok = int(i.StartByte())+base, true
+				return false
+			}
+		}
+		return false
+	})
+	return to, ok
+}

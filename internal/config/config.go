@@ -1,0 +1,185 @@
+// Package config reads the user's settings.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/pelletier/go-toml/v2"
+
+	"github.com/jfetkotto/heka/internal/term"
+)
+
+// Config is what config.toml can have in it.
+type Config struct {
+	Theme  string `toml:"theme"`
+	Editor Editor `toml:"editor"`
+}
+
+// Editor has the settings of the editor itself.
+type Editor struct {
+	RestorePosition bool `toml:"restore-position"`
+	PersistentUndo  bool `toml:"persistent-undo"`
+
+	AutoPairs bool `toml:"auto-pairs"`
+	// TrimWhitespace removes spaces at the ends of lines, and blank lines at the
+	// end of the file, when it is written.
+	TrimWhitespace bool `toml:"trim-whitespace"`
+	// AutoReload reads files again that something else has changed, unless there are
+	// changes to them that are not written.
+	AutoReload bool `toml:"auto-reload"`
+	// KeyHints shows what can follow the keys typed so far of a command.
+	KeyHints bool `toml:"key-hints"`
+	// SemanticHighlighting has colours from what language servers know of names.
+	SemanticHighlighting bool `toml:"semantic-highlighting"`
+	// SymbolHighlights shows where else the name at the cursor is used.
+	SymbolHighlights bool `toml:"symbol-highlights"`
+	// LinkedEditing changes the other tag of an element with the one at the cursor.
+	LinkedEditing bool `toml:"linked-editing"`
+
+	// ProjectMarkers are the files or directories that the top of a project has.
+	ProjectMarkers []string `toml:"project-markers"`
+	// Exclude are patterns for what not to list or search in a project.
+	Exclude []string `toml:"exclude"`
+
+	CursorShape CursorShape `toml:"cursor-shape"`
+	Bufferline  Bufferline  `toml:"bufferline"`
+	Statusline  Statusline  `toml:"statusline"`
+
+	IndentGuides IndentGuides `toml:"indent-guides"`
+	Rulers       Rulers       `toml:"rulers"`
+	VisibleTabs  VisibleTabs  `toml:"visible-tabs"`
+	Diagnostics  Diagnostics  `toml:"diagnostics"`
+	Completion   Completion   `toml:"completion"`
+	InlayHints   InlayHints   `toml:"inlay-hints"`
+
+	ColourPreviews ColourPreviews `toml:"colour-previews"`
+	Picker         Picker         `toml:"picker"`
+	Folding        Folding        `toml:"folding"`
+	Git            Git            `toml:"git"`
+}
+
+// CursorShape has the shape of the cursor in each mode.
+type CursorShape struct {
+	Normal Shape `toml:"normal"`
+	Select Shape `toml:"select"`
+	Insert Shape `toml:"insert"`
+}
+
+// Shape is a cursor shape, written as block, bar or underline.
+type Shape term.CursorShape
+
+func (s *Shape) UnmarshalText(b []byte) error {
+	switch string(b) {
+	case "block":
+		*s = Shape(term.BlockCursor)
+	case "bar":
+		*s = Shape(term.BarCursor)
+	case "underline":
+		*s = Shape(term.UnderlineCursor)
+	default:
+		return fmt.Errorf("%q is not a cursor shape: there are block, bar and underline", b)
+	}
+	return nil
+}
+
+// Default returns the settings there are without a file.
+func Default() Config {
+	return Config{
+		Theme: defaultTheme,
+		Editor: Editor{
+			RestorePosition: true,
+			PersistentUndo:  true,
+			AutoPairs:       true,
+			TrimWhitespace:  true,
+			AutoReload:      true,
+			KeyHints:        true,
+
+			SemanticHighlighting: true,
+			SymbolHighlights:     true,
+			LinkedEditing:        true,
+
+			ProjectMarkers: []string{".git"},
+			Exclude:        []string{},
+
+			CursorShape: CursorShape{
+				Normal: Shape(term.BlockCursor),
+				Select: Shape(term.UnderlineCursor),
+				Insert: Shape(term.BarCursor),
+			},
+			Bufferline: defaultBufferline(),
+			Statusline: defaultStatusline(),
+
+			IndentGuides: IndentGuides{Show: true, Symbol: "│"},
+			Rulers:       Rulers{Columns: []int{80}, Symbol: "│"},
+			VisibleTabs:  VisibleTabs{Symbol: "→"},
+			Diagnostics:  Diagnostics{Gutter: true, Underline: true, Message: true, Inline: InlineAlways, Error: "●", Warning: "●", Info: "●", Hint: "●"},
+			Completion:   Completion{Auto: true, Length: 2, Documentation: true, SignatureHelp: true, Snippets: true, Paths: true, CommitCharacters: true},
+			InlayHints:   InlayHints{Show: true, Parameters: true, Types: true, Length: 30},
+
+			ColourPreviews: ColourPreviews{Show: true, Symbol: "■"},
+			Folding:        Folding{Markers: true, Marker: []string{"{{{", "}}}"}, Syntax: true, StartClosed: CloseMarkers, Remember: true, Symbol: "⋯"},
+			Git:            Git{Gutter: true, Added: "▎", Changed: "▎", Deleted: "▁", Filler: "╱", BranchColours: true, BranchChanges: true, Aliases: defaultAliases()},
+		},
+	}
+}
+
+// Dir returns the directory the settings are in.
+func Dir() (string, error) {
+	if dir := os.Getenv("XDG_CONFIG_HOME"); filepath.IsAbs(dir) {
+		return filepath.Join(dir, "heka"), nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	// Not what macOS has for this, but where terminal programs are looked for.
+	return filepath.Join(home, ".config", "heka"), nil
+}
+
+// Load reads config.toml in a directory. The settings can be used also with
+// an error, when they are the defaults: the editor is needed to mend the file.
+func Load(dir string) (Config, error) {
+	path := filepath.Join(dir, "config.toml")
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Default(), nil
+	}
+	if err != nil {
+		return Default(), err
+	}
+	c := Default()
+	if err := decode(data, &c); err != nil {
+		return Default(), fmt.Errorf("config.toml:%w", err)
+	}
+	if err := c.Editor.check(); err != nil {
+		return Default(), fmt.Errorf("config.toml: %w", err)
+	}
+	return c, nil
+}
+
+// decode reads TOML, and takes a key it does not know for a mistake. Errors
+// start with the line.
+func decode(data []byte, v any) error {
+	d := toml.NewDecoder(strings.NewReader(string(data)))
+	d.DisallowUnknownFields()
+	err := d.Decode(v)
+	var unknown *toml.StrictMissingError
+	var bad *toml.DecodeError
+	switch {
+	case errors.As(err, &unknown) && len(unknown.Errors) > 0:
+		e := unknown.Errors[0]
+		line, _ := e.Position()
+		return fmt.Errorf("%d: no such setting: %s", line, strings.Join(e.Key(), "."))
+	case errors.As(err, &bad):
+		line, _ := bad.Position()
+		return fmt.Errorf("%d: %s", line, strings.TrimPrefix(bad.Error(), "toml: "))
+	case err != nil:
+		return fmt.Errorf(" %w", err)
+	}
+	return nil
+}

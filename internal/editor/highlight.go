@@ -1,0 +1,139 @@
+package editor
+
+import (
+	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/syntax"
+)
+
+// structure is what is known about the syntax of a document. Parsing happens
+// on another goroutine, one parse at a time for each document, so what there
+// is can be of a text from some edits ago. It is used all the same, moved to
+// where things are now: colours that are a few milliseconds behind are not
+// seen, while text that loses them at every key would be.
+type structure struct {
+	lang *syntax.Language // nil if it is not known
+	tree *syntax.Tree     // or nil
+	// since is what has changed since the text that tree is of, and sinceAsked
+	// since the one now being parsed.
+	since, sinceAsked edit.ChangeSet
+	asked             int // the version last given to the parser
+	parsing           bool
+}
+
+func (s *structure) change(c edit.ChangeSet) {
+	if s.tree != nil {
+		s.since = s.since.Compose(c)
+	}
+	if s.parsing {
+		s.sinceAsked = s.sinceAsked.Compose(c)
+	}
+}
+
+// unchanged returns the change that does nothing to a text of n bytes.
+func unchanged(n int) edit.ChangeSet {
+	c, err := edit.NewChangeSet(n)
+	if err != nil {
+		panic(err) // there is nothing in it to be wrong
+	}
+	return c
+}
+
+// parse has a document parsed, unless it is or is being.
+func (e *Editor) parse(d *Document) {
+	s := &d.syntax
+	if s.lang == nil || s.parsing || s.asked == d.version {
+		return
+	}
+	s.parsing, s.asked, s.sinceAsked = true, d.version, unchanged(d.text.Len())
+	lang, t, tree, since, messages := s.lang, d.text, s.tree, s.since, e.messages
+	go func() {
+		messages <- parsed{d, lang, lang.Parse(t, tree, since)}
+	}()
+}
+
+type parsed struct {
+	doc  *Document
+	lang *syntax.Language
+	tree *syntax.Tree
+}
+
+func (p parsed) apply(e *Editor) {
+	s := &p.doc.syntax
+	if !s.parsing || s.lang != p.lang {
+		return // it got another name, and with it another language
+	}
+	s.parsing = false
+	if s.tree == nil || !s.since.Empty() { // or a command could not wait for it
+		s.tree, s.since = p.tree, s.sinceAsked
+	}
+	e.parse(p.doc) // if it has changed meanwhile
+	e.startSyntaxFolds(p.doc)
+}
+
+// structure returns the tree of the text as it is now, or nil. Commands that
+// depend on it cannot do with one that is behind, so it is parsed here and now
+// if need be.
+func (d *Document) structure() *syntax.Tree {
+	s := &d.syntax
+	if s.lang != nil && (s.tree == nil || !s.since.Empty()) {
+		s.tree = s.lang.Parse(d.text, s.tree, s.since)
+		s.since, s.asked = unchanged(d.text.Len()), d.version
+	}
+	return s.tree
+}
+
+// Language returns the name of the language, or "".
+func (d *Document) Language() string {
+	if d.syntax.lang == nil {
+		return ""
+	}
+	return d.syntax.lang.Name
+}
+
+// Highlights returns what is in a part of the text, in the order to draw it:
+// by its syntax, and over that what the language servers know of the names.
+func (d *Document) Highlights(from, to int) []syntax.Span {
+	spans := d.syntaxIn(from, to)
+	named := d.named(from, to)
+	if len(named) == 0 {
+		return spans
+	}
+	// What the syntax takes each byte for, to see if a server knows better.
+	scopes := make([]string, max(to-from, 0))
+	for _, s := range spans {
+		for i := s.From; i < s.To; i++ {
+			scopes[i-from] = s.Scope
+		}
+	}
+	for _, t := range named {
+		if scope := tokenScope(t, scopes[t.From-from]); scope != "" {
+			spans = append(spans, syntax.Span{From: t.From, To: t.To, Scope: scope})
+		}
+	}
+	return spans
+}
+
+func (d *Document) syntaxIn(from, to int) []syntax.Span {
+	s := &d.syntax
+	if s.tree == nil {
+		return nil
+	}
+	if s.since.Empty() {
+		return s.tree.Spans(from, to)
+	}
+	old, oldTo := s.since.OldPos(from), s.since.OldPos(to)
+	if oldTo-old > 4*(to-from)+(1<<16) {
+		return nil // much was deleted here, and to look at all of that takes longer than to wait
+	}
+	spans := s.tree.Spans(old, oldTo)
+	out := spans[:0]
+	for _, sp := range spans {
+		// What is typed at the end of a word is most likely more of it.
+		sp.From = max(s.since.MapPos(sp.From, edit.After), from)
+		sp.To = min(s.since.MapPos(sp.To, edit.After), to)
+		if sp.From < sp.To {
+			out = append(out, sp)
+		}
+	}
+	return out
+}

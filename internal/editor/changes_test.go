@@ -1,0 +1,220 @@
+package editor
+
+import (
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+)
+
+// changesShown returns the rows of the picker of changes, after it has all of them.
+func changesShown(t *testing.T, e *Editor) string {
+	t.Helper()
+	until(t, e, "listed", func() bool { return e.picker == nil || !e.picker.loading && len(e.picker.changes.queued) == 0 })
+	if e.picker == nil {
+		msg, _ := e.Status()
+		return "closed: " + msg
+	}
+	var out []string
+	rows, chosen := e.picker.Rows()
+	for i, r := range rows {
+		s := r.Item + " " + r.Detail
+		if i == chosen {
+			s = ">" + s
+		}
+		out = append(out, s)
+	}
+	return strings.Join(out, "\n")
+}
+
+func wantListed(t *testing.T, e *Editor, want ...string) {
+	t.Helper()
+	if got := changesShown(t, e); got != strings.Join(want, "\n") {
+		t.Errorf("there is\n%s\nwant\n%s", got, strings.Join(want, "\n"))
+	}
+}
+
+func TestChanges(t *testing.T) {
+	repository(t, "a=1\n2\n3\n4\n5\n6\n", "b=1\n2\n", "gone=x\ny\n", "dir/c=1\n", "same=1\n")
+	if err := os.Remove("gone"); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, "b", "1\nx\n", 0o644)
+	writeTestFile(t, "new one", "1\n2\n", 0o644)
+	writeTestFile(t, "bin", "a\x00b", 0o644)
+	e := gitTest(t, "a")
+	e.Resize(120, 40)
+	feed(t, e, "2Grx5Gxd ") // which is not written
+	feed(t, e, "gg")
+	wantListed(t, e, ">a:2 +1 -1", "a:4 +0 -1", "b:2 +1 -1", "bin new", "gone deleted", "new one new")
+	if lines, ok := e.picker.Diff(); !ok || showDiff(lines) != " 1\n-2\n+x\n 3\n 4\n 5\n" {
+		t.Errorf("it shows %q", showDiff(lines))
+	}
+	feed(t, e, "<down><A-s>")
+	wantListed(t, e, "a:4 staged  +0 -1", "a:2 +1 -1", ">b:2 +1 -1", "bin new", "gone deleted", "new one new")
+	wantIndex(t, "a", "1\n2\n3\n4\n6\n")
+	// Those that are typed while it is being done are for what is chosen then.
+	feed(t, e, "<A-s><A-s><A-s>")
+	wantListed(t, e, "a:4 staged  +0 -1", "b:2 staged  +1 -1", "bin staged  new", "gone staged  deleted", "a:2 +1 -1", ">new one new")
+	feed(t, e, "<A-u>")
+	wantStatus(t, e, "not staged")
+	feed(t, e, "<up><up><A-s>")
+	wantStatus(t, e, "staged already")
+	feed(t, e, "<A-u>") // gone
+	wantListed(t, e, "a:4 staged  +0 -1", "b:2 staged  +1 -1", ">bin staged  new", "a:2 +1 -1", "gone deleted", "new one new")
+	feed(t, e, "<A-u><A-u><A-u>")
+	wantListed(t, e, ">a:2 +1 -1", "a:4 +0 -1", "b:2 +1 -1", "bin new", "gone deleted", "new one new")
+	if got := runGit(t, "diff", "--cached"); got != "" {
+		t.Errorf("there still is staged\n%s", got)
+	}
+	feed(t, e, "<A-S>") // all of a file, as it is here
+	wantListed(t, e, "a:2 staged  +1 -1", "a:4 staged  +0 -1", ">b:2 +1 -1", "bin new", "gone deleted", "new one new")
+	wantIndex(t, "a", "1\nx\n3\n4\n6\n")
+	feed(t, e, "<up><A-U>")
+	wantListed(t, e, ">a:2 +1 -1", "a:4 +0 -1", "b:2 +1 -1", "bin new", "gone deleted", "new one new")
+
+	feed(t, e, "b:<ret>")
+	wantAt(t, e, "b:2:1")
+	feed(t, e, " gg")
+	changesShown(t, e)
+	feed(t, e, "gone<ret>")
+	wantError(t, e, "gone is not there any more")
+}
+
+func TestNoChanges(t *testing.T) {
+	repository(t, "a=1\n")
+	e := gitTest(t, "a")
+	feed(t, e, " gg")
+	wantListed(t, e, "closed: nothing has changed since the last commit")
+	feed(t, e, " gc")
+	until(t, e, "answered", func() bool { return e.status != "" })
+	wantError(t, e, "nothing is staged")
+	t.Chdir(t.TempDir())
+	feed(t, e, ":new<ret> gg")
+	wantListed(t, e, "closed: this is not in a git repository")
+}
+
+func writing(t *testing.T, e *Editor) {
+	t.Helper()
+	until(t, e, "there to write", func() bool { return e.view.doc.commit != nil })
+}
+
+func committing(t *testing.T, e *Editor) {
+	t.Helper()
+	until(t, e, "committed", func() bool { return !e.committing })
+}
+
+func TestCommit(t *testing.T) {
+	repository(t, "a=1\n2\n3\n4\n", "b=1\n")
+	writeTestFile(t, "b", "2\n", 0o644)
+	runGit(t, "add", "b")
+	e := gitTest(t, "a")
+	e.Resize(100, 40)
+	feed(t, e, "ggrx4Gry:w<ret>")
+	gitKeys(t, e, "gg gs")
+	feed(t, e, " gc")
+	writing(t, e)
+	if s := e.view.doc.text.String(); !strings.HasPrefix(s, "\n"+scissors+"\n") || !strings.Contains(s, "\n+x\n") || strings.Contains(s, "\n+y\n") {
+		t.Errorf("the message begins as\n%s", s)
+	}
+	if e.mode != Insert || len(e.views) != 2 {
+		t.Error("it is not there to type in")
+	}
+	feed(t, e, "#1 subject<ret><ret>body<esc>:q<ret>")
+	wantError(t, e, "the message is not written")
+	feed(t, e, ":qa<ret>")
+	wantError(t, e, "a commit message open")
+	feed(t, e, ":wq<ret>")
+	committing(t, e)
+	wantStatus(t, e, "#1 subject")
+	if got := runGit(t, "log", "-1", "--format=%B"); got != "#1 subject\n\nbody\n\n" {
+		t.Errorf("the message is %q", got)
+	}
+	if got := runGit(t, "show", "--format=", "--unified=0", "HEAD"); !strings.Contains(got, "+x") || !strings.Contains(got, "+2") || strings.Contains(got, "+y") {
+		t.Errorf("it has\n%s", got)
+	}
+	wantBars(t, e, "...~")
+	if len(e.views) != 1 || len(e.docs) != 1 {
+		t.Errorf("there are %d views and %d documents", len(e.views), len(e.docs))
+	}
+
+	// Given up, or with nothing in it.
+	gitKeys(t, e, "4G gs")
+	for _, keys := range []string{"x<esc>:q!<ret>", "<esc>:wq<ret>", "<esc>:q<ret>", "x<esc>:w<ret>:bc!<ret>"} {
+		feed(t, e, " gc")
+		writing(t, e)
+		feed(t, e, keys)
+		wantStatus(t, e, "nothing was committed")
+		if got := runGit(t, "rev-list", "--count", "HEAD"); got != "2\n" || e.committing {
+			t.Fatalf("after %s there are %s commits", keys, got)
+		}
+	}
+	// Without the line that ends it there is no telling what it is.
+	feed(t, e, " gc")
+	writing(t, e)
+	feed(t, e, "x<esc>2Gxd:wq<ret>")
+	wantError(t, e, "the line with >8 is gone")
+	feed(t, e, "u:wq<ret>")
+	committing(t, e)
+	wantStatus(t, e, " x")
+}
+
+func TestCommitHook(t *testing.T) {
+	repository(t, "a=1\n")
+	const hook = ".git/hooks/pre-commit"
+	if err := os.MkdirAll(".git/hooks", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, hook, "#!/bin/sh\necho not like this\necho and why >&2\nexit 1\n", 0o755)
+	writeTestFile(t, "a", "2\n", 0o644)
+	runGit(t, "add", "a")
+	runGit(t, "config", "commit.template", ".template")
+	writeTestFile(t, ".template", "# say why\nTicket:\n", 0o644)
+	e := gitTest(t, "a")
+	e.Resize(100, 40)
+	feed(t, e, " gc")
+	writing(t, e)
+	feed(t, e, ":wq<ret>") // no more than the template
+	wantStatus(t, e, "nothing was committed")
+	feed(t, e, " gc")
+	writing(t, e)
+	feed(t, e, "geggA 12<esc>:wq<ret>")
+	writing(t, e)
+	wantError(t, e, "git did not commit: not like this")
+	if s := e.view.doc.text.String(); !strings.HasPrefix(s, "Ticket: 12\n"+scissors+"\n# git: not like this\n# git: and why\n") {
+		t.Errorf("it goes on with\n%s", s)
+	}
+	if err := os.Remove(hook); err != nil {
+		t.Fatal(err)
+	}
+	feed(t, e, ":wq<ret>")
+	committing(t, e)
+	wantStatus(t, e, "Ticket: 12")
+}
+
+func TestCommitMerge(t *testing.T) {
+	repository(t, "a=1\n2\n3\n", "b=1\n")
+	runGit(t, "checkout", "-qb", "other")
+	writeTestFile(t, "a", "x\n2\n3\n", 0o644)
+	runGit(t, "commit", "-qam", "x")
+	runGit(t, "checkout", "-q", "main")
+	writeTestFile(t, "a", "y\n2\n3\n", 0o644)
+	runGit(t, "commit", "-qam", "y")
+	_ = exec.Command("git", "merge", "other").Run()
+	e := gitTest(t, "b")
+	e.Resize(100, 40)
+	feed(t, e, " gg")
+	wantListed(t, e, ">a 1 conflict")
+	feed(t, e, "<A-s>")
+	until(t, e, "refused", func() bool { return e.statusErr })
+	wantError(t, e, "there still are conflicts")
+	writeTestFile(t, "a", "xy\n2\n3\n", 0o644)
+	changesShown(t, e)
+	feed(t, e, "<A-s>")
+	wantListed(t, e, ">a:1 staged  +1 -1")
+	feed(t, e, "<A-c>")
+	writing(t, e)
+	feed(t, e, ":wq<ret>")
+	committing(t, e)
+	wantStatus(t, e, "Merge branch 'other'")
+}

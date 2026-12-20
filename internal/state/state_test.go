@@ -1,0 +1,193 @@
+package state
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/text"
+)
+
+func sample(path, s string, at int64) *File {
+	f := &File{Path: path, Time: time.Unix(at, 0), Line: 3, Column: 2, Row: 1, Full: true, Text: text.New(s)}
+	c, err := edit.NewChangeSet(0, edit.Change{Text: s})
+	if err != nil {
+		panic(err)
+	}
+	f.Selection = edit.Select(0, edit.Point(len(s)))
+	f.History.Record(f.Time, text.Rope{}, c, edit.Selection{}, f.Selection)
+	return f
+}
+
+func TestSaveAndLoad(t *testing.T) {
+	dir := t.TempDir()
+	s := Open(dir)
+	path := filepath.Join(dir, "file")
+	if got := s.Load(path); got.Last != nil || got.Lost != nil || got.Elsewhere {
+		t.Errorf("found %+v in an empty store", got)
+	}
+	s.Save(sample(path, "hello", 5))
+	got := s.Load(path).Last
+	if got == nil || got.Path != path || got.Text.String() != "hello" || got.Line != 3 || got.Column != 2 || got.Row != 1 ||
+		got.Time.Unix() != 5 || got.Selection.Primary().Head != 5 || got.History.Len() != 1 {
+		t.Errorf("loaded %+v", got)
+	}
+	if err := s.Close(); err != nil {
+		t.Error(err)
+	}
+	err := filepath.Walk(dir, func(p string, info os.FileInfo, err error) error {
+		if p != dir && info.Mode().Perm()&0o077 != 0 {
+			t.Errorf("%s can be read by others: %v", p, info.Mode())
+		}
+		return err
+	})
+	if err != nil {
+		t.Error(err)
+	}
+}
+
+func TestFolds(t *testing.T) {
+	for _, full := range []bool{false, true} {
+		for _, folds := range [][]Fold{nil, {{Line: 3, Count: 200, First: 1 << 63, Last: 7, All: 9}, {Line: 900, Count: 2}}} {
+			f := sample("/a", "hello", 5)
+			f.Full, f.Folded, f.Folds = full, true, folds
+			data, err := f.encode(false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := decode(data)
+			if err != nil || got.Full != full || !got.Folded || !slices.Equal(got.Folds, folds) || full && got.Text.String() != "hello" {
+				t.Errorf("loaded %+v, %v", got, err)
+			}
+		}
+	}
+	// One from before there were folds does not say that none are closed.
+	data, err := sample("/a", "hello", 5).encode(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := decode(data); err != nil || got.Folded || !got.Full {
+		t.Errorf("loaded %+v, %v", got, err)
+	}
+}
+
+func TestSameFileThroughLink(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "file"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("file", filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	s := Open(filepath.Join(dir, "state"))
+	defer s.Close()
+	s.Save(sample(filepath.Join(dir, "link"), "x", 1))
+	if s.Load(filepath.Join(dir, "file")).Last == nil {
+		t.Error("a link has a state of its own")
+	}
+}
+
+// crash drops a store as the end of the process would.
+func crash(s *Store) {
+	s.Sync()
+	if s.lock != nil {
+		s.lock.Close()
+	}
+}
+
+func TestRecovery(t *testing.T) {
+	dir := t.TempDir()
+	a, b := Open(dir), Open(dir)
+	defer b.Close()
+	a.Recovery(1, sample("/x", "one", 1))
+	a.Recovery(2, sample("/x", "two", 2))
+	a.Recovery(3, sample("/y", "other", 3))
+	a.Sync()
+	if got := b.Load("/x"); !got.Elsewhere || len(got.Lost) != 0 {
+		t.Errorf("while it runs: %+v", got)
+	}
+	if got := a.Load("/x"); got.Elsewhere || len(got.Lost) != 0 {
+		t.Errorf("its own: %+v", got)
+	}
+	crash(a)
+	got := b.Load("/x")
+	if got.Elsewhere || len(got.Lost) != 2 || got.Lost[0].Text.String() != "two" {
+		t.Fatalf("after a crash: %+v", got)
+	}
+	b.Drop(got)
+	if got := b.Load("/x"); len(got.Lost) != 0 {
+		t.Error("still there after Drop")
+	}
+	if got := b.Load("/y"); len(got.Lost) != 1 {
+		t.Error("Drop took another file's")
+	}
+}
+
+func TestForget(t *testing.T) {
+	dir := t.TempDir()
+	s := Open(dir)
+	s.Recovery(1, sample("/x", "one", 1))
+	s.Recovery(1, sample("/renamed", "one", 1))
+	s.Recovery(2, sample("", "scratch", 1))
+	s.Forget(1)
+	s.Forget(2)
+	s.Forget(7)
+	if err := s.Close(); err != nil {
+		t.Error(err)
+	}
+	for _, sub := range []string{"recovery", "sessions"} {
+		if left, _ := os.ReadDir(filepath.Join(dir, sub)); len(left) > 0 {
+			t.Errorf("left in %s: %v", sub, left)
+		}
+	}
+}
+
+func TestDamage(t *testing.T) {
+	data, err := sample("/x", "hello", 1).encode(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range data {
+		if _, err := decode(data[:i]); err == nil {
+			t.Errorf("cut to %d bytes it still loads", i)
+		}
+		bad := append([]byte(nil), data...)
+		bad[i] ^= 0x10
+		_, _ = decode(bad) // some bytes of the gzip header mean nothing
+	}
+}
+
+func TestLarge(t *testing.T) {
+	f := sample("/x", string(make([]byte, maxSize+1)), 1)
+	for _, must := range []bool{false, true} {
+		data, err := f.encode(must)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := decode(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Full != must || got.Line != 3 || got.History.Len() != 0 || must && got.Text.Len() != maxSize+1 {
+			t.Errorf("must %v: full %v, %d bytes", must, got.Full, got.Text.Len())
+		}
+	}
+}
+
+func TestNoDirectory(t *testing.T) {
+	s := Open("/dev/null/heka")
+	s.Save(sample("/x", "x", 1))
+	if s.Load("/x").Last != nil {
+		t.Error("loaded from nowhere")
+	}
+	if s.Err() == nil || s.Err() != nil {
+		t.Error("the error should be given once")
+	}
+	s.Recovery(1, sample("/x", "x", 1))
+	if s.Close() == nil {
+		t.Error("no error from Recovery")
+	}
+}
