@@ -18,6 +18,8 @@ type Diagnostic struct {
 	lsp.Diagnostic
 	From, To int
 	server   *server
+	pull     *string      // what it was asked for, or nil if it came by itself
+	places   []edit.Range // of what is related, for what is in this document too
 }
 
 // Text returns the message in one line, with the server's name for what it is.
@@ -58,13 +60,23 @@ func (p published) apply(e *Editor) {
 		s.diagnostics[p.Path] = p.List
 	}
 	if d, _ := e.docOrPath(p.Path); d != nil && slices.Contains(d.servers, s) && s.ready {
-		d.diagnose(s, p.Version, p.List)
+		d.diagnose(s, nil, p.Version, p.List)
 	}
 }
 
-// diagnose takes in what a server found in a version of the document.
-func (d *Document) diagnose(s *server, version *int, list []lsp.Diagnostic) {
-	d.diagnostics = slices.DeleteFunc(d.diagnostics, func(o Diagnostic) bool { return o.server == s })
+// sameDiagnostic reports whether two that are in the same place say the same.
+func sameDiagnostic(a, b lsp.Diagnostic) bool {
+	return a.Severity == b.Severity && a.Code == b.Code && a.Message == b.Message
+}
+
+// samePull reports whether two lists of diagnostics are from the same source. Each
+// takes the place of what came from there before, and only of that.
+func samePull(a, b *string) bool { return a == b || a != nil && b != nil && *a == *b }
+
+// diagnose takes in what a server found in a version of the document, by itself or
+// when asked for it.
+func (d *Document) diagnose(s *server, pull *string, version *int, list []lsp.Diagnostic) {
+	d.diagnostics = slices.DeleteFunc(d.diagnostics, func(o Diagnostic) bool { return o.server == s && samePull(o.pull, pull) })
 	t, since := d.text, []past(nil)
 	if version != nil {
 		if i := slices.IndexFunc(d.past, func(p past) bool { return p.version == *version }); i >= 0 {
@@ -74,7 +86,14 @@ func (d *Document) diagnose(s *server, version *int, list []lsp.Diagnostic) {
 	enc := s.client.Encoding()
 	var fresh []Diagnostic
 	for _, l := range list {
-		o := Diagnostic{l, enc.Offset(t, l.Range.Start), enc.Offset(t, l.Range.End), s}
+		o := Diagnostic{Diagnostic: l, From: enc.Offset(t, l.Range.Start), To: enc.Offset(t, l.Range.End), server: s, pull: pull}
+		for _, r := range l.Related {
+			at := edit.Range{Anchor: -1}
+			if r.Path == d.path {
+				at = edit.Range{Anchor: enc.Offset(t, r.Range.Start), Head: enc.Offset(t, r.Range.End)}
+			}
+			o.places = append(o.places, at)
+		}
 		if o.To <= o.From { // a place, which would not be seen
 			o.To = t.NextGrapheme(o.From)
 			if line := t.Line(o.From); o.From == t.LineEnd(line) && o.From > t.LineStart(line) {
@@ -86,6 +105,13 @@ func (d *Document) diagnose(s *server, version *int, list []lsp.Diagnostic) {
 	for _, p := range since {
 		fresh = moved(fresh, p.change)
 	}
+	// Some servers say by themselves what they also answer, and it is one thing all
+	// the same. The newer takes the place of the other.
+	d.diagnostics = slices.DeleteFunc(d.diagnostics, func(o Diagnostic) bool {
+		return o.server == s && slices.ContainsFunc(fresh, func(n Diagnostic) bool {
+			return n.From == o.From && n.To == o.To && sameDiagnostic(n.Diagnostic, o.Diagnostic)
+		})
+	})
 	d.diagnostics = append(d.diagnostics, fresh...)
 	slices.SortStableFunc(d.diagnostics, func(a, b Diagnostic) int {
 		return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(a.Severity, b.Severity))
@@ -101,6 +127,11 @@ func moved(list []Diagnostic, c edit.ChangeSet) []Diagnostic {
 			continue
 		}
 		o.From, o.To = from, max(from, to)
+		for i, p := range o.places {
+			if p.Anchor >= 0 {
+				o.places[i] = edit.Range{Anchor: c.MapPos(p.Anchor, edit.After), Head: c.MapPos(p.Head, edit.Before)}
+			}
+		}
 		out = append(out, o)
 	}
 	return out
@@ -247,10 +278,11 @@ func (e *Editor) pickProjectDiagnostic() {
 	}
 	var list []item
 	add := func(s *server) {
-		for _, path := range slices.Sorted(maps.Keys(s.diagnostics)) {
+		known := s.known()
+		for _, path := range slices.Sorted(maps.Keys(known)) {
 			d, _ := e.docOrPath(path)
 			if d == nil || !slices.Contains(d.servers, s) {
-				for _, l := range s.diagnostics[path] {
+				for _, l := range known[path] {
 					list = append(list, item{s, path, l, nil})
 				}
 				continue

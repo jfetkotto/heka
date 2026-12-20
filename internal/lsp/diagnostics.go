@@ -28,8 +28,17 @@ type Diagnostic struct {
 	Code        string // the server's name for this kind, or ""
 	Unnecessary bool   // such as what is not used
 	Deprecated  bool
+	Link        string // to where the code is explained, or ""
+	Related     []Related
 	// Raw is all of it, to ask the server what can be done about it.
 	Raw json.RawMessage
+}
+
+// Related is a place that has to do with what was found, such as where a name was
+// declared before.
+type Related struct {
+	Location
+	Message string
 }
 
 // Diagnostics is all that a server has found in a file. It takes the place of
@@ -56,19 +65,39 @@ func ParseDiagnostics(data json.RawMessage) (Diagnostics, error) {
 	if !ok {
 		return Diagnostics{}, fmt.Errorf("it is not about a file but about %s", p.URI)
 	}
-	out := Diagnostics{Path: path, Version: p.Version}
-	for _, raw := range p.Diagnostics {
+	list, err := parseDiagnostics(p.Diagnostics)
+	return Diagnostics{Path: path, Version: p.Version, List: list}, err
+}
+
+func parseDiagnostics(all []json.RawMessage) ([]Diagnostic, error) {
+	var out []Diagnostic
+	for _, raw := range all {
 		var d struct {
 			Range    Range           `json:"range"`
 			Severity Severity        `json:"severity"`
 			Message  string          `json:"message"`
 			Code     json.RawMessage `json:"code"` // a string or a number
 			Tags     []int           `json:"tags"`
+			About    struct {
+				Link string `json:"href"`
+			} `json:"codeDescription"`
+			Related []struct {
+				Location struct {
+					URI   string `json:"uri"`
+					Range Range  `json:"range"`
+				} `json:"location"`
+				Message string `json:"message"`
+			} `json:"relatedInformation"`
 		}
 		if err := json.Unmarshal(raw, &d); err != nil {
-			return Diagnostics{}, err
+			return nil, err
 		}
-		o := Diagnostic{Range: d.Range, Severity: d.Severity, Message: strings.TrimSpace(d.Message), Raw: raw}
+		o := Diagnostic{Range: d.Range, Severity: d.Severity, Message: strings.TrimSpace(d.Message), Link: d.About.Link, Raw: raw}
+		for _, r := range d.Related {
+			if path, ok := Path(r.Location.URI); ok {
+				o.Related = append(o.Related, Related{Location{path, r.Location.Range}, strings.Join(strings.Fields(r.Message), " ")})
+			}
+		}
 		if o.Severity < Error || o.Severity > Hint {
 			o.Severity = Error // it can be left out, and is best not missed then
 		}
@@ -79,7 +108,7 @@ func ParseDiagnostics(data json.RawMessage) (Diagnostics, error) {
 			o.Unnecessary = o.Unnecessary || t == 1
 			o.Deprecated = o.Deprecated || t == 2
 		}
-		out.List = append(out.List, o)
+		out = append(out, o)
 	}
 	return out, nil
 }

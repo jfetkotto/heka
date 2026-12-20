@@ -23,6 +23,7 @@ import (
 type upkeep struct {
 	s       *server
 	kind    upkeepKind
+	pull    lsp.Pull         // which diagnostics, if it is those
 	support lsp.TokenSupport // for the tokens
 
 	tokens []lsp.Token
@@ -50,10 +51,11 @@ const (
 	tokens upkeepKind = iota
 	inlays
 	colours
+	pulls
 )
 
 func (k upkeepKind) String() string {
-	return [...]string{"semantic tokens", "inlay hints", "colours"}[k]
+	return [...]string{"semantic tokens", "inlay hints", "colours", "diagnostics"}[k]
 }
 
 const (
@@ -114,22 +116,33 @@ func (e *Editor) keepUp() {
 				continue
 			}
 			if e.options.SemanticHighlighting && s.client.Provides("semanticTokensProvider") {
-				e.keepUpWith(d, s, tokens, first, last)
+				e.keepUpWith(d, s, tokens, lsp.Pull{}, first, last)
 			}
 			if e.options.InlayHints.Show && s.client.Provides("inlayHintProvider") {
-				e.keepUpWith(d, s, inlays, first, last)
+				e.keepUpWith(d, s, inlays, lsp.Pull{}, first, last)
 			}
 			if e.options.ColourPreviews && s.client.Provides("colorProvider") {
-				e.keepUpWith(d, s, colours, first, last)
+				e.keepUpWith(d, s, colours, lsp.Pull{}, first, last)
 			}
 		}
 	}
+	// What is wrong counts also where it is not in view.
+	for _, d := range e.docs {
+		for _, s := range d.servers {
+			if s.ready && s.client != nil {
+				for _, p := range s.client.Pulls() {
+					e.keepUpWith(d, s, pulls, p, 0, 0)
+				}
+			}
+		}
+	}
+	e.pullProjects()
 }
 
-func (e *Editor) keepUpWith(d *Document, s *server, kind upkeepKind, first, last int) {
-	i := slices.IndexFunc(d.upkeep, func(u *upkeep) bool { return u.s == s && u.kind == kind })
+func (e *Editor) keepUpWith(d *Document, s *server, kind upkeepKind, pull lsp.Pull, first, last int) {
+	i := slices.IndexFunc(d.upkeep, func(u *upkeep) bool { return u.s == s && u.kind == kind && u.pull.ID == pull.ID })
 	if i < 0 {
-		u := &upkeep{s: s, kind: kind}
+		u := &upkeep{s: s, kind: kind, pull: pull}
 		if kind == tokens {
 			u.support = s.client.Tokens()
 		}
@@ -157,10 +170,10 @@ func (e *Editor) keepUpWith(d *Document, s *server, kind upkeepKind, first, last
 		e.askUpkeep(d, u, part, lines)
 	case !u.waits:
 		u.waits = true
-		version, gone, messages := d.version, s.gone, e.messages
+		edits, gone, messages := e.edits, s.gone, e.messages
 		time.AfterFunc(upkeepDelay*time.Duration(1+u.failed), func() {
 			select {
-			case messages <- upkeepDue{d, u, version}:
+			case messages <- upkeepDue{u, edits}:
 			case <-gone:
 			}
 		})
@@ -168,14 +181,13 @@ func (e *Editor) keepUpWith(d *Document, s *server, kind upkeepKind, first, last
 }
 
 type upkeepDue struct {
-	d       *Document
-	u       *upkeep
-	version int
+	u     *upkeep
+	edits int
 }
 
 func (m upkeepDue) apply(e *Editor) {
 	m.u.waits = false
-	m.u.due = m.d.version == m.version // or it waits again
+	m.u.due = e.edits == m.edits // or it waits again
 	e.keepUp()
 }
 
@@ -193,6 +205,22 @@ func (e *Editor) askUpkeep(d *Document, u *upkeep, part bool, lines [2]int) {
 		params["range"] = lsp.Range{Start: lsp.Position{Line: lines[0]}, End: enc.Position(t, t.LineEnd(min(lines[1], lastLine(t))))}
 	}
 	switch u.kind {
+	case pulls:
+		params["identifier"] = u.pull.ID
+		if u.pull.ID == "" {
+			delete(params, "identifier")
+		}
+		if was := u.s.pulled[pulledKey{u.pull.ID, d.path}]; was.id != "" {
+			params["previousResultId"] = was.id
+		}
+		uri := d.uri
+		u.s.client.Call(ctx, "textDocument/diagnostic", params, func(answer json.RawMessage, err error) {
+			if m.err = err; err == nil {
+				m.reports, m.err = lsp.ParseReport(uri, answer)
+			}
+			send(m)
+		})
+		return
 	case colours:
 		u.s.client.Call(ctx, "textDocument/documentColor", params, func(answer json.RawMessage, err error) {
 			var all []lsp.ColourAt
@@ -243,14 +271,10 @@ type upkept struct {
 	tokens []lsp.Token
 	data   lsp.TokenData
 	hints  []InlayHint
-	err    error
+	// reports is what is wrong with it, and with others.
+	reports []lsp.Report
+	err     error
 }
-
-// These are said by a server that would have an answer at another time.
-const (
-	contentModified = -32801
-	serverCancelled = -32802
-)
 
 func (m upkept) apply(e *Editor) {
 	u := m.u
@@ -259,9 +283,7 @@ func (m upkept) apply(e *Editor) {
 	}
 	u.stop()
 	if m.err != nil {
-		var reply *jsonrpc2.Error
-		later := errors.As(m.err, &reply) && (reply.Code == contentModified || reply.Code == serverCancelled)
-		if (later || u.data.ID != "") && u.failed < maxUpkeepFails {
+		if (lsp.AskAgain(m.err) || u.data.ID != "") && u.failed < maxUpkeepFails {
 			u.stale = true
 			u.failed++
 		} else if !errors.Is(m.err, jsonrpc2.ErrClosed) {
@@ -271,7 +293,13 @@ func (m upkept) apply(e *Editor) {
 		e.keepUp()
 		return
 	}
-	u.tokens, u.data, u.hints, u.failed = m.tokens, m.data, m.hints, 0
+	u.failed = 0
+	if u.kind == pulls {
+		e.takeReports(u.s, u.pull.ID, m.reports, m.d, u.version)
+		e.keepUp()
+		return
+	}
+	u.tokens, u.data, u.hints = m.tokens, m.data, m.hints
 	u.have, u.since = true, u.sinceAsked
 	e.keepUp()
 }
@@ -283,14 +311,22 @@ type outdated struct {
 }
 
 func (m outdated) apply(e *Editor) {
+	e.outdate(m.s, m.kind)
+	e.keepUp()
+}
+
+// outdate has a server asked again about all documents.
+func (e *Editor) outdate(s *server, kind upkeepKind) {
 	for _, d := range e.docs {
 		for _, u := range d.upkeep {
-			if u.s == m.s && u.kind == m.kind {
+			if u.s == s && u.kind == kind {
 				u.stale = true
 			}
 		}
 	}
-	e.keepUp()
+	if kind == pulls {
+		s.outdateProject()
+	}
 }
 
 // scopeOfType returns the theme scope for a type of token, or "" for one that is

@@ -324,6 +324,9 @@ func (e *Editor) save(d *Document, force bool) error {
 		return err
 	}
 	d.tellSaved()
+	for _, s := range d.servers {
+		e.outdate(s, pulls) // some only look at files that are written
+	}
 	if fresh {
 		e.didChangeFiles("create", "", d.path)
 	}

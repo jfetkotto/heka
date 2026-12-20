@@ -96,12 +96,22 @@ func (r registered) apply(e *Editor) {
 	if !r.s.ready || r.s.client == nil {
 		return
 	}
+	gone := func(pull string) bool {
+		return !slices.ContainsFunc(r.s.client.Pulls(), func(p lsp.Pull) bool { return p.ID == pull })
+	}
 	for _, d := range e.docs {
 		if slices.Contains(d.servers, r.s) && r.reopen {
 			r.s.client.Open(d.snapshot())
 		}
+		for k := range r.s.pulled {
+			if gone(k.pull) {
+				d.diagnose(r.s, &k.pull, nil, nil)
+			}
+		}
 		d.dropUpkeep(r.s) // there can be another way to ask
 	}
+	maps.DeleteFunc(r.s.pulled, func(k pulledKey, _ pulled) bool { return gone(k.pull) })
+	maps.DeleteFunc(r.s.projects, func(pull string, _ *projectPull) bool { return gone(pull) })
 	e.keepUp()
 }
 
