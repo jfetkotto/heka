@@ -41,6 +41,7 @@ func (r *Repo) Status(ctx context.Context) ([]*File, error) {
 				return nil, errors.New("git status says something unexpected")
 			}
 			f.Conflict, f.Path = true, p[9]
+			f.sides = Sides{entry(p[2], p[6]), entry(p[3], p[7]), entry(p[4], p[8])}
 		default:
 			continue
 		}

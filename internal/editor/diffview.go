@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -14,19 +15,31 @@ import (
 	"github.com/jfetkotto/heka/internal/text"
 )
 
-// comparison is two views side by side of what a text was and what it is, which scroll
-// together. Rows are left empty where only the other one has something.
+// comparison is some views side by side, of what a text was and what it is, or of a file
+// between the two sides of a merge. They scroll together, and rows are left empty where
+// only another one has something.
 type comparison struct {
-	left, right *View
-	was, now    *Document
-	back        *Document // what the right view goes back to
+	cols []*column
+	main int       // the one that each of the others is compared to, and that stays
+	back *Document // what that goes back to
+	// merge is set if it is a file with conflicts, between ours and theirs.
+	merge bool
 
-	hunks   []diff.Hunk
-	a, b    []string // the lines that these are of
-	version [2]int   // of the documents, for those
+	version []int // of the documents, for what the columns say
 	known   bool
-	// leader is the view that the other one follows if neither has the keys.
+	// leader is the view that the others follow if none has the keys.
 	leader *View
+}
+
+// column is one of the views of a comparison.
+type column struct {
+	view  *View
+	doc   *Document
+	lines []string
+	// hunks make the main column of this one, and are empty for that itself.
+	hunks []diff.Hunk
+	// blocks has for each conflict from which line to before which this has its side.
+	blocks [][2]int
 }
 
 // filler is some rows that are left empty above a line.
@@ -48,69 +61,208 @@ func fixedDocument(title, name, s string) *Document {
 // compare shows two documents side by side in place of the view. Only those that are
 // fixed go when that ends.
 func (e *Editor) compare(was, now *Document) error {
+	return e.compareAll([]*Document{was, now}, 1, false)
+}
+
+// compareAll shows documents side by side in place of the view, of which the main one
+// stays when that ends.
+func (e *Editor) compareAll(docs []*Document, main int, merge bool) error {
 	if c := e.view.compared; c != nil {
 		e.endCompare(c)
 	}
-	back := e.view.doc
-	left := e.view
-	if err := e.splitView(true); err != nil {
-		return err
-	}
-	right := e.view
-	for _, d := range []*Document{was, now} {
-		if !slices.Contains(e.docs, d) {
-			e.docs = append(e.docs, d)
+	c := &comparison{main: main, back: e.view.doc, merge: merge}
+	for i, d := range docs {
+		if i > 0 {
+			if err := e.splitView(true); err != nil {
+				for _, x := range c.cols[1:] {
+					e.removeView(x.view)
+				}
+				return err
+			}
 		}
+		c.cols = append(c.cols, &column{view: e.view, doc: d})
 	}
-	e.showIn(left, was)
-	if now != back {
-		e.showIn(right, now)
+	for _, x := range c.cols {
+		if !slices.Contains(e.docs, x.doc) {
+			e.docs = append(e.docs, x.doc)
+		}
+		if x.doc != c.back {
+			e.showIn(x.view, x.doc)
+		}
+		x.view.compared, x.doc.bare = c, true
 	}
-	c := &comparison{left: left, right: right, was: was, now: now, back: back, leader: right}
-	left.compared, right.compared = c, c
-	was.bare, now.bare = true, true
+	c.leader = c.cols[main].view
+	e.focus(c.leader)
 	e.mode = Normal
 	c.align()
 	return nil
 }
 
+// column returns the one that a view is.
+func (c *comparison) column(v *View) *column {
+	i := slices.IndexFunc(c.cols, func(x *column) bool { return x.view == v })
+	if i < 0 {
+		return nil
+	}
+	return c.cols[i]
+}
+
+// other returns the column beside one of two.
+func (c *comparison) other(x *column) *column {
+	if c.cols[0] == x {
+		return c.cols[1]
+	}
+	return c.cols[0]
+}
+
 // align finds out anew what differs, if one of the texts has changed, and which rows to
 // leave empty for what is the same to be side by side.
 func (c *comparison) align() {
-	version := [2]int{c.was.version, c.now.version}
-	if c.known && c.version == version {
+	var version []int
+	for _, x := range c.cols {
+		version = append(version, x.doc.version)
+	}
+	if c.known && slices.Equal(c.version, version) {
 		return
 	}
 	c.known, c.version = true, version
-	c.a, c.b = diff.Lines(c.was.text.String()), diff.Lines(c.now.text.String())
-	c.hunks = diff.Hunks(c.a, c.b)
-	c.left.fillers, c.right.fillers = nil, nil
-	for _, h := range c.hunks {
-		more := (h.BEnd - h.B) - (h.AEnd - h.A)
-		if more > 0 {
-			c.left.fillers = append(c.left.fillers, filler{h.AEnd, more})
-		} else if more < 0 {
-			c.right.fillers = append(c.right.fillers, filler{h.BEnd, -more})
+	main := c.cols[c.main]
+	for _, x := range c.cols {
+		x.lines = diff.Lines(x.doc.text.String())
+	}
+	for i, x := range c.cols {
+		if x == main {
+			continue
+		}
+		if !c.merge {
+			x.hunks = diff.Hunks(x.lines, main.lines)
+			continue
+		}
+		list := main.doc.Conflicts()
+		x.hunks = sideHunks(x.lines, main.lines, list, i > c.main)
+		x.blocks = nil
+		for _, b := range list {
+			x.blocks = append(x.blocks, [2]int{x.beside(b.Start), x.beside(b.End + 1)})
+		}
+	}
+	c.fill()
+}
+
+// sideHunks returns what makes a file with conflicts of one of its sides. Each line of
+// the side in a conflict is the one that the file has of it there, and not one that
+// happens to be the same in the other side.
+func sideHunks(side, file []string, list []diff.Conflict, theirs bool) []diff.Hunk {
+	var kept []int // the lines that the file would have with this side taken
+	at := 0
+	for _, b := range list {
+		from, to := b.Start+1, b.Base
+		if theirs {
+			from, to = b.Mid+1, b.End
+		}
+		for ; at < b.Start; at++ {
+			kept = append(kept, at)
+		}
+		for at = from; at < to; at++ {
+			kept = append(kept, at)
+		}
+		at = b.End + 1
+	}
+	for ; at < len(file); at++ {
+		kept = append(kept, at)
+	}
+	taken := make([]string, len(kept))
+	for i, line := range kept {
+		taken[i] = file[line]
+	}
+
+	var out []diff.Hunk
+	a, b := 0, 0
+	until := func(i, j int) { // the next lines that are the same
+		if a < i || b < j {
+			out = append(out, diff.Hunk{A: a, AEnd: i, B: b, BEnd: j})
+		}
+		a, b = i+1, j+1
+	}
+	i, j := 0, 0
+	for _, h := range append(diff.Hunks(side, taken), diff.Hunk{A: len(side), B: len(taken)}) {
+		for ; i < h.A; i, j = i+1, j+1 {
+			until(i, kept[j])
+		}
+		i, j = h.AEnd, h.BEnd
+	}
+	until(len(side), len(file))
+	return out
+}
+
+// beside returns the line of the column that is beside one of the main column, or that
+// would be if there were no empty rows before it.
+func (x *column) beside(line int) int {
+	by := 0
+	for _, h := range x.hunks {
+		if line < h.B || line == h.B && h.B < h.BEnd {
+			break
+		}
+		if line < h.BEnd {
+			return min(h.A+line-h.B, h.AEnd)
+		}
+		by = h.AEnd - h.BEnd
+	}
+	return line + by
+}
+
+// fill leaves rows empty, so that each column has as many before a line as the others
+// have before what is the same there.
+func (c *comparison) fill() {
+	// What a column has more than the main one goes before a line of that.
+	most, own := map[int]int{}, make([]map[int]int, len(c.cols))
+	for i, x := range c.cols {
+		own[i] = map[int]int{}
+		for _, h := range x.hunks {
+			if more := (h.AEnd - h.A) - (h.BEnd - h.B); more > 0 {
+				own[i][h.BEnd] = more
+				most[h.BEnd] = max(most[h.BEnd], more)
+			}
+		}
+	}
+	for i, x := range c.cols {
+		rows := map[int]int{}
+		for _, h := range x.hunks {
+			if less := (h.BEnd - h.B) - (h.AEnd - h.A); less > 0 {
+				rows[h.AEnd] += less
+			}
+		}
+		for line, n := range most {
+			if n -= own[i][line]; n > 0 {
+				rows[x.beside(line)] += n
+			}
+		}
+		x.view.fillers = nil
+		for _, line := range slices.Sorted(maps.Keys(rows)) {
+			x.view.fillers = append(x.view.fillers, filler{line, rows[line]})
 		}
 	}
 }
 
-// follow has the view that has no keys show the same rows as the one that has, with its
-// cursor beside the other.
+// follow has the views that have no keys show the same rows as the one that has, with
+// their cursors beside the other.
 func (c *comparison) follow(e *Editor) {
-	if e.view == c.left || e.view == c.right {
+	if e.view.compared == c {
 		c.leader = e.view
 	}
-	from, to := c.leader, c.left
-	if from == c.left {
-		to = c.right
-	}
-	to.showFrom(from.firstRow())
-	to.left = from.left
-	t := to.doc.text
-	line := min(to.lineIn(from.rowIn(from.doc.text.Line(e.cursor(from)))), lastLine(t))
-	if t.Line(to.sel.Primary().Cursor(t)) != line {
-		e.setSelection(to, edit.Select(0, edit.Point(t.LineStart(line))))
+	from := c.leader
+	row := from.rowIn(from.doc.text.Line(e.cursor(from)))
+	for _, x := range c.cols {
+		to := x.view
+		if to == from {
+			continue
+		}
+		to.showFrom(from.firstRow())
+		to.left = from.left
+		t := to.doc.text
+		line := min(to.lineIn(row), lastLine(t))
+		if t.Line(to.sel.Primary().Cursor(t)) != line {
+			e.setSelection(to, edit.Select(0, edit.Point(t.LineStart(line))))
+		}
 	}
 }
 
@@ -122,7 +274,7 @@ func (e *Editor) settleCompared() {
 		if c == nil {
 			continue
 		}
-		if !slices.Contains(e.views, c.left) || !slices.Contains(e.views, c.right) || c.left.doc != c.was || c.right.doc != c.now {
+		if slices.ContainsFunc(c.cols, func(x *column) bool { return !x.shows(e) }) {
 			e.endCompare(c)
 			continue
 		}
@@ -130,38 +282,50 @@ func (e *Editor) settleCompared() {
 	}
 }
 
+// shows reports whether the view is still there, with what it is to show.
+func (x *column) shows(e *Editor) bool {
+	return slices.Contains(e.views, x.view) && x.view.doc == x.doc
+}
+
 // followCompared has the views that are compared show the same.
 func (e *Editor) followCompared() {
 	for _, v := range e.views {
-		if c := v.compared; c != nil && v == c.left {
+		if c := v.compared; c != nil && v == c.cols[0].view {
 			c.follow(e)
 		}
 	}
 }
 
-// endCompare leaves the right view, with what it showed before.
+// endCompare leaves the view of the main column, with what it showed before.
 func (e *Editor) endCompare(c *comparison) {
-	for _, v := range []*View{c.left, c.right} {
-		v.compared, v.fillers, v.lead = nil, nil, 0
+	for _, x := range c.cols {
+		x.view.compared, x.view.fillers, x.view.lead = nil, nil, 0
+		x.doc.bare = false
 	}
-	c.was.bare, c.now.bare = false, false
-	if slices.Contains(e.views, c.right) {
-		if c.right.doc == c.now && c.now != c.back && slices.Contains(e.docs, c.back) {
-			e.showIn(c.right, c.back)
-		}
-		if slices.Contains(e.views, c.left) && c.left.doc == c.was {
-			if e.view == c.left {
-				e.focus(c.right)
+	main := c.cols[c.main]
+	stays := main.view
+	if !slices.Contains(e.views, stays) {
+		stays = nil // another one takes its place
+	}
+	for _, x := range c.cols {
+		switch {
+		case !x.shows(e):
+		case x == main || stays == nil:
+			stays = x.view
+			if x.doc != c.back && slices.Contains(e.docs, c.back) {
+				e.showIn(x.view, c.back)
 			}
-			e.removeView(c.left)
+		default:
+			if e.view == x.view {
+				e.focus(stays)
+			}
+			e.removeView(x.view)
 		}
-	} else if slices.Contains(e.views, c.left) && c.left.doc == c.was && slices.Contains(e.docs, c.back) {
-		e.showIn(c.left, c.back)
 	}
 	last := e.last
-	for _, d := range []*Document{c.was, c.now} {
-		if d.fixed && d.path == "" && slices.Contains(e.docs, d) {
-			e.close(d)
+	for _, x := range c.cols {
+		if x.doc.fixed && x.doc.path == "" && slices.Contains(e.docs, x.doc) {
+			e.close(x.doc)
 		}
 	}
 	if slices.Contains(e.docs, last) {
@@ -249,30 +413,36 @@ type LineDiff struct {
 	From, To int
 }
 
-// Differs returns how a line differs, if it does and the view is of a comparison.
+// Differs returns how a line differs, if it does and the view is of a comparison. The
+// file of a merge does from both sides nearly everywhere, so that says nothing of it.
 func (v *View) Differs(line int) (out LineDiff, ok bool) {
 	c := v.compared
 	if c == nil || !c.known {
 		return out, false
 	}
-	mine, other := c.a, c.b
-	if v == c.right {
-		mine, other = c.b, c.a
+	mine, other := c.column(v), c.cols[c.main]
+	if mine == other && c.merge {
+		return out, false
 	}
-	for _, h := range c.hunks {
+	hunks := mine.hunks
+	out.Kind = DiffRemoved
+	if mine == other {
+		other = c.other(mine)
+		hunks, out.Kind = other.hunks, DiffAdded
+	}
+	for _, h := range hunks {
 		from, end, at, atEnd := h.A, h.AEnd, h.B, h.BEnd
-		out.Kind = DiffRemoved
-		if v == c.right {
-			from, end, at, atEnd, out.Kind = h.B, h.BEnd, h.A, h.AEnd, DiffAdded
+		if out.Kind == DiffAdded {
+			from, end, at, atEnd = h.B, h.BEnd, h.A, h.AEnd
 		}
 		if line < from {
 			break
 		}
-		if line >= end || line >= len(mine) {
+		if line >= end || line >= len(mine.lines) {
 			continue
 		}
 		if o := at + line - from; o < atEnd {
-			a, b := changedPart(strings.TrimRight(mine[line], "\r\n"), strings.TrimRight(other[o], "\r\n"))
+			a, b := changedPart(strings.TrimRight(mine.lines[line], "\r\n"), strings.TrimRight(other.lines[o], "\r\n"))
 			start := v.doc.text.LineStart(line)
 			out.From, out.To = start+a, start+b
 		}
@@ -306,13 +476,32 @@ func changedPart(s, other string) (from, to int) {
 // gotoDifference goes to the next difference, or the one before.
 func (e *Editor) gotoDifference(back bool) {
 	v := e.view
+	c := v.compared
+	mine := c.column(v)
 	var starts []int
-	for _, h := range v.compared.hunks {
-		at := h.A
-		if v == v.compared.right {
-			at = h.B
+	for _, x := range c.cols {
+		if x != mine && mine != c.cols[c.main] {
+			continue // only what differs from the main one is a change
 		}
-		starts = append(starts, min(at, lastLine(v.doc.text)))
+		for _, h := range x.hunks {
+			if c.merge && inBlocks(c.cols[c.main].doc.Conflicts(), h) {
+				continue // which has marks on its own
+			}
+			at := h.A
+			if x != mine {
+				at = h.B
+			}
+			starts = append(starts, min(at, lastLine(v.doc.text)))
+		}
+	}
+	if c.merge {
+		for i, b := range c.cols[c.main].doc.Conflicts() {
+			if at := b.Start; mine == c.cols[c.main] {
+				starts = append(starts, at)
+			} else {
+				starts = append(starts, min(mine.blocks[i][0], lastLine(v.doc.text)))
+			}
+		}
 	}
 	e.gotoStart(starts, back, "change")
 }
@@ -386,8 +575,8 @@ func (m toCompare) apply(e *Editor) {
 	}
 	if v := e.view; m.now != nil {
 		e.setSelection(v, edit.Select(0, edit.Point(0)))
-		if len(v.compared.hunks) > 0 {
-			line := min(v.compared.hunks[0].B, lastLine(now.text))
+		if hunks := v.compared.cols[0].hunks; len(hunks) > 0 {
+			line := min(hunks[0].B, lastLine(now.text))
 			e.setSelection(v, edit.Select(0, edit.Point(now.text.LineStart(line))))
 			e.layout()
 			e.align(v.height / 3)

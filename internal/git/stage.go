@@ -17,10 +17,6 @@ func (f *File) Stage(ctx context.Context, text string) error {
 	return f.take(ctx, text)
 }
 
-// Solve has the index take a text for a file with conflicts, in place of the versions
-// that it has of it.
-func (f *File) Solve(ctx context.Context, text string) error { return f.take(ctx, text) }
-
 func (f *File) take(ctx context.Context, text string) error {
 	id := ""
 	for _, e := range []Entry{f.Head, f.Index} {
