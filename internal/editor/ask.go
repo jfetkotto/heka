@@ -238,26 +238,34 @@ func (e *Editor) gotoAnswer(method, what, title string, params map[string]any) {
 		if err != nil {
 			return nil, err
 		}
-		var places []*place
-		for _, l := range locations {
-			places = append(places, f.place(l))
-		}
-		compare := func(a, b *place) int {
-			return cmp.Or(cmp.Compare(a.path, b.path), cmp.Compare(a.line, b.line), cmp.Compare(a.col, b.col))
-		}
-		slices.SortFunc(places, compare)
-		places = slices.CompactFunc(places, func(a, b *place) bool { return compare(a, b) == 0 })
-		return func(e *Editor) {
-			switch len(places) {
-			case 0:
-				e.say("there is no %s", what)
-			case 1:
-				e.fail(e.followPlace(s, places[0]))
-			default:
-				e.pickPlace(title, places, nil, func(p *place) error { return e.followPlace(s, p) }, nil)
-			}
-		}, nil
+		places := f.places(locations)
+		return func(e *Editor) { e.choosePlace(s, places, what, title) }, nil
 	}})
+}
+
+// places returns where locations are, each once and in their order.
+func (f *finder) places(locations []lsp.Location) []*place {
+	var places []*place
+	for _, l := range locations {
+		places = append(places, f.place(l))
+	}
+	compare := func(a, b *place) int {
+		return cmp.Or(cmp.Compare(a.path, b.path), cmp.Compare(a.line, b.line), cmp.Compare(a.col, b.col))
+	}
+	slices.SortFunc(places, compare)
+	return slices.CompactFunc(places, func(a, b *place) bool { return compare(a, b) == 0 })
+}
+
+// choosePlace goes to the only place there is, or has one chosen.
+func (e *Editor) choosePlace(s *server, places []*place, what, title string) {
+	switch len(places) {
+	case 0:
+		e.say("there is no %s", what)
+	case 1:
+		e.fail(e.followPlace(s, places[0]))
+	default:
+		e.pickPlace(title, places, nil, func(p *place) error { return e.followPlace(s, p) }, nil)
+	}
 }
 
 // followPlace goes to a place that a server gave.
