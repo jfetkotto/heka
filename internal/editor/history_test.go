@@ -2,6 +2,7 @@ package editor
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -170,15 +171,15 @@ func TestHistoryMark(t *testing.T) {
 	feed(t, e, "<up>")
 	shows("alt-a: move a", "\n\n-1\n+x\n 2\n 3\n")
 	feed(t, e, "<up>")
-	shows("Changes from a ", "\n\n-1\n+x\n 2\n-3\n+y\n")
+	shows("From a ", "\n\n-1\n+x\n 2\n-3\n+y\n")
 	feed(t, e, "<A-c>")
-	shows("Changes in commit (alt-c: from a ", "\n\n x\n 2\n-3\n+y\n")
+	shows("In commit (alt-c: from a ", "\n\n x\n 2\n-3\n+y\n")
 	feed(t, e, "<A-c>")
-	shows("Changes from a ", "\n\n-1\n+x\n 2\n-3\n+y\n")
+	shows("From a ", "\n\n-1\n+x\n 2\n-3\n+y\n")
 	feed(t, e, "<A-a><down><down>")
-	shows("Changes from a ", "\n\n-x\n+1\n 2\n-y\n+3\n")
+	shows("From a ", "\n\n-x\n+1\n 2\n-y\n+3\n")
 	feed(t, e, "<down>")
-	shows("Changes from a ", "The file is a.go in a, and old here.\n\n-x\n+1\n 2\n-y\n+3\n")
+	shows("From a ", "The file is a.go in a, and old here.\n\n-x\n+1\n 2\n-y\n+3\n")
 
 	// Typing keeps the mark, and taking it away goes back to what there was.
 	feed(t, e, "x 2 y")
@@ -186,9 +187,9 @@ func TestHistoryMark(t *testing.T) {
 		t.Errorf("of those that fit the marks are %q", got)
 	}
 	feed(t, e, "<A-a>")
-	shows("Changes since commit", "\n\n-x\n+1\n 2\n-y\n+3\n")
+	shows("Since commit", "\n\n-x\n+1\n 2\n-y\n+3\n")
 	feed(t, e, "<A-c><A-a><A-a>")
-	shows("Changes in commit (alt-c: since", "\n\n x\n 2\n-3\n+y\n")
+	shows("In commit (alt-c: since", "\n\n x\n 2\n-3\n+y\n")
 
 	// Side by side.
 	feed(t, e, "<A-a><C-u>Move<ret>")
@@ -204,4 +205,83 @@ func TestHistoryMark(t *testing.T) {
 	historyShown(t, e)
 	feed(t, e, "<A-a>Move<ret>")
 	until(t, e, "compared", func() bool { return strings.HasPrefix(e.status, "the text is the same in ") })
+}
+
+func TestHistoryBranches(t *testing.T) {
+	repository(t, "a=1\n2\n3\n", "b=1\n")
+	commit := func(file, text, message string) {
+		t.Helper()
+		writeTestFile(t, file, text, 0o644)
+		runGit(t, "add", "-A")
+		runGit(t, "commit", "-qm", message)
+	}
+	merge := func(name string) {
+		t.Helper()
+		runGit(t, "checkout", "-q", "main")
+		runGit(t, "merge", "-q", "--no-ff", "--no-edit", name)
+	}
+	runGit(t, "branch", "idle") // from before all that follows
+	runGit(t, "checkout", "-qb", "gone")
+	commit("a", "x\n2\n3\n", "On one that goes")
+	merge("gone")
+	runGit(t, "branch", "-qd", "gone")
+	runGit(t, "tag", "-am", "First", "v1")
+	runGit(t, "checkout", "-q", "idle")
+	commit("b", "2\n", "Not about it")
+	merge("idle")
+	runGit(t, "checkout", "-qb", "kept")
+	commit("a", "x\n2\ny\n", "On one that stays")
+	merge("kept")
+	runGit(t, "update-ref", "refs/remotes/origin/main", "main")
+	runGit(t, "update-ref", "refs/remotes/origin/theirs", "main")
+	commit("b", "3\n", "Not about it either")
+
+	e := gitTest(t, "a")
+	e.Resize(140, 40)
+	shown := func() string {
+		historyShown(t, e)
+		rows, chosen := e.picker.Rows()
+		var out []string
+		for i, r := range rows {
+			s := strings.TrimRight(r.Graph, " ") + " " + r.Item + " | " + r.Detail[:max(strings.LastIndex(r.Detail, ", "), 0)]
+			if i == chosen {
+				s = ">" + s
+			}
+			out = append(out, s)
+		}
+		return strings.Join(out, "\n")
+	}
+	feed(t, e, " gh")
+	full := shown()
+	lines := strings.Split(full, "\n")
+	want := []string{
+		">●─╮ Merge branch 'kept' | here, [main], [origin/theirs]",
+		"│ ○ On one that stays | [kept]",
+		"○─┤ Merge branch 'gone' | [v1]",
+		"│ ○ On one that goes | gone",
+	}
+	if len(lines) != 5 || !slices.Equal(lines[:4], want) || !strings.HasPrefix(lines[4], "○─╯ ") || !strings.HasSuffix(lines[4], " | [idle]") {
+		t.Errorf("there is\n%s", full)
+	}
+
+	// Without the merges the choice and the mark go to what has the same text.
+	feed(t, e, "<down><down><A-a><up><up><A-m>")
+	want = []string{">● On one that stays | here, [main], [kept], [origin/theirs]", "○ On one that goes | [v1], gone"}
+	if got := strings.Split(shown(), "\n"); len(got) != 3 || !slices.Equal(got[:2], want) {
+		t.Errorf("without merges there is\n%s", strings.Join(got, "\n"))
+	}
+	if rows, _ := e.picker.Rows(); rows[1].Mark != "a " || !strings.Contains(e.picker.Title, "alt-m: merges") {
+		t.Errorf("the mark is %q, under %s", rows[1].Mark, e.picker.Title)
+	}
+	if fit, all, _ := e.picker.Counts(); fit != 3 || all != 3 {
+		t.Errorf("it counts %d of %d", fit, all)
+	}
+	feed(t, e, "<esc> gh") // which it remembers
+	if got := shown(); strings.Contains(got, "Merge") {
+		t.Errorf("opened again there is\n%s", got)
+	}
+	feed(t, e, "<A-m>")
+	if got := shown(); strings.ReplaceAll(got, ">", "") != strings.ReplaceAll(full, ">", "") || !strings.Contains(got, "\n>│ ○ On one that stays") {
+		t.Errorf("with them again there is\n%s", got)
+	}
 }

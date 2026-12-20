@@ -94,6 +94,7 @@ type Editor struct {
 	gitWatcher   *gitWatcher // or nil
 	committing   bool
 	terminalRun  *TerminalRun
+	noMerges     bool                   // whether histories leave out merges that change nothing themselves
 	gitRuns      []*gitRun              // the first is what git is busy with
 	branches     map[string]git.Summary // of repositories, by their root
 	blamed       *blaming               // or nil
