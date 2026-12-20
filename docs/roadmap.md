@@ -28,6 +28,7 @@ No early seams are built for the "Out" column.
 6. **One goroutine owns editor state.** Parsing, LSP, git, grep and file walks run on workers and return messages tagged with document ID and version. Stale results are dropped, or mapped through later changes.
 7. **Commands are named functions in one registry.** Keymap, `:` prompt, palette, hints, macros and dot repeat all use it.
 8. **Config:** heka's own `~/.config/heka/config.toml` and `languages.toml`, unknown keys rejected with a line number. Theme files use the Helix/Mitos TOML format, so `zenbones.toml` works unchanged. Default keymap is Helix-like.
+9. **A project is not a workspace.** The project is what heka lists and searches, found with `project-markers` from where it was started. A workspace is what one language server works on, found with its `roots` from the file. A project can have several.
 
 ## Layout
 
