@@ -13,7 +13,7 @@
 | Motions, multiple selections, regex select/split, registers, undo, search, `:` commands | File explorer | DAP |
 | Syntax-node expand/shrink, textobjects, surround, auto-pairs | Quicklist, project replace | Plugins and scripting |
 | Macros, dot repeat, snippets | Git review UI | Client/server |
-| Splits, file/buffer/grep/undo tree pickers, key hints, command palette | | Embedded RTL hierarchy |
+| Splits, file/buffer/grep/undo tree pickers, key hints, command palette | Saved sessions | Embedded RTL hierarchy |
 | Bufferline, indent guides, rulers, gutters, statusline | | Spell check, image preview, jj, Windows |
 
 No early seams are built for the "Out" column.
@@ -166,7 +166,7 @@ In this order, adjusted by the fallback list:
 2. **Quicklist and project replace:** keep grep, reference or diagnostic results; replace with a preview; undo per file.
 3. **File explorer:** sidebar with create, rename and delete.
 4. **Git review UI:** done. Conflicts are read from the marks in the text, so solving them needs no git, and undo brings one back. `space g m` shows the file between ours and theirs, `heka diff` and `:diff` compare files or versions, and `heka merge` is for `git mergetool`. Left out: comparing directories, and a column for what both sides came from.
-5. Reconsider scripting (perhaps `tickle`), RTL hierarchy and sessions once there is real use to judge by.
+5. **Saved sessions:** open a project again with the files, splits and places that it was left with.
 
 ## Verification
 
