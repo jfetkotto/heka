@@ -33,12 +33,9 @@ func drawPicker(s *term.Screen, ed *editor.Editor, l *look, p *editor.Picker) {
 	s.Set(divider, y0+2, "┤", l.border)
 	s.Text(x0+2, y0, divider, " "+p.Title+" ", l.border)
 
-	fit, all, loading := p.Counts()
+	fit, _, loading := p.Counts()
 	place, first := p.Place()
 	counts := fmt.Sprintf("%d/%d", min(place+1, fit), fit)
-	if fit < all {
-		counts += fmt.Sprintf(" of %d", all)
-	}
 	if loading {
 		counts += "…"
 	}
@@ -84,12 +81,13 @@ func drawPicker(s *term.Screen, ed *editor.Editor, l *look, p *editor.Picker) {
 		}
 		drawItem(s, from, y0+3+i, end, r.Item, p.Paths, r.Places, style, l.match.Over(style))
 	}
-	// How much of the list is in sight, and where that is.
+	// How much of the list is in sight, and where that is: a thicker part of the
+	// border, which is there to be found and not to be noticed.
 	if n := p.ListH; n > 0 && fit > n {
 		size := max(n*n/fit, 1)
 		from := (first*(n-size) + (fit-n)/2) / (fit - n)
 		for y := range size {
-			s.Set(divider, y0+3+from+y, "█", l.border)
+			s.Set(divider, y0+3+from+y, "┃", l.border)
 		}
 	}
 	if note := p.Note(); note != "" {
