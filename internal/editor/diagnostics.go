@@ -107,9 +107,13 @@ func (d *Document) diagnose(s *server, pull *string, version *int, list []lsp.Di
 	}
 	// Some servers say by themselves what they also answer, and it is one thing all
 	// the same. The newer takes the place of the other.
+	at := map[[2]int][]int{} // there can be too many to compare each with each
+	for i, n := range fresh {
+		at[[2]int{n.From, n.To}] = append(at[[2]int{n.From, n.To}], i)
+	}
 	d.diagnostics = slices.DeleteFunc(d.diagnostics, func(o Diagnostic) bool {
-		return o.server == s && slices.ContainsFunc(fresh, func(n Diagnostic) bool {
-			return n.From == o.From && n.To == o.To && sameDiagnostic(n.Diagnostic, o.Diagnostic)
+		return o.server == s && slices.ContainsFunc(at[[2]int{o.From, o.To}], func(i int) bool {
+			return sameDiagnostic(fresh[i].Diagnostic, o.Diagnostic)
 		})
 	})
 	d.diagnostics = append(d.diagnostics, fresh...)

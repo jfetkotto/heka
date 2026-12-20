@@ -13,6 +13,7 @@ import (
 	"github.com/jfetkotto/heka/internal/lsp"
 	"github.com/jfetkotto/heka/internal/lsp/lsptest"
 	"github.com/jfetkotto/heka/internal/term"
+	"github.com/jfetkotto/heka/internal/text"
 )
 
 func TestDrawDiagnostics(t *testing.T) {
@@ -116,5 +117,20 @@ func TestDrawDiagnostics(t *testing.T) {
 		if e, w := l.severities[lsp.Error].plain.Fg, l.severities[lsp.Warning].plain.Fg; e == w {
 			t.Errorf("%s: errors and warnings have one colour", name)
 		}
+	}
+}
+
+func TestFoundByLine(t *testing.T) {
+	at := func(from int, severity lsp.Severity) editor.Diagnostic {
+		return editor.Diagnostic{Diagnostic: lsp.Diagnostic{Severity: severity}, From: from, To: from + 1}
+	}
+	got := byLine(text.New("ab\ncd\nef\n"), []editor.Diagnostic{at(0, 2), at(1, 1), at(2, 3), at(6, 4), at(8, 2), at(9, 1)})
+	for line, want := range map[int][2]int{0: {1, 3}, 2: {2, 2}, 3: {1, 1}} {
+		if o := got[line]; int(o.worst.Severity) != want[0] || o.count != want[1] {
+			t.Errorf("line %d has %d, the worst is %d, want %v", line, o.count, o.worst.Severity, want)
+		}
+	}
+	if len(got) != 3 {
+		t.Errorf("%d lines have something, want 3", len(got))
 	}
 }

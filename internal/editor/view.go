@@ -73,6 +73,10 @@ func CellWidth(grapheme string, col int) int {
 func Column(t text.Rope, off int) int {
 	col := 0
 	for at := t.LineStart(t.Line(off)); at < off; {
+		if n := plainRun(t, at, off); n > 0 {
+			at, col = at+n, col+n
+			continue
+		}
 		next := t.NextGrapheme(at)
 		col += CellWidth(t.Text(at, next), col)
 		at = next
@@ -80,19 +84,49 @@ func Column(t text.Rope, off int) int {
 	return col
 }
 
+// plainRun returns how many of the next bytes, up to end, are characters that surely take
+// one column each. A line can have millions of them, as generated files do, and to look
+// at each as a grapheme takes too long for something that each key needs.
+func plainRun(t text.Rope, at, end int) int {
+	s, start := t.Chunk(at)
+	s = s[at-start:]
+	whole := len(s) <= end-at
+	if !whole {
+		s = s[:end-at]
+	}
+	n := 0
+	for n < len(s) && s[n] >= ' ' && s[n] < 0x7f {
+		n++
+	}
+	if n < len(s) || whole {
+		n-- // what follows can belong to it, such as an accent
+	}
+	return max(n, 0)
+}
+
 // atColumn returns the start of the grapheme that a display column of a line
 // is in, or the end of the line if it is shorter.
 func atColumn(t text.Rope, line, want int) int {
-	at, end, col := t.LineStart(line), t.LineEnd(line), 0
+	at, _ := AtColumn(t, line, want)
+	return at
+}
+
+// AtColumn is atColumn, and returns the column that the grapheme starts in as well.
+func AtColumn(t text.Rope, line, want int) (at, col int) {
+	at, end := t.LineStart(line), t.LineEnd(line)
 	for at < end {
+		if n := min(plainRun(t, at, end), want-col); n > 0 {
+			at, col = at+n, col+n
+			continue
+		}
 		next := t.NextGrapheme(at)
-		col += CellWidth(t.Text(at, next), col)
-		if col > want {
+		w := CellWidth(t.Text(at, next), col)
+		if col+w > want {
 			break
 		}
-		at = next
+		at, col = next, col+w
 	}
-	return at
+	return at, col
 }
 
 // cursor returns where the primary cursor is. Inserting happens between

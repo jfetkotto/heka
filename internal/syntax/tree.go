@@ -28,15 +28,16 @@ type layer struct {
 	tree     *Tree // with offsets that start at from
 }
 
-// maxSize is the longest text that is parsed. The time that takes shows
-// nowhere, as it is not done where keys are handled, but the memory would.
-const maxSize = 16 << 20
+// MaxSize is the longest text that is parsed. The time that takes shows
+// nowhere, as it is not done where keys are handled, but the memory would: a tree
+// takes up to 70 times as much as its text.
+const MaxSize = 8 << 20
 
 // Parse returns the structure of t, or nil if there is none to be had. old can
 // be the tree of an earlier text, and since the change from that one to t:
 // most languages are then much quicker to parse.
 func (l *Language) Parse(t text.Rope, old *Tree, since edit.ChangeSet) *Tree {
-	if t.Len() > maxSize {
+	if t.Len() > MaxSize {
 		return nil
 	}
 	var prior *ts.Tree

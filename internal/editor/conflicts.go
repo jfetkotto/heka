@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/jfetkotto/heka/internal/diff"
 	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/text"
 )
 
 // conflicts are the places in a text that git could not merge. They are read from the
@@ -20,9 +22,37 @@ type conflicts struct {
 // Conflicts returns what is yet to be solved in the document, in order.
 func (d *Document) Conflicts() []diff.Conflict {
 	if c := &d.conflicts; !c.known || c.version != d.version {
-		*c = conflicts{diff.Conflicts(d.text.String()), d.version, true}
+		*c = conflicts{nil, d.version, true}
+		if mayConflict(d.text) {
+			c.list = diff.Conflicts(d.text.String())
+		}
 	}
 	return d.conflicts.list
+}
+
+// mayConflict reports whether there is anything in a text like the start of a conflict. It
+// is asked after each change, and to make one string of a large text would take longer.
+func mayConflict(t text.Rope) bool {
+	const mark = "<<<<<<<"
+	run := 0 // of those at the end of the piece before
+	for s := range t.Chunks(0, t.Len()) {
+		if strings.Contains(s, mark) {
+			return true
+		}
+		n := 0
+		for n < len(s) && s[n] == '<' {
+			n++
+		}
+		if run+n >= len(mark) {
+			return true
+		}
+		if n < len(s) {
+			run = len(s) - len(strings.TrimRight(s, "<"))
+		} else {
+			run += n
+		}
+	}
+	return false
 }
 
 // ConflictPart is what a line is in a conflict.
