@@ -1,0 +1,84 @@
+; From Mitos, under the Mozilla Public License 2.0, without comments.
+[
+  "/dts-v1/"
+  "/memreserve/"
+  "/delete-node/"
+  "/delete-property/"
+  "/omit-if-no-ref/"
+  "/incbin/"
+  "/include/"
+  "/bits/"
+  "/plugin/"
+] @keyword
+[
+  "#define"
+  "#include"
+  "#undef"
+  "#if"
+  "#ifdef"
+  "#ifndef"
+  "#elif"
+  "#elifdef"
+  "#elifndef"
+  "#else"
+  "#endif"
+  "defined"
+] @keyword.directive
+[
+  "!"
+  "~"
+  "-"
+  "+"
+  "*"
+  "/"
+  "%"
+  "||"
+  "&&"
+  "|"
+  "^"
+  "&"
+  "=="
+  "!="
+  ">"
+  ">="
+  "<="
+  ">"
+  "<<"
+  ">>"
+  "="
+  "?"
+] @operator
+[
+  ","
+  ";"
+  ":"
+] @punctuation.delimiter
+[
+  "("
+  ")"
+  "{"
+  "}"
+  "<"
+  ">"
+] @punctuation.bracket
+(string_literal) @string
+(byte_string_literal) @string
+(integer_literal) @constant.numeric.integer
+(identifier) @variable
+(call_expression
+  function: (identifier) @function.call)
+(preproc_function_def
+  name: (identifier) @function.special)
+(node
+  label: (identifier) @label)
+(property
+  label: (identifier) @label)
+(memory_reservation
+  label: (identifier) @label)
+(property
+  name: (identifier) @variable.other.member)
+(unit_address) @tag
+(reference) @constant
+(reference
+  (identifier) @constant)
+(comment) @comment

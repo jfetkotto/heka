@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/syntax"
 	"github.com/jfetkotto/heka/internal/text"
 )
 
@@ -241,8 +242,8 @@ func Path(uri string) (path string, ok bool) {
 
 // languageID returns the name that the protocol has for a language of heka's.
 func languageID(name string) string {
-	if name == "bash" {
-		return "shellscript"
+	if l := syntax.Lookup(name); l != nil {
+		return l.ID()
 	}
 	return name
 }

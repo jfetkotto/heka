@@ -1,0 +1,453 @@
+=== rust ===
+fn main() { let x = 1; }
+=== awk ===
+{ print $1 }
+=== protobuf ===
+syntax = "proto3";
+=== textproto ===
+name: "hello"
+=== elixir ===
+defmodule M do
+  def f(x), do: x
+end
+=== fennel ===
+(let [x 1] x)
+=== fish ===
+set x 1
+=== mojo ===
+fn main():
+    print(1)
+=== janet ===
+(def x 1)
+=== json5 ===
+{ "key": "value" }
+=== c ===
+int main(void) { return 0; }
+=== cpp ===
+#include <iostream>
+int main() { std::cout << 1; return 0; }
+=== crystal ===
+x = 1
+=== c-sharp ===
+using System;
+=== spicedb ===
+definition user {}
+=== gomod ===
+module example.com/foo
+
+go 1.21
+=== javascript ===
+function f() { return 1; }
+const x = () => x + 1;
+=== jsx ===
+function f() { return 1; }
+const x = () => x + 1;
+=== typescript ===
+function f(): number { return 1; }
+=== tsx ===
+function App(): JSX.Element {
+  const x = 1;
+  return <div>{x}</div>;
+}
+=== css ===
+body { color: red; }
+=== scss ===
+.a { color: red; }
+=== less ===
+body { color: red; }
+=== html ===
+<html><body>Hello</body></html>
+=== python ===
+def f():
+    return 1
+=== nickel ===
+1 + 2
+=== nix ===
+let x = 1; in x
+=== ruby ===
+def f
+  1
+end
+=== php ===
+<?php echo 1;
+=== blade ===
+@if (true)
+  <div>hello</div>
+@endif
+=== twig ===
+{{ name }}
+=== bibtex ===
+@article{key, author={A}}
+=== lean ===
+x
+=== julia ===
+module M
+x = 1
+end
+=== java ===
+class Main { int x; }
+=== ledger ===
+2024-01-01 Groceries
+  Expenses:Food  $50
+  Assets:Bank
+=== beancount ===
+2024-01-01 open Assets:Bank
+=== ocaml ===
+let x = 1
+=== dune ===
+(define x 1)
+=== lua ===
+local x = 1
+=== teal ===
+local x: number = 1
+=== svelte ===
+<script>
+  let count = 0;
+</script>
+<p>{count}</p>
+=== vue ===
+<template><div>hello</div></template>
+=== haskell ===
+module Main where
+import Data.List
+main :: IO ()
+main = putStrLn "hello"
+=== purescript ===
+module Main where
+=== zig ===
+const x: i32 = 1;
+=== prolog ===
+parent(tom, bob).
+=== cmake ===
+cmake_minimum_required(VERSION 3.10)
+=== make ===
+all:
+	@echo hi
+=== glsl ===
+void main() { gl_Position = vec4(0.0); }
+=== perl ===
+my $x = 1;
+=== racket ===
+(define x 1)
+=== common-lisp ===
+(defun f () 1)
+=== comment ===
+TODO: implement feature
+=== wgsl ===
+fn main() {}
+=== llvm ===
+define i32 @main() {
+  call void @puts()
+  ret i32 0
+}
+=== tablegen ===
+class Foo;
+=== djot ===
+Hello world
+=== dart ===
+void main() {}
+=== scala ===
+object Main { def f(x: Int): Int = x + 1 }
+=== dockerfile ===
+FROM alpine
+RUN echo hi
+=== git-commit ===
+Initial commit
+=== git-notes ===
+Initial commit
+=== diff ===
+--- a/file
++++ b/file
+@@ -1 +1 @@
+-old
++new
+=== git-rebase ===
+pick abc1234 Initial commit
+reword def5678 Fix typo
+=== regex ===
+a+b*
+=== git-config ===
+[core]
+	bare = false
+=== git-attributes ===
+*.txt text
+=== git-ignore ===
+*.o
+=== graphql ===
+type Query { hello: String }
+=== elm ===
+module Main exposing (main)
+main = 1
+=== rescript ===
+1
+=== erlang ===
+-module(hello).
+=== kotlin ===
+fun main() {
+    val x: Int? = null
+    println(x)
+}
+=== hcl ===
+a = 1
+=== tfvars ===
+a = 1
+=== packer ===
+a = 1
+=== org ===
+* TODO Heading
+=== solidity ===
+pragma solidity ^0.8.0;
+=== gleam ===
+pub fn main() {}
+=== ron ===
+(x: 1)
+=== robot ===
+*** Test Cases ***
+Test
+  Log  hello
+=== r ===
+x <- 1
+=== swift ===
+let x = 1
+=== erb ===
+<% if true %>
+  hello
+<% end %>
+=== ejs ===
+<% if true %>
+  hello
+<% end %>
+=== eex ===
+<%= 1 + 1 %>
+=== heex ===
+<p>hello</p>
+=== sql ===
+SELECT id, name FROM users WHERE id = 1;
+=== gdscript ===
+extends Node
+=== godot-resource ===
+x = 1
+=== nu ===
+let x = 1
+=== hare ===
+export fn main() void = void;
+=== devicetree ===
+/dts-v1/;
+/ {
+};
+=== cairo ===
+fn main() {}
+=== cpon ===
+{"a":1}
+=== odin ===
+package main
+=== meson ===
+message('hello')
+=== ssh_client_config ===
+Host example
+  User admin
+=== scheme ===
+(define x 1)
+=== v ===
+fn main() {}
+=== jsdoc ===
+/**
+ * @param {string} name
+ * @returns {number}
+ */
+=== prisma ===
+model User {
+  id Int @id
+}
+=== clojure ===
+(def x 1)
+=== starlark ===
+def f():
+    return 1
+=== fortran ===
+program hello
+  implicit none
+end program hello
+=== dot ===
+digraph G { a -> b; }
+=== cue ===
+x: 1
+=== pascal ===
+program Hello;
+var x: integer;
+begin
+  x := 42;
+end.
+=== jsonnet ===
+{ x: 1 }
+=== ada ===
+procedure Hello is
+begin
+  null;
+end Hello;
+=== astro ===
+---
+---
+<html><body>hello</body></html>
+=== bass ===
+(def x 1)
+=== wat ===
+(module
+  (func $add (param i32 i32) (result i32)
+    local.get 0
+    local.get 1
+    i32.add))
+=== d ===
+module m;
+int main() { return 0; }
+=== kdl ===
+node "value"
+=== xml ===
+<root/>
+=== dtd ===
+<!ELEMENT note (#PCDATA)>
+=== systemd ===
+[section]
+key = value
+=== ini ===
+[section]
+key = value
+=== bicep ===
+param name string
+=== mermaid ===
+flowchart TD
+A-->B
+=== matlab ===
+1
+=== dhall ===
+let x = 1 in x
+=== sage ===
+def f():
+    return 1
+=== msbuild ===
+<root/>
+=== pem ===
+-----BEGIN CERTIFICATE-----
+MIIC
+-----END CERTIFICATE-----
+=== uxntal ===
+|00 @System &vector $2
+=== yuck ===
+(box :class "main" (label :text "hi"))
+=== rst ===
+Title
+=====
+=== capnp ===
+@0xdbb9ad1f14bf0b36;
+struct Person {
+  name @0 :Text;
+}
+=== smithy ===
+namespace example
+=== vhdl ===
+-- comment
+=== rego ===
+package p
+=== nim ===
+echo "hello"
+=== hurl ===
+GET http://example.com
+HTTP 200
+=== just ===
+default:
+  echo hello
+=== gn ===
+group("all") {}
+=== forth ===
+: square dup * ;
+=== fsharp ===
+module M
+=== webc ===
+<html><body>Hello</body></html>
+=== typst ===
+1
+=== nunjucks ===
+{% if x %}ok{% endif %}
+=== jinja ===
+{% if x %}ok{% endif %}
+=== todotxt ===
+(A) Buy milk @store
+=== agda ===
+module M where
+=== templ ===
+templ T() { <div>ok</div> }
+=== bitbake ===
+SUMMARY = "hello"
+=== pkl ===
+x = 1
+=== groovy ===
+def x = 1
+=== fidl ===
+library example;
+type Foo = struct {};
+=== powershell ===
+$x = 1
+=== ld ===
+SECTIONS { .text : { *(.text) } }
+=== hy ===
+(define x 1)
+=== hyprlang ===
+general {
+}
+=== earthfile ===
+FROM alpine
+=== move ===
+module 0x1::m {}
+=== elisp ===
+(message "hello")
+=== thrift ===
+struct Foo {}
+=== circom ===
+template Main() {}
+=== cylc ===
+[scheduling]
+=== nginx ===
+http {
+  server {
+    listen 80;
+    server_name example.com;
+  }
+}
+=== codeql ===
+from int x where x = 1 select x
+=== csv ===
+id,name,score
+1,alpha,10
+2,beta,20
+3,gamma,30
+4,delta,40
+5,epsilon,50
+=== tlaplus ===
+---- MODULE Test ----
+====
+=== pug ===
+p hello
+=== rust-format-args-macro ===
+fn main() { let x = 1; }
+=== luau ===
+local x: number = 1
+=== properties ===
+key=value
+=== pip-requirements ===
+flask==2.0
+=== kconfig ===
+config FOO
+  bool "Enable foo"
+=== docker-bake ===
+a = 1
+=== haxe ===
+class Main {
+  static function main() {}
+}
+=== tilt ===
+def f():
+    return 1
+=== ebnf ===
+rule = "a" ;
+=== puppet ===
+class hello {}

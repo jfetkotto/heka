@@ -1,0 +1,203 @@
+; From Mitos, under the Mozilla Public License 2.0, without comments.
+((identifier) @namespace
+  (#match? @namespace "^_?[A-Z].*[a-z]"))
+(dotted_identifier_list) @string
+(super) @function.builtin
+(function_expression_body
+  (identifier) @function.method)
+((identifier) @function.method
+  (selector
+    (argument_part)))
+(annotation
+  name: (identifier) @attribute)
+(class_definition
+  name: (identifier) @type)
+(extension_type_declaration
+  name: (identifier) @type)
+(extension_declaration
+  name: (identifier) @type)
+(representation_declaration
+  name: (identifier) @variable.other.member)
+(constructor_signature
+  name: (identifier) @function.method)
+(function_signature
+  name: (identifier) @function.method)
+(method_signature
+  (function_signature
+    name: (identifier) @function.method.definition))
+(declaration
+  (function_signature
+    name: (identifier) @function.method.declaration))
+(getter_signature
+  (identifier) @function.builtin)
+(setter_signature
+  name: (identifier) @function.builtin)
+(enum_declaration
+  name: (identifier) @type)
+(enum_constant
+  name: (identifier) @type.builtin)
+(void_type) @type.builtin
+((scoped_identifier
+  scope: (identifier) @type)
+  (#match? @type "^[a-zA-Z]"))
+((scoped_identifier
+  scope: (identifier) @type
+  name: (identifier) @type)
+  (#match? @type "^[a-zA-Z]"))
+(type_identifier) @type.builtin
+"Function" @type.builtin
+(inferred_type) @type.builtin
+(unconditional_assignable_selector
+  (identifier) @variable.other.member)
+(conditional_assignable_selector
+  (identifier) @variable.other.member)
+(assignment_expression
+  left: (assignable_expression) @variable)
+(this) @variable.builtin
+(formal_parameter
+  name: (identifier) @variable.parameter)
+(named_argument
+  (label
+    (identifier) @variable.parameter))
+(dot_shorthand
+  (identifier) @variable.other.member)
+(labeled_statement
+  (identifier) @label)
+[
+  (hex_integer_literal)
+  (decimal_integer_literal)
+] @constant.numeric.integer
+(decimal_floating_point_literal) @constant.numeric.float
+(symbol_literal) @string.special.symbol
+(string_literal) @string
+[
+  (const_builtin)
+  (final_builtin)
+] @variable.builtin
+[
+  (true)
+  (false)
+] @constant.builtin.boolean
+(null_literal) @constant.builtin
+(comment) @comment.line
+(documentation_comment) @comment.block.documentation
+(template_substitution
+  "$" @punctuation.special
+  "{" @punctuation.special
+  "}" @punctuation.special) @embedded
+(template_substitution
+  "$" @punctuation.special
+  (identifier_dollar_escaped) @variable) @embedded
+(escape_sequence) @constant.character.escape
+[
+  "("
+  ")"
+  "["
+  "]"
+  "{"
+  "}"
+] @punctuation.bracket
+[
+  ";"
+  "."
+  ","
+  ":"
+] @punctuation.delimiter
+[
+  "@"
+  "?"
+  "=>"
+  ".."
+  "=="
+  "&&"
+  "%"
+  "<"
+  ">"
+  "="
+  ">="
+  "<="
+  "||"
+  (multiplicative_operator)
+  (increment_operator)
+  (is_operator)
+  (prefix_operator)
+  (equality_operator)
+  (additive_operator)
+] @operator
+[
+  "import"
+  "library"
+  "export"
+] @keyword.control.import
+[
+  "do"
+  "while"
+  "continue"
+  "for"
+] @keyword.control.repeat
+[
+  "return"
+  "yield"
+] @keyword.control.return
+[
+  "as"
+  "in"
+  "is"
+] @keyword.operator
+[
+  "?."
+  "??"
+  "if"
+  "else"
+  "switch"
+  "default"
+  "late"
+] @keyword.control.conditional
+[
+  "try"
+  "throw"
+  "catch"
+  "finally"
+  (rethrow_builtin)
+  (break_statement)
+] @keyword.control.exception
+[
+  (case_builtin)
+  (assert_builtin)
+  (part_of_builtin)
+  "abstract"
+  "async"
+  "async*"
+  "await"
+  "base"
+  "class"
+  "covariant"
+  "deferred"
+  "enum"
+  "extends"
+  "extension"
+  "external"
+  "factory"
+  "final"
+  "Function"
+  "get"
+  "implements"
+  "interface"
+  "mixin"
+  "new"
+  "on"
+  "operator"
+  "part"
+  "required"
+  "sealed"
+  "set"
+  "show"
+  "static"
+  "super"
+  "sync*"
+  "typedef"
+  "with"
+] @keyword
+((identifier) @variable.builtin
+  (#match? @variable.builtin
+    "^(abstract|as|base|covariant|deferred|export|external|factory|final|Function|get|implements|import|interface|library|operator|mixin|part|sealed|set|static|typedef)$"))

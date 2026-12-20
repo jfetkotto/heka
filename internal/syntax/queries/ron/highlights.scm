@@ -1,0 +1,25 @@
+; From Mitos, under the Mozilla Public License 2.0, without comments.
+(enum_variant) @type.enum.variant
+(struct_entry
+  (_) @variable.other.member
+  ":")
+(struct_name
+  (identifier)) @type
+(unit_struct) @type.builtin
+(string) @string
+(boolean) @constant.builtin.boolean
+(integer) @constant.numeric.integer
+(float) @constant.numeric.float
+(char) @constant.character
+(line_comment) @comment.line
+(block_comment) @comment.block
+"," @punctuation.delimiter
+":" @punctuation.delimiter
+"(" @punctuation.bracket
+")" @punctuation.bracket
+"[" @punctuation.bracket
+"]" @punctuation.bracket
+"{" @punctuation.bracket
+"}" @punctuation.bracket
+"-" @operator
+(escape_sequence) @constant.character.escape

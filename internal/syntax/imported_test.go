@@ -1,0 +1,64 @@
+package syntax
+
+import (
+	_ "embed"
+	"strings"
+	"testing"
+
+	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/text"
+)
+
+//go:embed testdata/samples.txt
+var importedSamples string
+
+// samplesOfImported returns a few lines in each of the imported languages.
+func samplesOfImported(t *testing.T) map[string]string {
+	out := map[string]string{}
+	for part := range strings.SplitSeq("\n"+importedSamples, "\n=== ") {
+		if name, src, ok := strings.Cut(part, " ===\n"); ok {
+			out[name] = src + "\n"
+		}
+	}
+	for _, l := range imported {
+		if out[l.Name] == "" {
+			t.Errorf("there is no sample of %s", l.Name)
+		}
+	}
+	return out
+}
+
+func TestImported(t *testing.T) {
+	for name, src := range samplesOfImported(t) {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			l := Lookup(name)
+			if l == nil || l.Name != name {
+				t.Errorf("%s is not what its name finds", name)
+				return
+			}
+			tree := l.Parse(text.New(src), nil, edit.ChangeSet{})
+			if tree == nil {
+				t.Errorf("%s does not parse", name)
+				return
+			}
+			if len(tree.Spans(0, len(src))) == 0 && len(src) > 2 && name != "git-notes" && name != "djot" { // those are all text
+				t.Errorf("%s: nothing has a colour in %q", name, src)
+			}
+			for _, kind := range []string{"function", "class", "parameter", "comment", "entry", "test"} {
+				tree.Objects(kind, 0, len(src))
+			}
+		})
+	}
+}
+
+func TestImportedIncremental(t *testing.T) { testIncremental(t, samplesOfImported(t)) }
+
+// Servers have names of their own for some languages.
+func TestID(t *testing.T) {
+	for name, want := range map[string]string{"bash": "shellscript", "tsx": "typescriptreact", "c-sharp": "csharp", "go": "go", "python": "python"} {
+		if got := Lookup(name).ID(); got != want || Lookup(want) != Lookup(name) {
+			t.Errorf("%s is %q to a server, want %q", name, got, want)
+		}
+	}
+}
