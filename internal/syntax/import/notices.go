@@ -15,7 +15,7 @@ var alsoUsed = strings.Fields("go toml yaml markdown markdown_inline json tcl ba
 
 // writeNotices writes the licences of the grammars to the directory licenses. The
 // grammars are in the program, so these have to go with it.
-func writeNotices(used []string) error {
+func writeNotices(used []string, converted string) error {
 	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/odvcencio/gotreesitter").Output()
 	if err != nil {
 		return err
@@ -34,6 +34,7 @@ func writeNotices(used []string) error {
 	if err := json.Unmarshal(data, &all); err != nil {
 		return err
 	}
+	all0 := used
 	used = append(slices.Clone(used), alsoUsed...)
 	var sb strings.Builder
 	sb.WriteString("The grammars in heka, all as gotreesitter has converted them, and their licences.\n" +
@@ -64,7 +65,11 @@ func writeNotices(used []string) error {
 	if used = slices.DeleteFunc(used, func(s string) bool { return s == "lean" }); len(used) > 0 {
 		return fmt.Errorf("no licence known for %s", strings.Join(used, ", "))
 	}
-	sb.WriteString("\nlean: MIT\n  a part of gotreesitter, see gotreesitter.txt\n")
+	if slices.Contains(all0, "lean") {
+		sb.WriteString("\nlean: MIT\n  a part of gotreesitter, see gotreesitter.txt\n")
+	}
+	sb.WriteString("\nThose that heka has converted itself from the sources named. The source of each can\n" +
+		"be had there. What is in its licence file follows, if that is not one of the long ones.\n" + converted)
 	if err := os.RemoveAll("licenses"); err != nil {
 		return err
 	}

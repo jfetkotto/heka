@@ -1,36 +1,33 @@
-; From the grammar gitattributes, under its licence, with the names of scopes changed.
-(dir_sep) @punctuation.delimiter
-(range_notation) @string.special
-(wildcard) @string.regexp
-(range_negation) @operator
-(character_class) @constant
-(boolean_value) @constant.builtin.boolean
-(string_value) @string
-(macro_tag) @keyword
+; From Mitos, under the Mozilla Public License 2.0, without comments.
+(pattern_char) @string
+(pattern_char_escaped) @constant.character.escape
+(directory_separator) @string
+(directory_separator_escaped) @constant.character.escape
+(negation) @operator
+(wildcard_char_single) @operator
+(wildcard_chars) @operator
+(wildcard_chars_allow_slash) @operator
+(bracket_char) @string
+(bracket_char_escaped) @constant.character.escape
+(bracket_negation) @operator
+(bracket_range) @operator
+(bracket_char_class) @keyword
+[
+  "["
+  "]"
+] @punctuation.bracket
 (comment) @comment
+(attribute) @variable
+(value) @string
 (quoted_pattern
-  "\"" @punctuation.special)
-(range_notation
-  [ "[" "]" ] @punctuation.bracket)
-(class_range "-" @operator)
-[
-  (ansi_c_escape)
-  (escaped_char)
-] @constant.character.escape
-(attribute
-  (attr_name) @variable.parameter)
-(attribute
-  (builtin_attr) @variable.builtin)
-[
-  (attr_reset)
-  (attr_unset)
-  (attr_set)
-] @operator
-(macro_def
-  macro_name: (_) @variable.other.member)
-[
-  (pattern_negation)
-  (redundant_escape)
-  (trailing_slash)
-  (ignored_value)
-] @_error
+  "\"" @string)
+(attribute_unset) @operator
+(attribute_set_to) @operator
+(attribute_set_to
+  (attribute) @operator
+  (#eq? @operator "diff")
+  (value) @variable.builtin
+  (#any-of? @variable.builtin
+    "ada" "bash" "bibtex" "cpp" "csharp" "css" "dts" "elixir" "fortran" "fountain" "golang" "html"
+    "java" "kotlin" "markdown" "matlab" "objc" "pascal" "perl" "php" "python" "ruby" "rust" "scheme"
+    "tex"))

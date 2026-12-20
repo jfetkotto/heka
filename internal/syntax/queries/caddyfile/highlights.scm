@@ -1,0 +1,56 @@
+; From Mitos, under the Mozilla Public License 2.0, without comments.
+(comment) @comment
+[
+  (environment_variable)
+  (placeholder)
+] @constant
+[
+  (network_address)
+  (ip_address_or_cidr)
+] @string.special.url
+(path) @string.special.path
+[
+  (snippet_name)
+  (named_route_identifier)
+  (site_address)
+] @keyword
+(directive
+  (directive_name) @variable.other.member)
+(named_matcher
+  (matcher_identifier
+    (matcher_name) @function.macro))
+(matcher
+  (matcher_identifier
+    (matcher_name) @function.macro))
+(matcher_directive
+  (matcher_directive_name) @function.method)
+(matcher) @function.macro
+[
+  (interpreted_string_literal)
+  (raw_string_literal)
+  (heredoc)
+  (cel_expression)
+] @string
+(escape_sequence) @constant.character.escape
+[
+  (duration_literal)
+  (int_literal)
+  (status_code_fallback)
+] @constant.numeric
+[
+  "{"
+  "}"
+] @punctuation.bracket
+(global_options
+  (directive
+    (directive_name) @keyword.directive))
+(directive
+  name: (directive_name)
+  (argument) @type)
+(directive
+  (argument) @string.special.path
+  (#match? @string.special.path "^/"))
+((argument) @constant.builtin.boolean
+  (#any-of? @constant.builtin.boolean "on" "off"))
+((argument) @type.enum.variant
+  (#any-of? @type.enum.variant "tcp" "udp" "ipv4" "ipv6"))

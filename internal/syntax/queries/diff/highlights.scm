@@ -1,5 +1,4 @@
 ; From Mitos, under the Mozilla Public License 2.0, without comments.
-; Changed: 4 patterns, for nodes that the grammar heka uses does not have.
 [
   (addition)
   (new_file)
@@ -11,5 +10,11 @@
 (commit) @constant
 (location) @attribute
 (command) @markup.bold
-[(comment)] @comment
+[
+  (comment)
+  (special)
+] @comment
 (score) @constant.numeric
+(change) @diff.delta
+(size) @constant.numeric.integer
+(payload) @markup.raw.block

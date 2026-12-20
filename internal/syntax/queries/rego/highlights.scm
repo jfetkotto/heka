@@ -1,5 +1,4 @@
 ; From Mitos, under the Mozilla Public License 2.0, without comments.
-; Changed: 1 patterns, for nodes that the grammar heka uses does not have.
 (import) @keyword.control.import
 (package) @keyword.control.import
 [
@@ -11,6 +10,10 @@
   (default)
 ] @keyword.control
 "null" @constant.builtin
+[
+  (and)
+  (or)
+] @keyword.operator
 [
   (not)
   (if)

@@ -1,5 +1,4 @@
 ; From Mitos, under the Mozilla Public License 2.0, without comments.
-; Changed: 2 patterns, for nodes that the grammar heka uses does not have.
 (module_binding
   definition: (_) @class.inside) @class.around
 (block
@@ -8,6 +7,14 @@
   body: (_) @function.inside) @function.around
 (call_expression
   arguments: (_) @parameter.inside) @parameter.around
+[
+  (comment)
+  (comment)
+] @comment.inside
+[
+  (comment)
+  (comment)
+]+ @comment.around
 (function
   parameter: (_) @parameter.inside @parameter.around)
 (formal_parameters

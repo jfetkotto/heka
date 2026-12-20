@@ -1,6 +1,13 @@
-; From the grammar csv, under its licence, with the names of scopes changed.
-(text) @string
-(number) @constant.numeric
-(float) @constant.numeric.float
-(boolean) @constant.builtin.boolean
-"," @punctuation.delimiter
+; From Mitos, under the Mozilla Public License 2.0, without comments.
+(first) @type
+(second) @function
+(third) @constant
+(fourth) @operator
+(fifth) @type
+(sixth) @function
+(seventh) @constant
+[
+  ";"
+  ","
+  "|"
+] @punctuation.delimiter

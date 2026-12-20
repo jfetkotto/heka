@@ -1,0 +1,72 @@
+; From Mitos, under the Mozilla Public License 2.0, without comments.
+[
+  (field)
+  (field_identifier)
+] @variable.other.member
+(variable) @variable
+(function_call
+  function: (identifier) @function.call)
+(method_call
+  method: (selector_expression
+    field: (field_identifier) @function.method.call))
+"|" @operator
+"=" @operator
+":=" @operator
+((identifier) @function.builtin
+  (#match? @function.builtin
+    "^(and|call|html|index|slice|js|len|not|or|print|printf|println|urlquery|eq|ne|lt|ge|gt|ge)$"))
+"." @punctuation.delimiter
+"," @punctuation.delimiter
+"{{" @punctuation.bracket
+"}}" @punctuation.bracket
+"{{-" @punctuation.bracket
+"-}}" @punctuation.bracket
+")" @punctuation.bracket
+"(" @punctuation.bracket
+(if_action
+  [
+    "if"
+    "else"
+    "end"
+  ] @keyword.control.conditional)
+(range_action
+  [
+    "range"
+    "else"
+    "end"
+  ] @keyword.control.repeat)
+(template_action
+  "template" @function.builtin)
+(block_action
+  [
+    "block"
+    "end"
+  ] @keyword.directive)
+(define_action
+  [
+    "define"
+    "end"
+  ] @keyword.directive)
+(with_action
+  [
+    "with"
+    "else"
+    "end"
+  ] @keyword.control.conditional)
+[
+  (interpreted_string_literal)
+  (raw_string_literal)
+] @string
+(rune_literal) @constant.character
+(escape_sequence) @constant.character.escape
+[
+  (int_literal)
+  (imaginary_literal)
+] @constant.numeric.integer
+(float_literal) @constant.numeric.float
+[
+  (true)
+  (false)
+] @constant.builtin.boolean
+(nil) @constant.builtin
+(comment) @comment

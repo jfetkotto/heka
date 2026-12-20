@@ -1,92 +1,63 @@
-; From the grammar authzed, under its licence, with the names of scopes changed.
-(nil) @constant.builtin
-(stabby) @operator
-(wildcard_literal) @operator
-(wildcard_type) @type.builtin
+; From Mitos, under the Mozilla Public License 2.0, without comments.
 [
-  (caveat_literal)
-  (definition_literal)
+  "definition"
+  "caveat"
+  "partial"
+  "permission"
+  "relation"
+  "nil"
 ] @keyword
-"import" @keyword.control.import
-"as" @keyword
 [
-  (true)
-  (false)
-] @constant.builtin.boolean
+  ","
+  ":"
+] @punctuation.delimiter
 [
-  (hash_literal)
-  (comment)
-] @comment
+  "("
+  ")"
+  "{"
+  "}"
+] @punctuation.bracket
 [
-  (plus_literal)
-  (minus_literal)
-  (amp_literal)
-  (pipe_literal)
+  "|"
+  "+"
+  "-"
+  "&"
+  "#"
+  "->"
+  "="
 ] @operator
-(binary_expression
-  operator: [
-    "=="
-    "!="
-    "<"
-    "<="
-    ">"
-    ">="
-    "in"
-    "&&"
-    "||"
-  ] @operator)
-(definition name: (identifier) @function)
-(caveat name: (identifier) @function)
-(block
-  (relation
-    (relation_literal) @function.builtin
-    relation_name: (identifier) @constant))
-(block
-  (permission
-    (permission_literal) @variable.builtin
-    param_name: (identifier) @type))
-(rel_expression
-  (identifier) @type)
-(relation
-  (rel_expression
-    (hash_literal)
-    .
-    (identifier) @constant))
-(perm_expression
-  (identifier) @variable.other.member)
-(call_expression
-  function: (selector_expression
-    operand: (identifier) @constant
-    field: (field_identifier) @function.method))
-(perm_expression
-  (stabby) @operator
-  .
+[
+  "with"
+  "and"
+] @keyword.operator
+[
+  "nil"
+  "*"
+] @constant.builtin
+(comment) @comment
+(type_identifier) @type
+(cel_type_identifier) @type
+(cel_variable_identifier) @variable.parameter
+(field_identifier) @variable.other.member
+(func_identifier
   (identifier) @function)
+(method_identifier) @function.method
 [
-  (raw_string_literal)
-  (interpreted_string_literal)
-] @string
-(import_statement
-  path: (_) @string
-  alias: (identifier) @variable)
-(parameter_declaration
-  name: (identifier) @variable.parameter
-  type: (_) @type)
-(generic_type
-  base_type: (identifier) @type)
+  "use"
+  "import"
+] @keyword.control.import
+(use_flag
+  name: (identifier) @keyword.directive)
+"expiration" @keyword.storage.modifier
+(self_expression) @variable.builtin
+(import
+  path: (string_literal) @string.special.path)
 [
+  "."
+  ";"
+] @punctuation.delimiter
+[
+  "..."
   "any"
-  "int"
-  "uint"
-  "bool"
-  "string"
-  "double"
-  "bytes"
-  "duration"
-  "timestamp"
-] @type.builtin
-[
-  (int_literal)
-  (float_literal)
-  (imaginary_literal)
-] @constant.numeric
+  "all"
+] @operator

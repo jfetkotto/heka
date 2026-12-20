@@ -1,12 +1,7 @@
 ; From Mitos, under the Mozilla Public License 2.0, without comments.
+; Changed: 2 patterns, for nodes that the grammar heka uses does not have.
 ((comment) @injection.content
   (#set! injection.language "comment"))
-((script_element
-  (raw_text) @injection.content)
-  (#set! injection.language "javascript"))
-((style_element
-  (raw_text) @injection.content)
-  (#set! injection.language "css"))
 (attribute
   (attribute_name) @_attr
   (#eq? @_attr "pattern")

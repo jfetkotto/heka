@@ -1,5 +1,4 @@
 ; From Mitos, under the Mozilla Public License 2.0, without comments.
-; Changed: 2 patterns, for nodes that the grammar heka uses does not have.
 [
   "syntax"
   "edition"
@@ -32,6 +31,11 @@
   (service_name)
   (rpc_name)
 ] @type
+[
+  (field_name)
+  (option_name)
+] @variable.other.member
+(enum_variant_name) @type.enum.variant
 (full_ident) @namespace
 (int_lit) @constant.numeric.integer
 (float_lit) @constant.numeric.float

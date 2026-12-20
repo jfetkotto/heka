@@ -1,0 +1,10 @@
+; From Mitos, under the Mozilla Public License 2.0, without comments.
+(headline) @markup.heading
+(open_checkbox) @markup.list
+(ongoing_checkbox) @keyword.control
+(in_question_checkbox) @keyword.control
+(checked_checkbox) @diff.plus
+(obsolete_checkbox) @comment.unused
+(checked_task) @comment.unused
+(obsolete_task) @comment.unused
+(priority) @error

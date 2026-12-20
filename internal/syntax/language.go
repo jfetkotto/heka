@@ -21,6 +21,8 @@ import (
 	"github.com/odvcencio/gotreesitter/grammars/tcl"
 	"github.com/odvcencio/gotreesitter/grammars/toml"
 	"github.com/odvcencio/gotreesitter/grammars/yaml"
+
+	"github.com/jfetkotto/heka/internal/syntax/scanners"
 )
 
 // Language is a language that can be parsed.
@@ -60,6 +62,37 @@ var systemVerilogTables []byte
 
 func packaged(f func() *ts.Language) func() (*ts.Language, error) {
 	return func() (*ts.Language, error) { return f(), nil }
+}
+
+//go:embed converted
+var convertedTables embed.FS
+
+// converted loads a grammar that ./import has converted. Nothing is read in its
+// silent states, which its tables have no other way to say. The scanner is that
+// of the same name in scanners, or that of another grammar.
+func converted(name string, like func() *ts.Language, silent ...int) func() (*ts.Language, error) {
+	return func() (*ts.Language, error) {
+		data, err := convertedTables.ReadFile("converted/" + name + ".bin")
+		if err != nil {
+			return nil, err
+		}
+		lang, err := ts.LoadLanguage(data)
+		if err != nil {
+			return nil, err
+		}
+		for _, i := range silent {
+			lang.LexModes[i].LexState = 0xffff
+		}
+		if like == nil {
+			scanners.Attach(name, lang)
+			return lang, nil
+		}
+		var ok bool
+		if lang.ExternalScanner, ok = ts.AdaptExternalScannerByExternalOrder(like(), lang); !ok {
+			return nil, fmt.Errorf("%s: its scanner does not fit", name)
+		}
+		return lang, nil
+	}
 }
 
 // byHand are the languages that are more than imported.

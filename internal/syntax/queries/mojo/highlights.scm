@@ -1,5 +1,5 @@
 ; From Mitos, under the Mozilla Public License 2.0, without comments.
-; Changed: 13 patterns, for nodes that the grammar heka uses does not have.
+; Changed: 10 patterns, for nodes that the grammar heka uses does not have.
 (identifier) @variable
 (attribute
   attribute: (identifier) @variable.other.member)
@@ -21,6 +21,10 @@
   .
   (string) @comment.block.documentation)
 (function_definition
+  body: (block
+    .
+    (string) @comment.block.documentation))
+(struct_definition
   body: (block
     .
     (string) @comment.block.documentation))
@@ -117,6 +121,11 @@
             (identifier)
             (none)
           ]? @type)))))
+(struct_definition
+  name: (identifier) @type)
+(struct_definition
+  superclasses: (argument_list
+    (identifier) @type))
 [
   ","
   "."
@@ -257,3 +266,5 @@
   name: (identifier) @type)
 (convention_parameter
   (identifier) @variable.parameter)
+(struct_superclasses (identifier) @type)
+(struct_definition body: (block . (expression_statement (string) @comment.block.documentation)))

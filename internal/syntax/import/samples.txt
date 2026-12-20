@@ -1,0 +1,275 @@
+=== gemini ===
+# Title
+=> gemini://example.org/ A link
+* one
+> said
+text
+=== go-format-string ===
+%s has %-5.2f of %d%%
+=== gosum ===
+example.org/a v1.2.3 h1:b3VyIHRlc3QgaGFzaCBmb3IgdGhpcyBzYW1wbGUgb2Y=
+=== hdl ===
+// And of two
+CHIP And {
+    IN a, b;
+    OUT out;
+
+    PARTS:
+    Nand(a=a, b=b, out=c);
+    Nand(a=c, b=c, out=out);
+}
+=== hosts ===
+# local
+127.0.0.1 localhost
+::1 localhost ip6-localhost
+=== jjrevset ===
+trunk()..@ & author("x") | mine()
+=== jjtemplate ===
+if(empty, label("empty", "(empty)"), description.first_line()) ++ "\n"
+=== lua-format-string ===
+%s has %5.2f of %d%%
+=== luap ===
+^%s*([%w_]+)%s*=(.-)$
+=== move ===
+// A coin
+module 0x1::coin {
+    struct Coin has key { value: u64 }
+    public fun value(c: &Coin): u64 { c.value }
+}
+=== nearley ===
+# sums
+main -> num "+" num {% id %}
+num -> [0-9]:+
+=== opencl ===
+// add
+__kernel void add(__global const float *a, __global float *b) {
+    int i = get_global_id(0);
+    b[i] = a[i] + 1.0f;
+}
+=== passwd ===
+root:x:0:0:root:/root:/bin/sh
+=== po ===
+# A comment
+#: main.c:12
+msgid "Hello"
+msgstr "Bonjour"
+=== ptx ===
+.version 7.0
+.target sm_70
+.address_size 64
+// add
+.visible .entry add(.param .u64 a) {
+    .reg .u32 %r<3>;
+    add.u32 %r1, %r2, 1;
+    ret;
+}
+=== rshtml ===
+<p class="a">@name</p>
+=== strictdoc ===
+[DOCUMENT]
+TITLE: A title
+
+[REQUIREMENT]
+UID: R-1
+STATEMENT: It shall work.
+=== wit ===
+// sums
+record pair { a: u32, b: u32 }
+add: func(a: u32, b: u32) -> u32
+=== xtc ===
+P4_RETURN_STATEMENTS [1] * "text" 12
+; done
+=== wast ===
+;; add
+(module
+  (func (export "add") (param i32 i32) (result i32)
+    (i32.add (local.get 0) (local.get 1))))
+(assert_return (invoke "add" (i32.const 1) (i32.const 2)) (i32.const 3))
+=== cairo ===
+// add
+fn add(a: felt252, b: felt252) -> felt252 {
+    let c = a + b;
+    c
+}
+=== gn ===
+# A program
+executable("a") {
+  sources = [ "a.cc" ]
+  deps = [ ":b" ]
+}
+=== php-only ===
+function f($x) { return $x + 1; } // add
+=== ocaml-interface ===
+(* add *)
+val add : int -> int -> int
+=== sudoers ===
+# admins
+root ALL=(ALL) ALL
+=== sml ===
+(* A simple
+   block comment (* nested (* twice *) *) with * and ( inside **)
+structure Stack :> STACK = struct
+  type 'a stack = 'a list (*) the representation
+  exception Empty
+  val empty = [] (* nothing *) val one = 1
+  fun push (x, s) = x :: s
+    | push _ = raise Empty (*) (* not open
+  fun pop [] = raise Empty
+    | pop (x :: xs) = (* (*) a line comment *) with an end in it
+      still a block *) (x, xs)
+end
+
+signature STACK = sig
+  type 'a stack
+  val empty : 'a stack
+  (***)
+  val push : 'a * 'a stack -> 'a stack
+end
+
+val it = let val x = 2 * 3 in print "(* not a comment *)" ; x end
+=== koka ===
+fun f(x)
+	val g = fn(y)
+		y * 2
+	x
+	 ++ g
+	<| 3
+	if x
+		then 1
+		else 2
+	thenceforth(x)
+
+fun ends()
+  while
+      i < 10
+    println("x")
+  text(r"")
+  test { 1 }
+=== pod ===
+=pod
+
+=encoding UTF-8
+
+=head1 NAME
+
+C<my-tool> - does I<many B<nested> things>
+
+=head2 SYNOPSIS
+
+  my $x = shift;
+  print "A<B\n" if $x > 1;
+
+=over 4
+
+=item * first
+
+An escape: E<lt> and E<0x201E>, then C<< $a->method >> and
+a link L<perlpod/"Links">. Plain A > B.
+
+=item * second
+=back
+
+=begin comment
+
+Raw data B<not markup>
+=endless
+more
+
+=end comment
+
+=begin empty
+=end empty
+
+=for html <b>x</b>
+
+Last paragraph X<index>
+over two lines.
+
+=cut
+=== wesl ===
+import package::util::{foo, bar};
+/* block /* nested */ comment */
+alias v = vec4<f32>;
+alias m = array<vec2<f32>, 4>;
+@group(0) @binding(0) var<uniform> u: array<vec4<f32>, 16>;
+@group(0) @binding(1) var<storage, read_write> s: array<atomic<u32>>;
+
+fn f(a: i32, b: i32) -> bool {
+    var x = a << 2u;
+    x <<= 1u;
+    x = x >> 3u;
+    x >>= 1u;
+    let p = a < b;
+    let q = a <= b;
+    let r = a > b;
+    let t = a >= b;
+    let w = vec3<f32>(1.0, 2.0, f32(a << 1u));
+    let y = array<i32, (4 >> 1)>(1, 2);
+    if (a < b || b > a) {
+        return false;
+    }
+    for (var i = 0; i < 4; i++) {
+        x += i;
+    }
+    return a < b && b > a;
+}
+=== slint ===
+/* outer /* inner */ still * / outer **/
+import { Button } from "std-widgets.slint";
+
+export component App inherits Window {
+    in property <string> name: "x"; /* a */
+    /*/ odd /**/ */
+    width: 100px; // line
+    Text {
+        text: "hello " + root.name;
+    }
+}
+=== tera ===
+---
+title = "{{ page.title }}"
+a-b = "--"
+---
+<h1>{{ title }}</h1> --- { not a tag }
+---
+{% raw %}{{ not }} {% if %} { {%- endif %}{% endraw %}
+{%- raw -%}{%- endraw -%}
+{% raw %}
+text
+{%-   endraw   -%}
+{% if a %}b{% elif c %}d{% else %}e{% endif %}
+{# comment #}
+=== sql ===
+CREATE FUNCTION add_one(a INT) RETURNS INT LANGUAGE plpgsql AS $body$
+BEGIN
+  RETURN a + 1;
+END;
+$body$;
+
+CREATE FUNCTION one() RETURNS INT LANGUAGE sql AS $$ SELECT 1; $$;
+
+CREATE FUNCTION f() RETURNS TEXT AS $$ SELECT 1 $$ LANGUAGE sql;
+=== yara ===
+import "pe"
+/* c */
+rule a : t {
+  meta:
+    author = "x \"y\" z"
+  strings:
+    $a = "a\\b" nocase
+    $r = /ab+c\/d/ 
+    $h = { 4D 5A ? }
+  condition:
+    $a and $r
+}
+=== svelte ===
+<script lang="ts">
+  let count = 0;
+</script>
+<!-- a button -->
+{#if count < 5}
+  <button class="a" on:click={() => count++}>{count}</button>
+{/if}
+<style>
+  .a { color: red; }
+</style>

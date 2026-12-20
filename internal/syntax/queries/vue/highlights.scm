@@ -1,10 +1,18 @@
 ; From Mitos, under the Mozilla Public License 2.0, without comments.
-; Changed: 2 patterns, for nodes that the grammar heka uses does not have.
 (tag_name) @tag
 (end_tag) @tag
 (directive_name) @keyword
+(directive_argument) @constant
 (attribute
   (attribute_name) @attribute
+  [
+    (attribute_value)
+    (quoted_attribute_value)
+  ]? @string)
+(directive_attribute
+  (directive_name) @attribute
+  (directive_argument)? @attribute
+  (directive_modifiers)? @attribute
   [
     (attribute_value)
     (quoted_attribute_value)
