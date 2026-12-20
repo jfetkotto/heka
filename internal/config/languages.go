@@ -13,6 +13,8 @@ import (
 	"github.com/jfetkotto/heka/internal/syntax"
 )
 
+// languagesFile is what heka setup writes, which only has examples.
+//
 //go:embed languages.toml
 var languagesFile []byte
 
@@ -54,9 +56,6 @@ func DefaultLanguages() Languages {
 	for name, s := range l.Server {
 		s.Known = true
 		l.Server[name] = s
-	}
-	if err := decode(languagesFile, &l); err != nil {
-		panic(err)
 	}
 	return l
 }

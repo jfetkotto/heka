@@ -63,7 +63,7 @@ func TestUpdateLanguages(t *testing.T) {
 		t.Fatal(err)
 	}
 	u, err := Update(dir, "languages.toml")
-	if err != nil || len(u.Added) != 18 || len(u.Unknown) > 0 || u.Invalid != nil {
+	if err != nil || len(u.Added)+len(u.NotAdded) > 0 || len(u.Unknown) > 0 || u.Invalid != nil {
 		t.Errorf("there is %+v, %v", u, err)
 	}
 	l, err := LoadLanguages(dir)
@@ -88,24 +88,39 @@ func TestServerSettings(t *testing.T) {
 	}
 }
 
-// The file that people get names those that it does not have.
 func TestKnownServers(t *testing.T) {
 	all := DefaultLanguages()
 	if err := all.check(); err != nil {
 		t.Fatal(err)
 	}
-	about, _, _ := strings.Cut(string(languagesFile), "\n[")
-	about = strings.NewReplacer("\n# ", " ", ",", " ", ".", " ").Replace(about)
 	for name, s := range all.Server {
-		if own := name == "gopls" || name == "sigils"; s.Known == own {
-			t.Errorf("%s has Known %v", name, s.Known)
-		}
-		if s.Known && !strings.Contains(about, " "+name+" ") {
-			t.Errorf("%s is not in the comment", name)
+		if !s.Known || !s.Enable {
+			t.Errorf("%s is %+v", name, s)
 		}
 	}
 	l, err := parseLanguages([]byte("[server.clangd]\nenable = false\n"))
 	if s := l.Server["clangd"]; err != nil || s.Enable || s.Known || len(s.Languages) != 2 || !l.Server["zls"].Known {
 		t.Errorf("clangd is %+v, %v", s, err)
+	}
+}
+
+// The file that people get changes nothing, and what it has for examples is right.
+func TestLanguageExamples(t *testing.T) {
+	l, err := parseLanguages(languagesFile)
+	if err != nil || !reflect.DeepEqual(l, DefaultLanguages()) {
+		t.Errorf("the file as it is gives %+v, %v", l, err)
+	}
+	var used []string
+	for line := range strings.Lines(string(languagesFile)) {
+		if line = strings.TrimPrefix(line, "# "); strings.HasPrefix(line, "[") || setter.MatchString(line) {
+			used = append(used, line)
+		}
+	}
+	l, err = parseLanguages([]byte(strings.Join(used, "")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Server["clangd"].Enable || l.Server["gopls"].Settings["staticcheck"] != true || len(l.Server["my-server"].Command) != 2 || len(l.Language["python"].Formatter) != 3 {
+		t.Errorf("the examples give %+v", l)
 	}
 }

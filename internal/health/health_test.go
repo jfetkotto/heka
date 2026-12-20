@@ -56,7 +56,7 @@ func TestMain(m *testing.M) {
 func TestReport(t *testing.T) {
 	place(t, nil, "git", "gopls")
 	reported(t, "", "", "config.toml    not there", "✓ git            1.2", "! ripgrep        not found", "✓ gopls          for go: ~/bin/gopls",
-		"! sigils         for systemverilog: sigils is not installed", "✓ state          ~/state/heka")
+		"others that heka knows are not installed", "✓ state          ~/state/heka")
 	if _, err := os.Stat(filepath.Join(os.Getenv("HOME"), "cfg")); err == nil {
 		t.Error("it made the settings")
 	}

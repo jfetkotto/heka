@@ -1,61 +1,37 @@
-# The language servers to use. One that is not installed is left out.
+# heka knows the common language servers, and uses those that are installed.
+# heka health lists those, and heka health python says what there is for a
+# language, installed or not.
+# Tables here change what heka does, or add to it. These are examples: take the
+# "# " away from the lines to use.
+
+# Turn a server off:
 #
-# heka also knows these, and uses them if they are installed:
-# bash-language-server, clangd, clojure-lsp, cmake-language-server, csharp-ls,
-# dart, docker-langserver, elixir-ls, gleam, haskell-language-server,
-# intelephense, jdtls, kotlin-language-server, lua-language-server, marksman,
-# metals, nil, ocamllsp, pyright, ruby-lsp, ruff, rust-analyzer,
-# sourcekit-lsp, svelteserver, taplo, terraform-ls, texlab, tinymist,
-# typescript-language-server, vhdl_ls, vscode-css-language-server,
-# vscode-html-language-server, vscode-json-language-server,
-# yaml-language-server and zls. They need no table here, unless to change
-# something: enable = false in [server.clangd] turns that off. heka health c
-# says what there is for a language.
+# [server.clangd]
+# enable = false
 
-# command is the program and its arguments, and languages what it is for, by
-# the names that Helix has for them, such as systemverilog, python, c and cpp.
-# The statusline shows that of the file. roots are the files that the top
-# directory of a project has: the first that is found in or above the directory
-# of a file is where the server works. What is in a table [server.gopls.settings]
-# goes to the server.
-[server.gopls]
-enable = true
-command = ["gopls"]
-languages = ["go"]
-roots = ["go.work", "go.mod"]
+# Give a server settings of its own, by the names that it has for them:
+#
+# [server.gopls.settings]
+# staticcheck = true
 
-# gopls has neither semantic tokens nor inlay hints unless told to.
-[server.gopls.settings]
-semanticTokens = true
-
-# More of these are assignVariableTypes, compositeLiteralFields,
-# compositeLiteralTypes, ignoredError and rangeVariableTypes.
-[server.gopls.settings.hints]
-constantValues = true
-functionTypeParameters = true
-parameterNames = true
-
-# The server for SystemVerilog, also for Verilog.
-[server.sigils]
-enable = true
-command = ["sigils"]
-languages = ["systemverilog"]
-roots = [".sigils.yaml"]
+# Add a server that heka does not know. command is the program with its
+# arguments. roots are the files that the top directory of a project has: the
+# first that is found in or above the directory of a file is where it works.
+#
+# [server.my-server]
+# command = ["my-server", "--stdio"]
+# languages = ["python"]
+# roots = ["pyproject.toml", ".git"]
 
 # What to do with the files of a language. When they are written, format-on-save
-# lays them out, and organise-imports adds the imports that are missing and
-# removes those not used. format-on-type lays out what was just typed, such as a
-# block after its last bracket, which only some servers offer. formatter is a
-# program that gets the text and gives it back laid out, such as
-# ["verible-verilog-format", "-"]. If it is empty, the language server does it.
-# Other languages can have such a table too.
-[language.go]
-format-on-save = true
-organise-imports = false
-format-on-type = false
-formatter = []
-
-[language.systemverilog]
-format-on-save = false
-format-on-type = false
-formatter = []
+# lays them out, which heka does for Go unless told not to, and organise-imports
+# adds the imports that are missing and removes those not used. format-on-type
+# lays out what was just typed, which only some servers offer. formatter is a
+# program that gets the text and gives it back laid out. Without one the
+# language server does it.
+#
+# [language.python]
+# format-on-save = true
+# organise-imports = false
+# format-on-type = false
+# formatter = ["black", "-q", "-"]
