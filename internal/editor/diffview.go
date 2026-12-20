@@ -352,7 +352,7 @@ func (e *Editor) compareCommitted() error {
 	return nil
 }
 
-func atCommit(name, id string) string { return fmt.Sprintf("%s @ %s", name, id[:min(8, len(id))]) }
+func atCommit(name, id string) string { return fmt.Sprintf("%s @ %s", name, short(id)) }
 
 // toCompare is what was asked of git to compare.
 type toCompare struct {
@@ -360,7 +360,7 @@ type toCompare struct {
 	doc      *Document // that was in the view
 	was, now *Document // now is nil if it is doc
 	say      string
-	same     string // what to say if they are the same and now is nil
+	same     string // what to say if they are the same, or "" to show them all the same
 	err      error
 }
 
@@ -371,13 +371,14 @@ func (m toCompare) apply(e *Editor) {
 		return
 	case e.view != m.view || e.view.doc != m.doc || e.mode == Insert || e.picker != nil || e.prompt != nil:
 		return // the user has gone on
-	case m.now == nil && m.was.text.String() == m.doc.text.String():
-		e.say("%s", m.same)
-		return
 	}
 	now := m.now
 	if now == nil {
 		now = m.doc
+	}
+	if m.same != "" && m.was.text.String() == now.text.String() {
+		e.say("%s", m.same)
+		return
 	}
 	if err := e.compare(m.was, now); err != nil {
 		e.fail(err)
