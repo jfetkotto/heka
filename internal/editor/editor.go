@@ -129,6 +129,8 @@ type Options struct {
 	Folding      FoldingOptions
 	// Git compares the documents with what git has of them.
 	Git bool
+	// GitAliases are short names for git commands. Those for "" are none.
+	GitAliases map[string]string
 	// Tabs is when the open documents show above the views.
 	Tabs ShowTabs
 	// Languages are the settings for each, by name.

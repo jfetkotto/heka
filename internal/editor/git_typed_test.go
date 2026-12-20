@@ -187,3 +187,62 @@ func TestCompleteGit(t *testing.T) {
 		t.Errorf("a flag goes on with %q", items)
 	}
 }
+
+func TestGitAliases(t *testing.T) {
+	repository(t, "a=1\n", "b=1\n")
+	e := gitTest(t, "a")
+	e.Resize(100, 30)
+	e.options.GitAliases = map[string]string{"gss": "status -s", "gst": "status", "gsw": "switch", "gn": "", "gm": `commit --allow-empty -m "two words"`, "w": "push"}
+	writeTestFile(t, "b", "2\n", 0o644)
+	writeTestFile(t, "new", "2\n", 0o644)
+	feed(t, e, ":gss<ret>")
+	ran(t, e)
+	if got := e.view.doc.text.String(); got != " M b\n?? new\n" {
+		t.Errorf("it says %q", got)
+	}
+	feed(t, e, ":q<ret>:gss -uno<ret>")
+	ran(t, e)
+	wantStatus(t, e, "M b")
+	feed(t, e, ":gst<ret>")
+	if e.picker == nil {
+		t.Error("status is not the list of changes")
+	}
+	feed(t, e, "<esc>:gm<ret>")
+	ran(t, e)
+	if got := runGit(t, "log", "-1", "--format=%s"); got != "two words\n" {
+		t.Errorf("it commits %q", got)
+	}
+	feed(t, e, ":gn<ret>")
+	wantError(t, e, "no such command")
+	feed(t, e, ":gss!<ret>")
+	wantError(t, e, "cannot be forced")
+
+	feed(t, e, ":gs")
+	items, _ := e.prompt.Menu()
+	if want := []string{"gss  git status -s", "gst  git status", "gsw  git switch"}; !slices.Equal(items[len(items)-3:], want) {
+		t.Errorf("there is %q", items)
+	}
+	feed(t, e, "w ma")
+	until(t, e, "known", func() bool { items, _ := e.prompt.Menu(); return slices.Contains(items, "main") })
+	feed(t, e, "<tab>")
+	if line, _ := e.prompt.Line(); line != "gsw main" {
+		t.Errorf("the line is %q", line)
+	}
+	feed(t, e, "<esc>:")
+	if items, _ := e.prompt.Menu(); slices.ContainsFunc(items, func(s string) bool { return strings.HasPrefix(s, "gs") }) {
+		t.Error("all aliases show before anything is typed")
+	}
+	feed(t, e, "<esc>")
+
+	for name, what := range map[string]string{"w": "already", "g x": "cannot be", "1": "cannot be"} {
+		if err := CheckAliases(map[string]string{name: "log"}); err == nil || !strings.Contains(err.Error(), what) {
+			t.Errorf("%q gives %v", name, err)
+		}
+	}
+	if err := CheckAliases(map[string]string{"gx": `log "`}); err == nil {
+		t.Error("one quote is enough")
+	}
+	if err := CheckAliases(map[string]string{"w": "", "gx": "log"}); err != nil {
+		t.Error(err)
+	}
+}

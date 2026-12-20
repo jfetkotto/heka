@@ -174,3 +174,21 @@ func TestUpdateWithoutFile(t *testing.T) {
 		t.Errorf("a broken file was changed to %q", data)
 	}
 }
+
+func TestAliases(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	if err := os.WriteFile(path, []byte("[editor.git.aliases]\nmine = \"log -3\"\ngss = \"\"\ngp = \"push -v\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, when := range []string{"before", "after"} {
+		c, err := Load(dir)
+		if a := c.Editor.Git.Aliases; err != nil || a["mine"] != "log -3" || a["gss"] != "" || a["gp"] != "push -v" || a["gl"] != "pull" {
+			t.Errorf("%s the update there is %v, %v", when, a, err)
+		}
+		u, err := Update(dir, "config.toml")
+		if err != nil || len(u.Unknown) > 0 || u.Invalid != nil || len(u.NotAdded) > 0 {
+			t.Errorf("updating gives %+v, %v", u, err)
+		}
+	}
+}

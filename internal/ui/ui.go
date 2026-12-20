@@ -30,6 +30,9 @@ func Run(paths []string) (err error) {
 	if cfgErr == nil {
 		var err error
 		cfg, cfgErr = config.Load(dir)
+		if err := editor.CheckAliases(cfg.Editor.Git.Aliases); err != nil {
+			cfgErr = errors.Join(cfgErr, fmt.Errorf("config.toml: %w", err))
+		}
 		langs, err = config.LoadLanguages(dir)
 		cfgErr = errors.Join(cfgErr, err)
 	}

@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -39,6 +40,7 @@ func (s settings) options(c config.Editor, l config.Languages, snippets []snippe
 			StartClosed: editor.StartClosed(c.Folding.StartClosed),
 		},
 		Git:            true,
+		GitAliases:     c.Git.Aliases,
 		PreviewBelow:   c.Picker.Preview == config.PreviewBelow,
 		ColourPreviews: c.ColourPreviews.Show,
 
@@ -123,6 +125,9 @@ func (s settings) Reload() (editor.Options, error) {
 	snippets, err := loadSnippets(s.themes.dir)
 	if err != nil {
 		return editor.Options{}, err
+	}
+	if err := editor.CheckAliases(cfg.Editor.Git.Aliases); err != nil {
+		return editor.Options{}, fmt.Errorf("config.toml: %w", err)
 	}
 	next := &themes{dir: s.themes.dir, editor: cfg.Editor}
 	if err := next.Use(cfg.Theme); err != nil {

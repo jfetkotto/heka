@@ -142,6 +142,32 @@ branch-symbol = ""
 branch-colours = true
 branch-changes = true
 
+# Short names for git commands: :gss is :git status -s, and what follows it is added.
+# Others can be added here, and "" takes one away.
+[editor.git.aliases]
+gst = "status"
+gss = "status -s"
+ga = "add"
+gaa = "add --all"
+gc = "commit"
+gd = "diff"
+gds = "diff --staged"
+gf = "fetch"
+gl = "pull"
+gp = "push"
+gpf = "push --force-with-lease"
+gb = "branch"
+gba = "branch --all"
+gco = "checkout"
+gsw = "switch"
+gswc = "switch --create"
+gm = "merge"
+grb = "rebase"
+gsta = "stash push"
+gstp = "stash pop"
+gstl = "stash list"
+glog = "log --oneline --decorate --graph"
+
 # Where lists to choose from, such as that of files, show what is chosen: right of
 # the list, or below it.
 [editor.picker]

@@ -187,6 +187,7 @@ func (e *Editor) promptCommand() {
 	paths, words := pathCompleter(), &gitWords{}
 	p := &Prompt{
 		Label:    ":",
+		about:    e.aboutTyped,
 		complete: func(line string) (int, []string) { return e.completeTyped(line, paths, words) },
 		done:     func(line string) { e.fail(e.runTyped(line)) },
 	}
@@ -216,6 +217,9 @@ func (e *Editor) promptCommand() {
 func (e *Editor) completeTyped(line string, paths func(string) (int, []string), words *gitWords) (from int, items []string) {
 	name, arg, inArg := strings.Cut(line, " ")
 	if !inArg {
+		if e.options.GitAliases[name] != "" && !isTyped(name) {
+			return 0, e.aliasesFrom(name)
+		}
 		for _, c := range typedCommands {
 			items = append(items, c.names[0])
 		}
@@ -226,10 +230,11 @@ func (e *Editor) completeTyped(line string, paths func(string) (int, []string), 
 				return 0, []string{c.names[0]}
 			}
 		}
-		return 0, matching(items, name)
+		return 0, append(matching(items, name), e.aliasesFrom(name)...)
 	}
-	if name == "git" {
-		from, items = e.completeGit(words, nil, arg)
+	if alias := e.options.GitAliases[name]; name == "git" || alias != "" && !isTyped(name) {
+		before, _ := splitArgs(alias)
+		from, items = e.completeGit(words, before, arg)
 		return len(line) - len(arg) + from, items
 	}
 	if takesTheme(name) && e.options.Themes != nil {
@@ -279,6 +284,12 @@ func (e *Editor) runTyped(line string) error {
 			}
 			return c.run(e, strings.TrimSpace(arg), force)
 		}
+	}
+	if alias := e.options.GitAliases[name]; alias != "" {
+		if force {
+			return fmt.Errorf("%s cannot be forced with a !, use it without", name)
+		}
+		return e.typedGit(alias + " " + arg)
 	}
 	return fmt.Errorf("no such command: %s", name)
 }

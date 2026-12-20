@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -68,6 +70,48 @@ func (e *Editor) typedGit(line string) error {
 		messages <- m
 	}()
 	return nil
+}
+
+var aliasName = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]*$`)
+
+// CheckAliases returns an error for a name that cannot stand for a git command.
+func CheckAliases(aliases map[string]string) error {
+	for _, name := range slices.Sorted(maps.Keys(aliases)) {
+		if !aliasName.MatchString(name) {
+			return fmt.Errorf("editor.git.aliases: %q cannot be a command", name)
+		}
+		if aliases[name] != "" && isTyped(name) {
+			return fmt.Errorf("editor.git.aliases.%s: there is a command :%s already", name, name)
+		}
+		if _, err := splitArgs(aliases[name]); err != nil {
+			return fmt.Errorf("editor.git.aliases.%s: %w", name, err)
+		}
+	}
+	return nil
+}
+
+// isTyped reports whether there is a command with a name.
+func isTyped(name string) bool {
+	return slices.ContainsFunc(typedCommands, func(c typedCommand) bool { return slices.Contains(c.names, name) })
+}
+
+// aliasesFrom returns the aliases that start with what was typed. There are too many of
+// them to show before anything is.
+func (e *Editor) aliasesFrom(typed string) (out []string) {
+	for _, name := range slices.Sorted(maps.Keys(e.options.GitAliases)) {
+		if typed != "" && strings.HasPrefix(name, typed) && e.options.GitAliases[name] != "" && !isTyped(name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// aboutTyped returns what a command stands for if it is an alias.
+func (e *Editor) aboutTyped(name string) string {
+	if alias := e.options.GitAliases[name]; alias != "" && !isTyped(name) {
+		return "git " + alias
+	}
+	return ""
 }
 
 // withFile puts the path of the file in view in the place of each %.
