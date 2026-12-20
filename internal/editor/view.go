@@ -106,12 +106,11 @@ func (v *View) follow(cursor int) {
 	t := v.doc.text
 	line := t.Line(cursor)
 	off := min(scrollOff, max(v.height-1, 0)/2)
-	if line < v.top+off {
-		v.top = max(line-off, 0)
-	} else if line > v.top+v.height-1-off {
-		v.top = line - v.height + 1 + off
+	if row := v.RowOf(line); row < off {
+		v.top = v.step(line, -off)
+	} else if row > v.height-1-off {
+		v.top = v.step(line, off+1-v.height)
 	}
-	v.top = max(min(v.top, t.Lines()-1), 0)
 
 	col := v.doc.shownColumn(cursor)
 	if col < v.width {
@@ -127,21 +126,21 @@ func (v *View) follow(cursor int) {
 // sight.
 func (e *Editor) scroll(v *View, lines int) {
 	t := v.doc.text
-	v.top = max(min(v.top+lines, t.Lines()-1), 0)
+	v.top = v.step(v.top, lines)
 	off := min(scrollOff, max(v.height-1, 0)/2)
-	line := t.Line(e.cursor(v))
-	lo, hi := v.top+off, max(v.top+v.height-1-off, v.top)
+	row := v.RowOf(t.Line(e.cursor(v)))
+	lo, hi := off, max(v.height-1-off, 0)
 	if v.top == 0 {
 		lo = 0
 	}
-	if to := max(min(line, hi), lo); to != line {
-		e.moveLines(v, to-line)
+	if to := max(min(row, hi), lo); to != row {
+		e.moveLines(v, to-row)
 	}
 }
 
 // page scrolls by lines and takes the cursor along.
 func (e *Editor) page(v *View, lines int) {
-	v.top = max(min(v.top+lines, v.doc.text.Lines()-1), 0)
+	v.top = v.step(v.top, lines)
 	e.moveLines(v, lines)
 }
 
@@ -158,7 +157,7 @@ func (e *Editor) moveLines(v *View, lines int) {
 	}
 	i := 0
 	sel := v.sel.Transform(func(r edit.Range) edit.Range {
-		line := max(min(t.Line(e.headOf(t, r))+lines, t.Lines()-1), 0)
+		line := v.step(t.Line(e.headOf(t, r)), lines)
 		to := atColumn(t, line, goals[i])
 		i++
 		return e.moveTo(t, r, to)

@@ -362,7 +362,7 @@ func TestDrawLabels(t *testing.T) {
 
 func TestDrawHints(t *testing.T) {
 	ed := open(t, "a\n")
-	s := term.NewScreen(60, 12)
+	s := term.NewScreen(70, 20)
 	keys(t, ed, "m")
 	if _, h := ed.Hints(); h != nil {
 		t.Error("there are hints though they are off")
@@ -374,14 +374,22 @@ func TestDrawHints(t *testing.T) {
    1
 
 
-                   ┌─ z ───────────────────────────────────┐
-                   │ z, c  Scroll the cursor to the centre │
-                   │ t     Scroll the cursor to the top    │
-                   │ b     Scroll the cursor to the bottom │
-                   │ j     Scroll down                     │
-                   │ k     Scroll up                       │
-                   └───────────────────────────────────────┘
- NORMAL  [scratch]                             z  1:1  100%
+                ┌─ z ────────────────────────────────────────────────┐
+                │ z  Scroll the cursor to the centre                 │
+                │ t  Scroll the cursor to the top                    │
+                │ b  Scroll the cursor to the bottom                 │
+                │ j  Scroll down                                     │
+                │ k  Scroll up                                       │
+                │ a  Close the fold at the cursor, or open it        │
+                │ o  Open the fold at the cursor                     │
+                │ c  Close the fold at the cursor                    │
+                │ O  Open the fold at the cursor and all in it       │
+                │ C  Close the fold at the cursor and all in it      │
+                │ R  Open all folds                                  │
+                │ M  Close all folds                                 │
+                │ f  Put markers of a fold around the selected lines │
+                └────────────────────────────────────────────────────┘
+ NORMAL  [scratch]                                       z  1:1  100%
 `)
 	keys(t, ed, "esc")
 	if _, h := ed.Hints(); h != nil {

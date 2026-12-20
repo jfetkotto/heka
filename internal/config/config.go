@@ -51,6 +51,7 @@ type Editor struct {
 
 	ColourPreviews ColourPreviews `toml:"colour-previews"`
 	Picker         Picker         `toml:"picker"`
+	Folding        Folding        `toml:"folding"`
 }
 
 // CursorShape has the shape of the cursor in each mode.
@@ -108,6 +109,7 @@ func Default() Config {
 			InlayHints:   InlayHints{Show: true, Parameters: true, Types: true, Length: 30},
 
 			ColourPreviews: ColourPreviews{Show: true, Symbol: "■"},
+			Folding:        Folding{Markers: true, Marker: []string{"{{{", "}}}"}, StartClosed: CloseMarkers, Symbol: "⋯"},
 		},
 	}
 }

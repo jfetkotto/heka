@@ -223,7 +223,8 @@ func (e *Editor) goTo(p *place) error {
 	v := e.view
 	e.mode = Normal
 	e.setSelection(v, edit.Select(0, p.in(v.doc)))
-	if line := p.row(); line < v.top || line >= v.top+v.height {
+	e.openAtCursors(v)
+	if row := v.RowOf(p.row()); row < 0 || row >= v.height {
 		v.follow(e.cursor(v))
 		e.align(v.height / 2)
 	}

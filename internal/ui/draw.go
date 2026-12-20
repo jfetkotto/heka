@@ -3,6 +3,7 @@ package ui
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,6 +40,7 @@ type look struct {
 	guides                    config.IndentGuides
 	rulers                    config.Rulers
 	tabSymbol                 string // or "" for none
+	foldSymbol                string
 	guide, ruler, whitespace  term.Color
 	inlays                    [lsp.InlayParameter + 1]term.Style // by kind, over the text
 	preview                   string                             // the symbol of a colour
@@ -85,6 +87,7 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 	if cfg.VisibleTabs.Show {
 		l.tabSymbol = cfg.VisibleTabs.Symbol
 	}
+	l.foldSymbol = cfg.Folding.Symbol
 	l.guide, l.ruler = l.virtual("ui.virtual.indent-guide"), l.virtual("ui.virtual.ruler")
 	l.whitespace = l.virtual("ui.virtual.whitespace")
 	for kind, scope := range []string{"ui.virtual.inlay-hint", "ui.virtual.inlay-hint.type", "ui.virtual.inlay-hint.parameter"} {
@@ -286,7 +289,7 @@ func draw(s *term.Screen, ed *editor.Editor, l *look) {
 		}
 		if v == ed.View() {
 			for _, label := range ed.Labels() {
-				s.Text(v.X+v.Gutter+label.Column-v.Left(), v.Y+label.Line-v.Top(), v.X+v.W, label.Keys, l.label)
+				s.Text(v.X+v.Gutter+label.Column-v.Left(), v.Y+v.RowOf(label.Line), v.X+v.W, label.Keys, l.label)
 			}
 		}
 		drawStatus(s, ed, l, v)
@@ -368,10 +371,20 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		}
 	}
 	ranges := sel.Ranges()
-	from := t.LineStart(v.Top())
-	styles := l.styles(v.Doc(), from, t.LineStart(min(v.Top()+v.H-1, t.Lines())))
-
-	if !v.Preview {
+	// The styles are those of lines that follow each other, up to a closed fold.
+	var styles []term.Style
+	from, to := 0, -1
+	style := func(row int) {
+		line := v.LineAt(row)
+		n := 1
+		for row+n < v.H-1 && v.LineAt(row+n) == line+n && line+n < t.Lines() {
+			n++
+		}
+		from, to = t.LineStart(line), t.LineStart(line+n)
+		styles = l.styles(v.Doc(), from, to)
+		if v.Preview {
+			return
+		}
 		for _, u := range ed.Uses(v.Doc()) {
 			st := l.uses[0]
 			if u.Write {
@@ -383,26 +396,36 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		}
 	}
 
-	marks := ed.Marks(v.Doc())
+	// What is in a closed fold shows on its line.
+	all, marks := ed.Marks(v.Doc()), map[int]rune{}
+	for _, line := range slices.Sorted(maps.Keys(all)) {
+		if at := v.Shown(line); marks[at] == 0 {
+			marks[at] = all[line]
+		}
+	}
 	found := map[int]lsp.Severity{} // by line
 	ends := map[int]int{}           // the column on the screen after each line
 	if l.found.Gutter {
 		for _, f := range worstLast(v.Doc().Diagnostics()) {
-			found[t.Line(f.From)] = f.Severity
+			found[v.Shown(t.Line(f.From))] = f.Severity
 		}
 	}
 	for row := range v.H - 1 {
-		line := v.Top() + row
+		line := v.LineAt(row)
 		if line >= t.Lines() {
 			break
 		}
 		start, end := t.LineStart(line), t.LineStart(line+1)
+		if row == 0 || end > to {
+			style(row)
+		}
 		empty := line > 0 && start == t.Len() // what follows the last line end
 		if v.Gutter > 0 && !empty {
-			if v.Preview {
-				current = line // there is nothing to count from
+			away := 0
+			if !v.Preview { // or there is nothing to count from
+				away = row - v.RowOf(current)
 			}
-			drawNumber(s, l, v.X+v.Gutter, v.Y+row, line, current)
+			drawNumber(s, l, v.X+v.Gutter, v.Y+row, line, away)
 			if name, ok := marks[line]; ok {
 				// It shows what was found as well, by its colour.
 				style := l.mark
@@ -422,6 +445,9 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		if l.guides.Show {
 			drawGuides(s, l, v, row, indentOf(t, line))
 		}
+		if n := v.Hidden(line); n > 0 {
+			ends[line] = drawFolded(s, l, v, v.Y+row, ends[line], line, n, cursor)
+		}
 		if v.Reveal && line == t.Line(primary.From()) {
 			drawRevealed(s, l, v, v.Y+row)
 		}
@@ -432,6 +458,33 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 	if l.found.Inline != config.InlineNever && !v.Preview {
 		drawInline(s, l, v, ends, t.Line(max(cursorOf(t, v.Selection().Primary(), mode == editor.Insert), 0)), mode == editor.Insert)
 	}
+}
+
+// drawFolded says after a line how many it stands for, and returns the column that
+// this ends before.
+func drawFolded(s *term.Screen, l *look, v *editor.View, y, x, line, n, cursor int) int {
+	t := v.Doc().Text()
+	st := l.text
+	st.Fg = l.number.Fg
+	rest := edit.Range{Anchor: t.LineEnd(line), Head: t.LineEnd(line + n)}
+	for i, r := range v.Selection().Ranges() {
+		if r.From() <= rest.From() && r.To() >= rest.To() {
+			over := l.selected
+			if i == v.Selection().PrimaryIndex() {
+				over = l.primarySelected
+			}
+			st = over.Over(st)
+		}
+	}
+	x++
+	if x < v.X+v.Gutter {
+		return x // it is scrolled out of sight
+	}
+	// The cursor of a selection that ends in there has no other place to be.
+	if cursor >= 0 && t.Line(cursor) != line && v.Shown(t.Line(cursor)) == line && x < v.X+v.W {
+		s.SetCursor(term.Cursor{X: x, Y: y, Shape: l.shapes[editor.Normal]})
+	}
+	return s.Text(x, y, v.X+v.W, fmt.Sprintf("%s %d lines", l.foldSymbol, n+1), st)
 }
 
 // drawRevealed puts a colour behind all of a row of text, but for what has one.
@@ -477,16 +530,17 @@ func drawInline(s *term.Screen, l *look, v *editor.View, ends map[int]int, curre
 		if x < v.X+v.Gutter || room < minInline {
 			continue // the last line of the screen still has it
 		}
-		s.Text(x, v.Y+line-v.Top(), v.X+v.W, style.symbol+" "+fit(f.Text(), room)+more, style.plain)
+		s.Text(x, v.Y+v.RowOf(line), v.X+v.W, style.symbol+" "+fit(f.Text(), room)+more, style.plain)
 	}
 }
 
 // minInline is the least number of columns for a message that says anything.
 const minInline = 8
 
-func drawNumber(s *term.Screen, l *look, x0, y, line, current int) {
-	// Relative, but for the line the cursor is on.
-	n, style := line-current, l.number
+// drawNumber shows how many rows away the cursor is, or the number of the line if it
+// is there.
+func drawNumber(s *term.Screen, l *look, x0, y, line, away int) {
+	n, style := away, l.number
 	if n < 0 {
 		n = -n
 	}

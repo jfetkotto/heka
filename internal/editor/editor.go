@@ -119,6 +119,7 @@ type Options struct {
 	LinkedEditing bool
 	// PreviewBelow has the preview of a picker below its list, and not beside it.
 	PreviewBelow bool
+	Folding      FoldingOptions
 	// Tabs is when the open documents show above the views.
 	Tabs ShowTabs
 	// Languages are the settings for each, by name.
@@ -233,6 +234,7 @@ func (e *Editor) Open(path string) error {
 	e.docs = append(e.docs, d)
 	e.restore(d)
 	e.findPlaces(d)
+	e.startFolds(d)
 	e.show(d)
 	e.parse(d)
 	d.home = e.home
@@ -247,6 +249,7 @@ func (e *Editor) openBehind(d *Document, home string) {
 	e.docs = append(e.docs, d)
 	e.restore(d)
 	e.findPlaces(d)
+	e.startFolds(d)
 	e.parse(d)
 	d.home = home
 	e.attach(d)
@@ -489,6 +492,7 @@ func (e *Editor) settle() {
 	if !e.starting() {
 		e.start = nil // it does not come back
 	}
+	e.openAtCursors(v)
 	e.layout()
 	v.follow(e.cursor(v))
 	for _, d := range e.docs {

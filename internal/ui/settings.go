@@ -31,8 +31,13 @@ func (s settings) options(c config.Editor, l config.Languages, snippets []snippe
 		InlayHints:           editor.InlayOptions(c.InlayHints),
 		SymbolHighlights:     c.SymbolHighlights,
 		LinkedEditing:        c.LinkedEditing,
-		PreviewBelow:         c.Picker.Preview == config.PreviewBelow,
-		ColourPreviews:       c.ColourPreviews.Show,
+		Folding: editor.FoldingOptions{
+			Markers:     c.Folding.Markers,
+			Marker:      [2]string(c.Folding.Marker),
+			StartClosed: editor.StartClosed(c.Folding.StartClosed),
+		},
+		PreviewBelow:   c.Picker.Preview == config.PreviewBelow,
+		ColourPreviews: c.ColourPreviews.Show,
 
 		Tabs: map[config.ShowBufferline]editor.ShowTabs{
 			config.BufferlineAlways:   editor.TabsAlways,

@@ -108,7 +108,7 @@ func (e *Editor) keepUp() {
 		first, last := math.MaxInt, 0
 		for _, o := range e.views {
 			if o.doc == d {
-				first, last = min(first, o.top), max(last, o.top+o.height)
+				first, last = min(first, o.top), max(last, o.LineAt(o.height))
 			}
 		}
 		for _, s := range d.servers {

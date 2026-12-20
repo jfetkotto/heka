@@ -119,7 +119,7 @@ func (e *Editor) placeSignature() {
 	v := e.view
 	t := v.doc.text
 	head := v.sel.Primary().Head
-	row := v.Y + t.Line(head) - v.top
+	row := v.Y + v.RowOf(t.Line(head))
 	h.lay(max(min(maxHoverWidth, e.w-4), 1))
 	h.W, h.H = min(h.widest()+4, e.w), len(h.lines)+2
 	menu := e.Completion()

@@ -63,8 +63,10 @@ var normalKeys = [][2]string{
 
 	{"C-d", "half_page_down"}, {"C-u", "half_page_up"},
 	{"C-f", "page_down"}, {"C-b", "page_up"}, {"pagedown", "page_down"}, {"pageup", "page_up"},
-	{"z z", "align_view_centre"}, {"z c", "align_view_centre"}, {"z t", "align_view_top"}, {"z b", "align_view_bottom"},
+	{"z z", "align_view_centre"}, {"z t", "align_view_top"}, {"z b", "align_view_bottom"},
 	{"z j", "scroll_down"}, {"z k", "scroll_up"},
+	{"z a", "toggle_fold"}, {"z o", "open_fold"}, {"z c", "close_fold"}, {"z O", "open_folds_inside"}, {"z C", "close_folds_inside"},
+	{"z R", "open_all_folds"}, {"z M", "close_all_folds"}, {"z f", "mark_fold"}, {"] z", "goto_next_fold"}, {"[ z", "goto_prev_fold"},
 
 	{"C-w v", "vsplit"}, {"C-w C-v", "vsplit"}, {"C-w s", "hsplit"}, {"C-w C-s", "hsplit"},
 	{"C-w q", "close_view"}, {"C-w C-q", "close_view"}, {"C-w o", "close_other_views"}, {"C-w C-o", "close_other_views"},
