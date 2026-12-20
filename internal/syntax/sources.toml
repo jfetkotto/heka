@@ -1,7 +1,6 @@
 # The grammars that heka converts, and where they are from.
 # docs/updating-grammars.md says how to update and add them. All others are those of
-# gotreesitter, at the version in go.mod, and SystemVerilog, which has
-# scripts/update-systemverilog.sh.
+# gotreesitter, at the version in go.mod.
 #
 # To be changed by hand: git, rev, subpath, licence (what a person has found it to
 # be under) and scanner-of. ./import writes the rest: checked is the rev that the
@@ -1248,6 +1247,15 @@ licence-sum = '898df267c7b342d0'
 scanner-sum = 'ae3fa7c2641fa5b5'
 passes = 100
 tests = 100
+
+[grammar.systemverilog]
+git = 'https://github.com/gmlarumbe/tree-sitter-systemverilog'
+rev = '2cb57bd63138f79f9c96ba59f7ac168c44550500'
+checked = '2cb57bd63138f79f9c96ba59f7ac168c44550500'
+licence = 'MIT'
+licence-sum = '79c1246a853853fc'
+passes = 3000
+tests = 3000
 
 [grammar.t32]
 git = 'https://gitlab.com/xasc/tree-sitter-t32'

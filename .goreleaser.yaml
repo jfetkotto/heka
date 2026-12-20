@@ -29,7 +29,6 @@ archives:
       - internal/config/themes/licenses/*
       - internal/syntax/queries/README.md
       - internal/syntax/queries/LICENSE
-      - internal/syntax/systemverilog/LICENSE
       - internal/syntax/licenses/*
 
 checksum:

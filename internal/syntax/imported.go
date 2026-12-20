@@ -3,6 +3,7 @@
 package syntax
 
 import (
+	ts "github.com/odvcencio/gotreesitter"
 	gada "github.com/odvcencio/gotreesitter/grammars/ada"
 	gagda "github.com/odvcencio/gotreesitter/grammars/agda"
 	gastro "github.com/odvcencio/gotreesitter/grammars/astro"
@@ -459,4 +460,9 @@ var moreFiles = map[string][]string{
 	"tcl":           []string{"*.tcl"},
 	"toml":          []string{"*.toml", ".cargo/config", ".cargo/credentials", ".config/mise.toml", ".config/mise/conf.d/*.toml", ".jj/repo/*.toml", ".mise.*.toml", ".mise.toml", ".mise/config.toml", "Cargo.lock", "Cross.toml", "Forc.lock", "Pipfile", "cliff.toml", "containers.conf", "containers.conf.d/*.conf", "containers.conf.modules/*.conf", "jj/config.toml", "mise.*.toml", "mise.local.lock", "mise.lock", "mise.toml", "mise/config.toml", "mounts.conf", "pdm.lock", "poetry.lock", "policy.conf", "registries.conf", "staticcheck.conf", "storage.conf", "uv.lock"},
 	"yaml":          []string{"*.bu", "*.nt", "*.sublime-syntax", "*.yaml", "*.yml", ".bundle/config", ".clang-format", ".clang-tidy", ".clangd", ".eslintrc", ".gem/credentials", ".github/workflows/*.yaml", ".github/workflows/*.yml", ".gitlab-ci.yml", ".kube/config", ".kube/kuberc", ".prettierrc", ".puppeteerrc", ".stylelintrc", ".woodpecker.yaml", ".woodpecker/*.yaml", ".woodpecker/*.yml", ".yamlfmt", ".yamllint", "compose.*.yaml", "compose.*.yml", "compose.yaml", "compose.yml", "docker-compose.*.yaml", "docker-compose.*.yml", "docker-compose.yaml", "docker-compose.yml", "pixi.lock", "playbooks/*.yaml", "playbooks/*.yml", "shard.lock", "yamllint/config", "yarn.lock"},
+}
+
+// convertedByHand has the grammars that are converted for languages in language.go.
+var convertedByHand = map[string]func() (*ts.Language, error){
+	"systemverilog": converted("systemverilog", nil),
 }

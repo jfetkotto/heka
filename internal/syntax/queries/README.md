@@ -4,7 +4,7 @@ They say what each part of a syntax tree is, in the scopes that Helix themes
 have styles for. Where two patterns match the same node, the later one counts.
 
 `systemverilog/` is from the grammar, changed as its first lines say, and
-under the MIT licence in `../systemverilog/LICENSE`. The text objects in every
+under the MIT licence that `../licenses/GRAMMARS.txt` has. The text objects in every
 `textobjects.scm` of the languages in `../language.go` are heka's own, and the
 other queries of those are from
 [Helix](https://github.com/helix-editor/helix), version 25.07.1, under the

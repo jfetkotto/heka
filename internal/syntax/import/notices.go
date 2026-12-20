@@ -10,12 +10,9 @@ import (
 	"strings"
 )
 
-// alsoUsed are the grammars that language.go has.
-var alsoUsed = strings.Fields("go toml yaml markdown markdown_inline json tcl bash")
-
 // writeNotices writes the licences of the grammars to the directory licenses. The
 // grammars are in the program, so these have to go with it.
-func writeNotices(used []string, converted string) error {
+func writeNotices(used, converts []string, converted string) error {
 	out, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", "github.com/odvcencio/gotreesitter").Output()
 	if err != nil {
 		return err
@@ -35,7 +32,12 @@ func writeNotices(used []string, converted string) error {
 		return err
 	}
 	all0 := used
-	used = append(slices.Clone(used), alsoUsed...)
+	used = slices.Clone(used)
+	for _, l := range byHand {
+		if !slices.Contains(converts, l.Grammar) {
+			used = append(used, l.Grammar)
+		}
+	}
 	var sb strings.Builder
 	sb.WriteString("The grammars in heka, and their licences.\n" +
 		"The texts of the licences are in the files next to this one.\n")

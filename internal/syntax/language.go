@@ -57,9 +57,6 @@ type grammar struct {
 //go:embed queries
 var queries embed.FS
 
-//go:embed systemverilog/systemverilog.bin
-var systemVerilogTables []byte
-
 func packaged(f func() *ts.Language) func() (*ts.Language, error) {
 	return func() (*ts.Language, error) { return f(), nil }
 }
@@ -99,7 +96,7 @@ func converted(name string, like func() *ts.Language, silent ...int) func() (*ts
 var byHand = []*Language{
 	{Name: "go", level: "\t", names: []string{"golang"}, files: []string{"*.go"}, load: packaged(golang.Language), reuses: true},
 	{Name: "systemverilog", names: []string{"sv", "verilog"}, files: []string{"*.sv", "*.svh", "*.v", "*.vh", "*.svi", "*.sva", "*.vp", "*.svp"},
-		load: func() (*ts.Language, error) { return ts.LoadLanguage(systemVerilogTables) }},
+		load: convertedByHand["systemverilog"]},
 	{Name: "toml", files: []string{"*.toml", "Cargo.lock"}, load: packaged(toml.Language), reuses: true},
 	{Name: "yaml", names: []string{"yml"}, files: []string{"*.yaml", "*.yml", "*.core", ".clang-format"}, load: packaged(yaml.Language), reuses: true},
 	{Name: "markdown", names: []string{"md"}, files: []string{"*.md", "*.markdown"}, load: packaged(markdown.Language), reuses: true},
