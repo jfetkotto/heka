@@ -149,6 +149,7 @@ func withoutComments(s string) string {
 func (r *Repo) Commit(ctx context.Context, message string) (string, error) {
 	// Hooks run in this, so it is to be as if the user had typed it.
 	cmd := exec.CommandContext(ctx, "git", "-C", r.Root, "commit", "-q", "--cleanup=whitespace", "-F", "-")
+	alone(cmd)
 	cmd.Stdin = strings.NewReader(message)
 	out, err := cmd.CombinedOutput()
 	if err != nil {

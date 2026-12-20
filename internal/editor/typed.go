@@ -110,6 +110,8 @@ func init() {
 		}},
 		{[]string{"move", "mv"}, "Give the file another name or directory, here and on disk", true, (*Editor).moveFile},
 		{[]string{"delete"}, "Delete the file, and close it", true, (*Editor).deleteFile},
+		{[]string{"git"}, "Run git, or show the changes if nothing follows", false, func(e *Editor, arg string, _ bool) error { return e.typedGit(arg) }},
+		{[]string{"git-stop"}, "Stop the git command that is running", false, func(e *Editor, _ string, _ bool) error { return e.stopGit() }},
 		{[]string{"recover"}, "Go to the changes that were not written when heka last ended", false, func(e *Editor, _ string, _ bool) error { return e.recover() }},
 		{[]string{"buffer-next", "bn"}, "Go to the next buffer", false, func(e *Editor, _ string, _ bool) error { e.cycle(1); return nil }},
 		{[]string{"buffer-previous", "bp"}, "Go to the previous buffer", false, func(e *Editor, _ string, _ bool) error { e.cycle(-1); return nil }},
@@ -182,10 +184,10 @@ func takesFile(name string) bool {
 }
 
 func (e *Editor) promptCommand() {
-	paths := pathCompleter()
+	paths, words := pathCompleter(), &gitWords{}
 	p := &Prompt{
 		Label:    ":",
-		complete: func(line string) (int, []string) { return e.completeTyped(line, paths) },
+		complete: func(line string) (int, []string) { return e.completeTyped(line, paths, words) },
 		done:     func(line string) { e.fail(e.runTyped(line)) },
 	}
 	if themes := e.options.Themes; themes != nil {
@@ -211,7 +213,7 @@ func (e *Editor) promptCommand() {
 // completeTyped returns what a line could go on as: the names of commands, and
 // after one of those the themes or files it can take. They replace what is
 // there from an offset on.
-func (e *Editor) completeTyped(line string, paths func(string) (int, []string)) (from int, items []string) {
+func (e *Editor) completeTyped(line string, paths func(string) (int, []string), words *gitWords) (from int, items []string) {
 	name, arg, inArg := strings.Cut(line, " ")
 	if !inArg {
 		for _, c := range typedCommands {
@@ -225,6 +227,10 @@ func (e *Editor) completeTyped(line string, paths func(string) (int, []string)) 
 			}
 		}
 		return 0, matching(items, name)
+	}
+	if name == "git" {
+		from, items = e.completeGit(words, nil, arg)
+		return len(line) - len(arg) + from, items
 	}
 	if takesTheme(name) && e.options.Themes != nil {
 		return len(name) + 1, matching(e.options.Themes.Names(), strings.TrimLeft(arg, " "))
@@ -380,6 +386,10 @@ func (e *Editor) closeOrLeave(_ string, force bool) error {
 	if e.view.doc.commit != nil {
 		return e.endCommit(force)
 	}
+	if e.view.doc.output {
+		e.closeSaid()
+		return nil
+	}
 	if len(e.views) > 1 { // or this ends a comparison
 		return e.closeView() // the document stays, so there is nothing to lose
 	}
@@ -464,11 +474,7 @@ func (e *Editor) reload(_ string, force bool) error {
 	if !fresh.disk.exists {
 		return errors.New("the file no longer exists")
 	}
-	d.history.Checkpoint()
-	e.changeLines(difference(d.text.String(), fresh.text.String()))
-	d.disk = fresh.disk
-	d.eol, d.indent = fresh.eol, fresh.indent
-	d.history.MarkSaved()
+	e.replaceText(d, fresh)
 	e.say("%s read again", d.Name())
 	return nil
 }
