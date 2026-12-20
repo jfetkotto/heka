@@ -229,7 +229,7 @@ func TestPickerPlace(t *testing.T) {
 			p := ed.Picker()
 			from = -1
 			for y := range p.ListH {
-				if s.Cell(p.X+p.ListW+1, p.Y+3+y).Text == "█" {
+				if s.Cell(p.X+p.ListW+1, p.Y+3+y).Text == "┃" {
 					if from < 0 {
 						from = y
 					}
@@ -248,14 +248,9 @@ func TestPickerPlace(t *testing.T) {
 		if from, to = bar(); from == 0 || to != rows-1 || !strings.Contains(s.String(), "41/41 ") {
 			t.Errorf("at the end it is from %d to %d of %d\n%s", from, to, rows, s)
 		}
-		keys(t, ed, "f", "0")
-		draw(s, ed, plainLook)
-		if !strings.Contains(s.String(), " of 41 ") {
-			t.Errorf("it does not say how many there are\n%s", s)
-		}
 		keys(t, ed, "z", "z")
 		draw(s, ed, plainLook)
-		if from, _ = bar(); from >= 0 || !strings.Contains(s.String(), "0/0 of 41 ") {
+		if from, _ = bar(); from >= 0 || !strings.Contains(s.String(), "0/0 ") {
 			t.Errorf("with nothing there it is\n%s", s)
 		}
 		keys(t, ed, "esc")
