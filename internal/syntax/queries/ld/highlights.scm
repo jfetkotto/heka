@@ -1,11 +1,15 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
+; Identifiers
 [
   (NAME)
   (SYMBOLNAME)
 ] @variable
+
 (section
   .
   (NAME) @namespace)
+
+; Operators
 [
   "="
   "+="
@@ -37,6 +41,8 @@
   "||"
   "?"
 ] @operator
+
+; Keywords
 [
   "ABSOLUTE"
   "ADDR"
@@ -61,12 +67,14 @@
   "FILL"
   "SEGMENT_START"
 ] @function.builtin
+
 [
   "CONSTRUCTORS"
   "CREATE_OBJECT_SYMBOLS"
   "LINKER_VERSION"
   "SIZEOF_HEADERS"
 ] @constant.builtin
+
 [
   "AFTER"
   "ALIGN"
@@ -137,6 +145,8 @@
   "TYPE"
   "VERSION"
 ] @keyword
+
+; Delimiters
 [
   ","
   ";"
@@ -144,6 +154,7 @@
   ":"
   ">"
 ] @punctuation.delimiter
+
 [
   "("
   ")"
@@ -152,5 +163,9 @@
   "{"
   "}"
 ] @punctuation.bracket
+
+; Literals
 (INT) @constant.numeric.integer
+
+; Comment
 (comment) @comment

@@ -1,6 +1,10 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 ((comment) @injection.content
   (#set! injection.language "comment"))
+
+; Match all 9 functions in the `re` module from the standard library that
+; that takes a regex pattern as first argument.
+; https://docs.python.org/3/library/re.html#functions
 (call
   function: (attribute
     object: (identifier) @_module

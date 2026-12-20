@@ -1,6 +1,7 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 ((comment) @injection.content
   (#set! injection.language "comment"))
+
 (command
   head: ((cmd_identifier) @_cmd
     (#match? @_cmd "^\\s*(find|parse|split|str)$"))
@@ -11,6 +12,7 @@
   arg: (_
     (string_content) @injection.content
     (#set! injection.language "regex")))
+
 (_
   opr: [
     "=~"
@@ -21,6 +23,7 @@
   rhs: (_
     (string_content) @injection.content
     (#set! injection.language "regex")))
+
 (command
   head: (_) @_cmd
   (#any-of? @_cmd "nu" "$nu.current-exe")
@@ -31,6 +34,7 @@
   arg: (_
     (string_content) @injection.content
     (#set! injection.language "nu")))
+
 (command
   head: (cmd_identifier) @_command
   (#any-of? @_command "jq" "jaq")
@@ -38,6 +42,7 @@
   arg: (_
     (string_content) @injection.content)
   (#set! injection.language "jq"))
+
 (command
   head: (cmd_identifier) @_command
   (#eq? @_command "fish")

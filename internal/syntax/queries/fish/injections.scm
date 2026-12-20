@@ -1,6 +1,7 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 ((comment) @injection.content
   (#set! injection.language "comment"))
+
 (command
   name: (word) @_command
   (#any-of? @_command "jq" "jaq")
@@ -9,6 +10,7 @@
     (single_quote_string)
   ] @injection.content
   (#set! injection.language "jq"))
+
 (command
   name: (word) @_command
   (#eq? @_command "nu")

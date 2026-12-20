@@ -1,27 +1,33 @@
-// Command import takes over what Mitos knows about languages: how to tell which a
-// file is in, how its comments look, and the queries for its syntax tree. Run it
-// in internal/syntax, with a copy of the source of Mitos:
+// Command import converts the grammars that gotreesitter does not have, or of
+// which it has another version than the queries are for, and writes the list of
+// languages. Run it in internal/syntax, with a directory to keep the sources of
+// the grammars in:
 //
-//	go run ./import ~/src/mitos ~/src/grammars
+//	go run ./import ~/src/grammars
 //
-// The other directory is for the sources of grammars, which it fetches if they
-// are not there. Those in licences.go it converts, and the others are taken from
-// gotreesitter.
+// Which languages there are is in languages.toml, where the grammars are from in
+// sources.toml, and the queries are in queries. All of these are heka's own, to
+// be changed by hand. If the licence or scanner of a grammar is not as it was when
+// a person last looked at it, more of its tests fail, or a query does not fit it
+// any more, it says so and writes nothing.
 //
-// It leaves alone the languages that are written by hand in language.go, but for
-// more names of files. The grammars of gotreesitter can be of other versions than
-// those the queries are for, so what does not fit is left out.
+// To have the newest version of some grammars, or of all if none is named, and
+// to say that what it found in some is all right:
+//
+//	go run ./import ~/src/grammars update latex vim
+//	go run ./import ~/src/grammars accept latex vim
 package main
 
 import (
 	"bytes"
 	"cmp"
+	"errors"
 	"fmt"
 	"go/format"
+	"io/fs"
 	"log"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -35,206 +41,286 @@ import (
 
 const module = "github.com/odvcencio/gotreesitter/grammars/"
 
-// byHand are the languages in language.go, by the names that Mitos has for them
-// or for what is written in them.
-var byHand = map[string]string{
-	"go": "go", "systemverilog": "systemverilog", "verilog": "systemverilog", "toml": "toml", "yaml": "yaml", "json": "json",
-	"markdown": "markdown", "markdown.inline": "markdown.inline", "tcl": "tcl", "bash": "bash",
-}
+// byHand are the languages in language.go. languages.toml has only some names of
+// files for them.
+var byHand = strings.Fields("go systemverilog toml yaml json markdown markdown.inline tcl bash")
 
-// folded are the grammars of which all languages are one to heka, such as the
-// files of Docker Compose, which are YAML.
-var folded = []string{"yaml", "json", "toml", "markdown", "bash"}
-
-// copyleft are the grammars that heka's own licence does not go with.
+// copyleft are the grammars of gotreesitter that heka's own licence does not go
+// with.
 var copyleft = []string{"caddy", "disassembly", "jq"}
 
 // afresh are the grammars that give something else after an edit than when all is
 // parsed again, as TestImportedIncremental finds.
 var afresh = []string{"elm", "r"}
 
-// otherName has the names that gotreesitter has for a grammar.
-var otherName = map[string]string{"nu": "nushell", "ld": "linkerscript", "ssh_client_config": "ssh_config", "spicedb": "authzed", "janet-simple": "janet"}
-
-// ids are the names that language servers have, where Mitos does not say so.
-var ids = map[string]string{"c-sharp": "csharp", "make": "makefile", "common-lisp": "commonlisp"}
-
-// noApostrophe are the languages where an apostrophe is a part of words, or
-// starts them. Elsewhere it is a quote, if the language does not say otherwise.
-var noApostrophe = strings.Fields("rust vhdl ada haskell ocaml fsharp scheme common-lisp clojure racket elisp fennel janet-simple dune lean agda purescript " +
-	"elm git-commit git-rebase diff rst org typst djot bibtex beancount ledger todotxt cooklang forth cobol verilog uxntal prolog vhs gleam erlang")
-
-type mitosLanguage struct {
+// language is one in languages.toml.
+type language struct {
 	Name     string   `toml:"name"`
-	ID       string   `toml:"language-id"`
-	Grammar  string   `toml:"grammar"`
-	Pattern  string   `toml:"injection-regex"`
-	Files    []any    `toml:"file-types"`
+	Grammar  string   `toml:"grammar"` // in sources.toml, or else of gotreesitter
+	ID       string   `toml:"id"`
+	Pattern  string   `toml:"pattern"`
+	Files    []string `toml:"files"`
 	Shebangs []string `toml:"shebangs"`
-	Comment  any      `toml:"comment-token"`
-	Comments any      `toml:"comment-tokens"`
-	Block    any      `toml:"block-comment-tokens"`
-	Pairs    any      `toml:"auto-pairs"`
-	Indent   struct {
-		Unit string `toml:"unit"`
-	} `toml:"indent"`
+	Comment  string   `toml:"comment"`
+	Block    []string `toml:"block-comment"`
+	Quotes   string   `toml:"quotes"`
+	Indent   string   `toml:"indent"`
+}
+
+type languages struct {
+	Files    map[string][]string `toml:"files"`
+	Language []language          `toml:"language"`
+}
+
+func readLanguages() (*languages, error) {
+	data, err := os.ReadFile("languages.toml")
+	if err != nil {
+		return nil, err
+	}
+	all := &languages{}
+	if err := toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(all); err != nil {
+		return nil, fmt.Errorf("languages.toml: %w", err)
+	}
+	for _, l := range all.Language {
+		if _, err := regexp.Compile(l.Pattern); err != nil {
+			return nil, fmt.Errorf("%s: %w", l.Name, err)
+		}
+		if len(l.Block) != 0 && len(l.Block) != 2 {
+			return nil, fmt.Errorf("%s: a block comment has a start and an end", l.Name)
+		}
+	}
+	return all, nil
 }
 
 func main() {
 	log.SetFlags(0)
-	if len(os.Args) != 3 {
-		log.Fatal("usage: go run ./import MITOS GRAMMARS")
+	args := os.Args[1:]
+	if len(args) == 0 || len(args) > 1 && args[1] != "update" && args[1] != "accept" || len(args) == 2 && args[1] == "accept" {
+		log.Fatal("usage: go run ./import DIR [update [GRAMMAR...] | accept GRAMMAR...]")
 	}
-	if err := run(os.Args[1], os.Args[2]); err != nil {
+	what := ""
+	var names []string
+	if len(args) > 1 {
+		what, names = args[1], args[2:]
+	}
+	if err := run(args[0], what, names); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func run(mitos, cache string) error {
-	data, err := os.ReadFile(filepath.Join(mitos, "languages.toml"))
+func run(cache, what string, names []string) error {
+	from, err := readSources()
 	if err != nil {
 		return err
 	}
-	var all struct {
-		Language []mitosLanguage `toml:"language"`
-		Grammar  []source        `toml:"grammar"`
-	}
-	if err := toml.Unmarshal(data, &all); err != nil {
+	all, err := readLanguages()
+	if err != nil {
 		return err
 	}
-	var list, more, samples bytes.Buffer
-	imports := map[string]string{}
-	files := map[string][]string{}
-	var missing []string
+	for _, name := range names {
+		if from.Grammar[name] == nil {
+			return fmt.Errorf("there is no grammar %s in %s", name, sourcesFile)
+		}
+	}
+	var accept []string
+	if what == "accept" {
+		accept = names
+	}
+	if what == "update" {
+		if err := from.update(names); err != nil {
+			return err
+		}
+	}
+	done, broken, problems, err := collect(from, cache, accept)
+	if err != nil {
+		return err
+	}
+	langs := map[string]*ts.Language{}
+	for _, l := range all.Language {
+		if broken[l.Grammar] {
+			continue
+		}
+		if langs[l.Name], err = grammarOf(l, done); err != nil {
+			return err
+		}
+		more, err := misfits(l.Name, langs[l.Name])
+		if err != nil {
+			return err
+		}
+		problems = append(problems, more...)
+	}
+	if len(problems) > 0 {
+		return errors.New("\nNothing is converted. Look at these, change what has to be, and then accept the grammars:\n\n" + strings.Join(problems, "\n"))
+	}
+	return write(all, from, done)
+}
+
+// collect fetches and converts the grammars, and brings what is known of them up
+// to date. It returns what a person has to look at, but for the grammars in accept,
+// and which could not be converted.
+func collect(from *sources, cache string, accept []string) (map[string]*grammar, map[string]bool, []string, error) {
+	done := map[string]*grammar{}
+	broken := map[string]bool{}
+	var problems []string
+	for _, name := range slices.Sorted(maps.Keys(from.Grammar)) {
+		g := from.Grammar[name]
+		s := source{name, g}
+		dir := filepath.Join(cache, name)
+		if err := g.fetch(dir); err != nil {
+			return nil, nil, nil, fmt.Errorf("%s: %w", name, err)
+		}
+		made, err := s.convert(dir)
+		if err != nil {
+			why := err.Error()
+			if errors.Is(err, fs.ErrNotExist) {
+				why = "it has no src/parser.c, which some leave out of their newer versions"
+			}
+			problems = append(problems, fmt.Sprintf("%s: cannot be converted, so go back to rev %s: %s", name, g.Checked, why))
+			broken[name] = true
+			continue
+		}
+		var now checked
+		if now.licence, err = licenceSum(dir, g.Subpath); err != nil {
+			return nil, nil, nil, fmt.Errorf("%s: %w", name, err)
+		}
+		if now.scanner, err = scannerSum(dir, g.Subpath, made.lang); err != nil {
+			return nil, nil, nil, fmt.Errorf("%s: %w", name, err)
+		}
+		now.passes, now.tests, made.sample = s.test(dir, made.lang)
+		made.sample = cmp.Or(made.sample, ownSamples[name])
+		log.Printf("%-20s %d of %d tests", name, now.passes, now.tests)
+
+		if now.scanner != "" && made.lang.ExternalScanner == nil {
+			problems = append(problems, fmt.Sprintf("%s: there is no port of its scanner in scanners\n    see %s", name, dir))
+		} else if why := g.problems(now); len(why) > 0 && !slices.Contains(accept, name) {
+			problems = append(problems, fmt.Sprintf("%s: %s\n    %s", name, strings.Join(why, "; "), g.changes(dir)))
+		}
+		if made.notice, err = s.notice(dir); err != nil {
+			return nil, nil, nil, err
+		}
+		g.Checked = g.Rev
+		g.LicenceSum, g.ScannerSum, g.Passes, g.Tests = now.licence, now.scanner, now.passes, now.tests
+		done[name] = made
+	}
+	return done, broken, problems, nil
+}
+
+// grammarOf returns the grammar of a language: one that was converted, or else one
+// of gotreesitter.
+func grammarOf(l language, done map[string]*grammar) (*ts.Language, error) {
+	if made := done[l.Grammar]; made != nil {
+		return made.lang, nil
+	}
+	if l.Grammar == "lean" {
+		return lean.Language(), nil // not in the list of all
+	}
+	entry := grammars.DetectLanguageByName(l.Grammar)
+	if entry == nil || entry.Name != l.Grammar || slices.Contains(copyleft, l.Grammar) {
+		return nil, fmt.Errorf("%s: there is no grammar %s to be had", l.Name, l.Grammar)
+	}
+	lang := entry.Language()
+	if lang == nil {
+		return nil, fmt.Errorf("%s: the grammar %s does not load", l.Name, l.Grammar)
+	}
+	return lang, nil
+}
+
+// misfits returns the patterns in the queries of a language that do not fit its
+// grammar.
+func misfits(name string, lang *ts.Language) ([]string, error) {
+	files, _ := filepath.Glob(filepath.Join("queries", name, "*.scm"))
+	var out []string
+	for _, file := range files {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return nil, err
+		}
+		if fits(string(data), lang) {
+			continue
+		}
+		bad := ""
+		for _, p := range patterns(string(data)) {
+			if !fits(p, lang) {
+				bad += "\n    " + strings.ReplaceAll(p, "\n", "\n    ")
+			}
+		}
+		out = append(out, file+" does not fit the grammar:"+cmp.Or(bad, " each pattern does, but not all together"))
+	}
+	return out, nil
+}
+
+// write writes all that is made from the files that are changed by hand.
+func write(all *languages, from *sources, done map[string]*grammar) error {
+	if err := os.RemoveAll("converted"); err != nil {
+		return err
+	}
 	if err := os.MkdirAll("converted", 0o755); err != nil {
 		return err
 	}
-	type result struct {
-		lang         *ts.Language
-		load, sample string
-	}
-	done := map[string]result{}
-	var notices strings.Builder
-	for _, s := range all.Grammar {
-		if converted[s.Name] == "" {
-			continue
-		}
-		dir, err := s.fetch(cache)
-		if err != nil {
+	imports := map[string]string{}
+	loads := map[string]string{}
+	notices := ""
+	for _, name := range slices.Sorted(maps.Keys(done)) {
+		if err := os.WriteFile(filepath.Join("converted", name+".bin"), done[name].tables, 0o644); err != nil {
 			return err
 		}
-		lang, silent, err := s.convert(dir)
-		if err != nil {
-			return err
-		}
-		if lang == nil {
-			log.Printf("%-20s has no scanner yet", s.Name)
-			continue
-		}
-		passed, sample := s.test(dir, lang)
-		log.Printf("%-20s %s", s.Name, passed)
 		scan := "nil"
-		if from := borrowed[s.Name]; from != "" {
-			imports[from] = packageName(from)
-			scan = imports[from] + ".Language"
+		if of := from.Grammar[name].ScannerOf; of != "" {
+			imports[of] = packageName(of)
+			scan = imports[of] + ".Language"
 		}
-		load := fmt.Sprintf("converted(%q, %s", s.Name, scan)
-		for _, i := range silent {
-			load += fmt.Sprintf(", %d", i)
+		loads[name] = fmt.Sprintf("converted(%q, %s", name, scan)
+		for _, i := range done[name].silent {
+			loads[name] += fmt.Sprintf(", %d", i)
 		}
-		done[s.Name] = result{lang, load + ")", cmp.Or(sample, ownSamples[s.Name])}
-		notice, err := s.licence(dir)
-		if err != nil {
-			return err
-		}
-		notices.WriteString(notice)
+		loads[name] += ")"
+		notices += done[name].notice
 	}
-	for _, l := range all.Language {
-		g := l.Grammar
-		if g == "" {
-			g = l.Name
-		}
-		made, isMade := done[g]
-		if o := otherName[g]; o != "" && !isMade {
-			g = o
-		}
-		if !isMade {
-			g = strings.ReplaceAll(g, "-", "_")
-		}
-		if to := byHand[l.Name]; to != "" || slices.Contains(folded, g) && !isMade {
-			if to == "" {
-				to = g
-			}
-			files[to] = append(files[to], filePatterns(l.Files)...)
-			continue
-		}
-		var lang *ts.Language
-		own := "" // the query that comes with the grammar
-		if entry := grammars.DetectLanguageByName(g); isMade {
-			lang = made.lang
-		} else if g == "lean" {
-			lang, own = lean.Language(), lean.HighlightQuery // not in the list of all
-		} else if entry == nil || entry.Name != g || slices.Contains(copyleft, g) {
-			if why := refused[l.Grammar]; why != "" {
-				l.Name += " (" + why + ")"
-			} else if why := refused[l.Name]; why != "" {
-				l.Name += " (" + why + ")"
-			}
-			missing = append(missing, l.Name)
-			continue
-		} else if lang, own = entry.Language(), entry.HighlightQuery; lang == nil {
-			return fmt.Errorf("%s does not load", g)
-		}
-		kept, err := importQueries(mitos, l.Name, g, own, lang)
-		if err != nil {
-			return err
-		}
-		log.Printf("%-20s %s", l.Name, kept)
 
-		load, reuses, sample := made.load, false, made.sample
-		if !isMade {
-			imports[g] = packageName(g)
-			load, reuses, sample = fmt.Sprintf("packaged(%s.Language)", imports[g]), !slices.Contains(afresh, g), grammars.ParseSmokeSample(g)
+	var list, more, samples bytes.Buffer
+	for _, l := range all.Language {
+		load, reuses, sample := loads[l.Grammar], false, ""
+		if made := done[l.Grammar]; made != nil {
+			sample = made.sample
+		} else {
+			imports[l.Grammar] = packageName(l.Grammar)
+			load, reuses, sample = fmt.Sprintf("packaged(%s.Language)", imports[l.Grammar]), !slices.Contains(afresh, l.Grammar), grammars.ParseSmokeSample(l.Grammar)
 		}
 		fmt.Fprintf(&list, "\t{Name: %q, ", l.Name)
-		if id := cmp.Or(l.ID, ids[l.Name], l.Name); id != l.Name {
-			fmt.Fprintf(&list, "id: %q, ", id)
+		if l.ID != "" {
+			fmt.Fprintf(&list, "id: %q, ", l.ID)
 		}
 		if l.Pattern != "" {
-			if _, err := regexp.Compile(l.Pattern); err != nil {
-				return fmt.Errorf("%s: %w", l.Name, err)
-			}
 			fmt.Fprintf(&list, "pattern: %q, ", l.Pattern)
 		}
-		fmt.Fprintf(&list, "files: %#v, ", filePatterns(l.Files))
+		fmt.Fprintf(&list, "files: %#v, ", l.Files)
 		if len(l.Shebangs) > 0 {
 			fmt.Fprintf(&list, "shebang: %q, ", strings.Join(l.Shebangs, " "))
 		}
-		if l.Indent.Unit != "" {
-			fmt.Fprintf(&list, "level: %q, ", l.Indent.Unit)
+		if l.Indent != "" {
+			fmt.Fprintf(&list, "level: %q, ", l.Indent)
 		}
-		y := fmt.Sprintf("quotes: %q, brackets: %q", quotes(l), "(){}[]")
-		if c := first(l.Comment, l.Comments); c != "" {
-			y = fmt.Sprintf("comment: %q, ", c) + y
+		fmt.Fprint(&list, "layout: &layout{")
+		if len(l.Block) > 0 {
+			fmt.Fprintf(&list, "blockComment: [2]string{%q, %q}, ", l.Block[0], l.Block[1])
 		}
-		if a, b := block(l.Block); a != "" {
-			y = fmt.Sprintf("blockComment: [2]string{%q, %q}, ", a, b) + y
+		if l.Comment != "" {
+			fmt.Fprintf(&list, "comment: %q, ", l.Comment)
 		}
-		fmt.Fprintf(&list, "layout: &layout{%s}, load: %s, reuses: %v},\n", y, load, reuses)
+		fmt.Fprintf(&list, "quotes: %q, brackets: %q}, load: %s, reuses: %v},\n", l.Quotes, "(){}[]", load, reuses)
 		fmt.Fprintf(&samples, "=== %s ===\n%s\n", l.Name, strings.TrimRight(sample, "\n"))
 	}
-	for _, name := range slices.Sorted(maps.Keys(files)) {
-		slices.Sort(files[name])
-		fmt.Fprintf(&more, "\t%q: %#v,\n", name, slices.Compact(files[name]))
+	for _, name := range slices.Sorted(maps.Keys(all.Files)) {
+		if !slices.Contains(byHand, name) {
+			return fmt.Errorf("%s is not a language in language.go", name)
+		}
+		fmt.Fprintf(&more, "\t%q: %#v,\n", name, all.Files[name])
 	}
 
 	var out bytes.Buffer
-	fmt.Fprintf(&out, "// Code generated by ./import from languages.toml of Mitos; DO NOT EDIT.\n\npackage syntax\n\nimport (\n")
+	fmt.Fprintf(&out, "// Code generated by ./import from languages.toml; DO NOT EDIT.\n\npackage syntax\n\nimport (\n")
 	for _, g := range slices.Sorted(maps.Keys(imports)) {
-		if imports[g] != g {
-			fmt.Fprintf(&out, "\t%s ", imports[g])
-		}
-		fmt.Fprintf(&out, "\t%q\n", module+g)
+		fmt.Fprintf(&out, "\t%s %q\n", imports[g], module+g)
 	}
 	fmt.Fprintf(&out, ")\n\nvar imported = []*Language{\n%s}\n\n// moreFiles are files of the languages that are not in the list above.\nvar moreFiles = map[string][]string{\n%s}\n", &list, &more)
 	src, err := format.Source(out.Bytes())
@@ -247,194 +333,12 @@ func run(mitos, cache string) error {
 	if err := os.WriteFile("testdata/samples.txt", samples.Bytes(), 0o644); err != nil {
 		return err
 	}
-	if err := writeNotices(slices.Sorted(maps.Keys(imports)), notices.String()); err != nil {
+	if err := writeNotices(slices.Sorted(maps.Keys(imports)), notices); err != nil {
 		return err
 	}
-	log.Printf("%d languages, no grammar for: %s", bytes.Count(list.Bytes(), []byte("{Name:")), strings.Join(missing, " "))
-	return exec.Command("gofmt", "-w", "imported.go").Run()
+	log.Printf("\n%d languages, %d grammars converted", len(all.Language), len(done))
+	return from.write()
 }
 
 // packageName returns a name for a grammar's package that nothing else has.
 func packageName(g string) string { return "g" + strings.ReplaceAll(g, "_", "") }
-
-func first(all ...any) string {
-	for _, v := range all {
-		switch v := v.(type) {
-		case string:
-			return v
-		case []any:
-			if len(v) > 0 {
-				return first(v[0])
-			}
-		}
-	}
-	return ""
-}
-
-func block(v any) (from, to string) {
-	if list, ok := v.([]any); ok && len(list) > 0 {
-		v = list[0]
-	}
-	m, _ := v.(map[string]any)
-	from, _ = m["start"].(string)
-	to, _ = m["end"].(string)
-	return from, to
-}
-
-func quotes(l mitosLanguage) string {
-	pairs, ok := l.Pairs.(map[string]any)
-	out := ""
-	for _, q := range "\"'`" {
-		if _, has := pairs[string(q)]; has || !ok && q != '`' {
-			if q != '\'' || !slices.Contains(noApostrophe, l.Name) {
-				out += string(q)
-			}
-		}
-	}
-	return out
-}
-
-// filePatterns returns what path.Match takes for what Mitos has: an ending, or a
-// pattern that can have directories in it and several words in braces.
-func filePatterns(all []any) []string {
-	var out []string
-	for _, v := range all {
-		if s, ok := v.(string); ok {
-			out = append(out, "*."+s)
-			continue
-		}
-		m, _ := v.(map[string]any)
-		s, _ := m["glob"].(string)
-		s = strings.TrimPrefix(s, "**/")
-		if s == "" || strings.Contains(s, "**") {
-			continue
-		}
-		out = append(out, braces(s)...)
-	}
-	return out
-}
-
-func braces(s string) []string {
-	i := strings.IndexByte(s, '{')
-	j := strings.IndexByte(s, '}')
-	if i < 0 || j < i {
-		return []string{s}
-	}
-	var out []string
-	for word := range strings.SplitSeq(s[i+1:j], ",") {
-		out = append(out, braces(s[:i]+word+s[j+1:])...)
-	}
-	return out
-}
-
-// importQueries writes the queries of a language that fit its grammar, and
-// returns what to say about that.
-func importQueries(mitos, name, g, own string, lang *ts.Language) (string, error) {
-	dir := filepath.Join("queries", name)
-	if err := os.RemoveAll(dir); err != nil {
-		return "", err
-	}
-	var said []string
-	for _, file := range []string{"highlights.scm", "injections.scm", "textobjects.scm"} {
-		from := name
-		if file == "injections.scm" && name == "svelte" {
-			from = "html" // most of its own do not fit, and scripts are in the same nodes
-		}
-		src, err := inherited(filepath.Join(mitos, "runtime", "queries"), from, file, nil)
-		if err != nil {
-			return "", err
-		}
-		fix := adapted[name]
-		if fix.names != nil {
-			src = fix.names.Replace(src)
-		}
-		if file == "highlights.scm" {
-			src += fix.added
-		}
-		all := patterns(src)
-		if fix.without != "" {
-			all = slices.DeleteFunc(all, func(p string) bool { return strings.Contains(p, fix.without) })
-		}
-		var kept []string
-		changed := 0
-		if fits(strings.Join(all, "\n"), lang) {
-			kept = all
-		} else {
-			for _, p := range all {
-				q := mend(p, lang)
-				if q != p {
-					changed++
-				}
-				if q != "" {
-					kept = append(kept, q)
-				}
-			}
-		}
-		if len(all) == 0 {
-			continue
-		}
-		said = append(said, fmt.Sprintf("%s %d of %d", strings.TrimSuffix(file, ".scm"), len(all)-changed, len(all)))
-		head := "; From Mitos, under the Mozilla Public License 2.0, without comments.\n"
-		if file == "highlights.scm" && len(all)-changed < len(all)*2/3 {
-			if theirs := translated(own, lang); len(theirs) > 0 {
-				kept, changed = theirs, 0
-				head = fmt.Sprintf("; From the grammar %s, under its licence, with the names of scopes changed.\n", g)
-				said = append(said, "but the grammar's own is used")
-			}
-		}
-		if len(kept) == 0 {
-			continue
-		}
-		text := strings.Join(kept, "\n") + "\n"
-		if !fits(text, lang) {
-			return "", fmt.Errorf("%s/%s does not fit, though each pattern does", name, file)
-		}
-		if changed > 0 {
-			head += fmt.Sprintf("; Changed: %d patterns, for nodes that the grammar heka uses does not have.\n", changed)
-		}
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return "", err
-		}
-		if err := os.WriteFile(filepath.Join(dir, file), []byte(head+text), 0o644); err != nil {
-			return "", err
-		}
-	}
-	return strings.Join(said, ", "), nil
-}
-
-var inherits = regexp.MustCompile(`(?m)^\s*;+\s*inherits\s*:?\s*([a-zA-Z0-9_,. ()-]+?)\s*$`)
-
-// inherited returns a query along with those that it is an addition to.
-func inherited(dir, name, file string, seen []string) (string, error) {
-	if slices.Contains(seen, name) {
-		return "", nil
-	}
-	data, err := os.ReadFile(filepath.Join(dir, name, file))
-	if os.IsNotExist(err) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	out := ""
-	for _, m := range inherits.FindAllStringSubmatch(string(data), -1) {
-		for parent := range strings.SplitSeq(m[1], ",") {
-			s, err := inherited(dir, strings.TrimSpace(parent), file, append(seen, name))
-			if err != nil {
-				return "", err
-			}
-			out += s + "\n"
-		}
-	}
-	return out + string(data), nil
-}
-
-func fits(src string, lang *ts.Language) (ok bool) {
-	defer func() {
-		if recover() != nil {
-			ok = false
-		}
-	}()
-	_, err := ts.NewQuery(src, lang)
-	return err == nil
-}

@@ -1,4 +1,5 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
+; Special forms
 [
   "and"
   "catch"
@@ -25,30 +26,46 @@
   "unwind-protect"
   "while"
 ] @keyword
+
 (string) @string
+
+; Function definitions
 [
   "defun"
   "defsubst"
 ] @keyword
+
 (function_definition
   name: (symbol) @function.definition)
+
 (function_definition
   parameters: (list
     (symbol) @variable.parameter))
+
 (function_definition
   docstring: (string) @comment)
+
+; Highlight macro definitions the same way as function definitions.
 "defmacro" @keyword
+
 (macro_definition
   name: (symbol) @function.definition)
+
 (macro_definition
   parameters: (list
     (symbol) @variable.parameter))
+
 (macro_definition
   docstring: (string) @comment)
+
 (comment) @comment
+
 (integer) @constant.numeric.integer
+
 (float) @constant.numeric.float
+
 (char) @constant.character
+
 [
   "("
   ")"
@@ -56,6 +73,7 @@
   "["
   "]"
 ] @punctuation.bracket
+
 [
   "`"
   "#'"
@@ -63,6 +81,8 @@
   ","
   ",@"
 ] @operator
+
+; Highlight nil and t as constants, unlike other symbols
 [
   "nil"
   "t"

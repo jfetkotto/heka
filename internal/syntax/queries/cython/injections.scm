@@ -1,4 +1,4 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 (call
   function: (attribute
     object: (identifier) @_re)
@@ -8,10 +8,12 @@
       (string_content) @injection.content))
   (#eq? @_re "re")
   (#set! injection.language "regex"))
+
 ((binary_operator
   left: (string
     (string_content) @injection.content)
   operator: "%")
   (#set! injection.language "printf"))
+
 ((comment) @injection.content
   (#set! injection.language "comment"))

@@ -1,4 +1,4 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 [
   (keyword_from)
   (keyword_filter)
@@ -22,16 +22,23 @@
   (keyword_from_text)
   (keyword_loop)
 ] @keyword
+
 (literal) @string
+
 (assignment
   alias: (field) @variable.other.member)
-alias:
-(identifier) @variable.other.member
+
+alias: (identifier) @variable.other.member
+
 (f_string) @string.special
+
 (s_string) @string.special
+
 (comment) @comment
+
 (function_call
   (identifier) @function.call)
+
 [
   "+"
   "-"
@@ -50,24 +57,31 @@ alias:
   "~="
   (bang)
 ] @operator
+
 [
   "("
   ")"
   "{"
   "}"
 ] @punctuation.bracket
+
 [
   ","
   "."
   (pipe)
   "->"
 ] @punctuation.delimiter
+
 (literal
   (integer) @constant.numeric.integer)
+
 (integer) @constant.numeric.integer
+
 (literal
   (decimal_number) @constant.numeric.float)
+
 (decimal_number) @constant.numeric.float
+
 [
   (keyword_min)
   (keyword_max)
@@ -88,6 +102,7 @@ alias:
   (keyword_all)
   (keyword_map)
 ] @function
+
 [
   (keyword_side)
   (keyword_version)
@@ -95,12 +110,15 @@ alias:
   (keyword_null)
   (keyword_format)
 ] @attribute
+
 (target) @function.builtin
+
 [
   (date)
   (time)
   (timestamp)
 ] @string.special
+
 [
   (keyword_left)
   (keyword_inner)
@@ -109,15 +127,19 @@ alias:
   (keyword_csv)
   (keyword_json)
 ] @function.method
+
 [
   (keyword_true)
   (keyword_false)
 ] @constant.builtin.boolean
+
 (function_definition
   (keyword_let)
   name: (identifier) @function.definition)
+
 (parameter
   (identifier) @variable.parameter)
+
 (variable
   (keyword_let)
   name: (identifier) @constant)

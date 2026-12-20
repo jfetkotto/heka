@@ -1,10 +1,11 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 [
   "if"
   "elseif"
   "else"
   "switch"
 ] @keyword.control.conditional
+
 [
   "foreach"
   "for"
@@ -12,13 +13,17 @@
   "do"
   "until"
 ] @keyword.control.repeat
+
 [
   "break"
   "continue"
   "return"
 ] @keyword.control.return
+
 "in" @keyword.operator
+
 "function" @keyword.function
+
 [
   "param"
   "dynamicparam"
@@ -38,6 +43,7 @@
   "parallel"
   "sequence"
 ] @keyword
+
 [
   "-as"
   "-ccontains"
@@ -110,7 +116,9 @@
   "&&"
   "||"
 ] @operator
+
 (assignement_operator) @operator
+
 [
   "("
   ")"
@@ -119,31 +127,48 @@
   "["
   "]"
 ] @punctuation.bracket
+
 [
   ";"
   ","
   "::"
 ] @punctuation.delimiter
+
 (string_literal) @string
+
 (integer_literal) @constant.numeric
+
 (real_literal) @constant.numeric
+
 (command
   command_name: (command_name) @function)
+
 (function_name) @function
+
 (invokation_expression
   (member_name
     (simple_name) @function.method))
+
 (member_access
   (member_name
     (simple_name) @variable.other.member))
+
 (command_invokation_operator) @operator
+
 (type_spec) @type
+
 (variable) @variable
+
 (comment) @comment
+
 (format_operator) @operator
+
 (command_parameter) @variable.parameter
+
 (generic_token) @variable
+
 (class_statement
   (simple_name) @type)
+
 (enum_statement
   (simple_name) @type)

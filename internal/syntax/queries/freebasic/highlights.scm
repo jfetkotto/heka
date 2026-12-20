@@ -1,5 +1,7 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 (identifier) @variable
+
+; Keywords
 [
   "DIM"
   "IF"
@@ -25,12 +27,16 @@
   "SLEEP"
   "AS"
 ] @keyword
+
+; Logical operators
 [
   "AND"
   "OR"
   "NOT"
   "MOD"
 ] @keyword.operator
+
+; Types
 [
   "INTEGER"
   "LONG"
@@ -39,19 +45,34 @@
   "STRING"
   "BYTE"
 ] @type
+
 (type_identifier) @type
+
+; Function and sub declarations
 (sub_declaration
   name: (identifier) @function)
+
 (function_declaration
   name: (identifier) @function.definition)
+
+; Function calls
 (call_expression
   function: (identifier) @function.call)
+
+; Built-in functions
 ((identifier) @function.builtin
   (#match? @function.builtin
     "^(?i)(ABS|SIN|COS|TAN|SQR|LEN|VAL|ASC|CHR|LEFT|RIGHT|MID|STR|INT|RND|INSTR|UCASE|LCASE|LTRIM|RTRIM|SPACE|TIME|DATE|TIMER)$"))
+
+; Literals
 (number_literal) @constant.numeric
+
 (string_literal) @string
+
+; Comments
 (comment) @comment
+
+; Operators
 [
   "="
   "+"
@@ -65,11 +86,16 @@
   "<="
   ">="
 ] @operator
+
+; Punctuation
 [
   "("
   ")"
 ] @punctuation.bracket
+
 [
   ","
   ";"
 ] @punctuation.delimiter
+
+; Variables

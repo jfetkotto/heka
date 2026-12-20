@@ -1,4 +1,4 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 (function_declaration
   body: (_) @function.inside) @function.around
 (function_expression

@@ -1,15 +1,19 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 ([
   (comment)
   (comment)
 ] @injection.content
   (#set! injection.language "comment"))
+
+; %re
 (extension_expression
   (extension_identifier) @_name
   (#eq? @_name "re")
   (expression_statement
     (_) @injection.content
     (#set! injection.language "regex")))
+
+; %raw
 (extension_expression
   (extension_identifier) @_name
   (#eq? @_name "raw")
@@ -17,6 +21,8 @@
     (_
       (_) @injection.content
       (#set! injection.language "javascript"))))
+
+; %graphql
 (extension_expression
   (extension_identifier) @_name
   (#eq? @_name "graphql")
@@ -24,6 +30,8 @@
     (_
       (_) @injection.content
       (#set! injection.language "graphql"))))
+
+; %relay
 (extension_expression
   (extension_identifier) @_name
   (#eq? @_name "relay")
@@ -31,5 +39,6 @@
     (_
       (_) @injection.content
       (#set! injection.language "graphql"))))
+
 ((regex_pattern) @injection.content
   (#set! injection.language "regex"))

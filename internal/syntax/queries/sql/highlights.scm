@@ -1,9 +1,12 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
+; Member access
 (object_reference
   name: (identifier) @variable.other.member)
+
 (invocation
   (object_reference
     name: (identifier) @function.method.call))
+
 [
   (keyword_gist)
   (keyword_btree)
@@ -13,28 +16,40 @@
   (keyword_brin)
   (keyword_array)
 ] @function.builtin
+
 (relation
   alias: (identifier) @variable.parameter)
+
 (field
   name: (identifier) @variable.other.member)
+
 (term
   alias: (identifier) @variable.parameter)
+
 (term
   value: (cast
     name: (keyword_cast) @function.builtin
     parameter: (literal)?))
+
 (literal) @string
+
 (comment) @comment.line
+
 (marginalia) @comment.block
+
 ((literal) @constant.numeric.integer
   (#match? @constant.numeric.integer "^[-+]?\\d+$"))
+
 ((literal) @constant.numeric.float
   (#match? @constant.numeric.float "^[-+]?\\d*\\.\\d*$"))
+
 (parameter) @variable.parameter
+
 [
   (keyword_true)
   (keyword_false)
 ] @constant.builtin.boolean
+
 [
   (keyword_asc)
   (keyword_desc)
@@ -64,6 +79,7 @@
   (keyword_cost)
   (keyword_strict)
 ] @attribute
+
 [
   (keyword_materialized)
   (keyword_recursive)
@@ -81,12 +97,14 @@
   (keyword_sequencefile)
   (keyword_volatile)
 ] @keyword.storage.type
+
 [
   (keyword_case)
   (keyword_when)
   (keyword_then)
   (keyword_else)
 ] @keyword.control.conditional
+
 [
   (keyword_select)
   (keyword_from)
@@ -308,6 +326,7 @@
   (keyword_compression)
   (keyword_duplicate)
 ] @keyword
+
 [
   (keyword_restrict)
   (keyword_unbounded)
@@ -333,6 +352,7 @@
   (keyword_maxvalue)
   (keyword_minvalue)
 ] @keyword
+
 [
   (keyword_int)
   (keyword_null)
@@ -385,6 +405,7 @@
   (keyword_box3d)
   (keyword_interval)
 ] @type.builtin
+
 [
   (keyword_in)
   (keyword_and)
@@ -397,6 +418,7 @@
   (keyword_except)
   (keyword_intersect)
 ] @keyword.operator
+
 [
   "+"
   "-"
@@ -415,10 +437,12 @@
   (op_other)
   (op_unary_other)
 ] @operator
+
 [
   "("
   ")"
 ] @punctuation.bracket
+
 [
   ";"
   ","

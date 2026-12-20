@@ -1,15 +1,18 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 ((xhtml_tag) @injection.content
   (#set! injection.combined)
   (#set! injection.include-children)
   (#set! injection.language "html"))
+
 ((block_quote
   !language
   (quote_content) @injection.content)
   (#set! injection.language "erlang"))
+
 (block_quote
   language: (language_identifier) @injection.language
   (quote_content) @injection.content)
+
 ((macro
   (tag) @_tag
   (argument) @injection.content)

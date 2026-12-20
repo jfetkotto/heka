@@ -1,12 +1,14 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 [
   (label)
   (bb_ref)
 ] @label
+
 [
   (comment)
   (multiline_comment)
 ] @comment
+
 [
   "("
   ")"
@@ -17,25 +19,30 @@
   "<"
   ">"
 ] @punctuation.bracket
+
 [
   ","
   ":"
   "|"
   "*"
 ] @punctuation.delimiter
+
 [
   "="
   "x"
 ] @operator
+
 [
   "true"
   "false"
 ] @constant.builtin.boolean
+
 [
   "null"
   "_"
   "unknown-address"
 ] @constant.builtin
+
 [
   (stack_object)
   (constant_pool_index)
@@ -49,16 +56,23 @@
   (metadata_ref)
   (mnemonic)
 ] @variable
+
 (low_level_type) @type
+
 [
   (immediate_type)
   (primitive_type)
 ] @type.builtin
+
 (number) @constant.numeric.integer
+
 (float) @constant.numeric.float
+
 (string) @string
+
 (instruction
   name: _ @keyword.operator)
+
 [
   "successors"
   "liveins"

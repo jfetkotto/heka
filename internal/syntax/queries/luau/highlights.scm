@@ -1,37 +1,49 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 (comment) @comment
+
 "return" @keyword.control.return
+
 "local" @keyword.storage.modifier
+
 "type" @keyword.storage.type
+
 "function" @keyword.function
+
 (break_stmt) @keyword.control
+
 (continue_stmt) @keyword.control
+
 [
   (read)
   (write)
 ] @keyword.storage.modifier
+
 [
   "do"
   "end"
 ] @keyword
+
 [
   "while"
   "repeat"
   "until"
   "for"
 ] @keyword.control.repeat
+
 [
   "if"
   "elseif"
   "else"
   "then"
 ] @keyword.control.conditional
+
 [
   "in"
   "and"
   "or"
   "not"
 ] @keyword.operator
+
 (ifexp
   [
     "if"
@@ -39,8 +51,10 @@
     "elseif"
     "else"
   ] @keyword.operator)
+
 (type_stmt
   "export" @keyword.control.import)
+
 (_
   operator: [
     "+"
@@ -63,6 +77,7 @@
     "::"
     ".."
   ] @operator)
+
 (_
   assign_symbol: [
     "="
@@ -75,50 +90,73 @@
     "^="
     "..="
   ] @operator)
+
 [
   ";"
   ":"
   ","
   "."
 ] @punctuation.delimiter
+
 (string) @string
+
 (_
   variable_name: (name) @variable)
+
 (_
   parameter_name: (name) @variable.parameter)
+
 (_
   method_name: (name) @function.method)
+
 (_
   function_name: (name) @function)
+
 (_
   table_name: (name) @namespace)
+
 (_
   field_name: (name) @variable.other.member)
+
 (table
   [
     "{"
     "}"
   ] @constructor)
+
+; special comment directives
 (chunk
   .
   (comment)*
   .
   (comment) @keyword.directive
   (#match? @keyword.directive "^--!(strict|native)[\r]?$"))
+
 (number) @constant.numeric
+
 (unicode_escape
   "{" @punctuation.special
   "codepoint" @constant.numeric.integer
   "}" @punctuation.special)
+
 (unicode_escape) @constant.character.escape
+
 (dec_byte_escape) @constant.character.escape
+
 (hex_byte_escape) @constant.character.escape
+
 (simple_escape) @constant.character.escape
+
 (interp_start) @punctuation.special
+
 (interp_content) @string
+
 (interp_brace_open) @punctuation.special
+
 (interp_brace_close) @punctuation.special
+
 (interp_end) @punctuation.special
+
 [
   "("
   ")"
@@ -127,44 +165,64 @@
   "{"
   "}"
 ] @punctuation.bracket
+
 (_
   type_name: (name) @type)
+
 (type_stmt
   left: (name) @type)
+
 (_
   attribute_name: (name) @attribute)
+
 (exp
   (vararg) @constant)
+
 (nil) @constant.builtin
+
 (boolean) @constant.builtin.boolean
+
 (_
   generic_type_name: (name) @type.parameter)
+
 (_
   generic_typepack_name: (name) @type.parameter)
+
 (dyntype
   "typeof" @keyword.directive)
+
 (_
   module_namespace: (name) @namespace)
+
+; if the value of the field is a function, then
+; color the name of a field assignment as a method
 (field
   field_name: (name) @function.method
   value: (anon_fn))
+
+; if a call statement is an invocation on a variable,
+; color the last name in a name sequence as a function
 (call_stmt
   invoked: (var
     variable_name: (name) @function))
+
 (call_stmt
   invoked: (var
     table_name: (name) @namespace
     (key
       field_name: (name) @function) .))
+
 (call_stmt
   invoked: (_
     (key
       field_name: (name) @function) .))
+
 (fn_stmt
   (key
     field_name: (name) @function.method)
   .
   (paramlist)?)
+
 (_
   type_name: (name) @type.builtin
   (#any-of? @type.builtin
@@ -290,6 +348,7 @@
     "VideoFrame" "ViewportFrame" "VirtualInputManager" "VirtualUser" "VisibilityService" "Visit"
     "VoiceChannel" "VoiceChatInternal" "VoiceChatService" "WedgePart" "Weld" "WeldConstraint"
     "WireframeHandleAdornment" "Workspace" "WorldModel" "WorldRoot" "WrapLayer" "WrapTarget"))
+
 (var
   variable_name: (name) @function.builtin
   (#any-of? @function.builtin
@@ -298,12 +357,14 @@
     "rawequal" "rawget" "rawlen" "rawset" "require" "select" "setfenv" "setmetatable" "spawn" "tick"
     "time" "tonumber" "tostring" "type" "typeof" "unpack" "UserSettings" "version" "warn"
     "workspace" "xpcall"))
+
 (var
   .
   (name) @variable.builtin
   (#any-of? @variable.builtin
     "_G" "_VERSION" "bit32" "coroutine" "debug" "game" "math" "os" "plugin" "script" "string"
     "table" "task" "utf8" "workspace"))
+
 (_
   table_name: (name) @variable.builtin
   (#eq? @variable.builtin "bit32")
@@ -313,6 +374,7 @@
     (#any-of? @function.builtin
       "arshift" "lrotate" "lshift" "replace" "rrotate" "rshift" "btest" "bxor" "band" "bnot" "bor"
       "countlz" "countrz" "extract" "byteswap"))?)
+
 (_
   table_name: (name) @variable.builtin
   (#eq? @variable.builtin "coroutine")
@@ -321,6 +383,7 @@
     field_name: (name) @function.builtin
     (#any-of? @function.builtin
       "close" "create" "isyieldable" "resume" "running" "status" "wrap" "yield"))?)
+
 (_
   table_name: (name) @variable.builtin
   (#eq? @variable.builtin "debug")
@@ -330,6 +393,7 @@
     (#any-of? @function.builtin
       "info" "traceback" "profilebegin" "profileend" "resetmemorycategory" "setmemorycategory"
       "dumpcodesize"))?)
+
 (_
   table_name: (name) @variable.builtin
   (#eq? @variable.builtin "math")
@@ -340,13 +404,16 @@
       "abs" "acos" "asin" "atan" "atan2" "ceil" "clamp" "cos" "cosh" "deg" "exp" "floor" "fmod"
       "frexp" "ldexp" "log" "log10" "max" "min" "modf" "noise" "pow" "rad" "random" "randomseed"
       "round" "sign" "sin" "sinh" "sqrt" "tan" "tanh"))?)
+
 (_
   table_name: (name) @variable.builtin
   (#eq? @variable.builtin "math")
   .
   (key
     field_name: (name) @constant.builtin
+    ; (#match? @constant.builtin "^(huge|pi)$")
     (#any-of? @constant.builtin "huge" "pi"))?)
+
 (_
   table_name: (name) @variable.builtin
   (#eq? @variable.builtin "os")
@@ -354,6 +421,7 @@
   (key
     field_name: (name) @function.builtin
     (#any-of? @function.builtin "clock" "date" "difftime" "time"))?)
+
 (_
   table_name: (name) @variable.builtin
   (#eq? @variable.builtin "string")
@@ -363,6 +431,7 @@
     (#any-of? @function.builtin
       "byte" "char" "find" "format" "gmatch" "gsub" "len" "lower" "match" "pack" "packsize" "rep"
       "reverse" "split" "sub" "unpack" "upper"))?)
+
 (_
   table_name: (name) @variable.builtin
   (#eq? @variable.builtin "table")
@@ -372,14 +441,17 @@
     (#any-of? @function.builtin
       "create" "clear" "clone" "concat" "foreach" "foreachi" "find" "freeze" "getn" "insert"
       "isfrozen" "maxn" "move" "pack" "remove" "sort" "unpack"))?)
+
 (_
   table_name: (name) @variable.builtin
   (#eq? @variable.builtin "task")
   .
   (key
     field_name: (name) @function.builtin
+    ; format-ignore
     (#any-of? @function.builtin "cancel" "defer" "delay" "synchronize" "desynchronize" "spawn"
       "wait"))?)
+
 (_
   table_name: (name) @variable.builtin
   (#eq? @variable.builtin "utf8")
@@ -388,6 +460,7 @@
     field_name: (name) @function.builtin
     (#any-of? @function.builtin
       "char" "codepoint" "codes" "graphemes" "len" "offset" "nfcnormalize" "nfdnormalize"))?)
+
 (_
   table_name: (name) @variable.builtin
   (#eq? @variable.builtin "utf8")
@@ -395,6 +468,7 @@
   (key
     field_name: (name) @constant.builtin
     (#eq? @constant.builtin "charpattern"))?)
+
 (_
   table_name: (name) @variable.builtin
   (#eq? @variable.builtin "buffer")
@@ -404,6 +478,7 @@
       "create" "fromstring" "tostring" "len" "copy" "fill" "readi8" "readu8" "readi16" "readu16"
       "readi32" "readu32" "readf32" "readf64" "writei8" "writeu8" "writei16" "writeu16" "writei32"
       "writeu32" "writef32" "writef64" "readstring" "writestring"))?)
+
 (_
   table_name: (name) @variable.builtin
   (#eq? @variable.builtin "vector")
@@ -412,18 +487,21 @@
     (#any-of? @function.builtin
       "create" "magnitude" "normalize" "cross" "dot" "angle" "floor" "ceil" "abs" "sign" "clamp"
       "max" "min"))?)
+
 (_
   table_name: (name) @variable.builtin
   (#eq? @variable.builtin "vector")
   (key
     field_name: (name) @constant.builtin
     (#any-of? @constant.builtin "zero" "one"))?)
+
 (_
   table_name: (name) @variable.builtin
   (#eq? @variable.builtin "Content")
   (key
     field_name: (name) @function.builtin
     (#any-of? @function.builtin "fromUri" "fromAssetId" "fromObject"))?)
+
 (type_fn_stmt
   body: (_
     [
@@ -437,6 +515,7 @@
           field_name: (name) @function.builtin
           (#any-of? @function.builtin "")))
     ]))
+
 (call_stmt
   method_table: (var
     (name) @variable.builtin
@@ -523,31 +602,37 @@
       "\"VideoCaptureService\"" "\"VideoService\"" "\"VirtualInputManager\"" "\"VirtualUser\""
       "\"VisibilityCheckDispatcher\"" "\"Visit\"" "\"VisualizationModeService\""
       "\"VoiceChatInternal\"" "\"VoiceChatService\"" "\"WebViewService\"") .))
+
 (type_stmt
   [
     "<"
     ">"
   ] @punctuation.bracket)
+
 (namedtype
   [
     "<"
     ">"
   ] @punctuation.bracket)
+
 (fntype
   [
     "<"
     ">"
   ] @punctuation.bracket)
+
 (fn_stmt
   [
     "<"
     ">"
   ] @punctuation.bracket)
+
 (local_fn_stmt
   [
     "<"
     ">"
   ] @punctuation.bracket)
+
 (anon_fn
   [
     "<"

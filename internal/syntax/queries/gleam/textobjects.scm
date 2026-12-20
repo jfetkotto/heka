@@ -1,10 +1,12 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 (function
   parameters: (function_parameters
     (function_parameter)? @parameter.inside)
   body: (block) @function.inside) @function.around
+
 (anonymous_function
   body: (block) @function.inside) @function.around
+
 ((function
   name: (identifier) @_name
   body: (block) @test.inside) @test.around

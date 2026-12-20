@@ -1,4 +1,4 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 [
   (feature_keyword)
   (rule_keyword)
@@ -11,7 +11,11 @@
   (but_keyword)
   (asterisk_keyword)
 ] @keyword
+
 (tag) @function
+
 (doc_string) @string
+
 (data_table) @special
+
 (comment) @comment

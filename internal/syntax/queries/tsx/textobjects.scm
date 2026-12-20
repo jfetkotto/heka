@@ -1,4 +1,4 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 (jsx_self_closing_element) @xml-element.around @xml-element.inside
 (jsx_element
   (jsx_opening_element)

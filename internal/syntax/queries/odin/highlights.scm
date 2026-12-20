@@ -1,10 +1,14 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
+; Variables
 (identifier) @variable
+
 [
   (calling_convention)
   (tag)
 ] @keyword.directive
+
 "import" @keyword.control.import
+
 [
   "package"
   "foreign"
@@ -13,7 +17,9 @@
   "transmute"
   "auto_cast"
 ] @keyword
+
 "defer" @keyword.control
+
 [
   "struct"
   "enum"
@@ -23,15 +29,19 @@
   "matrix"
   "bit_field"
 ] @keyword.storage.type
+
 "proc" @keyword.function
+
 [
   "return"
   "or_return"
 ] @keyword.control.return
+
 [
   "distinct"
   "dynamic"
 ] @keyword.storage.modifier
+
 [
   "if"
   "else"
@@ -43,6 +53,7 @@
   "or_break"
   (fallthrough_statement)
 ] @keyword.control.conditional
+
 (ternary_expression
   [
     "?"
@@ -51,12 +62,14 @@
     "else"
     "when"
   ] @keyword.control.conditional)
+
 [
   "for"
   "do"
   "continue"
   "or_continue"
 ] @keyword.control.repeat
+
 [
   ":="
   "="
@@ -101,23 +114,28 @@
   "..<"
   "?"
 ] @operator
+
 [
   "or_else"
   "in"
   "not_in"
 ] @keyword.operator
+
 [
   "{"
   "}"
 ] @punctuation.bracket
+
 [
   "("
   ")"
 ] @punctuation.bracket
+
 [
   "["
   "]"
 ] @punctuation.bracket
+
 [
   "::"
   "->"
@@ -126,22 +144,32 @@
   ":"
   ";"
 ] @punctuation.delimiter
+
 [
   "@"
   "$"
 ] @punctuation.special
+
 (number) @constant.numeric
+
 (float) @constant.numeric.float
+
 (string) @string
+
 (character) @string
+
 (escape_sequence) @constant.character.escape
+
 (boolean) @constant.builtin.boolean
+
 [
   (uninitialized)
   (nil)
 ] @constant.builtin
+
 ((identifier) @variable.builtin
   (#any-of? @variable.builtin "context" "self"))
+
 ((identifier) @type.builtin
   (#any-of? @type.builtin
     "bool" "byte" "b8" "b16" "b32" "b64" "int" "i8" "i16" "i32" "i64" "i128" "uint" "u8" "u16" "u32"
@@ -150,25 +178,34 @@
     "f16le" "f32le" "f64le" "f16be" "f32be" "f64be" "complex32" "complex64" "complex128"
     "complex_float" "complex_double" "quaternion64" "quaternion128" "quaternion256" "rune" "string"
     "cstring" "rawptr" "typeid" "any"))
+
 "..." @type.builtin
+
 [
   (comment)
   (block_comment)
 ] @comment
+
+; Functions
 (procedure_declaration
   (identifier) @function)
+
 (procedure_declaration
   (identifier) @function
   (procedure
     (block)))
+
 (procedure_declaration
   (identifier) @function
   (procedure
     (uninitialized)))
+
 (overloaded_procedure_declaration
   (identifier) @function)
+
 (call_expression
   function: (identifier) @function.call)
+
 (call_expression
   function: (identifier) @function.builtin.call
   (#any-of? @function.builtin.call
@@ -193,18 +230,24 @@
     "reserve_soa" "resize" "resize_dynamic_array" "resize_soa" "shrink" "shrink_map" "size_of"
     "soa_unzip" "soa_zip" "swizzle" "type_info_of" "type_of" "typeid_of" "unordered_remove"
     "unordered_remove_soa" "unimplemented" "unimplemented_contextless"))
+
+; Types
 (struct_declaration
   (identifier) @type
   "::")
+
 (enum_declaration
   (identifier) @type
   "::")
+
 (union_declaration
   (identifier) @type
   "::")
+
 (bit_field_declaration
   (identifier) @type
   "::")
+
 (const_declaration
   (identifier) @type
   "::"
@@ -214,77 +257,109 @@
     (bit_set_type)
     (pointer_type)
   ])
+
 (struct
   .
   (identifier) @type)
+
 (field_type
   .
   (identifier) @keyword.storage.type
   "."
   (identifier) @type)
+
 (bit_set_type
   (identifier) @type
   ";")
+
 (polymorphic_parameters
   (identifier) @type)
+
 ((identifier) @type
   (#match? @type "^[A-Z][a-z0-9_]+"))
+
 (type
   (identifier) @type)
+
+; Constants
 (member_expression
   .
   "."
   (identifier) @constant)
+
 (enum_declaration
   "{"
   (identifier) @constant)
+
 ((identifier) @constant
   (#match? @constant "^[A-Z0-9_]*$"))
+
+; Attributes
 (attribute
   (identifier) @attribute
   "="?)
+
+; Labels
 (label_statement
   (identifier) @label
   ":")
+
+; Fields
 (member_expression
   "."
   (identifier) @variable.other.member)
+
 (member_expression
   (identifier)
   "."
   (call_expression
     function: (identifier) @function.method.call))
+
 (struct_type
   "{"
   (identifier) @variable.other.member)
+
 (struct_field
   (identifier) @variable.other.member
   "="?)
+
 (bit_field_declaration
   (identifier) @variable.other.member)
+
 (field
   (identifier) @variable.other.member)
+
+; Namespaces
 (package_declaration
   (identifier) @namespace)
+
 (foreign_block
   (identifier) @namespace)
+
 (using_statement
   (identifier) @namespace)
+
 (import_declaration
   (identifier) @namespace)
+
+; Parameters
 (parameter
   (identifier) @variable.parameter
   ":"
   "="?
   (identifier)? @constant)
+
 (default_parameter
   (identifier) @variable.parameter
   ":=")
+
 (named_type
   (identifier) @variable.parameter)
+
 (call_expression
   argument: (identifier) @variable.parameter
   "=")
+
 (procedure_type
   (parameters
     (parameter

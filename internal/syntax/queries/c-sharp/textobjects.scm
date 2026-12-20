@@ -1,4 +1,4 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 [
   (class_declaration
     body: (_) @class.inside)
@@ -12,16 +12,23 @@
   (record_declaration
     body: (_) @class.inside)
 ] @class.around
+
 (constructor_declaration
   body: (_) @function.inside) @function.around
+
 (destructor_declaration
   body: (_) @function.inside) @function.around
+
 (method_declaration
   body: (_) @function.inside) @function.around
+
 (property_declaration
   (_) @function.inside) @function.around
+
 (parameter
   (_) @parameter.inside) @parameter.around
+
 (comment)+ @comment.around
+
 (extension_declaration
   (extension_body) @class.inside) @class.around

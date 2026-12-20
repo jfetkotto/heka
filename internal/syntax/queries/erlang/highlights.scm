@@ -1,28 +1,42 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
+; Comments
 (tripledot) @comment.unused
+
 [
   (comment)
   (line_comment)
   (shebang)
 ] @comment
+
+; Basic types
 (variable) @variable
+
 (atom) @string.special.symbol
+
 ((atom) @constant.builtin.boolean
   (#any-of? @constant.builtin.boolean "true" "false"))
+
 [
   (string)
   (sigil)
 ] @string
+
 (character) @constant.character
+
 (escape_sequence) @constant.character.escape
+
 (integer) @constant.numeric.integer
+
 (float) @constant.numeric.float
+
+; Punctuation
 [
   ","
   "."
   "-"
   ";"
 ] @punctuation.delimiter
+
 [
   "("
   ")"
@@ -34,39 +48,56 @@
   "<<"
   ">>"
 ] @punctuation.bracket
+
+; Operators
 (binary_operator
   operator: _ @operator)
+
 (unary_operator
   operator: _ @operator)
+
 [
   "/"
   ":"
   "->"
 ] @operator
+
 (binary_operator
   left: (atom) @function
   operator: "/"
   right: (integer) @constant.numeric.integer)
+
 ((binary_operator
   operator: _ @keyword.operator)
   (#match? @keyword.operator "^\\w+$"))
+
 ((unary_operator
   operator: _ @keyword.operator)
   (#match? @keyword.operator "^\\w+$"))
+
+; Functions
 (function_clause
   name: (atom) @function)
+
 (call
   module: (atom) @namespace)
+
 (call
   function: (atom) @function.call)
+
 (stab_clause
   name: (atom) @function)
+
 (function_capture
   module: (atom) @namespace)
+
 (function_capture
   function: (atom) @function)
+
+; Keywords
 (attribute
   name: (atom) @keyword)
+
 [
   "case"
   "fun"
@@ -81,17 +112,22 @@
   "begin"
   "maybe"
 ] @keyword
+
+; Attributes
+; module declaration
 (attribute
   name: (atom) @keyword
   (arguments
     (atom) @namespace)
   (#any-of? @keyword "module" "behaviour" "behavior"))
+
 (attribute
   name: (atom) @keyword
   (arguments
     .
     (atom) @namespace)
   (#eq? @keyword "import"))
+
 (attribute
   name: (atom) @keyword
   (arguments
@@ -118,6 +154,7 @@
           operator: "::"))
     ])
   (#eq? @keyword "record"))
+
 (attribute
   name: (atom) @keyword
   (arguments
@@ -132,15 +169,18 @@
         ] @keyword.directive)
     ])
   (#eq? @keyword "define"))
+
 (attribute
   name: (atom) @keyword
   (arguments
     (_) @keyword.directive)
   (#any-of? @keyword "ifndef" "ifdef"))
+
 (attribute
   name: (atom) @keyword
   module: (atom) @namespace
   (#any-of? @keyword "spec" "callback"))
+
 (attribute
   name: (atom) @keyword
   (arguments
@@ -149,6 +189,9 @@
       (sigil)
     ] @comment.block.documentation)
   (#any-of? @keyword "doc" "moduledoc"))
+
+; Parameters
+; specs
 ((attribute
   name: (atom) @keyword
   (stab_clause
@@ -156,12 +199,18 @@
       (variable)? @variable.parameter)
     body: (variable)? @variable.parameter))
   (#any-of? @keyword "spec" "callback"))
+
+; functions
 (function_clause
   pattern: (arguments
     (variable) @variable.parameter))
+
+; anonymous functions
 (stab_clause
   pattern: (arguments
     (variable) @variable.parameter))
+
+; parametric types
 ((attribute
   name: (atom) @keyword
   (arguments
@@ -171,6 +220,8 @@
           (variable) @variable.parameter))
       operator: "::")))
   (#any-of? @keyword "type" "opaque" "nominal"))
+
+; macros
 ((attribute
   name: (atom) @keyword
   (arguments
@@ -178,19 +229,28 @@
       (arguments
         (variable) @variable.parameter))))
   (#eq? @keyword "define"))
+
+; Records
 (record_content
   (binary_operator
     left: (atom) @variable.other.member
     operator: "="))
+
 (record
   field: (atom) @variable.other.member)
+
 (record
   name: (atom) @type)
+
+; Ignored variables
 ((variable) @comment.unused
   (#match? @comment.unused "^_"))
+
+; Macros
 (macro
   "?"+ @keyword.directive
   name: (_) @keyword.directive)
+
 (macro
   "?"+ @constant
   name: (_) @constant

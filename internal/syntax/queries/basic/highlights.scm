@@ -1,4 +1,5 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
+; Keywords
 [
   "PRINT"
   "LET"
@@ -18,6 +19,8 @@
   "READ"
   "DIM"
 ] @keyword
+
+; Logical operators
 [
   "AND"
   "and"
@@ -25,12 +28,24 @@
   "or"
   "NOT"
 ] @keyword.operator
+
+; Comments
 (comment) @comment
+
 (rem_statement) @comment
+
+; Function calls
 (function_call) @function
+
+; Numbers
 (line_number) @constant.numeric
+
 (number) @constant.numeric
+
+; Strings
 (string) @string
+
+; Operators
 [
   "="
   "<>"
@@ -44,12 +59,17 @@
   "/"
   "^"
 ] @operator
+
+; Punctuation
 [
   "("
   ")"
 ] @punctuation.bracket
+
 [
   ","
   ";"
 ] @punctuation.delimiter
+
+; Variables
 (identifier) @variable

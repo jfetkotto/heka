@@ -37,7 +37,7 @@ func writeNotices(used []string, converted string) error {
 	all0 := used
 	used = append(slices.Clone(used), alsoUsed...)
 	var sb strings.Builder
-	sb.WriteString("The grammars in heka, all as gotreesitter has converted them, and their licences.\n" +
+	sb.WriteString("The grammars in heka, and their licences.\n" +
 		"The texts of the licences are in the files next to this one.\n")
 	copies := map[string]string{"gotreesitter.txt": "LICENSE"}
 	for _, e := range all.Entries {

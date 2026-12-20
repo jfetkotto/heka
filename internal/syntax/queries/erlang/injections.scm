@@ -1,12 +1,15 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 ((line_comment
   (comment_content) @injection.content)
   (#set! injection.language "edoc")
   (#set! injection.include-children)
   (#set! injection.combined))
+
 ((comment
   (comment_content) @injection.content)
   (#set! injection.language "comment"))
+
+; EEP-59 doc attributes use markdown by default.
 (attribute
   name: (atom) @_attribute
   (arguments

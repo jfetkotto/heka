@@ -1,41 +1,76 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
+; ================ FALLBACKS ================
+; Anything unidentified = variable
 (identifier) @variable
+
 (name) @variable
+
+; PascalCase = type
 ((identifier) @type
   (#match? @type "^[A-Z][A-Za-z0-9]*$"))
+
 ((name) @type
   (#match? @type "^[A-Z][A-Za-z0-9]*$"))
+
+; CONSTANT_CASE = constant
 ((identifier) @constant
   (#match? @constant "^[A-Z][A-Z_0-9]*$"))
+
 ((name) @constant
   (#match? @constant "^[A-Z][A-Z_0-9]*$"))
-(comment) @comment.line
-((comment) @comment.line.documentation
+
+; ================ LITERALS ================
+(comment) @comment.line ; # Comment
+
+((comment) @comment.line.documentation ; ## Doc comment
   (#match? @comment.line.documentation "^##"))
-(string_name) @string.special.symbol
-(node_path) @string.special
-(get_node) @string.special.path
+
+(string_name) @string.special.symbol ; &"StringName"
+
+(node_path) @string.special ; ^"Node/Path"
+
+(get_node) @string.special.path ; $Node/Reference
+
 (string) @string
+
 (array) @punctuation.bracket
+
 (dictionary) @punctuation.bracket
+
 (float) @constant.numeric.float
+
 (integer) @constant.numeric.integer
+
 (null) @constant.builtin
+
 [
   (true)
   (false)
 ] @constant.builtin.boolean
+
+; ================ KEYWORDS ================
 "func" @keyword.function
+
 "return" @keyword.control.return
+
 "await" @keyword.directive
+
 "const" @keyword.storage.type
+
 "var" @keyword.storage.type
+
 "enum" @keyword.storage.type
+
 "class" @keyword.storage.type
+
 "signal" @keyword
+
 "extends" @keyword
+
 "class_name" @keyword
+
 "pass" @keyword
+
 [
   "if"
   "elif"
@@ -43,12 +78,14 @@
   "match"
   "when"
 ] @keyword.control.conditional
+
 [
   "for"
   "while"
   "break"
   "continue"
 ] @keyword.control.repeat
+
 [
   "and"
   "as"
@@ -57,29 +94,45 @@
   "not"
   "or"
 ] @keyword.operator
+
+; ================ ANNOTATIONS / ATTRIBUTES ================
 (annotation) @attribute
+
 (annotation
   (identifier) @attribute)
+
+; ================ DECLARATIONS ================
 (function_definition
   (name) @function.definition)
+
 (constructor_definition) @constructor
+
 (class_definition
   (name) @type)
+
 (class_name_statement
   (name) @type)
+
 (const_statement
   (name) @constant)
+
 (const_statement
   (identifier) @constant)
+
 (variable_statement
   (name) @variable.other.member)
+
 (variable_statement
   (identifier) @variable.other.member)
+
 (type
   (identifier) @type)
+
 (type) @type
+
 (parameters
   (identifier) @variable.parameter)
+
 [
   (typed_parameter
     .
@@ -91,11 +144,18 @@
     .
     (identifier) @variable.parameter)
 ]
+
+; ================ FUNCTION CALLS ================
 (call
   (identifier) @function.method.call)
+
 (attribute_call
   (identifier) @function.method)
+
 (attribute_call) @function.method
+
+; ================ GODOT BUILT-INS ================
+; Built-in types
 ((identifier) @type.builtin
   (#any-of? @type.builtin
     "bool" "float" "int" "void" "AABB" "AESContext" "AStar2D" "AStar3D" "AStarGrid2D" "AcceptDialog"
@@ -317,6 +377,8 @@
     "PhysicsServer3D" "PhysicsServer3DManager" "ProjectSettings" "RenderingServer" "ResourceLoader"
     "ResourceSaver" "ResourceUID" "TextServerManager" "ThemeDB" "Time" "TranslationServer"
     "WorkerThreadPool" "XRServer"))
+
+; Built-in functions
 ((identifier) @function.builtin
   (#any-of? @function.builtin
     "abs" "absf" "absi" "acos" "acosh" "angle_difference" "asin" "asinh" "atan" "atan2" "atanh"
@@ -336,6 +398,8 @@
     "var_to_str" "weakref" "wrap" "wrapf" "wrapi" "Color8" "assert" "char" "convert" "dict_to_inst"
     "get_stack" "inst_to_dict" "is_instance_of" "len" "load" "ord" "preload" "print_debug"
     "print_stack" "range" "type_exists"))
+
+; Built-in constants
 ((identifier) @constant.builtin
   (#any-of? @constant.builtin
     "INF" "NAN" "PI" "TAU" "CLOCKWISE" "CORNER_BOTTOM_LEFT" "CORNER_BOTTOM_RIGHT" "CORNER_TOP_LEFT"
@@ -449,8 +513,11 @@
     "TYPE_VECTOR3" "TYPE_VECTOR3I" "TYPE_VECTOR4" "TYPE_VECTOR4I" "VERTICAL"
     "VERTICAL_ALIGNMENT_BOTTOM" "VERTICAL_ALIGNMENT_CENTER" "VERTICAL_ALIGNMENT_FILL"
     "VERTICAL_ALIGNMENT_TOP"))
+
 ((identifier) @variable.builtin
   (#any-of? @variable.builtin "self" "super"))
+
+; ================ OPERATORS & PUNCTUATION ================
 [
   "("
   ")"
@@ -459,12 +526,14 @@
   "{"
   "}"
 ] @punctuation.bracket
+
 [
   ","
   "."
   ":"
   ";"
 ] @punctuation.delimiter
+
 [
   "+"
   "-"

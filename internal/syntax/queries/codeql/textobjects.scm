@@ -1,8 +1,12 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 (qldoc) @comment.around
+
 (block_comment) @comment.around
+
 (line_comment) @comment.inside
+
 (line_comment)+ @comment.around
+
 (classlessPredicate
   ((varDecl) @parameter.inside
     .
@@ -11,6 +15,7 @@
     "{"
     (_)* @function.inside
     "}")) @function.around
+
 (memberPredicate
   ((varDecl) @parameter.inside
     .
@@ -19,9 +24,12 @@
     "{"
     (_)* @function.inside
     "}")) @function.around
+
 (dataclass
   ("{"
     (_)* @class.inside
     "}")?) @class.around
+
 (datatype) @class.around
+
 (datatypeBranch) @class.around

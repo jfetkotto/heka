@@ -80,41 +80,12 @@ func uncommented(s string) string {
 	return strings.Join(lines, "\n")
 }
 
-// mend returns a pattern that fits the grammar, or "". Of several things that can
-// be in a place, those that the grammar does not have are left out.
-func mend(p string, lang *ts.Language) string {
-	if fits(p, lang) {
-		return p
-	}
-	if q := choose(p, lang); q != p && fits(q, lang) {
-		return q
-	}
-	return ""
-}
-
-// choose leaves out what does not fit of each [ ] in a pattern.
-func choose(p string, lang *ts.Language) string {
-	var sb strings.Builder
-	for i := 0; i < len(p); {
-		j := i + 1
-		switch p[i] {
-		case '"':
-			j = skip(p, i)
-		case '[':
-			j = skip(p, i)
-			var kept []string
-			for _, q := range patterns(p[i+1 : j-1]) {
-				q = choose(q, lang)
-				if fits(q, lang) {
-					kept = append(kept, q)
-				}
-			}
-			sb.WriteString("[" + strings.Join(kept, " ") + "]")
-			i = j
-			continue
+func fits(src string, lang *ts.Language) (ok bool) {
+	defer func() {
+		if recover() != nil {
+			ok = false
 		}
-		sb.WriteString(p[i:j])
-		i = j
-	}
-	return sb.String()
+	}()
+	_, err := ts.NewQuery(src, lang)
+	return err == nil
 }

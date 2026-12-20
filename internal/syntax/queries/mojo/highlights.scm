@@ -1,4 +1,4 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 ; Changed: 10 patterns, for nodes that the grammar heka uses does not have.
 (identifier) @variable
 (attribute

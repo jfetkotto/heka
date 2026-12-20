@@ -2,9 +2,12 @@ package syntax
 
 import (
 	_ "embed"
+	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/pelletier/go-toml/v2"
 
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/text"
@@ -12,6 +15,31 @@ import (
 
 //go:embed testdata/samples.txt
 var importedSamples string
+
+// TestSources finds a change of sources.toml without a run of ./import.
+func TestSources(t *testing.T) {
+	data, err := os.ReadFile("sources.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var from struct {
+		Grammar map[string]struct{ Rev, Checked, Licence string }
+	}
+	if err := toml.Unmarshal(data, &from); err != nil {
+		t.Fatal(err)
+	}
+	for name, g := range from.Grammar {
+		if g.Rev == "" || g.Rev != g.Checked {
+			t.Errorf("%s is to be at %q, but what is converted is %q", name, g.Rev, g.Checked)
+		}
+		if g.Licence == "" || strings.Contains(g.Licence, "GPL") {
+			t.Errorf("%s cannot be in heka under the licence %q", name, g.Licence)
+		}
+		if _, err := convertedTables.ReadFile("converted/" + name + ".bin"); err != nil {
+			t.Error(err)
+		}
+	}
+}
 
 // samplesOfImported returns a few lines in each of the imported languages.
 func samplesOfImported(t *testing.T) map[string]string {

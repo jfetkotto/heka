@@ -1,6 +1,8 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 ((comment) @injection.content
   (#set! injection.language "comment"))
+
+; string.match("123", "%d+")
 (call_stmt
   invoked: (var
     table_name: (name)
@@ -13,6 +15,8 @@
     (string) @injection.content)
   (#any-of? @_method "find" "format" "match" "gmatch" "gsub")
   (#set! injection.language "luap"))
+
+; ("123"):match("%d+")
 (call_stmt
   method_table: (_)
   method_name: (name) @_method
@@ -21,6 +25,8 @@
     (string) @injection.content)
   (#any-of? @_method "find" "format" "match" "gmatch" "gsub")
   (#set! injection.language "luap"))
+
+; string.format("format string", ...)
 ((call_stmt
   invoked: (var
     table_name: (name) @_table
@@ -32,6 +38,8 @@
   (#eq? @_table "string")
   (#eq? @_function "format")
   (#set! injection.language "lua-format-string"))
+
+; ("format"):format(...)
 ((call_stmt
   method_table: (exp_wrap
     (string) @injection.content)

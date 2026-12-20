@@ -1,6 +1,8 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 ((comment) @injection.content
   (#set! injection.language "comment"))
+
+; https://docs.docker.com/build/bake/reference/#targetdockerfile-inline
 (block
   (identifier) @_target
   (#eq? @_target "target")
@@ -13,6 +15,7 @@
           (heredoc_template
             (template_literal) @injection.content)))))
   (#set! injection.language "dockerfile"))
+
 (function_call
   (identifier) @_name
   (#eq? @_name "regex")

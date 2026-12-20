@@ -1,4 +1,4 @@
-; From Mitos, under the Mozilla Public License 2.0, without comments.
+; From Mitos, under the Mozilla Public License 2.0.
 [
   "Output"
   "Backspace"
@@ -24,6 +24,7 @@
   "Hide"
   "Show"
 ] @keyword
+
 [
   "Shell"
   "FontFamily"
@@ -45,21 +46,32 @@
   "WindowBarSize"
   "CursorBlink"
 ] @type
+
 "@" @operator
+
 [
   (control)
   (alt)
   (shift)
 ] @function.macro
+
 (float) @constant.numeric.float
+
 (integer) @constant.numeric.integer
+
 (comment) @comment
+
 [
   (string)
   (json)
 ] @string
+
 (regex) @string.regexp
+
 (path) @string.special.path
+
 (time) @string.special.symbol
+
 (boolean) @constant.builtin.boolean
+
 (waitOn) @keyword
