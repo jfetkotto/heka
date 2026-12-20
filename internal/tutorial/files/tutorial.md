@@ -659,7 +659,8 @@ Susan has risen.
 
 Copies have names too. `"` and a letter in front of `y` or `p` use the
 **register** of that name: `" a` then `y` copies to a, and `" a` then `p`
-pastes from it, whatever you copied in between.
+pastes from it, whatever you copied in between. After `"` you see what each
+one has, and `space "` lists them with all of it.
 
 **Recap:** `.` repeats a change, `Q` and `q` a whole series of them.
 

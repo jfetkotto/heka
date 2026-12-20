@@ -208,8 +208,9 @@ func init() {
 		{"paste_clipboard_before", "Paste the clipboard before the selection", func(e *Editor) { e.pasteRegister(clipboardRegister, pasteBefore) }},
 		{"replace_with_clipboard", "Replace the selection with the clipboard", func(e *Editor) { e.pasteRegister(clipboardRegister, pasteOver) }},
 		{"select_register", "Choose the register for the next command", func(e *Editor) {
-			e.onChar = func(c rune) { e.registers.chosen = c }
+			e.onChar, e.charHints = func(c rune) { e.registers.chosen = c }, e.registerHints(true)
 		}},
+		{"register_picker", "See what is in the registers, and choose one to paste or play", (*Editor).pickRegister},
 		{"replace", "Replace every character of the selection", func(e *Editor) {
 			e.onChar = func(c rune) {
 				s := string(c)
@@ -326,6 +327,7 @@ func init() {
 		{"code_action", "Choose from what the language server can do here, such as to mend an error", (*Editor).pickAction},
 		{"completion", "Show what the word at the cursor can become", func(e *Editor) { e.complete("", true) }},
 		{"insert_register", "Insert the contents of a register", func(e *Editor) {
+			e.charHints = e.registerHints(false)
 			e.onChar = func(c rune) {
 				if values := e.registers.read(c); len(values) > 0 {
 					e.insertEach(values)
