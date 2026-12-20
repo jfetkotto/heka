@@ -20,19 +20,20 @@ import (
 type Document struct {
 	seen int // when it was last in view, in the count that Editor has
 
-	id       int    // tells it apart from others without a file
-	path     string // absolute, or "" for one that has no file yet
-	text     text.Rope
-	history  edit.History
-	version  int    // goes up with each change
-	eol      string // "\n" or "\r\n"
-	indent   string // one level of it
-	indented bool   // whether the text itself shows what indent is
-	disk     diskState
-	syntax   structure
-	folded   folded
-	git      gitState
-	commit   *commitDraft // if it is the message of one, or nil
+	id        int    // tells it apart from others without a file
+	path      string // absolute, or "" for one that has no file yet
+	text      text.Rope
+	history   edit.History
+	version   int    // goes up with each change
+	eol       string // "\n" or "\r\n"
+	indent    string // one level of it
+	indented  bool   // whether the text itself shows what indent is
+	disk      diskState
+	syntax    structure
+	folded    folded
+	git       gitState
+	conflicts conflicts
+	commit    *commitDraft // if it is the message of one, or nil
 
 	output bool // whether it is what git said
 	fixed  bool // whether it is what git has, and not to change

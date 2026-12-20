@@ -116,7 +116,7 @@ func TestStageConflict(t *testing.T) {
 	runGitFails(t, "merge", "other")
 	e := gitTest(t, "a")
 	gitKeys(t, e, "% gs")
-	wantError(t, e, "has conflicts")
+	wantError(t, e, "there still are conflicts in a")
 }
 
 // However hunks are staged and unstaged, all of them staged is the text, and none is

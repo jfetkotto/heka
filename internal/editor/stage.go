@@ -93,6 +93,17 @@ func (e *Editor) stageHunks(unstage bool) error {
 		if err != nil {
 			return "", err
 		}
+		if f.Conflict && !unstage {
+			if diff.Marked(t.String()) {
+				return "", errors.New("there still are conflicts in " + f.Path)
+			}
+			// All of it at once, as that is what tells git that it is solved.
+			msg := f.Path + " staged, its conflicts are solved"
+			if modified {
+				msg += ", but the file itself is not written yet"
+			}
+			return msg, f.Solve(ctx, t.String())
+		}
 		if unstage {
 			return unstageSome(ctx, f, t, touched)
 		}

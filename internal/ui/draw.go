@@ -58,6 +58,7 @@ type look struct {
 	added, removed            term.Style // in a difference
 	git                       config.Git
 	differs                   [editor.DiffNote + 1]differing
+	conflicts                 [editor.ConflictTheirs + 1]differing
 	filler                    term.Style
 	changes                   [editor.GitDeleted + 1][2]term.Style // by kind, and whether it is staged
 	label                     term.Style                           // of words to go to
@@ -246,6 +247,17 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 		d.other, _ = mix(d.sign.Fg, l.text.Bg, 58)
 		l.differs[kind] = d
 	}
+	theirs := l.severities[lsp.Info].plain
+	if theirs.Fg == l.changes[editor.GitAdded][0].Fg {
+		theirs.Fg = term.Palette(4) // or the two could not be told apart
+	}
+	for part, sign := range map[editor.ConflictPart]term.Style{
+		editor.ConflictMark: l.number, editor.ConflictOurs: l.changes[editor.GitAdded][0], editor.ConflictBase: l.number, editor.ConflictTheirs: theirs,
+	} {
+		d := differing{sign: sign}
+		d.line, d.tinted = mix(sign.Fg, l.text.Bg, 80)
+		l.conflicts[part] = d
+	}
 	l.filler = l.number
 	if c, ok := mix(l.number.Fg, l.text.Bg, 50); ok {
 		l.filler.Fg = c
@@ -259,6 +271,9 @@ type differing struct {
 	line, other term.Color // behind the line, and behind what is another in it
 	tinted      bool       // whether there are such colours, which some terminals do not tell
 }
+
+// conflictSigns are what the gutter has for the parts of a conflict, as in its marks.
+var conflictSigns = [...]string{editor.ConflictMark: " ", editor.ConflictOurs: "<", editor.ConflictBase: "|", editor.ConflictTheirs: ">"}
 
 // part returns the style for what is another in a line.
 func (d differing) part(st, plain term.Style) term.Style {
@@ -503,6 +518,15 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 				styles[i-from] = l.differs[d.Kind].part(styles[i-from], l.text)
 			}
 		}
+		part := v.Doc().ConflictAt(line)
+		if differs {
+			part = 0 // its own colours say more there
+		}
+		if part == editor.ConflictMark {
+			for i := start; i < end; i++ {
+				styles[i-from] = l.number
+			}
+		}
 		if v.Gutter > 0 && !empty {
 			away := 0
 			if !v.Preview { // or there is nothing to count from
@@ -516,6 +540,9 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 					st = l.changes[c.Kind][1]
 				}
 				s.Set(v.X+v.Gutter-1, v.Y+row, map[editor.DiffKind]string{editor.DiffAdded: "+", editor.DiffRemoved: "-"}[d.Kind], st)
+			} else if part != 0 {
+				// Not only by colour, as some terminals have few and some people see few.
+				s.Set(v.X+v.Gutter-1, v.Y+row, conflictSigns[part], l.conflicts[part].sign)
 			} else if changed && l.git.Gutter && !v.Preview {
 				style := l.changes[c.Kind][0]
 				if c.Staged {
@@ -541,6 +568,8 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		ends[line] = drawLine(s, l, lineView{t, start, end, v.Left(), v.X + v.Gutter, v.X + v.W, v.Y + row, styles[start-from:], v.Doc().InlayHints(start, t.LineEnd(line))}, ranges, primary, cursor, mode)
 		if differs {
 			l.differs[d.Kind].behind(s, l, v, v.Y+row)
+		} else if part > editor.ConflictMark {
+			l.conflicts[part].behind(s, l, v, v.Y+row)
 		}
 		if l.guides.Show {
 			drawGuides(s, l, v, row, indentOf(t, line))

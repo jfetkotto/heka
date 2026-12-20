@@ -324,11 +324,11 @@ func (e *Editor) gotoHunk(back bool) {
 	for _, c := range v.doc.git.changes {
 		starts = append(starts, t.Line(c.From))
 	}
-	e.gotoStart(starts, back)
+	e.gotoStart(starts, back, "change")
 }
 
 // gotoStart goes to the next of some lines, or the one before.
-func (e *Editor) gotoStart(starts []int, back bool) {
+func (e *Editor) gotoStart(starts []int, back bool, what string) {
 	v := e.view
 	t := v.doc.text
 	line := t.Line(e.cursor(v))
@@ -336,7 +336,7 @@ func (e *Editor) gotoStart(starts []int, back bool) {
 	slices.Sort(starts)
 	starts = slices.Compact(starts)
 	if len(starts) == 0 {
-		e.say("there is no other change")
+		e.say("there is no other %s", what)
 		return
 	}
 	i := min(e.times(), len(starts)) - 1

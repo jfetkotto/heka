@@ -634,6 +634,12 @@ func (e *Editor) waitFor(s *server, method string, params any, limit time.Durati
 func (e *Editor) formatForSave(d *Document) error {
 	l := e.options.Languages[d.Language()]
 	var first error
+	if n := len(d.Conflicts()); n > 0 { // which no formatter can read
+		if l.OrganiseImports && d.hasServer() || l.FormatOnSave && (len(l.Formatter) > 0 || d.hasServer()) {
+			return fmt.Errorf("it has %s", countedConflicts(n))
+		}
+		return nil
+	}
 	if l.OrganiseImports && d.hasServer() {
 		first = e.organiseImports(d, saveLimit)
 	}
