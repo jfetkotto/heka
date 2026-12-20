@@ -55,6 +55,7 @@ type Picker struct {
 	reveal func(d *Document, item int) edit.Range
 	// diff returns a difference to show for an item, in place of a document.
 	diff     func(item int) []DiffLine
+	tree     *tree               // set if the items have others below them
 	search   *searching          // set if the items are found by what is typed
 	cancel   context.CancelFunc  // stops the search for items, or nil
 	previews map[string]*Preview // by path
@@ -290,6 +291,9 @@ func (e *Editor) pickerKey(k term.KeyEvent) {
 	p := e.picker
 	if len(e.repeats.playing) > 0 && k.Text == "" {
 		e.await(p)
+	}
+	if e.treeKey(k.String()) {
+		return
 	}
 	switch k.String() {
 	case "down", "C-n", "tab":
