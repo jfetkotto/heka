@@ -212,11 +212,12 @@ to its name at the top.
 
 ## Lesson 5: Copy and paste
 
-- `y` copies what is selected ("y" is for "yank", an old word for it)
+- `y` copies what is selected. Vim calls this **yanking**, and so does
+  heka
 - `p` pastes after the selection
 - `P` pastes before it
 
-What you delete with `d` is copied too. So to move something, delete it
+What you delete with `d` is yanked too. So to move something, delete it
 and paste it where it should be. Lines go in as whole lines.
 
 Try it: on the line "Regret it.", press `x`, `d`, and then `p`.
@@ -235,7 +236,7 @@ Open the cursed book.
 Regret it.
 ```
 
-`R` puts what you copied in the place of what is selected.
+`R` puts what you yanked in the place of what is selected.
 
 Try it: on "cursed" press `e` and `y`. Then go to "holy", press `e` and
 `R`.
@@ -257,10 +258,10 @@ cursed socks
 This does not touch the clipboard that your other programs use. For that
 press space first:
 
-- `space y` copies to the clipboard
+- `space y` yanks to the clipboard
 - `space p` pastes from it
 
-**Recap:** `y` copies, `p` pastes, `d` and `p` move, `R` replaces. With
+**Recap:** `y` yanks, `p` pastes, `d` and `p` move, `R` replaces. With
 space in front `y` and `p` use the clipboard of the system.
 
 
@@ -657,10 +658,10 @@ Malphas has risen.
 Susan has risen.
 ```
 
-Copies have names too. `"` and a letter in front of `y` or `p` use the
-**register** of that name: `" a` then `y` copies to a, and `" a` then `p`
-pastes from it, whatever you copied in between. After `"` you see what each
-one has, and `space "` lists them with all of it.
+What you yank can have a name too. `"` and a letter in front of `y` or `p`
+use the **register** of that name: `" a` then `y` yanks to a, and `" a`
+then `p` pastes from it, whatever you yanked in between. After `"` you see
+what each one has, and `space "` lists them with all of it.
 
 **Recap:** `.` repeats a change, `Q` and `q` a whole series of them.
 
@@ -668,9 +669,10 @@ one has, and `space "` lists them with all of it.
 # Part 3: Working with files
 
 Next to this file there are two more to practise with: `shopping.txt` and
-`shapes.go`. The lists in these lessons show the files of the directory
-that heka was started in. If you opened the tutorial from inside heka,
-write it with `:w`, leave, and start it with `heka tutorial`.
+`shapes.go`. The lists in these lessons show the files of the project that
+heka was started in, which lesson 14 explains. If you opened the tutorial
+from inside heka, write it with `:w`, leave, and start it with
+`heka tutorial`.
 
 ## Lesson 14: Finding files and text
 
@@ -692,7 +694,36 @@ Try it:
 
 You can also type the name: `:open` and a file, with tab to complete it.
 
-**Recap:** `space f` files, `space b` buffers, `space /` text.
+### What is a project?
+
+`space f` and `space /` look through the **project**. To find it, heka
+begins at the directory that you started it in, and goes up until there is
+one with `.git` in it. That directory is the top of the project, and
+everything below belongs to it. Without any `.git`, the project is the
+directory that you started in.
+
+- It does not matter which file you have open. After `cd notes` and
+  `heka ../code/main.go`, the project is that of `notes`.
+- What git ignores is left out. Without git, hidden files are.
+- `space F` lists only what is below the directory that you started in,
+  for when the project is large.
+
+So start heka somewhere in what you work on. This tutorial is a project
+too, as it has a `.git` of its own.
+
+Two settings change this. `:config-open` opens the file that they are in:
+
+- `project-markers` says what the top of a project has in it, if that is
+  not `.git`. A project can have many repositories in it: put an empty
+  file at the top of it all, such as `.my-project`, and set
+  `project-markers` to `[".my-project", ".git"]`. The first one counts for
+  more, though a `.git` is nearer.
+- `exclude` leaves out what you never want to see, though git has it:
+  `["build", "*.log", "ip/*/docs"]`.
+
+**Recap:** `space f` files, `space b` buffers, `space /` text. The project
+is the git repository that you started heka in, unless the settings say
+otherwise.
 
 
 ## Lesson 15: Several files at once
@@ -884,7 +915,26 @@ text, such as the names of arguments. Those are not in the file.
 To see which servers you have, run `heka health` in a shell.
 `heka health python` says what there is for one language.
 
-**Recap:** optional, and `heka health` tells you more.
+### What is a workspace?
+
+What a server works on is its **workspace**: a directory, and the code
+below that. It is not always the project of lesson 14. One project can
+have several programs in it, each a workspace of its own.
+
+heka finds the workspace from the file that you open, not from where you
+started. It goes up from there until it sees a **root file**, such as
+`go.mod` for Go, `Cargo.toml` for Rust or `package.json` for JavaScript.
+Most servers have several, the most telling first, and `.git` last. If
+there is none, the workspace is the directory of the file.
+
+If a server does not find your other files, look there first: a root file
+can be missing, or be in the wrong place. `heka health main.go` starts the
+server for a file and says which directory it works in. To use other root
+files, set `roots` for the server in the file that `:languages-open`
+opens. The setting `project-markers` is not for servers.
+
+**Recap:** optional, and `heka health` tells you more. `space f` and
+`space /` look through the project, servers know their workspace.
 
 
 # Part 5: Making it yours
@@ -914,7 +964,7 @@ now, and come back when you wonder whether there is a quicker way.
     Move       h j k l   w e b   f t   g h   g l   g g   g e   g w
     Select     v   x   %   s   C   ,   ;   m i   m a   alt-o
     Change     d   c   r   ~   J   >   <   i a I A o O
-    Copy       y   p   P   R   space y   space p
+    Yank       y   p   P   R   space y   space p
     Again      u   U   .   Q   q   space u
     Search     /   n   N   *   space /
     Files      space f   space b   space o   :open   :w   :q

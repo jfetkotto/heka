@@ -13,7 +13,8 @@ import (
 // Every key and command that the tutorial names has to be there.
 func TestTutorialKeys(t *testing.T) {
 	// What else is written like them: files, what one types, and programs.
-	other := []string{"shopping.txt", "shapes.go", "c.t", `\.`, "+", `\w+`, "[+]", "heka", "(", "{"}
+	other := []string{"shopping.txt", "shapes.go", "c.t", `\.`, "+", `\w+`, "[+]", "heka", "(", "{", "cd notes", "notes", ".git", "go.mod", "Cargo.toml", "package.json", "roots",
+		"project-markers", ".my-project", `[".my-project", ".git"]`, "exclude", `["build", "*.log", "ip/*/docs"]`}
 	normal := defaultKeymap()[Normal]
 	known := func(s string) bool {
 		n := normal
