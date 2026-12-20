@@ -123,6 +123,7 @@ func (s *server) handle(ctx context.Context, conn *jsonrpc2.Conn, r *jsonrpc2.Re
 		for _, name := range []string{"definition", "references", "hover", "documentSymbol", "workspaceSymbol"} {
 			caps[name+"Provider"] = true
 		}
+		caps["callHierarchyProvider"], caps["typeHierarchyProvider"] = true, true
 		caps["implementationProvider"] = false
 		caps["renameProvider"] = map[string]any{"prepareProvider": !s.modes["unprepared"]}
 		caps["documentFormattingProvider"] = true

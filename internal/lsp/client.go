@@ -373,6 +373,7 @@ func (c *Client) initialize() {
 					"tagSupport": map[string]any{"valueSet": []int{1, 2}},
 				},
 				"documentHighlight": map[string]any{}, "linkedEditingRange": map[string]any{}, "selectionRange": map[string]any{},
+				"callHierarchy": map[string]any{}, "typeHierarchy": map[string]any{},
 				"colorProvider":  map[string]any{},
 				"inlayHint":      map[string]any{"resolveSupport": map[string]any{"properties": []string{"textEdits"}}},
 				"hover":          map[string]any{"contentFormat": []string{"markdown", "plaintext"}},
