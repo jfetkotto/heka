@@ -162,6 +162,8 @@ func init() {
 			e.transform(func(_ text.Rope, r edit.Range) edit.Range { return edit.Range{Anchor: r.From(), Head: r.To()} })
 		}},
 		{"rotate_selections_forward", "Make the next selection the primary", func(e *Editor) { e.setSelection(e.view, e.view.sel.Rotate(e.times())) }},
+		{"rotate_contents_forward", "Move the text of each selection to the next one", func(e *Editor) { e.rotateContents(e.times()) }},
+		{"rotate_contents_backward", "Move the text of each selection to the previous one", func(e *Editor) { e.rotateContents(-e.times()) }},
 		{"rotate_selections_backward", "Make the previous selection the primary", func(e *Editor) { e.setSelection(e.view, e.view.sel.Rotate(-e.times())) }},
 		{"trim_selections", "Leave spaces at the ends out of the selection", (*Editor).trim},
 
