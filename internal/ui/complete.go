@@ -23,10 +23,17 @@ func drawCompletion(s *term.Screen, l *look, c *editor.Completion) {
 				dim.Fg = st.Fg
 			}
 		}
-		s.Text(c.X+1, y, min(c.X+1+c.LabelW, end), fit(it.Label, c.LabelW), style)
-		x := c.X + c.LabelW + 2
+		x := c.X + 1 + c.LabelW
+		name := style
+		if it.Deprecated {
+			name.Attrs |= term.CrossedOut
+		}
+		label := fit(it.Label, c.LabelW)
+		after := s.Text(c.X+1, y, min(x, end), label, name)
+		s.Text(after, y, min(x, end), fit(it.Signature, c.LabelW-text.Width(label)), dim)
+		x++
 		if c.DetailW > 0 {
-			s.Text(x, y, min(x+c.DetailW, end), fit(it.Detail, c.DetailW), dim)
+			s.Text(x, y, min(x+c.DetailW, end), fit(it.Beside(), c.DetailW), dim)
 			x += c.DetailW + 1
 		}
 		if w := text.Width(it.Kind); end-1-w >= x {

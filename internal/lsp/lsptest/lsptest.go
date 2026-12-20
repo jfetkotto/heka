@@ -133,7 +133,8 @@ func (s *server) handle(ctx context.Context, conn *jsonrpc2.Conn, r *jsonrpc2.Re
 			caps["documentOnTypeFormattingProvider"] = map[string]any{"firstTriggerCharacter": "}", "moreTriggerCharacter": []string{"\n"}}
 		}
 		caps["codeActionProvider"] = map[string]any{"resolveProvider": true}
-		caps["completionProvider"] = map[string]any{"triggerCharacters": []string{"."}, "resolveProvider": true}
+		caps["completionProvider"] = map[string]any{"triggerCharacters": []string{"."}, "resolveProvider": true, "allCommitCharacters": []string{";"}}
+		caps["executeCommandProvider"] = map[string]any{"commands": []string{"test/do"}}
 		caps["signatureHelpProvider"] = map[string]any{"triggerCharacters": []string{"(", ","}}
 		if s.modes["pull"] {
 			caps["diagnosticProvider"] = map[string]any{"identifier": "x", "interFileDependencies": true, "workspaceDiagnostics": true}
@@ -212,6 +213,9 @@ func (s *server) handle(ctx context.Context, conn *jsonrpc2.Conn, r *jsonrpc2.Re
 			}
 		}()
 	case "workspace/executeCommand":
+		if r.Params != nil {
+			s.asked[r.Method] = *r.Params
+		}
 		// It changes files before it is done, if it has edits to make.
 		if edit := s.answers["edit"]; edit != nil {
 			go func() {

@@ -148,10 +148,13 @@ func (e *Editor) endFill() {
 type accepted struct {
 	text          string
 	snippet       bool
+	asIs          bool // whether it stays as it is indented
 	path          bool
 	before, after int // how much around the cursor it takes the place of
 	// edits are made elsewhere, the first time only.
 	edits func(d *Document) []edit.Change
+	// rest is done after that, also once. It can be nil.
+	rest func()
 }
 
 // accept puts in what was chosen at each cursor.
@@ -177,7 +180,10 @@ func (e *Editor) accept(a *accepted) {
 		}
 		from, to = max(from, done), max(to, done)
 		done = to
-		s := snippet.Snippet{Text: d.fitText(a.text, leadingSpace(t, start, r.Head))}
+		s := snippet.Snippet{Text: d.withEnds(a.text)}
+		if !a.asIs {
+			s.Text = d.fitText(a.text, leadingSpace(t, start, r.Head))
+		}
 		if a.snippet {
 			s = snippet.Parse(s.Text, e.snippetVariable)
 		} else if to == r.Head {
@@ -207,6 +213,10 @@ func (e *Editor) accept(a *accepted) {
 			e.changeLines(changes)
 		}
 		a.edits = nil
+	}
+	if a.rest != nil {
+		a.rest()
+		a.rest = nil
 	}
 	if stops != nil {
 		e.goToStop(0)

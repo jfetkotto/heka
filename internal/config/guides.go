@@ -69,12 +69,14 @@ func (i *InlineDiagnostics) UnmarshalText(b []byte) error {
 
 // Completion is when to help with what is being typed.
 type Completion struct {
-	Auto          bool `toml:"auto"`
-	Length        int  `toml:"length"`
-	Documentation bool `toml:"documentation"`
-	SignatureHelp bool `toml:"signature-help"`
-	Snippets      bool `toml:"snippets"`
-	Paths         bool `toml:"paths"`
+	Auto             bool `toml:"auto"`
+	Length           int  `toml:"length"`
+	Documentation    bool `toml:"documentation"`
+	SignatureHelp    bool `toml:"signature-help"`
+	Snippets         bool `toml:"snippets"`
+	Paths            bool `toml:"paths"`
+	Replace          bool `toml:"replace"`
+	CommitCharacters bool `toml:"commit-characters"`
 }
 
 // InlayHints is what to show in the text of what a language server knows about it.

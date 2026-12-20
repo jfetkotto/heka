@@ -5,12 +5,13 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jfetkotto/heka/internal/lsp"
 	"github.com/jfetkotto/heka/internal/snippet"
 )
 
-var allHelp = CompletionOptions{Auto: true, Length: 2, Documentation: true, SignatureHelp: true, Snippets: true, Paths: true}
+var allHelp = CompletionOptions{Auto: true, Length: 2, Documentation: true, SignatureHelp: true, Snippets: true, Paths: true, CommitCharacters: true}
 
 // offered lists what there is to choose from, with the chosen one in brackets.
 func offered(e *Editor) string {
@@ -282,5 +283,99 @@ func wantSyncedText(t *testing.T, e *Editor) {
 	}
 	if log := e.servers.log.String(); strings.Contains(log, "failed") {
 		t.Errorf("the log has\n%s", log)
+	}
+}
+
+func TestCompletionRest(t *testing.T) {
+	project(t, "go.mod=", "a.go=top\n\n")
+	e := withServers(t, testServer())
+	e.options.Completion = allHelp
+	e.Resize(100, 30)
+	feed(t, e, ":open a.go<ret>")
+	until(t, e, "ready", allReady(e))
+	s := e.view.doc.servers[0]
+	answer(s, "completionItem/resolve", `{"label":"x"}`)
+	// fresh has "foobar" in the second line, with the cursor after foo.
+	fresh := func(items string) {
+		t.Helper()
+		answer(s, "textDocument/completion", items)
+		feed(t, e, "<esc>%ditop<ret>bar<left><left><left>f")
+		typing(t, e, "oo")
+	}
+
+	// What comes after the cursor stays or goes, as one likes.
+	two := fmt.Sprintf(`[{"label":"fooX","textEdit":{"newText":"fooX","insert":%s,"replace":%s}}]`, rng(1, 0, 2), rng(1, 0, 5)) // it was asked at fo
+	for _, c := range []struct {
+		items, key, want string
+		replace          bool
+	}{
+		{two, "<C-y>", "fooXbar", false}, {two, "<A-ret>", "fooX", false}, {two, "<C-y>", "fooX", true}, {two, "<A-ret>", "fooXbar", true},
+		{`[{"label":"fooX"}]`, "<C-y>", "fooXbar", false}, {`[{"label":"fooX"}]`, "<A-ret>", "fooX", false},
+		// The server has only one way for this.
+		{fmt.Sprintf(`[{"label":"fooX","textEdit":{"newText":"fooX","range":%s}}]`, rng(1, 0, 2)), "<A-ret>", "fooXbar", false},
+	} {
+		e.options.Completion.Replace = c.replace
+		fresh(c.items)
+		typing(t, e, c.key)
+		wantDoc(t, e, "top\n"+c.want)
+	}
+	e.options.Completion.Replace = false
+
+	// Characters that can only come after it, its own or those of the server.
+	for _, c := range []struct{ items, keys, want string }{
+		{`[{"label":"fooX","commitCharacters":["."]}]`, "<tab>.", "fooX.bar"},
+		{`[{"label":"fooX","commitCharacters":["."]}]`, ".", "foo.bar"}, // none is chosen
+		{`[{"label":"fooX","commitCharacters":["."]}]`, "<tab>;", "foo;bar"},
+		{`[{"label":"fooX"}]`, "<tab>;", "fooX;bar"},
+		{`[{"label":"fooX","insertText":"fooX($1)","insertTextFormat":2,"commitCharacters":["("]}]`, "<tab>(", "fooX()bar"},
+	} {
+		fresh(c.items)
+		typing(t, e, c.keys)
+		wantDoc(t, e, "top\n"+c.want)
+	}
+	e.options.Completion.CommitCharacters = false
+	fresh(`[{"label":"fooX"}]`)
+	typing(t, e, "<tab>;")
+	wantDoc(t, e, "top\nfoo;bar")
+	e.options.Completion.CommitCharacters = true
+
+	// Some is only found out once it is chosen, and is still the same step to undo.
+	plain := `[{"label":"fooX"}]`
+	late := fmt.Sprintf(`{"label":"fooX","additionalTextEdits":[{"range":%s,"newText":"import\n"}],"command":{"title":"x","command":"test/do"}}`, rng(0, 0, 0))
+	imported := func() bool { return strings.HasPrefix(e.view.doc.text.String(), "import") }
+	answer(s, "completionItem/resolve", late)
+	fresh(plain)
+	feed(t, e, "<C-y>y") // not waiting for it
+	until(t, e, "imported", imported)
+	feed(t, e, "z")
+	wantDoc(t, e, "import\ntop\nfooXyzbar")
+	var said map[string]struct{ Command string }
+	ask(t, s, "test/asked", nil, &said)
+	if c := said["workspace/executeCommand"].Command; c != "test/do" {
+		t.Errorf("the server was told to do %q", c)
+	}
+	feed(t, e, "<esc>u")
+	wantDoc(t, e, "")
+
+	// It is known already if one has looked at it.
+	fresh(plain)
+	feed(t, e, "<tab>")
+	until(t, e, "known", func() bool { return e.completion.items[0].full })
+	feed(t, e, "<C-y>")
+	wantDoc(t, e, "import\ntop\nfooXbar")
+
+	// Once it is undone it is too late.
+	fresh(plain)
+	feed(t, e, "<C-y><esc>u")
+	for enough := time.After(200 * time.Millisecond); enough != nil; {
+		select {
+		case m := <-e.Messages():
+			e.Handle(m)
+		case <-enough:
+			enough = nil
+		}
+	}
+	if imported() {
+		t.Error("it is added to what was undone")
 	}
 }

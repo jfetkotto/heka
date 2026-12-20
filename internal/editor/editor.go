@@ -145,6 +145,10 @@ type CompletionOptions struct {
 	Snippets bool
 	// Paths has the names of files in the menu, and environment variables.
 	Paths bool
+	// Replace has what is chosen take the place of the rest of the word too, after
+	// the cursor. CommitCharacters puts it in also when a character is typed that
+	// the server says can only come after it.
+	Replace, CommitCharacters bool
 }
 
 // LanguageOptions is what to do with the files of a language.
