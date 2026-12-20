@@ -303,6 +303,8 @@ func init() {
 		{"subtypes", "Show what is made from the type at the cursor, or stands for it", func(e *Editor) { e.pickHierarchy(subs) }},
 		{"goto_next_hunk", "Go to the next change since the last commit", func(e *Editor) { e.gotoHunk(false) }},
 		{"goto_prev_hunk", "Go to the previous change since the last commit", func(e *Editor) { e.gotoHunk(true) }},
+		{"stage_hunk", "Stage the changes here, for the next commit", func(e *Editor) { e.fail(e.stageHunks(false)) }},
+		{"unstage_hunk", "Unstage the changes here", func(e *Editor) { e.fail(e.stageHunks(true)) }},
 		{"reset_hunk", "Undo the changes here that are not staged", func(e *Editor) { e.fail(e.resetHunks()) }},
 		{"toggle_fold", "Close the fold at the cursor, or open it", (*Editor).toggleFold},
 		{"open_fold", "Open the fold at the cursor", func(e *Editor) { e.openFold(false) }},

@@ -36,6 +36,14 @@ func runGit(t *testing.T, args ...string) string {
 	return string(out)
 }
 
+// runGitFails is runGit for what is not to work.
+func runGitFails(t *testing.T, args ...string) {
+	t.Helper()
+	if out, err := exec.Command("git", args...).CombinedOutput(); err == nil {
+		t.Fatalf("git %v works\n%s", args, out)
+	}
+}
+
 func gitTest(t *testing.T, name string) *Editor {
 	t.Helper()
 	e := newTest(t, "#[|]#")
