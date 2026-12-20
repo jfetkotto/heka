@@ -72,13 +72,6 @@ func drawPicker(s *term.Screen, ed *editor.Editor, l *look, p *editor.Picker) {
 			dim.Fg = l.number.Fg
 			from = s.Text(from, y0+3+i, end, r.Graph, dim)
 		}
-		if r.Change {
-			mark, st := " ", style
-			if r.Staged {
-				mark, st.Fg = l.git.Staged, l.changes[editor.GitAdded][0].Fg
-			}
-			from = s.Text(from, y0+3+i, end, mark+" ", st)
-		}
 		if r.Severity != 0 {
 			sev := l.severities[r.Severity]
 			dot := style

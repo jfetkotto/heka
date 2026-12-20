@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -167,5 +168,15 @@ func TestStageAtRandom(t *testing.T) {
 		if got := runGit(t, "diff", "--cached"); got != "" {
 			t.Errorf("round %d: git still has\n%s", round, got)
 		}
+	}
+}
+
+func TestGitHint(t *testing.T) {
+	e := openTest(t)
+	e.options.KeyHints = true
+	feed(t, e, " ")
+	_, hints := e.Hints()
+	if !slices.Contains(hints, Hint{"g", "git"}) {
+		t.Errorf("there is no git in %v", hints)
 	}
 }
