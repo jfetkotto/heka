@@ -173,7 +173,8 @@ func (p *Picker) Preview() (v *View, note string) {
 	}
 	// Its last row would be a status line, which is where the border is.
 	v.place(p.X+p.ListW+2, p.Y+1, p.W-p.ListW-3, p.H-1)
-	if p.reveal != nil {
+	v.Reveal = p.reveal != nil
+	if v.Reveal {
 		r := p.reveal(d, item)
 		v.sel = edit.Select(0, r)
 		v.top = max(d.text.Line(r.From())-v.height/2, 0)
