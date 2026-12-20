@@ -674,47 +674,125 @@ func (d *Document) provider(name string) (*server, error) {
 // format lays out a document, with a program if there is one in the settings, or
 // else with the language server.
 func (e *Editor) format(d *Document, limit time.Duration) error {
+	c, err := e.formatted(d, limit)
+	if err == nil && !c.Empty() {
+		e.changeWhole(d, c)
+	}
+	return err
+}
+
+// formatted returns the change that lays out a document.
+func (e *Editor) formatted(d *Document, limit time.Duration) (edit.ChangeSet, error) {
 	if program := e.options.Languages[d.Language()].Formatter; len(program) > 0 {
 		out, err := runFormatter(program, d, limit)
 		if err != nil {
-			return fmt.Errorf("%s: %w", filepath.Base(program[0]), err)
+			return edit.ChangeSet{}, fmt.Errorf("%s: %w", filepath.Base(program[0]), err)
 		}
-		c, err := edit.NewChangeSet(d.text.Len(), differenceByLine(d.text.String(), d.withEnds(out))...)
-		if err != nil {
-			return err
-		}
-		if !c.Empty() {
-			e.changeWhole(d, c)
-		}
-		return nil
+		return edit.NewChangeSet(d.text.Len(), differenceByLine(d.text.String(), d.withEnds(out))...)
 	}
 	s, err := d.provider("documentFormattingProvider")
 	if err != nil {
-		return err
+		return edit.ChangeSet{}, err
 	}
 	if s == nil {
-		return errors.New("there is nothing to format this with: :languages-open has a formatter for each language")
+		return edit.ChangeSet{}, errors.New("there is nothing to format this with: :languages-open has a formatter for each language")
 	}
+	return e.askFormat(s, d, "formatting", []map[string]any{{}}, limit)
+}
+
+// formatOptions says how a document is to be indented, as servers want to know.
+func (d *Document) formatOptions() map[string]any {
+	return map[string]any{"tabSize": d.IndentWidth(), "insertSpaces": d.indent != "\t"}
+}
+
+// askFormat asks a server to lay out parts of a document, all of them as they are
+// now, and returns that as one change.
+func (e *Editor) askFormat(s *server, d *Document, method string, parts []map[string]any, limit time.Duration) (edit.ChangeSet, error) {
 	enc, version := s.client.Encoding(), d.version
-	answer, err := e.waitFor(s, "textDocument/formatting", map[string]any{
-		"textDocument": map[string]any{"uri": d.uri},
-		"options":      map[string]any{"tabSize": d.IndentWidth(), "insertSpaces": d.indent != "\t"},
-	}, limit)
-	if err != nil {
-		return err
+	var all []lsp.TextEdit
+	for _, params := range parts {
+		if s.client == nil {
+			return edit.ChangeSet{}, fmt.Errorf("%s has ended", s.key.name)
+		}
+		params["textDocument"], params["options"] = map[string]any{"uri": d.uri}, d.formatOptions()
+		answer, err := e.waitFor(s, "textDocument/"+method, params, limit)
+		if err != nil {
+			return edit.ChangeSet{}, err
+		}
+		edits, err := lsp.ParseTextEdits(answer)
+		if err != nil {
+			return edit.ChangeSet{}, serverError(s, err)
+		}
+		for _, x := range edits {
+			if len(parts) == 1 || !slices.Contains(all, x) { // two parts can need the same
+				all = append(all, x)
+			}
+		}
 	}
-	edits, err := lsp.ParseTextEdits(answer)
+	c, err := d.changeOf(enc, &version, all)
 	if err != nil {
-		return serverError(s, err)
+		return c, serverError(s, err)
 	}
-	c, err := d.changeOf(enc, &version, edits)
-	if err != nil {
-		return serverError(s, err)
+	return c, nil
+}
+
+// formatSelections lays out the lines that are selected. Where only whole texts
+// can be laid out, what would change in other lines is left as it is.
+func (e *Editor) formatSelections() {
+	d := e.view.doc
+	var lines [][2]int // the first and the last
+	for _, r := range e.view.sel.Ranges() {
+		a, b := d.text.Line(r.From()), d.text.Line(max(r.From(), d.text.PrevGrapheme(r.To())))
+		if n := len(lines); n > 0 && a <= lines[n-1][1]+1 {
+			lines[n-1][1] = max(b, lines[n-1][1])
+			continue
+		}
+		lines = append(lines, [2]int{a, b})
 	}
-	if !c.Empty() {
+	c, err := e.formattedLines(d, lines)
+	switch {
+	case err != nil:
+		e.fail(err)
+	case c.Empty():
+		e.say("there is nothing to lay out in another way")
+	default:
 		e.changeWhole(d, c)
 	}
-	return nil
+}
+
+func (e *Editor) formattedLines(d *Document, lines [][2]int) (edit.ChangeSet, error) {
+	if len(e.options.Languages[d.Language()].Formatter) == 0 {
+		s, err := d.provider("documentRangeFormattingProvider")
+		if err != nil {
+			return edit.ChangeSet{}, err
+		}
+		if s != nil {
+			var parts []map[string]any
+			enc := s.client.Encoding()
+			for _, l := range lines {
+				parts = append(parts, map[string]any{"range": lsp.Range{
+					Start: enc.Position(d.text, d.text.LineStart(l[0])), End: enc.Position(d.text, d.text.LineEnd(l[1])),
+				}})
+			}
+			return e.askFormat(s, d, "rangeFormatting", parts, formatLimit)
+		}
+	}
+	version := d.version
+	whole, err := e.formatted(d, formatLimit)
+	if err != nil {
+		return whole, err
+	}
+	if d.version != version {
+		return edit.ChangeSet{}, errMeanwhile
+	}
+	var kept []edit.Change
+	for c := range whole.Changes() {
+		a, b := d.text.Line(c.From), d.text.Line(max(c.From, c.To-1))
+		if slices.ContainsFunc(lines, func(l [2]int) bool { return a <= l[1] && b >= l[0] }) {
+			kept = append(kept, c)
+		}
+	}
+	return edit.NewChangeSet(d.text.Len(), kept...)
 }
 
 // organiseImports has the server see to the imports of a document.

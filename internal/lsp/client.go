@@ -276,7 +276,8 @@ func (c *Client) Provides(name string) bool { return c.can().provides[name] }
 // Triggers reports whether a character is one to ask for something at, such as a
 // dot for completionProvider.
 func (c *Client) Triggers(name, char string) bool {
-	return slices.Contains(c.can().options[name].Triggers, char)
+	o := c.can().options[name]
+	return slices.Contains(o.Triggers, char) || o.First == char || slices.Contains(o.More, char)
 }
 
 // Resolves reports whether there is more to ask about each thing in a reply.
@@ -356,7 +357,7 @@ func (c *Client) initialize() {
 					"signatureInformation": map[string]any{"activeParameterSupport": true, "parameterInformation": map[string]any{"labelOffsetSupport": true}},
 				},
 				"rename":     map[string]any{"prepareSupport": true},
-				"formatting": map[string]any{},
+				"formatting": map[string]any{}, "rangeFormatting": map[string]any{}, "onTypeFormatting": map[string]any{},
 				"codeAction": map[string]any{
 					"dataSupport": true, "isPreferredSupport": true, "disabledSupport": true,
 					"resolveSupport":           map[string]any{"properties": []string{"edit"}},

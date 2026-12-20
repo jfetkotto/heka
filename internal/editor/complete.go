@@ -601,6 +601,11 @@ func (e *Editor) typedAhead(in input, doc *Document, version int) {
 		e.closeCompletion()
 	}
 	e.followSignature(typed || in.accept != nil, in.key.Text)
+	if typed {
+		e.formatTyped(in.key.Text)
+	} else if key == "ret" && changed && in.accept == nil {
+		e.formatTyped("\n")
+	}
 }
 
 // completes reports whether a character asks for a completion by itself.

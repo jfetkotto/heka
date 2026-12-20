@@ -30,16 +30,20 @@ command = ["sigils"]
 languages = ["systemverilog"]
 roots = [".sigils.yaml"]
 
-# What to do with the files of a language when they are written. format-on-save
+# What to do with the files of a language. When they are written, format-on-save
 # lays them out, and organise-imports adds the imports that are missing and
-# removes those not used. formatter is a program that gets the text and gives it
-# back laid out, such as ["verible-verilog-format", "-"]. If it is empty, the
-# language server does it. Other languages can have such a table too.
+# removes those not used. format-on-type lays out what was just typed, such as a
+# block after its last bracket, which only some servers offer. formatter is a
+# program that gets the text and gives it back laid out, such as
+# ["verible-verilog-format", "-"]. If it is empty, the language server does it.
+# Other languages can have such a table too.
 [language.go]
 format-on-save = true
 organise-imports = false
+format-on-type = false
 formatter = []
 
 [language.systemverilog]
 format-on-save = false
+format-on-type = false
 formatter = []

@@ -91,8 +91,11 @@ type capabilities struct {
 // featureOptions is what a server says of something that it can do.
 type featureOptions struct {
 	Triggers []string `json:"triggerCharacters"`
-	Resolve  bool     `json:"resolveProvider"`
-	Prepare  bool     `json:"prepareProvider"`
+	// These two are the same for onTypeFormatting.
+	First   string   `json:"firstTriggerCharacter"`
+	More    []string `json:"moreTriggerCharacter"`
+	Resolve bool     `json:"resolveProvider"`
+	Prepare bool     `json:"prepareProvider"`
 }
 
 // parseCapabilities reads the reply to initialize.

@@ -21,7 +21,7 @@ import (
 const arg = "run-as-language-server"
 
 // Command returns what runs the server from a test whose TestMain calls Main.
-// The modes are utf8, pull (has diagnostics to ask for), tokens (has semantic tokens, inlay hints, highlights and colours), unprepared (no prepareRename), full (whole texts only), crash (at once), deaf (never
+// The modes are utf8, pull (has diagnostics to ask for), ranges (lays out a part of a text, also while typing), tokens (has semantic tokens, inlay hints, highlights and colours), unprepared (no prepareRename), full (whole texts only), crash (at once), deaf (never
 // reads or answers after the start) and stubborn (does not end when asked to). hover= is followed by what it says to
 // that, and publish= by what it finds when something is opened.
 func Command(modes ...string) []string {
@@ -126,6 +126,10 @@ func (s *server) handle(ctx context.Context, conn *jsonrpc2.Conn, r *jsonrpc2.Re
 		caps["implementationProvider"] = false
 		caps["renameProvider"] = map[string]any{"prepareProvider": !s.modes["unprepared"]}
 		caps["documentFormattingProvider"] = true
+		caps["documentRangeFormattingProvider"] = s.modes["ranges"]
+		if s.modes["ranges"] {
+			caps["documentOnTypeFormattingProvider"] = map[string]any{"firstTriggerCharacter": "}", "moreTriggerCharacter": []string{"\n"}}
+		}
 		caps["codeActionProvider"] = map[string]any{"resolveProvider": true}
 		caps["completionProvider"] = map[string]any{"triggerCharacters": []string{"."}, "resolveProvider": true}
 		caps["signatureHelpProvider"] = map[string]any{"triggerCharacters": []string{"(", ","}}
