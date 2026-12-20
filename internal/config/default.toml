@@ -56,6 +56,9 @@ symbol = "→"
 gutter = true
 underline = true
 message = true
+# Show the messages after the lines that they are about: always, only for the line
+# with the cursor ("cursor"), or never. The line being typed in has none.
+inline = "always"
 error = "●"
 warning = "●"
 info = "●"

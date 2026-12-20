@@ -34,11 +34,37 @@ type Diagnostics struct {
 	Underline bool `toml:"underline"`
 	// Message shows what was found at the cursor in the last line of the screen.
 	Message bool `toml:"message"`
+	// Inline shows it after the line that it is about.
+	Inline InlineDiagnostics `toml:"inline"`
 
 	Error   string `toml:"error"`
 	Warning string `toml:"warning"`
 	Info    string `toml:"info"`
 	Hint    string `toml:"hint"`
+}
+
+// InlineDiagnostics says which lines have what was found in them after their text,
+// written as always, cursor or never.
+type InlineDiagnostics int
+
+const (
+	InlineNever  InlineDiagnostics = iota
+	InlineCursor                   // only the line that the cursor is on
+	InlineAlways
+)
+
+func (i *InlineDiagnostics) UnmarshalText(b []byte) error {
+	switch string(b) {
+	case "always":
+		*i = InlineAlways
+	case "cursor":
+		*i = InlineCursor
+	case "never":
+		*i = InlineNever
+	default:
+		return fmt.Errorf("%q does not say when to show it: there are always, cursor and never", b)
+	}
+	return nil
 }
 
 // Completion is when to help with what is being typed.
