@@ -57,7 +57,9 @@ type Picker struct {
 	// nil if that is the start.
 	reveal func(d *Document, item int) edit.Range
 	// diff returns a difference to show for an item, in place of a document.
-	diff     func(item int) []DiffLine
+	diff func(item int) []DiffLine
+	// wants is told which item is chosen, to find out what to show of it, or nil.
+	wants    func(item int)
 	tree     *tree               // set if the items have others below them
 	search   *searching          // set if the items are found by what is typed
 	cancel   context.CancelFunc  // stops the search for items, or nil
@@ -445,6 +447,9 @@ func (e *Editor) settlePicker() {
 	p.Below = e.options.PreviewBelow
 	p.place(e.w, e.h)
 	item, ok := p.item()
+	if ok && p.wants != nil && p.hasPreview() {
+		p.wants(item)
+	}
 	if !ok || p.fetching || !p.hasPreview() || p.source == nil {
 		return // one at a time: going through the list must not read it all
 	}

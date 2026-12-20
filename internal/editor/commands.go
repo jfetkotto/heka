@@ -308,6 +308,7 @@ func init() {
 		{"changes_picker", "Show all changes, to stage and commit them", (*Editor).pickChange},
 		{"commit", "Write the message for what is staged, and commit it", (*Editor).startCommit},
 		{"blame_line", "Show the commit that the line is from, and again for the one before", func(e *Editor) { e.fail(e.blame()) }},
+		{"file_history", "Show all commits that changed the file, on every branch", func(e *Editor) { e.fail(e.pickHistory()) }},
 		{"reset_hunk", "Undo the changes here that are not staged", func(e *Editor) { e.fail(e.resetHunks()) }},
 		{"toggle_fold", "Close the fold at the cursor, or open it", (*Editor).toggleFold},
 		{"open_fold", "Open the fold at the cursor", func(e *Editor) { e.openFold(false) }},
