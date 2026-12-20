@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/syntax"
 	"github.com/jfetkotto/heka/internal/text"
 )
 
@@ -15,6 +16,8 @@ type FoldingOptions struct {
 	// Markers folds what is between two comments that have Marker in them.
 	Markers bool
 	Marker  [2]string
+	// Syntax folds what the grammar of the language says belongs together.
+	Syntax bool
 	// StartClosed is what is closed in a file that is opened.
 	StartClosed StartClosed
 }
@@ -41,6 +44,9 @@ type folded struct {
 	runs    []hiddenRun
 	version int
 	known   bool
+	// opened is set until the syntax of a text that was just opened is known, if its
+	// folds are to be closed then.
+	opened bool
 }
 
 // hiddenRun is lines next to each other that do not show.
@@ -54,6 +60,7 @@ func (f *folded) set(closed []span) { f.closed, f.known = closed, false }
 // change keeps closed folds where they are. One that loses its first or last line
 // in part is open from then on: what is left can be something else.
 func (f *folded) change(old text.Rope, c edit.ChangeSet) {
+	f.opened = false
 	if len(f.closed) == 0 {
 		return
 	}
@@ -268,8 +275,35 @@ func (e *Editor) foldable(d *Document) []fold {
 	if o := e.options.Folding; o.Markers {
 		out = append(out, d.markerFolds(o.Marker)...)
 	}
+	if tree := d.foldTree(e.options.Folding); tree != nil {
+		for _, f := range tree.Folds() {
+			if f, ok := d.foldLines(f.From, f.To); ok {
+				out = append(out, f)
+			}
+		}
+	}
 	slices.SortFunc(out, func(a, b fold) int { return cmp.Or(cmp.Compare(a.first, b.first), cmp.Compare(b.last, a.last)) })
 	return slices.Compact(out)
+}
+
+func (d *Document) foldTree(o FoldingOptions) *syntax.Tree {
+	if !o.Syntax {
+		return nil
+	}
+	return d.structure()
+}
+
+// foldLines returns the lines that a part of the text folds, if there is more than
+// one. The last line is not one of them if it goes on with something else, as in
+// } else {, which would not show then.
+func (d *Document) foldLines(from, to int) (fold, bool) {
+	t := d.text
+	f := fold{t.Line(from), t.Line(to)}
+	rest := strings.TrimLeft(t.Text(to, t.LineEnd(f.last)), " \t)]},;")
+	if rest != "" && !(d.syntax.lang != nil && slices.ContainsFunc(d.syntax.lang.CommentStarts(), func(s string) bool { return strings.HasPrefix(rest, s) })) {
+		f.last--
+	}
+	return f, f.first < f.last
 }
 
 // markerFolds returns what is between markers. They are in comments, if the language
@@ -355,10 +389,21 @@ func (d *Document) markerFolds(marker [2]string) []fold {
 // startFolds closes what is to be closed in a document that was just opened.
 func (e *Editor) startFolds(d *Document) {
 	o := e.options.Folding
-	if o.StartClosed == CloseNone || !o.Markers {
+	if o.StartClosed == CloseNone {
 		return
 	}
-	e.closes(d, d.markerFolds(o.Marker))
+	if o.Markers {
+		e.closes(d, d.markerFolds(o.Marker))
+	}
+	d.folded.opened = o.StartClosed == CloseAll && o.Syntax
+}
+
+// startSyntaxFolds closes those of the grammar, when the text was parsed.
+func (e *Editor) startSyntaxFolds(d *Document) {
+	if d.folded.opened {
+		d.folded.opened = false
+		e.closes(d, e.foldable(d))
+	}
 }
 
 // closedAt returns the largest closed fold that a line shows for, or nil.
@@ -386,10 +431,10 @@ func (e *Editor) foldLine() int { return e.view.head(e.view.doc.text.Line(e.curs
 // closeFold closes the smallest fold around the cursor that is open, or that with
 // all there is in it.
 func (e *Editor) closeFold(deep bool) {
-	d, line := e.view.doc, e.foldLine()
+	v, d, line := e.view, e.view.doc, e.foldLine()
 	var f *fold
 	for _, x := range e.foldsAt(line) {
-		if !slices.Contains(d.folded.closed, span{d.text.LineStart(x.first), d.text.LineEnd(x.last)}) {
+		if x.first < line || x.last > v.foldEnd(line) { // or it would hide nothing more
 			f = &x
 			break
 		}

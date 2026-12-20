@@ -72,6 +72,7 @@ func (i *InlineDiagnostics) UnmarshalText(b []byte) error {
 type Folding struct {
 	Markers     bool        `toml:"markers"`
 	Marker      []string    `toml:"marker"`
+	Syntax      bool        `toml:"syntax"`
 	StartClosed StartClosed `toml:"start-closed"`
 	Symbol      string      `toml:"symbol"`
 }

@@ -34,6 +34,7 @@ func (s settings) options(c config.Editor, l config.Languages, snippets []snippe
 		Folding: editor.FoldingOptions{
 			Markers:     c.Folding.Markers,
 			Marker:      [2]string(c.Folding.Marker),
+			Syntax:      c.Folding.Syntax,
 			StartClosed: editor.StartClosed(c.Folding.StartClosed),
 		},
 		PreviewBelow:   c.Picker.Preview == config.PreviewBelow,

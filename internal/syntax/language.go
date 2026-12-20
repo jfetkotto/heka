@@ -52,6 +52,7 @@ type grammar struct {
 	highlights *ts.Query
 	injections *ts.Query // or nil
 	objects    *ts.Query // or nil
+	folds      *ts.Query // or nil
 }
 
 //go:embed queries
@@ -219,7 +220,7 @@ func (l *Language) open() (*grammar, error) {
 		return nil, err
 	}
 	g := &grammar{lang: lang}
-	for name, to := range map[string]**ts.Query{"highlights": &g.highlights, "injections": &g.injections, "textobjects": &g.objects} {
+	for name, to := range map[string]**ts.Query{"highlights": &g.highlights, "injections": &g.injections, "textobjects": &g.objects, "folds": &g.folds} {
 		file := "queries/" + l.Name + "/" + name + ".scm"
 		src, err := queries.ReadFile(file)
 		if err != nil {
