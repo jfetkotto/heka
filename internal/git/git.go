@@ -176,3 +176,12 @@ func (r *Repo) Stamp() string {
 	}
 	return sb.String()
 }
+
+// Head returns the last commit.
+func (r *Repo) Head(ctx context.Context) (string, error) {
+	out, err := run(ctx, r.Root, "", "rev-parse", "HEAD")
+	if err != nil {
+		return "", errors.New("there is no commit yet")
+	}
+	return strings.TrimSpace(out), nil
+}

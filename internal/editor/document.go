@@ -34,6 +34,9 @@ type Document struct {
 	git      gitState
 	commit   *commitDraft // if it is the message of one, or nil
 
+	fixed bool // whether it is what git has, and not to change
+	bare  bool // whether to show nothing between the text, as it is compared
+
 	title   string    // what to show for a name, if it is not for a file
 	servers []*server // that it was given to
 	uri     string    // what they know it as

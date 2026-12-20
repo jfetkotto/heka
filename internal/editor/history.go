@@ -3,7 +3,6 @@ package editor
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -26,9 +25,9 @@ type historyView struct {
 }
 
 // pickHistory shows all commits that changed the file, on any branch, with what they did
-// to it. It opens the file as of the one that is chosen.
+// to it. The one that is chosen it shows side by side with what was before.
 func (e *Editor) pickHistory() error {
-	f, err := e.gitFile()
+	path, err := e.gitPath()
 	if err != nil {
 		return err
 	}
@@ -52,7 +51,11 @@ func (e *Editor) pickHistory() error {
 	go func() {
 		ctx, cancel := context.WithTimeout(ctx, gitLimit)
 		defer cancel()
-		found, err := f.History(ctx)
+		var found *git.History
+		f, err := git.Read(ctx, path, nil)
+		if err == nil {
+			found, err = f.History(ctx)
+		}
 		send(historyListed{h, found, err})
 	}()
 	return nil
@@ -207,9 +210,51 @@ func textDiff(a, b []string) (out []DiffLine) {
 	return out
 }
 
-// openCommit opens the file as of a commit, as a text that is not for any file.
+// compareCommit returns the file as of a commit and as of the one before, to compare.
+func compareCommit(ctx context.Context, h *git.History, c git.Commit) (m toCompare) {
+	now, name, err := h.Text(ctx, c.ID)
+	was, before := "", ""
+	if err == nil && len(c.Parents) > 0 {
+		was, before, err = h.Text(ctx, c.Parents[0])
+	}
+	if err != nil {
+		m.err = err
+		return m
+	}
+	if name == "" && before == "" {
+		m.err = errors.New("that commit does not have the file")
+		return m
+	}
+	if before == "" {
+		m.was = fixedDocument(name+" (not there yet)", name, "")
+	} else {
+		m.was = fixedDocument(atCommit(before, c.Parents[0]), before, was)
+	}
+	if name == "" {
+		m.now = fixedDocument(before+" (deleted)", before, "")
+	} else {
+		m.now = fixedDocument(atCommit(name, c.ID), name, now)
+	}
+	subject, _, _ := strings.Cut(c.Message, "\n")
+	m.say = c.ID[:min(8, len(c.ID))] + " " + subject
+	return m
+}
+
+// openCommit shows what a commit did to the file, side by side. In a split it opens the
+// file as of then, as a text that is not for any file.
 func (e *Editor) openCommit(h *historyView, item int, as openAs, line int) {
 	c, v, messages := h.history.Commits[item], e.view, e.messages
+	if as == openHere {
+		d := v.doc
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
+			defer cancel()
+			m := compareCommit(ctx, h.history, c)
+			m.view, m.doc = v, d
+			messages <- m
+		}()
+		return
+	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
 		defer cancel()
@@ -218,7 +263,7 @@ func (e *Editor) openCommit(h *historyView, item int, as openAs, line int) {
 		if m.err == nil && m.name == "" {
 			m.err = errors.New("that commit deletes the file")
 		}
-		m.title = fmt.Sprintf("%s @ %s", m.name, c.ID[:min(8, len(c.ID))])
+		m.title = atCommit(m.name, c.ID)
 		messages <- m
 	}()
 }

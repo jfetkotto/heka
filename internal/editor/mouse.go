@@ -106,6 +106,11 @@ func (e *Editor) leaveKeys() {
 // wheel scrolls a view, whether or not it is the one keys go to.
 func (e *Editor) wheel(v *View, lines int) {
 	focused, mode := e.view, e.mode
+	if c := v.compared; c != nil && c == focused.compared {
+		v = focused // which the other follows
+	} else if c != nil {
+		c.leader = v
+	}
 	e.view = v
 	if v != focused {
 		e.mode = Normal

@@ -281,7 +281,7 @@ func (e *Editor) gitFile() (*git.File, error) {
 	g := &e.view.doc.git
 	switch {
 	case e.view.doc.path == "":
-		return nil, errors.New("this has no file yet")
+		return nil, errNoFile
 	case g.err != nil:
 		return nil, g.err
 	case g.file == nil || g.path != e.view.doc.path:
@@ -290,22 +290,47 @@ func (e *Editor) gitFile() (*git.File, error) {
 	return g.file, nil
 }
 
+// gitPath returns the path of the document, for what asks git about it afresh. It returns
+// an error if there is no use in that.
+func (e *Editor) gitPath() (string, error) {
+	d := e.view.doc
+	if d.path != "" && d.git.path == d.path && d.git.err != nil {
+		return "", d.git.err
+	}
+	if d.path == "" {
+		return "", errNoFile
+	}
+	return d.path, nil
+}
+
+var errNoFile = errors.New("this has no file yet")
+
 // gotoHunk goes to the start of the next lines that differ from what git has, or of
 // those before.
 func (e *Editor) gotoHunk(back bool) {
+	if e.view.compared != nil {
+		e.gotoDifference(back)
+		return
+	}
 	if _, err := e.gitFile(); err != nil {
 		e.fail(err)
 		return
 	}
 	v := e.view
 	t := v.doc.text
-	line := t.Line(e.cursor(v))
 	var starts []int
 	for _, c := range v.doc.git.changes {
-		if at := t.Line(c.From); back && at < line || !back && at > line {
-			starts = append(starts, at)
-		}
+		starts = append(starts, t.Line(c.From))
 	}
+	e.gotoStart(starts, back)
+}
+
+// gotoStart goes to the next of some lines, or the one before.
+func (e *Editor) gotoStart(starts []int, back bool) {
+	v := e.view
+	t := v.doc.text
+	line := t.Line(e.cursor(v))
+	starts = slices.DeleteFunc(starts, func(at int) bool { return back && at >= line || !back && at <= line })
 	slices.Sort(starts)
 	starts = slices.Compact(starts)
 	if len(starts) == 0 {

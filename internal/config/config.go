@@ -111,7 +111,7 @@ func Default() Config {
 
 			ColourPreviews: ColourPreviews{Show: true, Symbol: "■"},
 			Folding:        Folding{Markers: true, Marker: []string{"{{{", "}}}"}, Syntax: true, StartClosed: CloseMarkers, Remember: true, Symbol: "⋯"},
-			Git:            Git{Gutter: true, Added: "▎", Changed: "▎", Deleted: "▁"},
+			Git:            Git{Gutter: true, Added: "▎", Changed: "▎", Deleted: "▁", Filler: "╱"},
 		},
 	}
 }

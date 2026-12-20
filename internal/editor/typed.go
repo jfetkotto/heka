@@ -299,6 +299,7 @@ func (e *Editor) write(arg string, force bool) error {
 				d.path, d.disk = was, disk
 				return err
 			}
+			d.fixed = false // it is a file now
 			e.detach(d)
 			d.detectLanguage()
 			e.parse(d)
@@ -376,7 +377,7 @@ func (e *Editor) closeOrLeave(_ string, force bool) error {
 	if e.view.doc.commit != nil {
 		return e.endCommit(force)
 	}
-	if len(e.views) > 1 {
+	if len(e.views) > 1 { // or this ends a comparison
 		return e.closeView() // the document stays, so there is nothing to lose
 	}
 	return e.leave(force)
@@ -406,6 +407,10 @@ func (e *Editor) closeBuffer(force bool) error {
 	d := e.view.doc
 	if d.commit != nil {
 		return e.endCommit(force)
+	}
+	if c := e.view.compared; c != nil && d.fixed {
+		e.endCompare(c)
+		return nil
 	}
 	if d.Modified() && !force {
 		return fmt.Errorf("%s is not written: use :bc! to lose the changes", d.Name())

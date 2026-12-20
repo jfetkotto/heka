@@ -57,6 +57,8 @@ type look struct {
 	mark                      term.Style // in the gutter
 	added, removed            term.Style // in a difference
 	git                       config.Git
+	differs                   [editor.DiffNote + 1]differing
+	filler                    term.Style
 	changes                   [editor.GitDeleted + 1][2]term.Style // by kind, and whether it is staged
 	label                     term.Style                           // of words to go to
 	logos                     []logo                               // made when they are first shown
@@ -238,7 +240,49 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 		}
 		l.changes[kind] = [2]term.Style{plain, dim}
 	}
+	for kind, git := range map[editor.DiffKind]editor.GitKind{editor.DiffAdded: editor.GitAdded, editor.DiffRemoved: editor.GitDeleted} {
+		d := differing{sign: l.changes[git][0]}
+		d.line, d.tinted = mix(d.sign.Fg, l.text.Bg, 80)
+		d.other, _ = mix(d.sign.Fg, l.text.Bg, 58)
+		l.differs[kind] = d
+	}
+	l.filler = l.number
+	if c, ok := mix(l.number.Fg, l.text.Bg, 50); ok {
+		l.filler.Fg = c
+	}
 	return l
+}
+
+// differing is how lines look that differ from what they are compared to.
+type differing struct {
+	sign        term.Style
+	line, other term.Color // behind the line, and behind what is another in it
+	tinted      bool       // whether there are such colours, which some terminals do not tell
+}
+
+// part returns the style for what is another in a line.
+func (d differing) part(st, plain term.Style) term.Style {
+	if !d.tinted {
+		st.Underline = term.LineUnderline
+	} else if st.Bg == plain.Bg {
+		st.Bg = d.other
+	}
+	return st
+}
+
+// behind colours the rest of the row.
+func (d differing) behind(s *term.Screen, l *look, v *editor.View, y int) {
+	if !d.tinted {
+		return
+	}
+	for x := v.X + v.Gutter; x < v.X+v.W; x++ {
+		s.Restyle(x, y, func(st term.Style) term.Style {
+			if st.Bg == l.text.Bg {
+				st.Bg = d.line
+			}
+			return st
+		})
+	}
 }
 
 // styles returns the style of each byte in a part of a document.
@@ -438,6 +482,12 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		}
 	}
 	for row := range v.H - 1 {
+		if v.Filler(row) {
+			for x := v.X + v.Gutter; x < v.X+v.W; x++ {
+				s.Set(x, v.Y+row, l.git.Filler, l.filler)
+			}
+			continue
+		}
 		line := v.LineAt(row)
 		if line >= t.Lines() {
 			break
@@ -447,13 +497,26 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 			style(row)
 		}
 		empty := line > 0 && start == t.Len() // what follows the last line end
+		d, differs := v.Differs(line)
+		if differs {
+			for i := max(d.From, start); i < min(d.To, end); i++ {
+				styles[i-from] = l.differs[d.Kind].part(styles[i-from], l.text)
+			}
+		}
 		if v.Gutter > 0 && !empty {
 			away := 0
 			if !v.Preview { // or there is nothing to count from
-				away = row - v.RowOf(current)
+				away = v.Away(line, current)
 			}
 			drawNumber(s, l, v.X+v.Gutter, v.Y+row, line, away)
-			if c, ok := v.Doc().GitChange(line, line+v.Hidden(line)); ok && l.git.Gutter && !v.Preview {
+			c, changed := v.Doc().GitChange(line, line+v.Hidden(line))
+			if differs {
+				st := l.differs[d.Kind].sign
+				if changed && c.Staged {
+					st = l.changes[c.Kind][1]
+				}
+				s.Set(v.X+v.Gutter-1, v.Y+row, map[editor.DiffKind]string{editor.DiffAdded: "+", editor.DiffRemoved: "-"}[d.Kind], st)
+			} else if changed && l.git.Gutter && !v.Preview {
 				style := l.changes[c.Kind][0]
 				if c.Staged {
 					style = l.changes[c.Kind][1]
@@ -476,6 +539,9 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 			ranges = ranges[1:]
 		}
 		ends[line] = drawLine(s, l, lineView{t, start, end, v.Left(), v.X + v.Gutter, v.X + v.W, v.Y + row, styles[start-from:], v.Doc().InlayHints(start, t.LineEnd(line))}, ranges, primary, cursor, mode)
+		if differs {
+			l.differs[d.Kind].behind(s, l, v, v.Y+row)
+		}
 		if l.guides.Show {
 			drawGuides(s, l, v, row, indentOf(t, line))
 		}

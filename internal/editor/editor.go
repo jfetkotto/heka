@@ -285,7 +285,7 @@ func (e *Editor) show(d *Document) {
 
 func (e *Editor) showIn(v *View, d *Document) {
 	v.doc.sel, v.doc.top = v.sel, v.top
-	v.doc, v.top, v.left = d, d.top, 0
+	v.doc, v.top, v.left, v.lead, v.fillers = d, d.top, 0, 0, nil
 	e.setSelection(v, d.sel)
 }
 
@@ -357,9 +357,11 @@ func (e *Editor) Resize(w, h int) {
 	for _, v := range e.views {
 		v.follow(e.cursor(v))
 	}
+	e.followCompared()
 	e.settlePicker()
 	e.placeBoxes()
 	e.keepUp()
+	e.keepGit() // also before the first key
 }
 
 // setSelection changes the selection by anything but moving up and down.
@@ -501,7 +503,9 @@ func (e *Editor) settle() {
 	}
 	e.openAtCursors(v)
 	e.layout()
+	v = e.view // which is another if what it compared has ended
 	v.follow(e.cursor(v))
+	e.followCompared()
 	for _, d := range e.docs {
 		e.parse(d)
 	}
@@ -538,6 +542,10 @@ func (e *Editor) times() int { return max(e.count, 1) }
 // be afterwards.
 func (e *Editor) apply(c edit.ChangeSet, after edit.Selection) {
 	v := e.view
+	if v.doc.fixed && !c.Empty() {
+		e.fail(errFixed)
+		return
+	}
 	if !c.Empty() {
 		v.doc.history.Record(e.now(), v.doc.text, c, v.sel, after)
 	}

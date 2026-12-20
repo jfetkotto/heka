@@ -75,6 +75,9 @@ func (e *Editor) wordsInSight() []Label {
 	t, cursor := v.doc.text, e.cursor(v)
 	var before, after []Label
 	for row := range v.height {
+		if v.Filler(row) {
+			continue
+		}
 		line := v.LineAt(row)
 		if line >= t.Lines() {
 			break

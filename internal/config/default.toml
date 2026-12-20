@@ -127,6 +127,7 @@ symbol = "⋯"
 
 # Changes since the last commit show between the line numbers and the text, those that
 # are staged dimmer than the rest. deleted is at the line before what is gone.
+# filler is for where one side of a comparison has nothing.
 # branch-symbol goes before the name of the branch in the status line, such as one of
 # a Nerd Font, or is empty.
 [editor.git]
@@ -134,6 +135,7 @@ gutter = true
 added = "▎"
 changed = "▎"
 deleted = "▁"
+filler = "╱"
 branch-symbol = ""
 
 # Where lists to choose from, such as that of files, show what is chosen: right of

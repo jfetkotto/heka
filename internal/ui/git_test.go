@@ -104,3 +104,76 @@ func TestWrapped(t *testing.T) {
 		}
 	}
 }
+
+func TestDrawCompared(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("there is no git")
+	}
+	for k, v := range map[string]string{"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "a", "GIT_AUTHOR_EMAIL": "a", "GIT_COMMITTER_NAME": "a", "GIT_COMMITTER_EMAIL": "a"} {
+		t.Setenv(k, v)
+	}
+	t.Chdir(t.TempDir())
+	for i, s := range []string{"one\nsay two\nthree\n", "zero\none\nsay 2\n"} {
+		if i == 1 {
+			for _, args := range [][]string{{"init", "-q"}, {"add", "."}, {"commit", "-qm", "x"}} {
+				if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
+					t.Fatalf("%s: %s", args, out)
+				}
+			}
+		}
+		if err := os.WriteFile("a", []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ed := editor.New(noClipboard{}, nil, editor.Options{Git: true})
+	ed.Resize(60, 8)
+	if err := ed.Open("a"); err != nil {
+		t.Fatal(err)
+	}
+	keys(t, ed, "space", "g", "d")
+	for limit := time.After(20 * time.Second); len(ed.Views()) < 2; {
+		select {
+		case m := <-ed.Messages():
+			ed.Handle(m)
+		case <-limit:
+			t.Fatal("nothing is compared")
+		}
+	}
+	theme, err := config.LoadTheme("", "catppuccin_mocha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range []*look{plainLook, newLook(theme, config.Default().Editor)} {
+		s := term.NewScreen(60, 8)
+		draw(s, ed, l)
+		got := strings.Split(s.String(), "\n")
+		for i, want := range []string{"╱╱╱", "one", "-say two", "-three"} {
+			if left, _, _ := strings.Cut(got[i], "│"); !strings.Contains(left, want) {
+				t.Errorf("row %d on the left is %q, want %q", i, left, want)
+			}
+		}
+		for i, want := range []string{"+zero", "one", "+say 2", "╱╱╱"} {
+			if _, right, _ := strings.Cut(got[i], "│"); !strings.Contains(right, want) {
+				t.Errorf("row %d on the right is %q, want %q", i, right, want)
+			}
+		}
+		if l == plainLook {
+			continue
+		}
+		// All of a line that differs has a colour behind it, and what is another in it a
+		// stronger one.
+		row := func(y int, find string) term.Color {
+			x := strings.Index(got[y], find)
+			return s.Cell(len([]rune(got[y][:x])), y).Style.Bg
+		}
+		plain, line, part := row(1, "one"), row(2, "say two"), row(2, "two")
+		if line == plain || part == plain || line == part || row(3, "three") != line || row(2, "say 2") == line {
+			t.Errorf("behind the text there are %v, %v and %v", plain, line, part)
+		}
+	}
+	for w := range 50 {
+		for h := range 8 {
+			draw(term.NewScreen(w, h), ed, plainLook)
+		}
+	}
+}
