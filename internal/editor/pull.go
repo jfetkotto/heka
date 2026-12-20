@@ -255,6 +255,6 @@ func (e *Editor) gotoRelated() {
 	case 1:
 		e.fail(e.followPlace(from, places[0]))
 	default:
-		e.pickPlace("Related", places, labels, func(p *place) error { return e.followPlace(from, p) }, nil)
+		e.pickPlace("Related to error", places, labels, func(p *place) error { return e.followPlace(from, p) }, nil)
 	}
 }

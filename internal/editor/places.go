@@ -408,7 +408,7 @@ func (e *Editor) pickPlace(title string, places []*place, labels []string, goTo 
 		return e.splitAnd(as, func() error { return goTo(places[item]) })
 	}
 	if remove != nil {
-		p.Title += " (ctrl-x removes)"
+		p.Title += " (ctrl-x: remove)"
 		p.remove = func(item int) {
 			remove(places[item])
 			places = slices.Delete(places, item, item+1)

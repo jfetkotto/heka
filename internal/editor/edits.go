@@ -468,7 +468,7 @@ func (e *Editor) askActions(s *server, d *Document, places []lsp.Range, found []
 
 func (e *Editor) chooseAction(s *server, actions []lsp.Action, asked map[string]int) {
 	slices.SortStableFunc(actions, func(a, b lsp.Action) int { return actionRank(a) - actionRank(b) })
-	p := &Picker{Title: "Actions"}
+	p := &Picker{Title: "Fixes and code actions"}
 	for _, a := range actions {
 		p.items = append(p.items, a.Title)
 		p.details = append(p.details, a.Kind)

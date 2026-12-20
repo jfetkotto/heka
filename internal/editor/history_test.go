@@ -171,15 +171,15 @@ func TestHistoryMark(t *testing.T) {
 	feed(t, e, "<up>")
 	shows("alt-a: move a", "\n\n-1\n+x\n 2\n 3\n")
 	feed(t, e, "<up>")
-	shows("From a ", "\n\n-1\n+x\n 2\n-3\n+y\n")
+	shows("Changes from a ", "\n\n-1\n+x\n 2\n-3\n+y\n")
 	feed(t, e, "<A-c>")
-	shows("In commit (alt-c: from a ", "\n\n x\n 2\n-3\n+y\n")
+	shows("Changes in commit (alt-c: from a ", "\n\n x\n 2\n-3\n+y\n")
 	feed(t, e, "<A-c>")
-	shows("From a ", "\n\n-1\n+x\n 2\n-3\n+y\n")
+	shows("Changes from a ", "\n\n-1\n+x\n 2\n-3\n+y\n")
 	feed(t, e, "<A-a><down><down>")
-	shows("From a ", "\n\n-x\n+1\n 2\n-y\n+3\n")
+	shows("Changes from a ", "\n\n-x\n+1\n 2\n-y\n+3\n")
 	feed(t, e, "<down>")
-	shows("From a ", "The file is a.go in a, and old here.\n\n-x\n+1\n 2\n-y\n+3\n")
+	shows("Changes from a ", "The file is a.go in a, and old here.\n\n-x\n+1\n 2\n-y\n+3\n")
 
 	// Typing keeps the mark, and taking it away goes back to what there was.
 	feed(t, e, "x 2 y")
@@ -187,9 +187,9 @@ func TestHistoryMark(t *testing.T) {
 		t.Errorf("of those that fit the marks are %q", got)
 	}
 	feed(t, e, "<A-a>")
-	shows("Since commit", "\n\n-x\n+1\n 2\n-y\n+3\n")
+	shows("Changes since commit", "\n\n-x\n+1\n 2\n-y\n+3\n")
 	feed(t, e, "<A-c><A-a><A-a>")
-	shows("In commit (alt-c: since", "\n\n x\n 2\n-3\n+y\n")
+	shows("Changes in commit (alt-c: since", "\n\n x\n 2\n-3\n+y\n")
 
 	// Side by side.
 	feed(t, e, "<A-a><C-u>Move<ret>")

@@ -79,7 +79,7 @@ type changesView struct {
 // pickChange shows what has changed since the last commit, to stage it and to commit.
 func (e *Editor) pickChange() {
 	c := &changesView{dir: e.gitDir()}
-	p := &Picker{Title: "Changes (alt-s stages, alt-u unstages, alt-c commits)", loading: true, changes: c}
+	p := &Picker{Title: "Changes (alt-s: stage, alt-u: unstage, alt-c: commit)", loading: true, changes: c}
 	c.picker = p
 	p.diff = func(item int) []DiffLine { return c.rows[item].lines }
 	p.accept = func(item int, as openAs) error {

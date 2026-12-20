@@ -63,11 +63,11 @@ func (n *keyNode) add(k term.Key) *keyNode {
 }
 
 func objectHints() []Hint {
-	out := []Hint{{"w", "word"}, {"W", "word up to spaces"}, {"p", "paragraph"}}
+	out := []Hint{{"w", "Word"}, {"W", "Word, with punctuation"}, {"p", "Paragraph"}}
 	for _, k := range objectKinds {
-		out = append(out, Hint{string(k.key), k.name})
+		out = append(out, Hint{string(k.key), k.label})
 	}
-	return append(out, Hint{"m", "nearest pair"}, Hint{"( { \"", "that pair, or any other"})
+	return append(out, Hint{"m", "Nearest pair"}, Hint{"( { \"", "This pair, or any other"})
 }
 
 func (e *Editor) markHints() []Hint {

@@ -49,15 +49,15 @@ func (h *historyView) showing(item int) shownCommit {
 
 // title says what it shows, and the keys for the rest.
 func (h *historyView) title() string {
-	what, other, mark := "Since commit", "in commit", "mark a"
+	what, other, mark := "since commit", "in commit", "mark a"
 	if h.from >= 0 {
-		what, mark = "From a "+short(h.history.Commits[h.from].ID), "move a"
+		what, mark = "from a "+short(h.history.Commits[h.from].ID), "move a"
 		if item, ok := h.picker.item(); ok && item == h.from {
 			mark = "unmark"
 		}
 	}
 	if h.own {
-		what, other = "In commit", strings.ToLower(what[:1])+what[1:]
+		what, other = "in commit", what
 	}
 	merges := ""
 	if h.history != nil && slices.ContainsFunc(h.history.Commits, func(c git.Commit) bool { return c.OnlyMerges }) {
@@ -66,7 +66,7 @@ func (h *historyView) title() string {
 			merges = ", alt-m: merges"
 		}
 	}
-	return what + " (alt-c: " + other + ", alt-a: " + mark + merges + ")"
+	return "Changes " + what + " (alt-c: " + other + ", alt-a: " + mark + merges + ")"
 }
 
 // tree returns how the commits that are listed hang together.

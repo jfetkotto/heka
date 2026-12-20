@@ -27,23 +27,23 @@ var typedCommands []typedCommand
 
 func init() {
 	typedCommands = []typedCommand{
-		{[]string{"write", "w"}, "Write to the file, or to one with another name", true, (*Editor).write},
-		{[]string{"quit", "q"}, "Close the view, or leave the editor if it is the only one", true, (*Editor).closeOrLeave},
-		{[]string{"write-quit", "wq", "x"}, "Write, and close as :quit does", true, func(e *Editor, arg string, force bool) error {
+		{[]string{"write", "w"}, "Write file (to [path])", true, (*Editor).write},
+		{[]string{"quit", "q"}, "Close split, or quit if it is the last", true, (*Editor).closeOrLeave},
+		{[]string{"write-quit", "wq", "x"}, "Write file, then :quit", true, func(e *Editor, arg string, force bool) error {
 			if err := e.write(arg, force); err != nil {
 				return err
 			}
 			return e.closeOrLeave("", false)
 		}},
-		{[]string{"write-all", "wa"}, "Write all files that have changes", true, func(e *Editor, _ string, force bool) error { return e.writeAll(force) }},
-		{[]string{"quit-all", "qa"}, "Leave the editor", true, func(e *Editor, _ string, force bool) error { return e.leave(force) }},
-		{[]string{"write-quit-all", "wqa", "xa"}, "Write all files that have changes and leave the editor", true, func(e *Editor, _ string, force bool) error {
+		{[]string{"write-all", "wa"}, "Write all changed files", true, func(e *Editor, _ string, force bool) error { return e.writeAll(force) }},
+		{[]string{"quit-all", "qa"}, "Quit heka", true, func(e *Editor, _ string, force bool) error { return e.leave(force) }},
+		{[]string{"write-quit-all", "wqa", "xa"}, "Write all changed files, then quit heka", true, func(e *Editor, _ string, force bool) error {
 			if err := e.writeAll(force); err != nil {
 				return err
 			}
 			return e.leave(false)
 		}},
-		{[]string{"open", "o", "edit", "e"}, "Open a file", false, func(e *Editor, arg string, _ bool) error {
+		{[]string{"open", "o", "edit", "e"}, "Open file", false, func(e *Editor, arg string, _ bool) error {
 			if arg == "" {
 				return errors.New("which file?")
 			}
@@ -53,20 +53,20 @@ func init() {
 			}
 			return e.Open(path)
 		}},
-		{[]string{"vsplit", "vs"}, "Split the view side by side, to show a file if one is given", false, func(e *Editor, arg string, _ bool) error { return e.splitTyped(arg, true) }},
-		{[]string{"hsplit", "hs", "sp"}, "Split the view one above the other, to show a file if one is given", false, func(e *Editor, arg string, _ bool) error { return e.splitTyped(arg, false) }},
-		{[]string{"new", "n"}, "Open an empty document", false, func(e *Editor, _ string, _ bool) error {
+		{[]string{"vsplit", "vs"}, "Split side by side (and open [file])", false, func(e *Editor, arg string, _ bool) error { return e.splitTyped(arg, true) }},
+		{[]string{"hsplit", "hs", "sp"}, "Split top and bottom (and open [file])", false, func(e *Editor, arg string, _ bool) error { return e.splitTyped(arg, false) }},
+		{[]string{"new", "n"}, "New empty buffer", false, func(e *Editor, _ string, _ bool) error {
 			d := newDocument()
 			e.docs = append(e.docs, d)
 			e.show(d)
 			return nil
 		}},
-		{[]string{"format", "fmt"}, "Lay out the text as the language has it", false, func(e *Editor, _ string, _ bool) error { return e.format(e.view.doc, formatLimit) }},
-		{[]string{"organise-imports", "organize-imports"}, "Add the imports that are missing, and remove those not used", false, func(e *Editor, _ string, _ bool) error { return e.organiseImports(e.view.doc, formatLimit) }},
-		{[]string{"sort"}, "Sort the selected lines, or several selections among themselves", false, func(e *Editor, _ string, _ bool) error { return e.sort(false) }},
-		{[]string{"sort-reverse", "rsort"}, "Sort as :sort does, but the last first", false, func(e *Editor, _ string, _ bool) error { return e.sort(true) }},
-		{[]string{"reload", "rl"}, "Read the file again, as a change that can be undone", true, (*Editor).reload},
-		{[]string{"theme"}, "Choose a theme: tab goes through them, and shows each", false, func(e *Editor, arg string, _ bool) error {
+		{[]string{"format", "fmt"}, "Format file", false, func(e *Editor, _ string, _ bool) error { return e.format(e.view.doc, formatLimit) }},
+		{[]string{"organise-imports", "organize-imports"}, "Add missing imports, remove unused ones", false, func(e *Editor, _ string, _ bool) error { return e.organiseImports(e.view.doc, formatLimit) }},
+		{[]string{"sort"}, "Sort selected lines, or multiple selections", false, func(e *Editor, _ string, _ bool) error { return e.sort(false) }},
+		{[]string{"sort-reverse", "rsort"}, "Sort in reverse order", false, func(e *Editor, _ string, _ bool) error { return e.sort(true) }},
+		{[]string{"reload", "rl"}, "Reload file from disk (can be undone)", true, (*Editor).reload},
+		{[]string{"theme"}, "Preview theme, for this session (tab: next)", false, func(e *Editor, arg string, _ bool) error {
 			themes := e.options.Themes
 			if themes == nil {
 				return errors.New("there are no themes")
@@ -79,7 +79,7 @@ func init() {
 			e.say("theme is %s (theme = %q in config.toml or :set-theme keeps it)", themes.Current(), themes.Current())
 			return nil
 		}},
-		{[]string{"set-theme"}, "Choose a theme as :theme does, and set it in config.toml", false, func(e *Editor, arg string, _ bool) error {
+		{[]string{"set-theme"}, "Set theme and save it to config.toml", false, func(e *Editor, arg string, _ bool) error {
 			themes := e.options.Themes
 			if themes == nil {
 				return errors.New("there are no themes")
@@ -95,33 +95,33 @@ func init() {
 			e.say("theme is %s, and saved", themes.Current())
 			return nil
 		}},
-		{[]string{"config-open"}, "Open the file with the settings", false, func(e *Editor, _ string, _ bool) error { return e.openConfig("config") }},
-		{[]string{"languages-open"}, "Open the file with the settings of language servers", false, func(e *Editor, _ string, _ bool) error { return e.openConfig("languages") }},
-		{[]string{"config-reload"}, "Use the settings as they are now in config.toml and languages.toml", false, func(e *Editor, _ string, _ bool) error { return e.reloadConfig() }},
-		{[]string{"toggle-inlay-hints"}, "Show what the language server has to add to the text, or hide it", false, func(e *Editor, _ string, _ bool) error { e.toggleInlayHints(); return nil }},
-		{[]string{"lsp-log"}, "Show what the language servers said", false, func(e *Editor, _ string, _ bool) error { return e.showLog() }},
-		{[]string{"lsp-restart"}, "Start the language servers again", false, func(e *Editor, _ string, _ bool) error { return e.restartServers() }},
-		{[]string{"lsp-stop"}, "Stop the language servers", false, func(e *Editor, _ string, _ bool) error {
+		{[]string{"config-open"}, "Open config.toml", false, func(e *Editor, _ string, _ bool) error { return e.openConfig("config") }},
+		{[]string{"languages-open"}, "Open languages.toml", false, func(e *Editor, _ string, _ bool) error { return e.openConfig("languages") }},
+		{[]string{"config-reload"}, "Reload config.toml and languages.toml", false, func(e *Editor, _ string, _ bool) error { return e.reloadConfig() }},
+		{[]string{"toggle-inlay-hints"}, "Toggle inlay hints", false, func(e *Editor, _ string, _ bool) error { e.toggleInlayHints(); return nil }},
+		{[]string{"lsp-log"}, "Show language server log", false, func(e *Editor, _ string, _ bool) error { return e.showLog() }},
+		{[]string{"lsp-restart"}, "Restart language servers", false, func(e *Editor, _ string, _ bool) error { return e.restartServers() }},
+		{[]string{"lsp-stop"}, "Stop language servers", false, func(e *Editor, _ string, _ bool) error {
 			if e.stopServers(func(*server) bool { return true }) == 0 {
 				return errors.New("no language server is running")
 			}
 			e.say("language servers stopped: :lsp-restart starts them again")
 			return nil
 		}},
-		{[]string{"move", "mv"}, "Give the file another name or directory, here and on disk", true, (*Editor).moveFile},
-		{[]string{"delete"}, "Delete the file, and close it", true, (*Editor).deleteFile},
-		{[]string{"git"}, "Run git, or show the changes if nothing follows. With a ! git has the terminal", true, func(e *Editor, arg string, force bool) error { return e.typedGit(arg, force) }},
-		{[]string{"git-stop"}, "Stop the git command that is running", false, func(e *Editor, _ string, _ bool) error { return e.stopGit() }},
-		{[]string{"registers", "reg"}, "See what is in the registers, and choose one to paste or play", false, func(e *Editor, _ string, _ bool) error { e.pickRegister(); return nil }},
-		{[]string{"tutorial"}, "Learn heka by using it, from where you left off", false, func(e *Editor, _ string, _ bool) error { return e.openTutorial() }},
-		{[]string{"recover"}, "Go to the changes that were not written when heka last ended", false, func(e *Editor, _ string, _ bool) error { return e.recover() }},
-		{[]string{"buffer-next", "bn"}, "Go to the next buffer", false, func(e *Editor, _ string, _ bool) error { e.cycle(1); return nil }},
-		{[]string{"buffer-previous", "bp"}, "Go to the previous buffer", false, func(e *Editor, _ string, _ bool) error { e.cycle(-1); return nil }},
-		{[]string{"buffer-close", "bc"}, "Close the buffer", true, func(e *Editor, _ string, force bool) error { return e.closeBuffer(force) }},
-		{[]string{"earlier", "ear"}, "Go back by a number of changes, or by a time such as 5m", false, func(e *Editor, arg string, _ bool) error {
+		{[]string{"move", "mv"}, "Rename or move file", true, (*Editor).moveFile},
+		{[]string{"delete"}, "Delete file from disk", true, (*Editor).deleteFile},
+		{[]string{"git"}, "Run git command (no command: show changes, !: in the terminal)", true, func(e *Editor, arg string, force bool) error { return e.typedGit(arg, force) }},
+		{[]string{"git-stop"}, "Stop running git command", false, func(e *Editor, _ string, _ bool) error { return e.stopGit() }},
+		{[]string{"registers", "reg"}, "Show registers", false, func(e *Editor, _ string, _ bool) error { e.pickRegister(); return nil }},
+		{[]string{"tutorial"}, "Open the tutorial", false, func(e *Editor, _ string, _ bool) error { return e.openTutorial() }},
+		{[]string{"recover"}, "Recover unsaved changes from last session", false, func(e *Editor, _ string, _ bool) error { return e.recover() }},
+		{[]string{"buffer-next", "bn"}, "Next buffer", false, func(e *Editor, _ string, _ bool) error { e.cycle(1); return nil }},
+		{[]string{"buffer-previous", "bp"}, "Previous buffer", false, func(e *Editor, _ string, _ bool) error { e.cycle(-1); return nil }},
+		{[]string{"buffer-close", "bc"}, "Close buffer", true, func(e *Editor, _ string, force bool) error { return e.closeBuffer(force) }},
+		{[]string{"earlier", "ear"}, "Undo by [count] or time (such as 5m)", false, func(e *Editor, arg string, _ bool) error {
 			return e.travelBy(arg, (*edit.History).Earlier, (*edit.History).EarlierBy)
 		}},
-		{[]string{"later", "lat"}, "Go forward by a number of changes, or by a time such as 5m", false, func(e *Editor, arg string, _ bool) error {
+		{[]string{"later", "lat"}, "Redo by [count] or time (such as 5m)", false, func(e *Editor, arg string, _ bool) error {
 			return e.travelBy(arg, (*edit.History).Later, (*edit.History).LaterBy)
 		}},
 	}

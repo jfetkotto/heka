@@ -16,7 +16,7 @@ type keyNode struct {
 }
 
 // groups are the names of keys that others follow, for the hints.
-var groups = map[string]string{"space g": "git"}
+var groups = map[string]string{"space g": "Git"}
 
 // bind makes a sequence of keys, with spaces between them, run a command.
 func (n *keyNode) bind(keys, command string) error {
