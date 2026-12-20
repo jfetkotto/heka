@@ -112,7 +112,40 @@ func TestGraph(t *testing.T) {
 		{[]int{1, 0, 1, 0, -1}, 0, "●/│ ○/│ │ ○/○─┼─╯/○─╯"},
 	} {
 		var rows []string
-		for _, r := range graph(c.parents, c.here) {
+		for _, r := range graph(fromRoot(c.parents), c.here) {
+			rows = append(rows, strings.TrimRight(r, " "))
+		}
+		if got := strings.Join(rows, "/"); got != c.want {
+			t.Errorf("%v gives %s, want %s", c.parents, got, c.want)
+		}
+	}
+}
+
+// fromRoot makes of one parent each, counted from the root, those that graph wants.
+func fromRoot(parents []int) [][]int {
+	out := make([][]int, len(parents))
+	for i, p := range parents {
+		if p >= 0 {
+			out[i] = []int{len(parents) - 1 - p}
+		}
+	}
+	return out
+}
+
+func TestGraphMerges(t *testing.T) {
+	for _, c := range []struct {
+		parents [][]int
+		want    string
+	}{
+		{[][]int{{1, 2}, {3}, {3}, {}}, "●─╮/○ │/│ ○/○─╯"},
+		{[][]int{{2, 1}, {2}, {4, 3}, {4}, {}}, "●─╮/│ ○/○─┤/│ ○/○─╯"}, // one branch after another
+		{[][]int{{3}, {3, 2}, {3}, {}}, "●/│ ○─╮/│ │ ○/○─┴─╯"},
+		{[][]int{{2}, {3, 2}, {3}, {}}, "●/├─○/○ │/○─╯"}, // of one that is there already
+		{[][]int{{1, 2, 3}, {4}, {4}, {4}, {}}, "●─┬─╮/○ │ │/│ ○ │/│ │ ○/○─┴─╯"},
+		{[][]int{{}, {2}, {}}, "●/○/○"}, // nothing in common
+	} {
+		var rows []string
+		for _, r := range graph(c.parents, 0) {
 			rows = append(rows, strings.TrimRight(r, " "))
 		}
 		if got := strings.Join(rows, "/"); got != c.want {

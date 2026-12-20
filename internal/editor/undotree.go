@@ -31,7 +31,8 @@ const (
 	DiffSame DiffKind = iota
 	DiffAdded
 	DiffRemoved
-	DiffGap // some lines that are the same are left out here
+	DiffGap  // some lines that are the same are left out here
+	DiffNote // of neither text, but about them
 )
 
 // pickUndo has one of all the states that the document has been in chosen, the
@@ -45,9 +46,9 @@ func (e *Editor) pickUndo() {
 	}
 	p := &Picker{Title: "Undo tree"}
 	now := e.now()
-	var parents []int
+	var parents [][]int // as items
 	for n := h.Len(); n >= 0; n-- {
-		what, parent, details := "(the beginning)", -1, []string(nil)
+		what, parent, details := "(the beginning)", []int(nil), []string(nil)
 		if n == h.At() {
 			details = append(details, "here")
 		}
@@ -56,7 +57,7 @@ func (e *Editor) pickUndo() {
 		}
 		if n > 0 {
 			r := h.Revision(n)
-			what, parent = summary(r), r.Parent
+			what, parent = summary(r), []int{h.Len() - r.Parent}
 			details = append(details, age(now.Sub(r.Time)))
 		}
 		p.items, p.details = append(p.items, what), append(p.details, strings.Join(details, ", "))
@@ -149,62 +150,80 @@ func age(d time.Duration) string {
 	}
 }
 
-// graph draws the branches of a tree beside its items, one row for each. The
-// items are the latest first and the last is the root. parents has the parent
-// of each, counted from the root, and here is the item that is in effect.
-func graph(parents []int, here int) []string {
+// graph draws how items hang together beside them, one row for each. parents has those
+// that each comes from, which are further down, and here is the item that is in effect.
+func graph(parents [][]int, here int) []string {
 	// Beyond this many branches side by side the rest is cut off, as there has
 	// to be room for what the items say.
 	const most = 8
 	var out []string
 	var lanes []int // what each column leads down to, or -1 if it is free
-	for item, parent := range parents {
-		n := len(parents) - 1 - item
-		at := slices.Index(lanes, n)
+	for item, from := range parents {
+		at := slices.Index(lanes, item)
 		if at < 0 { // the end of a branch
 			if at = slices.Index(lanes, -1); at < 0 {
 				at = len(lanes)
-				lanes = append(lanes, 0)
+				lanes = append(lanes, -1)
 			}
-			lanes[at] = n
 		}
-		last := at // the last of the branches that start from here
+		above := slices.Clone(lanes)
+		first, last := at, at // of the columns that this row joins
 		for i, to := range lanes {
-			if to == n {
-				last = i
+			if to == item {
+				last, lanes[i] = i, -1
 			}
 		}
+		for k, parent := range from {
+			i := at
+			if k > 0 { // a merge, which has a column for each of the others
+				if i = slices.Index(lanes, parent); i < 0 {
+					i = at + 1 // those before it are for the branch it is on
+					for i < len(lanes) && lanes[i] >= 0 {
+						i++
+					}
+				}
+			}
+			if i == len(lanes) {
+				lanes, above = append(lanes, -1), append(above, -1)
+			}
+			lanes[i] = parent
+			first, last = min(first, i), max(last, i)
+		}
+
 		var row strings.Builder
-		for i, to := range lanes[:min(len(lanes), most)] {
+		for i := range lanes[:min(len(lanes), most)] {
 			cell, line := " ", " "
-			if i >= at && i < last {
+			if i >= first && i < last {
 				line = "─"
 			}
+			up, down, left, right := above[i] >= 0, lanes[i] >= 0, i > first && i <= last, i >= first && i < last
 			switch {
 			case i == at && item == here:
 				cell = "●"
 			case i == at:
 				cell = "○"
-			case to == n && i == last:
-				cell = "╯"
-			case to == n:
-				cell = "┴"
-			case to >= 0 && line == "─":
+			case up && down && left && right:
 				cell = "┼"
-			case to >= 0:
+			case up && down && left:
+				cell = "┤"
+			case up && down && right:
+				cell = "├"
+			case up && down:
 				cell = "│"
-			case line == "─":
+			case up && left && right:
+				cell = "┴"
+			case up:
+				cell = "╯"
+			case down && left && right:
+				cell = "┬"
+			case down:
+				cell = "╮"
+			case left:
 				cell = "─"
 			}
 			row.WriteString(cell + line)
 		}
 		out = append(out, row.String())
-		for i, to := range lanes {
-			if to == n {
-				lanes[i] = -1
-			}
-		}
-		lanes[at] = parent
 		for len(lanes) > 0 && lanes[len(lanes)-1] < 0 {
 			lanes = lanes[:len(lanes)-1]
 		}

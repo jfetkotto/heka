@@ -89,3 +89,18 @@ func TestDrawGit(t *testing.T) {
 		}
 	}
 }
+
+func TestWrapped(t *testing.T) {
+	for _, c := range []struct {
+		in    string
+		width int
+		want  string
+	}{
+		{"", 5, ""}, {"one two three", 7, "one two|three"}, {"one two", 5, "one|two"}, {"onetwo", 4, "onet|wo"},
+		{"  ab cd", 4, "  ab|cd"}, {"   abcd", 4, "   a|bcd"}, {"ab   ", 3, "ab |"}, {"日本", 1, "日|本"}, {"ab", -2, "a|b"},
+	} {
+		if got := strings.Join(wrapped(c.in, c.width), "|"); got != c.want {
+			t.Errorf("%q in %d is %q, want %q", c.in, c.width, got, c.want)
+		}
+	}
+}

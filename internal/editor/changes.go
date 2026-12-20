@@ -197,7 +197,7 @@ func rowsFor(ctx context.Context, f *git.File, t text.Rope, open, detail bool) (
 	whole := func(staged bool, what string, lines []DiffLine) {
 		out = append(out, &gitRow{file: f, text: t, staged: staged, what: what, lines: lines})
 	}
-	note := func(s string) []DiffLine { return []DiffLine{{Kind: DiffSame, Text: s}} }
+	note := func(s string) []DiffLine { return []DiffLine{{Kind: DiffNote, Text: s}} }
 	if f.Conflict {
 		whole(false, "conflict", note("There are conflicts in it. Once they are solved, alt-s stages all of it."))
 		return out

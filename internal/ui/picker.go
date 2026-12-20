@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/editor"
@@ -123,11 +124,25 @@ func drawDiff(s *term.Screen, l *look, lines []editor.DiffLine, x0, y0, x1, y1 i
 	for _, d := range lines {
 		gutter = max(gutter, len(strconv.Itoa(d.Number+1)))
 	}
-	for i, d := range lines[:min(len(lines), y1-y0)] {
-		y, sign, style := y0+i, " ", l.text
+	y := y0 - 1
+	for _, d := range lines {
+		if y++; y >= y1 {
+			return
+		}
+		sign, style := " ", l.text
 		switch d.Kind {
 		case editor.DiffGap:
 			s.Text(x0+1+gutter-1, y, x1, "⋮", l.number)
+			continue
+		case editor.DiffNote:
+			for i, part := range wrapped(d.Text, x1-x0-2) {
+				if i > 0 {
+					y++
+				}
+				if y < y1 {
+					s.Text(x0+1, y, x1, part, l.text)
+				}
+			}
 			continue
 		case editor.DiffAdded:
 			sign, style = "+", l.added
@@ -145,6 +160,35 @@ func drawDiff(s *term.Screen, l *look, lines []editor.DiffLine, x0, y0, x1, y1 i
 		}
 		none := edit.Point(-1)
 		drawLine(s, l, lineView{text.New(d.Text), 0, len(d.Text), 0, x, x1, y, styles, nil}, nil, none, -1, editor.Normal)
+	}
+}
+
+// wrapped returns a line in parts that fit in a width, which end at spaces if they can.
+func wrapped(line string, width int) (out []string) {
+	for {
+		t, end, space, used := text.New(line), 0, 0, 0
+		for end < len(line) {
+			next := t.NextGrapheme(end)
+			used += text.Width(line[end:next])
+			if used > width && end > 0 {
+				break
+			}
+			if line[end] == ' ' {
+				space = end
+			}
+			end = next
+		}
+		if end >= len(line) {
+			return append(out, line)
+		}
+		if line[end] == ' ' {
+			space = end // what does not fit is only that
+		}
+		if space > 0 && strings.TrimSpace(line[:space]) != "" {
+			end = space
+		}
+		out = append(out, line[:end])
+		line = strings.TrimLeft(line[end:], " ")
 	}
 }
 
