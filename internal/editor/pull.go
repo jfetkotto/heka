@@ -217,7 +217,7 @@ func (m projectPulled) apply(e *Editor) {
 		p.failed++
 		p.stale = true
 	case !errors.Is(m.err, jsonrpc2.ErrClosed):
-		e.servers.log.Add(m.s.key.name, "no diagnostics of the project: %v", m.err)
+		e.servers.log.Add(m.s.key.name, "no diagnostics of the workspace: %v", m.err)
 	}
 	e.keepUp()
 }

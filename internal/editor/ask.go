@@ -349,13 +349,13 @@ func (e *Editor) splitAnd(as openAs, f func() error) error {
 // pickWorkspaceSymbol has a symbol of the project chosen. There are too many to
 // have them all, so the server looks for what is typed.
 func (e *Editor) pickWorkspaceSymbol() {
-	s, err := e.serverFor("workspaceSymbol", "symbols of the project")
+	s, err := e.serverFor("workspaceSymbol", "symbols of the workspace")
 	if err != nil {
 		e.fail(err)
 		return
 	}
 	enc := s.client.Encoding()
-	p := &Picker{Title: "Project symbols", search: &searching{ranked: true}}
+	p := &Picker{Title: "Workspace symbols", search: &searching{ranked: true}}
 	p.source = func(item int) (*Document, string) { return e.docOrPath(p.search.symbols[item].Path) }
 	p.reveal = func(d *Document, item int) edit.Range { return symbolRange(enc, d, p.search.symbols[item]) }
 	p.accept = func(item int, as openAs) error {

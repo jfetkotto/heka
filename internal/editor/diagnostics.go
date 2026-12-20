@@ -267,9 +267,9 @@ func (e *Editor) pickDiagnostic() {
 	e.openPicker(p)
 }
 
-// pickProjectDiagnostic has one chosen of all that the servers have found, the
+// pickWorkspaceDiagnostic has one chosen of all that the servers have found, the
 // worst first. They know of files that are not open too.
-func (e *Editor) pickProjectDiagnostic() {
+func (e *Editor) pickWorkspaceDiagnostic() {
 	type item struct {
 		s    *server
 		path string
@@ -301,13 +301,13 @@ func (e *Editor) pickProjectDiagnostic() {
 		}
 	}
 	if len(list) == 0 {
-		e.say("nothing was found in the project")
+		e.say("nothing was found in the workspace")
 		return
 	}
 	slices.SortStableFunc(list, func(a, b item) int {
 		return cmp.Or(cmp.Compare(a.Severity, b.Severity), cmp.Compare(a.path, b.path), cmp.Compare(a.Range.Start.Line, b.Range.Start.Line))
 	})
-	p := &Picker{Title: "Errors and warnings in the project"}
+	p := &Picker{Title: "Errors and warnings in the workspace"}
 	for _, it := range list {
 		p.items = append(p.items, diagnosticText(it.Diagnostic))
 		p.details = append(p.details, fmt.Sprintf("%s:%d", (&Document{path: it.path}).Name(), it.Range.Start.Line+1))

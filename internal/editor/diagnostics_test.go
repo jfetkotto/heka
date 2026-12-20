@@ -120,7 +120,7 @@ func TestDiagnostics(t *testing.T) {
 	feed(t, e, "<space>D")
 	rows, _ = e.Picker().Rows()
 	if len(rows) != 5 || rows[0].Item != "B [c1]" || rows[0].Detail != "a.go:2" || rows[3].Item != "in b [c2]" {
-		t.Errorf("in the project are %+v", rows)
+		t.Errorf("in the workspace are %+v", rows)
 	}
 	feed(t, e, "in<space>b<ret>")
 	wantAt(t, e, "b.go:1:3")
@@ -149,7 +149,7 @@ func TestDiagnostics(t *testing.T) {
 	want(`error A="o"`)
 	feed(t, e, ":lsp-stop<ret><space>D")
 	want("")
-	if msg, _ := e.Status(); msg != "nothing was found in the project" {
+	if msg, _ := e.Status(); msg != "nothing was found in the workspace" {
 		t.Errorf("it says %q", msg)
 	}
 }

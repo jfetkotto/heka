@@ -11,7 +11,7 @@
 | In, by daily driver | In, after | Out |
 |---|---|---|
 | Motions, multiple selections, regex select/split, registers, undo, search, `:` commands | File explorer | DAP |
-| Syntax-node expand/shrink, textobjects, surround, auto-pairs | Quicklist, workspace replace | Plugins and scripting |
+| Syntax-node expand/shrink, textobjects, surround, auto-pairs | Quicklist, project replace | Plugins and scripting |
 | Macros, dot repeat, snippets | Git review UI | Client/server |
 | Splits, file/buffer/grep/undo tree pickers, key hints, command palette | | Embedded RTL hierarchy |
 | Bufferline, indent guides, rulers, gutters, statusline | | Spell check, image preview, jj, Windows |
@@ -162,7 +162,7 @@ Done, but for the exit below, which takes some weeks of use to tell.
 In this order, adjusted by the fallback list:
 
 1. **Hardening:** large files (highlighting off above a size limit), long lines, soft wrap, odd encodings and line endings, slow network file systems.
-2. **Quicklist and workspace replace:** keep grep, reference or diagnostic results; replace with a preview; undo per file.
+2. **Quicklist and project replace:** keep grep, reference or diagnostic results; replace with a preview; undo per file.
 3. **File explorer:** sidebar with create, rename and delete.
 4. **Git review UI:** conflict resolution.
 5. Reconsider scripting (perhaps `tickle`), RTL hierarchy and sessions once there is real use to judge by.
