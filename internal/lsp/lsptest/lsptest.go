@@ -21,7 +21,7 @@ import (
 const arg = "run-as-language-server"
 
 // Command returns what runs the server from a test whose TestMain calls Main.
-// The modes are utf8, tokens (has semantic tokens and inlay hints), unprepared (no prepareRename), full (whole texts only), crash (at once), deaf (never
+// The modes are utf8, tokens (has semantic tokens, inlay hints, highlights and colours), unprepared (no prepareRename), full (whole texts only), crash (at once), deaf (never
 // reads or answers after the start) and stubborn (does not end when asked to). hover= is followed by what it says to
 // that, and publish= by what it finds when something is opened.
 func Command(modes ...string) []string {
@@ -134,6 +134,7 @@ func (s *server) handle(ctx context.Context, conn *jsonrpc2.Conn, r *jsonrpc2.Re
 				"legend": map[string]any{"tokenTypes": []string{"variable", "parameter", "type", "keyword", "lifetime"}, "tokenModifiers": []string{"declaration", "readonly"}},
 				"full":   map[string]any{"delta": true}, "range": true,
 			}
+			caps["documentHighlightProvider"], caps["colorProvider"] = true, true
 			caps["inlayHintProvider"] = map[string]any{"resolveProvider": true}
 		}
 		if s.modes["utf8"] {

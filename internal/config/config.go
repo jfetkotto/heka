@@ -33,6 +33,8 @@ type Editor struct {
 	KeyHints bool `toml:"key-hints"`
 	// SemanticHighlighting has colours from what language servers know of names.
 	SemanticHighlighting bool `toml:"semantic-highlighting"`
+	// SymbolHighlights shows where else the name at the cursor is used.
+	SymbolHighlights bool `toml:"symbol-highlights"`
 
 	CursorShape CursorShape `toml:"cursor-shape"`
 	Bufferline  Bufferline  `toml:"bufferline"`
@@ -44,6 +46,8 @@ type Editor struct {
 	Diagnostics  Diagnostics  `toml:"diagnostics"`
 	Completion   Completion   `toml:"completion"`
 	InlayHints   InlayHints   `toml:"inlay-hints"`
+
+	ColourPreviews ColourPreviews `toml:"colour-previews"`
 }
 
 // CursorShape has the shape of the cursor in each mode.
@@ -82,6 +86,7 @@ func Default() Config {
 			KeyHints:        true,
 
 			SemanticHighlighting: true,
+			SymbolHighlights:     true,
 
 			CursorShape: CursorShape{
 				Normal: Shape(term.BlockCursor),
@@ -97,6 +102,8 @@ func Default() Config {
 			Diagnostics:  Diagnostics{Gutter: true, Underline: true, Message: true, Error: "●", Warning: "●", Info: "●", Hint: "●"},
 			Completion:   Completion{Auto: true, Length: 2, Documentation: true, SignatureHelp: true, Snippets: true},
 			InlayHints:   InlayHints{Show: true, Parameters: true, Types: true, Length: 30},
+
+			ColourPreviews: ColourPreviews{Show: true, Symbol: "■"},
 		},
 	}
 }

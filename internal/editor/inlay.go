@@ -24,6 +24,9 @@ type InlayHint struct {
 	// follows.
 	Ahead bool
 	raw   json.RawMessage
+	// Colour is set if it is the preview of one. What to show is then not in
+	// Text but a matter of the settings.
+	Colour *lsp.Colour
 }
 
 // InlayOptions is which hints to show in the text.
@@ -173,7 +176,10 @@ func (e *Editor) acceptInlayHints() {
 	}
 	var all []chosen
 	for _, u := range d.upkeep {
-		if u.inlays && u.have && !u.since.Empty() {
+		if u.kind != inlays {
+			continue
+		}
+		if u.have && !u.since.Empty() {
 			e.say("the inlay hints are not up to date yet")
 			return
 		}

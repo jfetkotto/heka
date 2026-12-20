@@ -22,7 +22,7 @@ import (
 // edits ago, and is moved to where things are now.
 type upkeep struct {
 	s       *server
-	inlays  bool             // else it is the tokens
+	kind    upkeepKind
 	support lsp.TokenSupport // for the tokens
 
 	tokens []lsp.Token
@@ -42,6 +42,18 @@ type upkeep struct {
 	waits  bool // until nothing has changed for a while
 	due    bool // it has waited
 	failed int  // in a row
+}
+
+type upkeepKind int
+
+const (
+	tokens upkeepKind = iota
+	inlays
+	colours
+)
+
+func (k upkeepKind) String() string {
+	return [...]string{"semantic tokens", "inlay hints", "colours"}[k]
 }
 
 const (
@@ -102,28 +114,31 @@ func (e *Editor) keepUp() {
 				continue
 			}
 			if e.options.SemanticHighlighting && s.client.Provides("semanticTokensProvider") {
-				e.keepUpWith(d, s, false, first, last)
+				e.keepUpWith(d, s, tokens, first, last)
 			}
 			if e.options.InlayHints.Show && s.client.Provides("inlayHintProvider") {
-				e.keepUpWith(d, s, true, first, last)
+				e.keepUpWith(d, s, inlays, first, last)
+			}
+			if e.options.ColourPreviews && s.client.Provides("colorProvider") {
+				e.keepUpWith(d, s, colours, first, last)
 			}
 		}
 	}
 }
 
-func (e *Editor) keepUpWith(d *Document, s *server, inlays bool, first, last int) {
-	i := slices.IndexFunc(d.upkeep, func(u *upkeep) bool { return u.s == s && u.inlays == inlays })
+func (e *Editor) keepUpWith(d *Document, s *server, kind upkeepKind, first, last int) {
+	i := slices.IndexFunc(d.upkeep, func(u *upkeep) bool { return u.s == s && u.kind == kind })
 	if i < 0 {
-		u := &upkeep{s: s, inlays: inlays}
-		if !inlays {
+		u := &upkeep{s: s, kind: kind}
+		if kind == tokens {
 			u.support = s.client.Tokens()
 		}
 		d.upkeep = append(d.upkeep, u)
 		i = len(d.upkeep) - 1
 	}
 	u := d.upkeep[i]
-	part := inlays || !u.support.Full || u.support.Range && d.text.Len() > wholeText
-	if part && !inlays && !u.support.Range {
+	part := kind == inlays || kind == tokens && (!u.support.Full || u.support.Range && d.text.Len() > wholeText)
+	if part && kind == tokens && !u.support.Range {
 		return // it has tokens, but no way to get them
 	}
 	last = min(last, lastLine(d.text))
@@ -177,7 +192,18 @@ func (e *Editor) askUpkeep(d *Document, u *upkeep, part bool, lines [2]int) {
 	if part {
 		params["range"] = lsp.Range{Start: lsp.Position{Line: lines[0]}, End: enc.Position(t, t.LineEnd(min(lines[1], lastLine(t))))}
 	}
-	if u.inlays {
+	switch u.kind {
+	case colours:
+		u.s.client.Call(ctx, "textDocument/documentColor", params, func(answer json.RawMessage, err error) {
+			var all []lsp.ColourAt
+			if m.err = err; err == nil {
+				all, m.err = lsp.ParseColours(answer)
+			}
+			m.hints = previews(all, enc, t)
+			send(m)
+		})
+		return
+	case inlays:
 		options := e.options.InlayHints
 		u.s.client.Call(ctx, "textDocument/inlayHint", params, func(answer json.RawMessage, err error) {
 			var all []lsp.InlayHint
@@ -239,7 +265,7 @@ func (m upkept) apply(e *Editor) {
 			u.stale = true
 			u.failed++
 		} else if !errors.Is(m.err, jsonrpc2.ErrClosed) {
-			e.servers.log.Add(u.s.key.name, "no %s: %v", map[bool]string{false: "semantic tokens", true: "inlay hints"}[u.inlays], m.err)
+			e.servers.log.Add(u.s.key.name, "no %s: %v", u.kind, m.err)
 		}
 		u.data = lsp.TokenData{} // all of them, the next time
 		e.keepUp()
@@ -252,14 +278,14 @@ func (m upkept) apply(e *Editor) {
 
 // outdated is sent when a server wants to be asked again about all documents.
 type outdated struct {
-	s      *server
-	inlays bool
+	s    *server
+	kind upkeepKind
 }
 
 func (m outdated) apply(e *Editor) {
 	for _, d := range e.docs {
 		for _, u := range d.upkeep {
-			if u.s == m.s && u.inlays == m.inlays {
+			if u.s == m.s && u.kind == m.kind {
 				u.stale = true
 			}
 		}

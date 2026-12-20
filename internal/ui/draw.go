@@ -40,6 +40,8 @@ type look struct {
 	tabSymbol                 string // or "" for none
 	guide, ruler, whitespace  term.Color
 	inlays                    [lsp.InlayParameter + 1]term.Style // by kind, over the text
+	preview                   string                             // the symbol of a colour
+	uses                      [2]term.Style                      // of the name at the cursor: where it is read, and where set
 	found                     config.Diagnostics
 	severities                [lsp.Hint + 1]severityStyle
 	modes                     map[editor.Mode]statusColours
@@ -94,6 +96,8 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 			l.inlays[kind].Attrs |= term.Dim // it must not pass for text
 		}
 	}
+	l.preview = cfg.ColourPreviews.Symbol
+	l.uses = usesOf(t, l.text)
 	l.found = cfg.Diagnostics
 	for sev, symbol := range map[lsp.Severity]string{lsp.Error: l.found.Error, lsp.Warning: l.found.Warning, lsp.Info: l.found.Info, lsp.Hint: l.found.Hint} {
 		st := severityStyle{symbol: symbol}
@@ -358,6 +362,18 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 	from := t.LineStart(v.Top())
 	styles := l.styles(v.Doc(), from, t.LineStart(min(v.Top()+v.H-1, t.Lines())))
 
+	if !v.Preview {
+		for _, u := range ed.Uses(v.Doc()) {
+			st := l.uses[0]
+			if u.Write {
+				st = l.uses[1]
+			}
+			for i := max(u.From-from, 0); i < min(u.To-from, len(styles)); i++ {
+				styles[i] = st.Over(styles[i])
+			}
+		}
+	}
+
 	marks := ed.Marks(v.Doc())
 	found := map[int]lsp.Severity{} // by line
 	if l.found.Gutter {
@@ -447,7 +463,12 @@ func drawLine(s *term.Screen, look *look, l lineView, ranges []edit.Range, prima
 			if insert && !h.Ahead && before < 0 {
 				before = x
 			}
-			drawInlay(s, h, x, l, look.inlays[min(max(h.Kind, 0), lsp.InlayParameter)])
+			style := look.inlays[min(max(h.Kind, 0), lsp.InlayParameter)]
+			if c := h.Colour; c != nil {
+				h.Text, style = look.preview+" ", look.text
+				style.Fg = term.RGB(c.On(look.text.Bg.RGB()))
+			}
+			drawInlay(s, h, x, l, style)
 			shift += h.Width
 		}
 		x := l.x0 + col + shift - l.left
@@ -529,6 +550,41 @@ func drawLine(s *term.Screen, look *look, l lineView, ranges []edit.Range, prima
 		col += width
 		at = next
 	}
+}
+
+// usesOf returns how to show where a name is used. Few themes have a style for
+// it, so it is a fainter selection: it comes by itself, and is not to be taken for
+// one.
+func usesOf(t *config.Theme, text term.Style) (out [2]term.Style) {
+	sel := t.Style("ui.selection").Bg
+	if sel == 0 {
+		sel = t.Style("ui.selection.primary").Bg
+	}
+	for i, part := range []int{50, 75} {
+		out[i].Underline = term.LineUnderline
+		if c, ok := mix(text.Bg, sel, part); ok {
+			out[i] = term.Style{Bg: c}
+		}
+	}
+	if s, ok := t.Find("ui.highlight.symbol"); ok && s != t.Style("ui.highlight") {
+		out = [2]term.Style{s, s}
+		if s, ok := t.Find("ui.highlight.symbol.write"); ok {
+			out[1] = s
+		}
+	}
+	return out
+}
+
+// mix returns a colour so many percent of the way from one to another, if both are
+// known and differ.
+func mix(a, b term.Color, percent int) (term.Color, bool) {
+	r1, g1, b1, ok := a.RGB()
+	r2, g2, b2, ok2 := b.RGB()
+	if !ok || !ok2 || a == b {
+		return 0, false
+	}
+	m := func(x, y uint8) uint8 { return uint8(int(x) + (int(y)-int(x))*percent/100) }
+	return term.RGB(m(r1, r2), m(g1, g2), m(b1, b2)), true
 }
 
 // drawInlay shows as much of a hint as is in view.

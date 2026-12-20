@@ -28,6 +28,10 @@ key-hints = true
 # parameter and a type can look the same to the syntax alone.
 semantic-highlighting = true
 
+# Show where else in view the name at the cursor is used, when it rests there.
+# space h selects all of them.
+symbol-highlights = true
+
 # Lines in the indentation, one for each level.
 [editor.indent-guides]
 show = true
@@ -81,6 +85,13 @@ show = true
 parameters = true
 types = true
 length = 30
+
+# A symbol before each colour in the text, such as #ff0000, that has that colour.
+# space C writes the one at the cursor in another way.
+# Only some language servers know of colours, such as those for CSS.
+[editor.colour-previews]
+show = true
+symbol = "■"
 
 # The shape of the cursor in each mode: block, bar or underline.
 [editor.cursor-shape]
