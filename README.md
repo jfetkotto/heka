@@ -1,3 +1,5 @@
+![heka](img/readme-banner-light.png)
+
 # heka
 
 A selection-first modal text editor for the terminal.
