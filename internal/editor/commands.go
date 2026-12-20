@@ -859,6 +859,7 @@ func (e *Editor) travel(none string, f func(*edit.History) (edit.Transaction, bo
 		}
 		e.put(t)
 	}
+	e.view.doc.detectLineEnding() // which can have been changed as well
 	if e.mode == Select {
 		e.mode = Normal
 	}

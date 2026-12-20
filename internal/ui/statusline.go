@@ -52,8 +52,14 @@ var components = map[config.Component]func(*editor.Editor, *editor.View) string{
 		}
 		return fit(ed.Progress(), 40)
 	},
-	"branch":      func(_ *editor.Editor, v *editor.View) string { return v.Doc().Branch() },
-	"language":    func(_ *editor.Editor, v *editor.View) string { return v.Doc().Language() },
+	"branch":   func(_ *editor.Editor, v *editor.View) string { return v.Doc().Branch() },
+	"language": func(_ *editor.Editor, v *editor.View) string { return v.Doc().Language() },
+	"encoding": func(_ *editor.Editor, v *editor.View) string {
+		if name := v.Doc().Encoding(); name != "utf-8" {
+			return name
+		}
+		return ""
+	},
 	"line-ending": func(_ *editor.Editor, v *editor.View) string { return v.Doc().LineEnding() },
 	"indent":      func(_ *editor.Editor, v *editor.View) string { return v.Doc().Indentation() },
 	"position": func(ed *editor.Editor, v *editor.View) string {

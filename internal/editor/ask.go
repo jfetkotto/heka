@@ -15,6 +15,7 @@ import (
 
 	"github.com/sourcegraph/jsonrpc2"
 
+	"github.com/jfetkotto/heka/internal/charset"
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/lsp"
 	"github.com/jfetkotto/heka/internal/text"
@@ -210,7 +211,8 @@ func (f *finder) file(path string) found {
 		}
 		if got.path == path {
 			if data, err := os.ReadFile(path); err == nil {
-				got.text = text.New(string(data))
+				s, _ := charset.Decode(string(data))
+				got.text = text.New(s)
 			}
 		}
 	}

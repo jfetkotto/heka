@@ -42,7 +42,7 @@ type Component string
 
 // Components are all there are.
 var Components = []Component{
-	"branch", "diagnostics", "file", "indent", "keys", "language", "line-ending", "lines", "mode", "percent", "position", "progress", "recording", "selections",
+	"branch", "diagnostics", "encoding", "file", "indent", "keys", "language", "line-ending", "lines", "mode", "percent", "position", "progress", "recording", "selections",
 }
 
 // check returns an error for a component that there is none of.
