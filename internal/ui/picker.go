@@ -82,8 +82,8 @@ func drawPicker(s *term.Screen, ed *editor.Editor, l *look, p *editor.Picker) {
 		}
 		drawItem(s, from, y0+3+i, end, r.Item, p.Paths, r.Places, style, l.match.Over(style))
 	}
-	if hint := " ctrl-q: quicklist "; p.Keeps() && text.Width(hint) < p.ListW-2 {
-		s.Text(x0+2, y0+p.H-1, divider, hint, l.border)
+	if hint := p.Hint(); hint != "" {
+		s.Text(x0+2, y0+p.H-1, divider, " "+hint+" ", l.border)
 	}
 	if note := p.Note(); note != "" {
 		last := y0 + 2 + p.ListH

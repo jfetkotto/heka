@@ -74,12 +74,7 @@ func (e *Editor) grep() {
 			p.note = err.Error()
 			return
 		}
-		s := picker.Search{Dir: dir, Pattern: line, IgnoreCase: !hasUpper(line), Instead: map[string]string{}, Exclude: e.options.Exclude, Links: e.options.FollowSymlinks}
-		for _, d := range e.docs {
-			if rel, err := filepath.Rel(dir, d.path); d.path != "" && d.Modified() && err == nil && filepath.IsLocal(rel) {
-				s.Instead[rel] = d.fileText().String()
-			}
-		}
+		s := picker.Search{Dir: dir, Pattern: line, IgnoreCase: !hasUpper(line), Instead: e.unwritten(dir), Exclude: e.options.Exclude, Links: e.options.FollowSymlinks}
 		ctx, cancel := context.WithCancel(context.Background())
 		p.cancel, p.loading = cancel, true
 		run, send, wait := p.search.run, e.sender(ctx), searchDelay

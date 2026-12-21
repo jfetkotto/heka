@@ -64,15 +64,16 @@ type Picker struct {
 	// diff returns a difference to show for an item, in place of a document.
 	diff func(item int) []DiffLine
 	// wants is told which item is chosen, to find out what to show of it, or nil.
-	wants    func(item int)
-	tree     *tree               // set if the items have others below them
-	search   *searching          // set if the items are found by what is typed
-	cancel   context.CancelFunc  // stops the search for items, or nil
-	previews map[string]*Preview // by path
-	fetching bool
-	view     *View        // for the preview
-	changes  *changesView // if it is of those, or nil
-	commits  *historyView // if it is of those, or nil
+	wants     func(item int)
+	tree      *tree               // set if the items have others below them
+	search    *searching          // set if the items are found by what is typed
+	cancel    context.CancelFunc  // stops the search for items, or nil
+	previews  map[string]*Preview // by path
+	fetching  bool
+	view      *View        // for the preview
+	changes   *changesView // if it is of those, or nil
+	commits   *historyView // if it is of those, or nil
+	replacing *replacing   // if it is what :replace found, or nil
 }
 
 // openAs says where to show what was chosen.
@@ -119,8 +120,16 @@ func (p *Picker) Counts() (fit, all int, loading bool) {
 // Chosen returns which of the items that fit is chosen, counting from 0.
 func (p *Picker) Chosen() int { return p.chosen }
 
-// Keeps reports whether what is listed can be kept as a quicklist.
-func (p *Picker) Keeps() bool { return p.at != nil }
+// Hint returns what keys there are for what is listed, or "".
+func (p *Picker) Hint() string {
+	switch {
+	case p.replacing != nil:
+		return "ctrl-x: leave out, alt-x: all, return: replace"
+	case p.at != nil:
+		return "ctrl-q: quicklist"
+	}
+	return ""
+}
 
 // Note returns what went wrong, or "".
 func (p *Picker) Note() string { return p.note }
@@ -347,7 +356,7 @@ func (e *Editor) pickerKey(k term.KeyEvent) {
 	if len(e.repeats.playing) > 0 && k.Text == "" {
 		e.await(p)
 	}
-	if e.treeKey(k.String()) || e.changesKey(k) || e.historyKey(k.String()) {
+	if e.treeKey(k.String()) || e.changesKey(k) || e.historyKey(k.String()) || e.replaceKey(k) {
 		return
 	}
 	switch k.String() {
