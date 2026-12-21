@@ -59,6 +59,11 @@ project-markers = [".git"]
 # for any directories. Such files can still be opened by name.
 exclude = []
 
+# Whether space f, space F and space / go into directories that are symbolic links, and
+# space / into files that are. What a link leads to can be outside of the project. A link
+# to a directory that it is in itself is not followed, and no directory more than once.
+follow-symlinks = false
+
 # Lines in the indentation, one for each level.
 [editor.indent-guides]
 show = true

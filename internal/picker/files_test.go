@@ -38,7 +38,7 @@ func git(t *testing.T, dir string, args ...string) {
 func files(t *testing.T, dir string, want ...string) {
 	t.Helper()
 	var got []string
-	if err := Files(t.Context(), dir, Exclude{}, "", func(f []string) { got = append(got, f...) }); err != nil {
+	if err := Files(t.Context(), dir, Exclude{}, "", false, func(f []string) { got = append(got, f...) }); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(got, want) {
@@ -56,12 +56,12 @@ func TestFilesOutsideGit(t *testing.T) {
 	if got := Root(filepath.Join(dir, "a"), []string{".git"}); got != filepath.Join(dir, "a") {
 		t.Errorf("the root is %s", got)
 	}
-	if err := Files(t.Context(), filepath.Join(dir, "none"), Exclude{}, "", func([]string) {}); err == nil {
+	if err := Files(t.Context(), filepath.Join(dir, "none"), Exclude{}, "", false, func([]string) {}); err == nil {
 		t.Error("no error for a directory that is not there")
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := Files(ctx, dir, Exclude{}, "", func([]string) { t.Error("files after it was cancelled") }); err == nil {
+	if err := Files(ctx, dir, Exclude{}, "", false, func([]string) { t.Error("files after it was cancelled") }); err == nil {
 		t.Error("no error when cancelled")
 	}
 }
@@ -112,7 +112,7 @@ func TestProjectOfRepositories(t *testing.T) {
 	}
 
 	var got []string
-	if err := Files(t.Context(), top, Exclude{}, "", func(f []string) { got = append(got, f...) }); err != nil {
+	if err := Files(t.Context(), top, Exclude{}, "", false, func(f []string) { got = append(got, f...) }); err != nil {
 		t.Fatal(err)
 	}
 	if want := []string{"deep/plain", "deep/two/.gitignore", "deep/two/b", "one/.gitignore", "one/a.go", "readme"}; !slices.Equal(got, want) {

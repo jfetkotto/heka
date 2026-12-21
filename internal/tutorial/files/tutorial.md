@@ -714,7 +714,7 @@ directory that you started in.
 So start heka somewhere in what you work on. This tutorial is a project
 too, as it has a `.git` of its own.
 
-Two settings change this. `:config-open` opens the file that they are in:
+Three settings change this. `:config-open` opens the file that they are in:
 
 - `project-markers` says what the top of a project has in it, if that is
   not `.git`. A project can have many repositories in it: put an empty
@@ -723,6 +723,7 @@ Two settings change this. `:config-open` opens the file that they are in:
   more, though a `.git` is nearer.
 - `exclude` leaves out what you never want to see, though git has it:
   `["build", "*.log", "ip/*/docs"]`.
+- `follow-symlinks = true` goes into linked directories as well.
 
 **Recap:** `space f` files, `space b` buffers, `space /` text. The project
 is the git repository that you started heka in, unless the settings say

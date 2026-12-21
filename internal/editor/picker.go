@@ -403,7 +403,7 @@ func (e *Editor) openPicker(p *Picker) {
 // pickFile has a file below a directory chosen, and opens it.
 func (e *Editor) pickFile(dir string) {
 	// What to leave out is said from the top of the project that this is in.
-	exclude, base := e.options.Exclude, ""
+	exclude, base, links := e.options.Exclude, "", e.options.FollowSymlinks
 	if rel, err := filepath.Rel(picker.Root(dir, e.options.ProjectMarkers), dir); err == nil {
 		base = filepath.ToSlash(rel)
 	}
@@ -414,7 +414,7 @@ func (e *Editor) pickFile(dir string) {
 	e.openPicker(p)
 	send := e.sender(ctx)
 	go func() {
-		err := picker.Files(ctx, dir, exclude, base, func(f []string) { send(listed{p, f, false, nil}) })
+		err := picker.Files(ctx, dir, exclude, base, links, func(f []string) { send(listed{p, f, false, nil}) })
 		send(listed{p, nil, true, err})
 	}()
 }
@@ -431,6 +431,7 @@ func (e *Editor) docOrPath(path string) (*Document, string) {
 }
 
 func (e *Editor) openPath(path string, as openAs) error {
+	path = e.asOpened(path) // or a file would be open twice, by a link as well
 	if as == openHere {
 		return e.Open(path)
 	}

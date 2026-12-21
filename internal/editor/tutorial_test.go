@@ -14,7 +14,7 @@ import (
 func TestTutorialKeys(t *testing.T) {
 	// What else is written like them: files, what one types, and programs.
 	other := []string{"shopping.txt", "shapes.go", "omens.txt", "c.t", `\.`, "+", `\w+`, "[+]", "heka", "(", "{", "cd notes", "notes", ".git", "go.mod", "Cargo.toml", "package.json", "roots",
-		"project-markers", ".my-project", `[".my-project", ".git"]`, "exclude", `["build", "*.log", "ip/*/docs"]`}
+		"project-markers", ".my-project", `[".my-project", ".git"]`, "exclude", `["build", "*.log", "ip/*/docs"]`, "follow-symlinks", "follow-symlinks = true"}
 	normal := defaultKeymap()[Normal]
 	known := func(s string) bool {
 		n := normal
