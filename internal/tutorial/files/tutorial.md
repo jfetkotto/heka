@@ -711,6 +711,19 @@ list. That keeps it as the **quicklist**, below the text.
 This works in other lists of places too, such as those of errors
 (`space d`) and of where a name is used (`g r`).
 
+### Replacing in all files
+
+`:replace marzipan nougat` looks for a word in the whole project, and
+lists the lines where it would put another. Nothing is changed yet.
+`ctrl-x` leaves a line out, or takes it in again, and `alt-x` does so with
+all that are listed, for which you can type a part of a name first.
+
+Return makes the changes. They are not written: look at them, press `u`
+in a file to undo those in it, and write them all with `:wa`.
+
+The first word is a regex, in which case matters. `$1` stands for what its
+first group has. Put quotes around what has spaces in it.
+
 ### What is a project?
 
 `space f` and `space /` look through the **project**. To find it, heka

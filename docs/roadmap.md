@@ -163,7 +163,7 @@ Done, but for the exit below, which takes some weeks of use to tell.
 In this order, adjusted by the fallback list:
 
 1. **Hardening:** done. Keys take as long in large files and long lines as in others, and files above 8 MB are not parsed. Soft wrap, as an option and with `:toggle-soft-wrap`. Windows-1252, UTF-16 and byte order marks are kept, also in what is staged, with `:encoding` and `:line-ending`. Drawing does not touch the disk, starting does not wait for recent files on one that is slow, and a file of which only the time has changed is written without asking.
-2. **Quicklist and project replace:** keep grep, reference or diagnostic results; replace with a preview; undo per file.
+2. **Quicklist and project replace:** done. `ctrl-q` in a picker of places, such as those of a search, of references or of diagnostics, keeps them in a list below the text. `:replace` lists what it would change in the project, of which any line can be left out, and each file has its changes as one step to undo.
 3. **File explorer:** sidebar with create, rename and delete.
 4. **Git review UI:** done. Conflicts are read from the marks in the text, so solving them needs no git, and undo brings one back. `space g m` shows the file between ours and theirs, `heka diff` and `:diff` compare files or versions, and `heka merge` is for `git mergetool`. Left out: comparing directories, and a column for what both sides came from.
 5. **Saved sessions:** open a project again with the files, splits and places that it was left with.

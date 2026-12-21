@@ -3,6 +3,7 @@ package picker
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -31,6 +32,11 @@ type Hit struct {
 	Col, Size int
 }
 
+// Compare puts hits in the order of their files and lines.
+func (h Hit) Compare(o Hit) int {
+	return cmp.Or(cmp.Compare(h.Path, o.Path), cmp.Compare(h.Line, o.Line))
+}
+
 // Search is what to look for.
 type Search struct {
 	Dir        string
@@ -45,7 +51,7 @@ type Search struct {
 
 const (
 	maxHits     = 10_000  // nobody goes through more
-	maxText     = 400     // bytes of a line that are kept
+	MaxText     = 400     // bytes of a line that are kept
 	maxSearched = 8 << 20 // the size of a file that is searched without rg
 	often       = 50 * time.Millisecond
 )
@@ -250,14 +256,14 @@ func hit(re *regexp.Regexp, path string, n int, line string) Hit {
 	line, _ = charset.Decode(line) // rg has it as it is in the file
 	line = strings.ToValidUTF8(line, "\ufffd")
 	h := Hit{Path: path, Line: n, Text: strings.TrimLeft(line, " \t")}
-	h.Raw = strings.ToValidUTF8(line[:min(len(line), maxText)], "")
+	h.Raw = strings.ToValidUTF8(line[:min(len(line), MaxText)], "")
 	if m := re.FindStringIndex(line); m != nil {
 		h.Col, h.Size = m[0], m[1]-m[0]
 		cut := len(line) - len(h.Text)
 		h.From, h.To = max(m[0]-cut, 0), max(m[1]-cut, 0)
 	}
-	if len(h.Text) > maxText {
-		h.Text = strings.ToValidUTF8(h.Text[:maxText], "")
+	if len(h.Text) > MaxText {
+		h.Text = strings.ToValidUTF8(h.Text[:MaxText], "")
 		h.From, h.To = min(h.From, len(h.Text)), min(h.To, len(h.Text))
 	}
 	h.Text = strings.ReplaceAll(h.Text, "\t", " ")
