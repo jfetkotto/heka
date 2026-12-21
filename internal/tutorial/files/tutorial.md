@@ -777,7 +777,26 @@ the top:
 - `g n` and `g p` go to the next and the one before
 - `:buffer-close` closes a file
 
-**Recap:** `ctrl-w` is for views, `g n` and `g p` for files.
+### Coming back to all of it
+
+When you leave with `:qa`, heka remembers the files and views that were
+open. Start it without a file in the same project, and "Last session" in
+the menu brings them back. (`:q` closes the views one by one, so that only
+the last is left to remember.)
+
+To keep several of these, give them names:
+
+- `:session add bug` keeps what is open now as "bug"
+- `:session bug` goes back to it, and `heka session bug` does so from the
+  shell, in any directory
+- `space w` lists them all. In the list, `alt-a` adds one and `ctrl-x`
+  removes one
+
+A session with a name is kept up to date: leave, and it has what was open
+then.
+
+**Recap:** `ctrl-w` is for views, `g n` and `g p` for files, `space w` for
+sessions.
 
 
 ## Lesson 16: Finding your way back

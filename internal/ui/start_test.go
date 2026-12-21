@@ -1,11 +1,13 @@
 package ui
 
 import (
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/jfetkotto/heka/internal/config"
 	"github.com/jfetkotto/heka/internal/editor"
+	"github.com/jfetkotto/heka/internal/state"
 	"github.com/jfetkotto/heka/internal/term"
 )
 
@@ -86,4 +88,38 @@ func TestLogoImage(t *testing.T) {
 	if strings.ContainsAny(s.String(), "█▀▄") {
 		t.Errorf("there are blocks as well as the image\n%s", s)
 	}
+}
+
+func TestDrawSessions(t *testing.T) {
+	store := state.Open(t.TempDir())
+	defer store.Close()
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("a.sv", []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ed := editor.New(noClipboard{}, store, editor.Options{})
+	ed.Resize(100, 23)
+	if err := ed.Open("a.sv"); err != nil {
+		t.Fatal(err)
+	}
+	keys(t, ed, "C-w", "v", ":")
+	ed.HandlePaste("session add one")
+	keys(t, ed, "ret", "space", "w")
+	s := term.NewScreen(100, 24)
+	draw(s, ed, plainLook)
+	for _, want := range []string{"│ ┌────", "────┬────", "────┐ │", "│ a.sv:1 ", "│›a.sv:1 ", "────┘ │", "alt-a: add"} {
+		if !strings.Contains(s.String(), want) {
+			t.Errorf("there is no %q in\n%s", want, s)
+		}
+	}
+	ed = editor.New(noClipboard{}, store, editor.Options{})
+	ed.Resize(100, 23)
+	ed.ShowStart()
+	draw(s, ed, plainLook)
+	for line := range strings.Lines(s.String()) {
+		if strings.Contains(line, "S  Sessions") && strings.HasSuffix(strings.TrimSpace(line), " 1") {
+			return
+		}
+	}
+	t.Errorf("it does not say how many sessions there are\n%s", s)
 }

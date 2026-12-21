@@ -76,6 +76,7 @@ type Editor struct {
 	statusErr bool
 
 	store    *state.Store // nil keeps nothing
+	session  keptSession
 	options  Options
 	storeBad bool // whether it was said that keeping state fails
 

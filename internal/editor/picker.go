@@ -54,6 +54,7 @@ type Picker struct {
 	at func(item int) (*place, string)
 	// dismissed is called if it is closed without anything being chosen, or nil.
 	dismissed func()
+	add       func()         // makes another item, or nil
 	remove    func(item int) // takes an item off what the list is of, or nil
 	// source returns what to show of an item: a document, or else the path
 	// of one. It is nil if there is nothing to show of any.
@@ -125,6 +126,8 @@ func (p *Picker) Hint() string {
 	switch {
 	case p.replacing != nil:
 		return "ctrl-x: leave out, alt-x: all, return: replace"
+	case p.add != nil:
+		return "alt-a: add, ctrl-x: remove"
 	case p.at != nil:
 		return "ctrl-q: quicklist"
 	}
@@ -246,6 +249,12 @@ func (p *Picker) PreviewAt() (x, y int) {
 		return p.X + 1, p.Y + 4 + p.ListH
 	}
 	return p.X + p.ListW + 2, p.Y + 1
+}
+
+// previewSize returns how many columns and rows PreviewAt has.
+func (p *Picker) previewSize() (w, h int) {
+	x, y := p.PreviewAt()
+	return p.X + p.W - 1 - x, p.Y + p.H - 1 - y
 }
 
 // place gives it its place on a screen of w by h.
@@ -376,6 +385,11 @@ func (e *Editor) pickerKey(k term.KeyEvent) {
 			p.filter(false)
 			p.chosen = max(min(at, len(p.matches)-1), 0) // what comes after it
 			p.follow()
+		}
+	case "A-a":
+		if p.add != nil {
+			e.closePicker()
+			p.add()
 		}
 	case "C-q":
 		e.keepPicked()
