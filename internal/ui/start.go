@@ -47,7 +47,7 @@ func drawStart(s *term.Screen, l *look, items []editor.StartItem, chosen int, v 
 		end := x + width - 1
 		s.Text(x+1, y+i, end, it.Key, key)
 		from := s.Text(x+4, y+i, end, it.Label, style)
-		if n := min(text.Width(it.Detail), end-from-2); n > 1 {
+		if n := min(text.Width(it.Detail), end-from-2); n > 1 || n == 1 && len(it.Detail) == 1 {
 			dim := style
 			dim.Fg = l.number.Fg
 			drawItem(s, end-n, y+i, end, it.Detail, true, nil, dim, dim)

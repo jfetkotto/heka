@@ -11,6 +11,7 @@ import (
 
 	"github.com/jfetkotto/heka/internal/config"
 	"github.com/jfetkotto/heka/internal/editor"
+	"github.com/jfetkotto/heka/internal/picker"
 	"github.com/jfetkotto/heka/internal/state"
 	"github.com/jfetkotto/heka/internal/term"
 )
@@ -83,6 +84,7 @@ func RunWith(open func(*editor.Editor) error) (err error) {
 			ed.Close()
 		} else {
 			ed.KeepRecovery()
+			keepSession(ed)
 		}
 		if store != nil {
 			store.Sync() // before anything that a dead terminal could hold up
@@ -100,6 +102,34 @@ func RunWith(open func(*editor.Editor) error) (err error) {
 		ed.Fail(cfgErr)
 	}
 	return loop(t, ed, themes)
+}
+
+// keepSession keeps what is open when heka is ended by something else. After a panic that
+// may be in no state for it, and then the last time has to do.
+func keepSession(ed *editor.Editor) {
+	defer func() { _ = recover() }()
+	ed.KeepSession()
+}
+
+// Sessions returns the sessions there are, those of the project here first.
+func Sessions() ([]*state.Session, error) {
+	dir, err := state.DefaultDir()
+	if err != nil {
+		return nil, err
+	}
+	cfg := config.Default()
+	if dir, err := config.Dir(); err == nil {
+		if c, err := config.Load(dir); err == nil {
+			cfg = c
+		}
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
+	store := state.Open(dir)
+	defer store.Close()
+	return store.Sessions(picker.Root(wd, cfg.Editor.ProjectMarkers)), nil
 }
 
 // themes has the look in use, and lets the editor choose another.
@@ -131,6 +161,7 @@ func (t *themes) Save() error { return config.SetTheme(t.dir, t.current) }
 // openAll opens the files and shows the first of them.
 func openAll(ed *editor.Editor, paths []string) error {
 	if len(paths) == 0 {
+		ed.KeepsSession()
 		ed.RestoreScratch()
 		ed.ShowStart()
 	}
@@ -178,7 +209,7 @@ func loop(t *term.Terminal, ed *editor.Editor, themes *themes) error {
 				}
 				ed.RanIn(r, failed)
 			}
-			if keep == nil && ed.NeedsRecovery() {
+			if keep == nil && (ed.NeedsRecovery() || ed.SessionChanged()) {
 				keep = time.After(recoveryTime)
 			}
 			if wait := frameTime - time.Since(drawn); wait > 0 {
@@ -205,6 +236,7 @@ func loop(t *term.Terminal, ed *editor.Editor, themes *themes) error {
 		case <-keep:
 			keep = nil
 			ed.KeepRecovery()
+			ed.KeepSession()
 		case <-due:
 		}
 		due = nil

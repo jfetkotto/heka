@@ -215,11 +215,12 @@ func decode(data []byte) (*File, error) {
 // of its own, in the order asked for, so that a slow disk does not hold up
 // typing.
 //
-// There are three kinds of files in it. files/ has one for each file that has
+// There are several kinds of files in it. files/ has one for each file that has
 // been open. recovery/ has those for changes not written yet, of sessions that
 // are running or that ended badly. sessions/ has an empty file for each
 // session, which is locked for as long as the session runs: that is how the
-// two are told apart, as a process number can be taken again.
+// two are told apart, as a process number can be taken again. projects/ has what was
+// open in each project, and in projects/named/ what the user gave a name.
 type Store struct {
 	dir  string
 	jobs chan func()
@@ -549,13 +550,16 @@ func readPath(name string) string {
 	return string(path)
 }
 
-// prune removes the state of files that have not been open for long.
+// prune removes the state of files that have not been open for long, and of sessions
+// without a name.
 func (s *Store) prune() {
-	dir := filepath.Join(s.dir, "files")
-	entries, _ := os.ReadDir(dir)
-	for _, e := range entries {
-		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) > keepFor {
-			os.Remove(filepath.Join(dir, e.Name()))
+	for _, name := range []string{"files", projectsDir} {
+		dir := filepath.Join(s.dir, name)
+		entries, _ := os.ReadDir(dir)
+		for _, e := range entries {
+			if info, err := e.Info(); err == nil && !e.IsDir() && time.Since(info.ModTime()) > keepFor {
+				os.Remove(filepath.Join(dir, e.Name()))
+			}
 		}
 	}
 }

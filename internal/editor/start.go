@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -38,6 +39,12 @@ func (e *Editor) ShowStart() {
 	m := &startMenu{doc: d}
 	add := func(key, label, detail string, run func(*Editor)) {
 		m.items = append(m.items, StartItem{key, label, detail, run})
+	}
+	if list := e.sessions(); len(list) > 0 {
+		if last, err := FindSession(list, ""); err == nil {
+			add("s", "Last session", number(len(last.Files), "file", "files")+", "+e.when(last.Time), func(e *Editor) { e.fail(e.OpenSession(last)) })
+		}
+		add("S", "Sessions", strconv.Itoa(len(list)), command("session_picker"))
 	}
 	add("f", "Find a file", "", command("file_picker"))
 	if recent := e.recent(1); len(recent) > 0 {
