@@ -26,6 +26,9 @@ type Hit struct {
 	Line     int    // counting from 0
 	Text     string // of the line, without the space it starts with
 	From, To int    // where the match is in Text
+	// Raw is the start of the line as it is, and Col and Size where the match is in the line.
+	Raw       string
+	Col, Size int
 }
 
 // Search is what to look for.
@@ -247,7 +250,9 @@ func hit(re *regexp.Regexp, path string, n int, line string) Hit {
 	line, _ = charset.Decode(line) // rg has it as it is in the file
 	line = strings.ToValidUTF8(line, "\ufffd")
 	h := Hit{Path: path, Line: n, Text: strings.TrimLeft(line, " \t")}
+	h.Raw = strings.ToValidUTF8(line[:min(len(line), maxText)], "")
 	if m := re.FindStringIndex(line); m != nil {
+		h.Col, h.Size = m[0], m[1]-m[0]
 		cut := len(line) - len(h.Text)
 		h.From, h.To = max(m[0]-cut, 0), max(m[1]-cut, 0)
 	}

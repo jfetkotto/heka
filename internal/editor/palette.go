@@ -14,6 +14,10 @@ func (e *Editor) run(c *Command) {
 		e.fail(errInHex)
 		return
 	}
+	if e.view.isQuicklist() && strings.HasPrefix(c.Name, "delete_selection") {
+		e.dropQuick()
+		return
+	}
 	e.repeats.skip = e.repeats.skip || notRepeated[c.Name]
 	if isJump(c.Name) {
 		e.jump(func() { c.run(e) })

@@ -56,6 +56,10 @@ func (e *Editor) grep() {
 		e.jump(func() { err = open(item, as) })
 		return err
 	}
+	p.at = func(item int) (*place, string) {
+		h := p.search.hits[item]
+		return &place{path: filepath.Join(dir, h.Path), line: h.Line, col: h.Col, size: h.Size, text: h.Raw}, ""
+	}
 	p.prompt = &Prompt{cancel: e.closePicker, changed: func(line string) {
 		p.stop()
 		p.note, p.loading, p.search.stale = "", false, true

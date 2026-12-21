@@ -697,6 +697,20 @@ Try it:
 
 You can also type the name: `:open` and a file, with tab to complete it.
 
+### Going through what was found
+
+To visit all that `space /` found, and not only one, press `ctrl-q` in the
+list. That keeps it as the **quicklist**, below the text.
+
+1. Press `space /`, type "marzipan", and then press `ctrl-q`.
+2. `] q` goes to the next place, and `[ q` to the one before. What was
+   found is selected, so that `c` changes it.
+3. `space q` hides the list, and shows it again. In the list, return goes
+   to a line, and `d` takes one off.
+
+This works in other lists of places too, such as those of errors
+(`space d`) and of where a name is used (`g r`).
+
 ### What is a project?
 
 `space f` and `space /` look through the **project**. To find it, heka

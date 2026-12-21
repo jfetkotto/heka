@@ -96,6 +96,9 @@ func (d *Document) Highlights(from, to int) []syntax.Span {
 	if d.hex != nil {
 		return d.hex.spans(d.text, from, to)
 	}
+	if d.quick != nil {
+		return d.quick.spans(from, to)
+	}
 	spans := d.syntaxIn(from, to)
 	named := d.named(from, to)
 	if len(named) == 0 {

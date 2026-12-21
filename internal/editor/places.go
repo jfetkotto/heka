@@ -22,6 +22,7 @@ type place struct {
 	path   string    // the rest is only set without doc
 	line   int
 	col    int       // in bytes
+	size   int       // how much of the line it is, or 0
 	text   string    // or "" if it is not known
 	set    time.Time // for a mark, when that was
 	unkept bool      // set for a mark that is not kept for the next session
@@ -92,6 +93,9 @@ func (p *place) in(d *Document) edit.Range {
 	t := d.text
 	line := p.findLine(d)
 	at := min(t.LineStart(line)+p.col, t.LineEnd(line))
+	if p.size > 0 && lineText(d, line) == p.text {
+		return edit.Range{Anchor: at, Head: min(at+p.size, t.LineEnd(line))}
+	}
 	return edit.Point(t.PrevGrapheme(t.NextGrapheme(at))) // the line can be another
 }
 
@@ -144,6 +148,11 @@ func (e *Editor) places(f func(*place)) {
 			f(p)
 		}
 	}
+	if e.quick != nil {
+		for _, x := range e.quick.entries {
+			f(x.place)
+		}
+	}
 }
 
 // movePlaces keeps the places in a document on what they are on.
@@ -171,6 +180,11 @@ func (e *Editor) leavePlaces(d *Document) {
 				}
 			}
 		}
+		if q := e.quick; q != nil {
+			q.entries = slices.DeleteFunc(q.entries, func(x *quickEntry) bool { return x.doc == d })
+			q.at = min(q.at, len(q.entries)-1)
+			e.drawQuicklist(true)
+		}
 		return
 	}
 	e.places(func(p *place) {
@@ -189,6 +203,10 @@ func (p *place) leave() {
 	}
 	p.line = p.row()
 	p.col = p.at.Cursor(d.text) - d.text.LineStart(p.line)
+	if p.size > 0 {
+		p.line = d.text.Line(p.at.From())
+		p.col, p.size = p.at.From()-d.text.LineStart(p.line), p.at.Len()
+	}
 	p.text, p.path, p.doc = lineText(d, p.line), d.path, nil
 }
 
@@ -411,6 +429,7 @@ func (e *Editor) pickPlace(title string, places []*place, labels []string, goTo 
 	p.accept = func(item int, as openAs) error {
 		return e.splitAnd(as, func() error { return goTo(places[item]) })
 	}
+	p.at = func(item int) (*place, string) { return places[item], "" }
 	if remove != nil {
 		p.Title += " (ctrl-x: remove)"
 		p.remove = func(item int) {
