@@ -69,7 +69,7 @@ func TestExcludeInProject(t *testing.T) {
 			}
 		}
 		list := func() (got []string) {
-			if err := Files(t.Context(), top, x, "", func(f []string) { got = append(got, f...) }); err != nil {
+			if err := Files(t.Context(), top, x, "", false, func(f []string) { got = append(got, f...) }); err != nil {
 				t.Fatal(err)
 			}
 			return got

@@ -52,8 +52,12 @@ func above(dir, name string) (string, bool) {
 // found, some at a time. In a git repository those that git ignores are left
 // out, also in one that is somewhere below dir. Elsewhere there is nothing to say
 // what is of interest, but for hidden ones, which are not. What exclude has is left
-// out everywhere, where base is the path of dir from the top of the project.
-func Files(ctx context.Context, dir string, exclude Exclude, base string, found func(paths []string)) error {
+// out everywhere, where base is the path of dir from the top of the project. With links,
+// what is in linked directories is listed too, and otherwise only the link.
+func Files(ctx context.Context, dir string, exclude Exclude, base string, links bool, found func(paths []string)) error {
+	if links {
+		return follow(ctx, dir, exclude, base, found, nil)
+	}
 	if _, ok := repository(dir); ok {
 		// Without git, or if it refuses, there is still the other way. Nor does
 		// git list anything in a directory that is ignored itself.
@@ -125,6 +129,10 @@ const maxRepositories = 8
 // look the same each time.
 func walk(ctx context.Context, dir string, exclude Exclude, base string, found func([]string)) error {
 	const often = 100 * time.Millisecond
+	// The directory to list can be a link itself, which WalkDir would not go into.
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
 
@@ -220,7 +228,7 @@ func walk(ctx context.Context, dir string, exclude Exclude, base string, found f
 			go func() {
 				var all []string
 				// What there is of it is worth having, also with an error.
-				_ = Files(ctx, path, exclude, filepath.ToSlash(filepath.Join(base, rel)), func(files []string) {
+				_ = Files(ctx, path, exclude, filepath.ToSlash(filepath.Join(base, rel)), false, func(files []string) {
 					for _, f := range files {
 						all = append(all, filepath.Join(rel, f))
 					}

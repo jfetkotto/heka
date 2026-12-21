@@ -48,6 +48,8 @@ type Editor struct {
 	ProjectMarkers []string `toml:"project-markers"`
 	// Exclude are patterns for what not to list or search in a project.
 	Exclude []string `toml:"exclude"`
+	// FollowSymlinks lists and searches what links in a project lead to.
+	FollowSymlinks bool `toml:"follow-symlinks"`
 
 	CursorShape CursorShape `toml:"cursor-shape"`
 	Bufferline  Bufferline  `toml:"bufferline"`

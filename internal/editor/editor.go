@@ -141,6 +141,8 @@ type Options struct {
 	ProjectMarkers []string
 	// Exclude is what is left out when files are listed and searched.
 	Exclude picker.Exclude
+	// FollowSymlinks has what links lead to among them.
+	FollowSymlinks bool
 	// PreviewBelow has the preview of a picker below its list, and not beside it.
 	PreviewBelow bool
 	Folding      FoldingOptions
