@@ -45,11 +45,16 @@ func TestTrimOnWrite(t *testing.T) {
 		{"a.md", "a  \nb \n", "a  \nb\n"},
 		{"a.diff", " \n+a \n", " \n+a \n"},
 		{"a.bin", "\x00 \n\n", "\x00 \n\n"},
+		{"b.bin", "\x00 a", "\x00 a"}, // which gets no line ending either
 	} {
 		project(t, c.name+"="+c.in)
 		e := newTest(t, "#[x|]#")
 		e.options.TrimWhitespace = true
-		feed(t, e, ":open "+c.name+"<ret>:w<ret>")
+		feed(t, e, ":open "+c.name+"<ret>")
+		if e.view.doc.hex != nil {
+			feed(t, e, ":xxd<ret>")
+		}
+		feed(t, e, ":w<ret>")
 		wantFile(t, c.name, c.want)
 		if e.view.doc.Modified() {
 			t.Errorf("%s has changes after it was written", c.name)

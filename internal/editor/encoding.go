@@ -10,6 +10,9 @@ import (
 // setEncoding has the file written in another encoding from now on. The text is the same.
 func (e *Editor) setEncoding(name string, _ bool) error {
 	d := e.view.doc
+	if d.hex != nil {
+		return errInHex
+	}
 	if name == "" {
 		e.say("the encoding is %s", d.encoding)
 		return nil
@@ -32,6 +35,9 @@ func (e *Editor) setEncoding(name string, _ bool) error {
 // setLineEnding has all lines end in the same way.
 func (e *Editor) setLineEnding(name string, _ bool) error {
 	d := e.view.doc
+	if d.hex != nil {
+		return errInHex
+	}
 	eol, ok := map[string]string{"lf": "\n", "crlf": "\r\n"}[name]
 	switch {
 	case name == "":

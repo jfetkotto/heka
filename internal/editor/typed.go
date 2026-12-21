@@ -100,6 +100,7 @@ func init() {
 		{[]string{"languages-open"}, "Open languages.toml", false, func(e *Editor, _ string, _ bool) error { return e.openConfig("languages") }},
 		{[]string{"config-reload"}, "Reload config.toml and languages.toml", false, func(e *Editor, _ string, _ bool) error { return e.reloadConfig() }},
 		{[]string{"encoding"}, "Show encoding, or write file in [encoding]", false, (*Editor).setEncoding},
+		{[]string{"xxd"}, "Show file in hex, or as text again (with [options]: change the layout)", false, (*Editor).xxd},
 		{[]string{"line-ending"}, "Show line endings, or change all to [lf or crlf]", false, (*Editor).setLineEnding},
 		{[]string{"toggle-soft-wrap"}, "Toggle soft wrap", false, func(e *Editor, _ string, _ bool) error { e.toggleSoftWrap(); return nil }},
 		{[]string{"toggle-inlay-hints"}, "Toggle inlay hints", false, func(e *Editor, _ string, _ bool) error { e.toggleInlayHints(); return nil }},
@@ -206,6 +207,7 @@ func (e *Editor) promptCommand() {
 	p := &Prompt{
 		Label:    ":",
 		about:    e.aboutTyped,
+		aboutArg: e.aboutXxd,
 		complete: func(line string) (int, []string) { return e.completeTyped(line, paths, words) },
 		done:     func(line string) { e.fail(e.runTyped(line)) },
 	}
@@ -264,6 +266,9 @@ func (e *Editor) completeTyped(line string, paths func(string) (int, []string), 
 		return len(name) + 1, matching(e.options.Themes.Names(), strings.TrimLeft(arg, " "))
 	}
 	switch name {
+	case "xxd":
+		from, items = e.completeXxd(arg, paths)
+		return len(line) - len(arg) + from, items
 	case "encoding":
 		return len(name) + 1, matching(charset.Names, strings.TrimLeft(arg, " "))
 	case "line-ending":
@@ -343,6 +348,9 @@ func (e *Editor) write(arg string, force bool) error {
 				return err
 			}
 			d.fixed = false // it is a file now
+			if d.hex != nil {
+				return nil // which has no language
+			}
 			e.detach(d)
 			d.detectLanguage()
 			e.parse(d)
@@ -354,8 +362,15 @@ func (e *Editor) write(arg string, force bool) error {
 }
 
 func (e *Editor) save(d *Document, force bool) error {
-	e.notFormatted = e.beforeSave(d) // which is no reason to lose the text
-	e.tidy(d)
+	e.notFormatted = nil
+	if d.hex != nil {
+		if err := e.hexDone(d); err != nil {
+			return err
+		}
+	} else {
+		e.notFormatted = e.beforeSave(d) // which is no reason to lose the text
+		e.tidy(d)
+	}
 	fresh := !d.disk.exists && d.path != ""
 	if fresh {
 		if err := e.willChangeFiles("create", "", d.path); err != nil && e.notFormatted == nil {
@@ -370,6 +385,11 @@ func (e *Editor) save(d *Document, force bool) error {
 		return err
 	}
 	d.tellSaved()
+	if d.hex != nil {
+		d.hex.side, d.encoding = e.synced(d)
+		d.encoded = d.encoding
+		d.hex.side.history.MarkSaved()
+	}
 	d.git.stale = true
 	if f := d.git.file; f != nil && e.gitWatcher != nil {
 		e.gitWatcher.ask(f.Repo.Root)
@@ -381,6 +401,10 @@ func (e *Editor) save(d *Document, force bool) error {
 		e.didChangeFiles("create", "", d.path)
 	}
 	e.keep(d)
+	if d.hex != nil {
+		e.say("%s written, %d bytes", d.Name(), len(d.hex.data))
+		return nil
+	}
 	e.say("%s written, %d lines%s", d.Name(), lastLine(d.text)+1, e.butNotFormatted())
 	return nil
 }
@@ -518,7 +542,9 @@ func (e *Editor) reload(_ string, force bool) error {
 	if !fresh.disk.exists {
 		return errors.New("the file no longer exists")
 	}
-	e.replaceText(d, fresh)
+	if err := e.replaceText(d, fresh); err != nil {
+		return err
+	}
 	e.say("%s read again", d.Name())
 	return nil
 }

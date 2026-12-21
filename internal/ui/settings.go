@@ -50,6 +50,7 @@ func (s settings) options(c config.Editor, l config.Languages, snippets []snippe
 		GitAliases:     c.Git.Aliases,
 		PreviewBelow:   c.Picker.Preview == config.PreviewBelow,
 		ColourPreviews: c.ColourPreviews.Show,
+		Hex:            c.Xxd.Layout(),
 
 		Tabs: map[config.ShowBufferline]editor.ShowTabs{
 			config.BufferlineAlways:   editor.TabsAlways,

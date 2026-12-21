@@ -15,6 +15,9 @@ const inOrder = "it is in order already"
 // there are several selections, and each is in one line, it is their texts that
 // change places.
 func (e *Editor) sort(reverse bool) error {
+	if e.view.doc.hex != nil {
+		return errInHex
+	}
 	order := strings.Compare
 	if reverse {
 		order = func(a, b string) int { return strings.Compare(b, a) }

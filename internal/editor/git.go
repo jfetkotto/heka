@@ -111,7 +111,7 @@ func (e *Editor) keepGit() {
 	for _, v := range e.views {
 		d := v.doc
 		g := &d.git
-		if d.path == "" || g.busy {
+		if d.path == "" || g.busy || d.hex != nil {
 			continue
 		}
 		switch {

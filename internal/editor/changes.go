@@ -121,7 +121,7 @@ func (e *Editor) listChanges(c *changesView) {
 		if real, err := filepath.EvalSymlinks(path); err == nil {
 			path = real
 		}
-		open[path] = d.text
+		open[path] = d.fileText()
 	}
 	send, dir := e.sender(ctx), c.dir
 	go func() {

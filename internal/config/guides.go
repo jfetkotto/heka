@@ -202,6 +202,9 @@ type ColourPreviews struct {
 // everything after it on the screen would move, and for a ruler that is
 // nowhere.
 func (e *Editor) check() error {
+	if err := e.Xxd.Layout().Check(); err != nil {
+		return fmt.Errorf("editor.xxd: %w", err)
+	}
 	for _, s := range []struct{ name, symbol string }{
 		{"indent-guides.symbol", e.IndentGuides.Symbol},
 		{"rulers.symbol", e.Rulers.Symbol},

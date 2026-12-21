@@ -211,6 +211,16 @@ show = "multiple"
 section-separators = "none"
 component-separators = "bar"
 
+# How files are laid out in hex, which :xxd shows and files that are not text open in.
+# :xxd -g 4 -c 8 and the like change it for one file.
+[editor.xxd]
+# Bytes in a group (1, 2, 4 or 8), and in a row.
+group = 2
+row = 16
+# Show each group as a little-endian number: the bytes 7f 45 are 457f.
+little-endian = false
+decimal-offsets = false
+
 # What the status line shows. Sections a, b and c are on the left, x, y and z on
 # the right, and a and z have the colour of the mode. There are:
 # branch, diagnostics, encoding (if it is not UTF-8), file, indent, keys, language,
