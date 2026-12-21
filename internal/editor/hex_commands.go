@@ -20,7 +20,7 @@ var notInHex = map[string]bool{
 	"surround_add": true, "surround_replace": true, "surround_delete": true,
 	"increment": true, "decrement": true, "format_selections": true, "mark_fold": true,
 	"rotate_contents_forward": true, "rotate_contents_backward": true,
-	"stage_hunk": true, "unstage_hunk": true, "reset_hunk": true, "diff_view": true,
+	"stage_hunk": true, "unstage_hunk": true, "reset_hunk": true,
 	"write_colour": true, "rename_symbol": true, "completion": true, "blame_line": true,
 }
 
@@ -339,7 +339,13 @@ func (e *Editor) ShowHex(args []string) error {
 		if d.hex != nil && len(args) == 0 {
 			return e.showText(d)
 		}
-		if err := e.showHex(d, l); err != nil {
+		if c := e.view.compared; c != nil && d.hex != nil {
+			for _, x := range c.cols { // or their rows would not have the same bytes
+				if err := e.layAs(x.doc, l); err != nil {
+					return err
+				}
+			}
+		} else if err := e.showHex(d, l); err != nil {
 			return err
 		}
 		e.say("xxd: %s", l)

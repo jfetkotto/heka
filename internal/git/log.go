@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/jfetkotto/heka/internal/charset"
 )
 
 // Commit is one that changed a file.
@@ -75,6 +77,18 @@ var ErrNoText = errors.New("this is not text")
 // Text returns the file as of a commit, and what it was called then, which is "" if the
 // commit does not have it.
 func (h *History) Text(ctx context.Context, commit string) (text, name string, err error) {
+	data, name, err := h.Data(ctx, commit)
+	if err != nil {
+		return "", name, err
+	}
+	if text, _ = charset.Decode(data); strings.Contains(text, "\x00") {
+		return text, name, ErrNoText
+	}
+	return text, name, nil
+}
+
+// Data is Text for the bytes of the file, whether they are text or not.
+func (h *History) Data(ctx context.Context, commit string) (data, name string, err error) {
 	out, err := run(ctx, h.repo.Root, "", append([]string{"ls-tree", "-z", "--full-tree", commit, "--"}, h.names...)...)
 	if err != nil {
 		return "", "", err
@@ -88,11 +102,8 @@ func (h *History) Text(ctx context.Context, commit string) (text, name string, e
 	}
 	for _, name := range h.names {
 		if id, ok := ids[name]; ok {
-			text, err := h.repo.text(ctx, name, id)
-			if err == nil && strings.Contains(text, "\x00") {
-				err = ErrNoText
-			}
-			return text, name, err
+			data, err := h.repo.data(ctx, name, id)
+			return data, name, err
 		}
 	}
 	return "", "", nil

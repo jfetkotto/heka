@@ -895,6 +895,7 @@ func (e *Editor) travel(none string, f func(*edit.History) (edit.Transaction, bo
 			}
 			t, ok = f(&d.history) // half a byte was typed there, which is no state to be in
 		}
+		d.travelled(was)
 		if !ok {
 			e.travelTo(was)
 			e.say("%s", none)
@@ -916,6 +917,7 @@ func (e *Editor) travelTo(n int) {
 		return
 	}
 	e.put(t)
+	d.travelled(was)
 	if d.hex == nil || d.hex.reread(d.text) {
 		return
 	}

@@ -427,3 +427,28 @@ func TestCompleteXxd(t *testing.T) {
 		t.Errorf("after -g the menu has %q", items)
 	}
 }
+
+// Bytes that are not of the file's encoding give it another one, until they are undone.
+func TestHexUndoEncoding(t *testing.T) {
+	project(t, "a=\xc3\xa9b\n")
+	e := openTest(t, "a")
+	d := e.view.doc
+	was := d.Encoding()
+	feed(t, e, ":xxd<ret>ggllllllllllrf:xxd<ret>")
+	if d.Encoding() == was || !d.Modified() {
+		t.Errorf("%q is in %s", d.text, d.Encoding())
+	}
+	other := d.Encoding()
+	feed(t, e, "u")
+	if d.text.String() != "éb\n" || d.Encoding() != was || d.Modified() {
+		t.Errorf("undo gives %q in %s", d.text, d.Encoding())
+	}
+	feed(t, e, "U")
+	if d.Encoding() != other {
+		t.Errorf("done again it is in %s", d.Encoding())
+	}
+	feed(t, e, "u:w!<ret>")
+	if got := onDisk(t, "a"); got != "\xc3\xa9b\n" {
+		t.Errorf("it wrote %q", got)
+	}
+}

@@ -167,7 +167,7 @@ In this order, adjusted by the fallback list:
 3. **File explorer:** sidebar with create, rename and delete.
 4. **Git review UI:** done. Conflicts are read from the marks in the text, so solving them needs no git, and undo brings one back. `space g m` shows the file between ours and theirs, `heka diff` and `:diff` compare files or versions, and `heka merge` is for `git mergetool`. Left out: comparing directories, and a column for what both sides came from.
 5. **Saved sessions:** open a project again with the files, splits and places that it was left with.
-6. **Hex:** `:xxd` and `heka xxd` show the bytes of a file as `xxd` does, and files that are not text open so. The dump is edited as any text, in either column, and `:w` always writes bytes. Its layout has the options of `xxd`. To come: searching by bytes, and hex in `heka diff`.
+6. **Hex:** `:xxd` and `heka xxd` show the bytes of a file as `xxd` does, and files that are not text open so. The dump is edited as any text, in either column, and `:w` always writes bytes. Its layout has the options of `xxd`. Searches go by bytes, and `heka diff` shows files that are not text in hex.
 
 ## Verification
 
