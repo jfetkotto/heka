@@ -166,7 +166,7 @@ In this order, adjusted by the fallback list:
 2. **Quicklist and project replace:** done. `ctrl-q` in a picker of places, such as those of a search, of references or of diagnostics, keeps them in a list below the text. `:replace` lists what it would change in the project, of which any line can be left out, and each file has its changes as one step to undo.
 3. **File explorer:** sidebar with create, rename and delete.
 4. **Git review UI:** done. Conflicts are read from the marks in the text, so solving them needs no git, and undo brings one back. `space g m` shows the file between ours and theirs, `heka diff` and `:diff` compare files or versions, and `heka merge` is for `git mergetool`. Left out: comparing directories, and a column for what both sides came from.
-5. **Saved sessions:** done, to be tried. Plain `heka` keeps what is open in a project, and offers it again in the start menu. `:session add` gives it a name, by which `:session`, `space w` and `heka session` open it from anywhere.
+5. **Saved sessions:** done. Plain `heka` keeps what is open in a project, and offers it again in the start menu. `:session add` gives it a name, by which `:session`, `space w` and `heka session` open it from anywhere.
 6. **Hex:** `:xxd` and `heka xxd` show the bytes of a file as `xxd` does, and files that are not text open so. The dump is edited as any text, in either column, and `:w` always writes bytes. Its layout has the options of `xxd`. Searches go by bytes, and `heka diff` shows files that are not text in hex.
 
 ## Verification
