@@ -268,6 +268,10 @@ func (e *Editor) pickDiagnostic() {
 			return e.followPlace(list[item].server, &place{path: d.path, doc: d, at: edit.Point(list[item].From)})
 		})
 	}
+	p.at = func(item int) (*place, string) {
+		o := list[item]
+		return &place{path: d.path, doc: d, at: edit.Range{Anchor: o.From, Head: o.To}}, o.Text()
+	}
 	e.openPicker(p)
 }
 
@@ -340,6 +344,19 @@ func (e *Editor) pickWorkspaceDiagnostic() {
 			}
 			return e.followPlace(it.s, at)
 		})
+	}
+	files := map[*server]*finder{}
+	p.at = func(i int) (*place, string) {
+		it := list[i]
+		switch {
+		case it.at != nil:
+			return it.at, p.items[i]
+		case it.s.client == nil:
+			return nil, "" // nobody knows any more how it counts
+		case files[it.s] == nil:
+			files[it.s] = e.finder(it.s)
+		}
+		return files[it.s].place(lsp.Location{Path: it.path, Range: it.Range}), p.items[i]
 	}
 	e.openPicker(p)
 }

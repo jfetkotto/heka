@@ -309,7 +309,7 @@ func (e *Editor) showSaid(what string, args []string, said string) {
 // closeSaid closes what git said, with its view if there are others.
 func (e *Editor) closeSaid() {
 	d := e.view.doc
-	if len(e.views) > 1 {
+	if len(e.fileViews()) > 1 {
 		e.removeView(e.view)
 	}
 	e.close(d)

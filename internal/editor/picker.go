@@ -49,6 +49,9 @@ type Picker struct {
 	Below bool
 
 	accept func(item int, as openAs) error
+	// at returns where an item is, for a quicklist, and what was found there if that is not
+	// the text of the line. It is nil if the items are no places.
+	at func(item int) (*place, string)
 	// dismissed is called if it is closed without anything being chosen, or nil.
 	dismissed func()
 	remove    func(item int) // takes an item off what the list is of, or nil
@@ -115,6 +118,9 @@ func (p *Picker) Counts() (fit, all int, loading bool) {
 
 // Chosen returns which of the items that fit is chosen, counting from 0.
 func (p *Picker) Chosen() int { return p.chosen }
+
+// Keeps reports whether what is listed can be kept as a quicklist.
+func (p *Picker) Keeps() bool { return p.at != nil }
 
 // Note returns what went wrong, or "".
 func (p *Picker) Note() string { return p.note }
@@ -362,6 +368,8 @@ func (e *Editor) pickerKey(k term.KeyEvent) {
 			p.chosen = max(min(at, len(p.matches)-1), 0) // what comes after it
 			p.follow()
 		}
+	case "C-q":
+		e.keepPicked()
 	case "ret":
 		e.acceptPicked(openHere)
 	case "C-s":

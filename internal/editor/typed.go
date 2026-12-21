@@ -454,7 +454,7 @@ func (e *Editor) closeOrLeave(_ string, force bool) error {
 	if c := e.view.compared; c != nil && c.alone {
 		return e.leave(force)
 	}
-	if len(e.views) > 1 { // or this ends a comparison
+	if len(e.fileViews()) > 1 || e.view.isQuicklist() { // or this ends a comparison
 		return e.closeView() // the document stays, so there is nothing to lose
 	}
 	return e.leave(force)
@@ -485,6 +485,9 @@ func (e *Editor) leave(force bool) error {
 }
 
 func (e *Editor) closeBuffer(force bool) error {
+	if e.view.isQuicklist() {
+		return e.closeView()
+	}
 	d := e.view.doc
 	if d.commit != nil {
 		return e.endCommit(force)

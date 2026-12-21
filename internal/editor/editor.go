@@ -43,10 +43,11 @@ type Editor struct {
 	docs   []*Document
 	view   *View // the one that keys go to
 	splits *split
-	views  []*View   // all that are in splits
-	w, h   int       // the space there is for them and the tabs
-	last   *Document // the one shown before this one
-	seen   int       // counts up whenever another one is shown
+	views  []*View    // all that are in splits
+	quick  *quicklist // or nil
+	w, h   int        // the space there is for them and the tabs
+	last   *Document  // the one shown before this one
+	seen   int        // counts up whenever another one is shown
 
 	mode    Mode
 	keymap  map[Mode]*keyNode
@@ -307,13 +308,16 @@ func (e *Editor) sayOpened(d *Document) {
 
 // show puts a document in the view, where it was when last seen.
 func (e *Editor) show(d *Document) {
+	e.leaveQuicklist()
 	if e.view.doc == d {
 		return
 	}
 	if !e.going && slices.Contains(e.docs, e.view.doc) {
 		e.view.jumps.push(e.here())
 	}
-	e.last = e.view.doc
+	if !e.view.isQuicklist() {
+		e.last = e.view.doc
+	}
 	e.showIn(e.view, d)
 	e.mode = Normal
 }
@@ -468,6 +472,12 @@ func (e *Editor) key(k term.KeyEvent) {
 		e.count = min(e.count*10+int(k.Code-'0'), 1_000_000)
 		return
 	}
+	if e.view.isQuicklist() && e.node == nil && e.mode != Insert && k.String() == "ret" {
+		e.count = 0
+		e.repeats.skip = true
+		e.jump(e.openQuick)
+		return
+	}
 	node := e.node
 	if node == nil {
 		node = e.keymap[e.mode]
@@ -543,6 +553,7 @@ func (e *Editor) settle() {
 		e.start = nil // it does not come back
 	}
 	e.openAtCursors(v)
+	e.drawQuicklist(false)
 	e.layout()
 	v = e.view // which is another if what it compared has ended
 	v.follow(e.cursor(v))

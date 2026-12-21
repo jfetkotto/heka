@@ -47,6 +47,13 @@ func (s *split) layout(x, y, w, h int) {
 		return
 	}
 	n := len(s.nodes)
+	if last := s.nodes[n-1].view; !s.beside && n > 1 && last != nil && last.isQuicklist() {
+		// It has only as many rows as it needs, for the files to have the others.
+		rows := min(max(last.doc.text.Lines(), 2)+1, maxQuickRows, h/3)
+		(&split{nodes: s.nodes[:n-1]}).layout(x, y, w, h-rows)
+		last.place(x, y+h-rows, w, rows)
+		return
+	}
 	for i, c := range s.nodes {
 		if s.beside {
 			// One column between two is for the line that separates them.
@@ -99,6 +106,7 @@ const minSplitWidth, minSplitHeight = 20, 6
 // splitView divides the view in two that show the same, and goes to the new
 // one, on the right or below.
 func (e *Editor) splitView(beside bool) error {
+	e.leaveQuicklist()
 	v := e.view
 	if e.w > 0 && (beside && v.W < minSplitWidth || !beside && v.H < minSplitHeight) {
 		return errors.New("there is no room to split the view")
@@ -131,7 +139,11 @@ func (e *Editor) closeView() error {
 		e.closeSaid()
 		return nil
 	}
-	if len(e.views) == 1 {
+	if v := e.view; v.isQuicklist() && len(e.views) > 1 {
+		e.hideQuicklist(v)
+		return nil
+	}
+	if len(e.fileViews()) <= 1 {
 		return errors.New("this is the only view")
 	}
 	e.removeView(e.view)
@@ -158,6 +170,7 @@ func (e *Editor) removeView(v *View) {
 
 // closeOthers leaves only the view that keys go to.
 func (e *Editor) closeOthers() {
+	e.leaveQuicklist()
 	for _, v := range slices.Clone(e.views) {
 		if v.compared != nil {
 			e.endCompare(v.compared)
@@ -178,6 +191,9 @@ func (e *Editor) focus(v *View) {
 		return
 	}
 	e.view.doc.history.Checkpoint()
+	if v.isQuicklist() {
+		e.quick.from = e.view
+	}
 	e.view = v
 	e.mode = Normal
 }

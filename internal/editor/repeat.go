@@ -50,7 +50,7 @@ const maxPlayed = 200_000
 // that one would make again elsewhere.
 var notRepeated = map[string]bool{
 	"rename_symbol": true, "code_action": true, "undo": true, "redo": true, "earlier": true, "later": true, "command_mode": true,
-	"file_picker": true, "file_picker_in_current_directory": true, "buffer_picker": true, "recent_files": true, "undo_picker": true, "global_search": true, "jump_picker": true, "mark_picker": true, "register_picker": true,
+	"file_picker": true, "file_picker_in_current_directory": true, "buffer_picker": true, "recent_files": true, "undo_picker": true, "global_search": true, "jump_picker": true, "mark_picker": true, "register_picker": true, "quicklist": true,
 	"diagnostics_picker": true, "workspace_diagnostics_picker": true, "symbol_picker": true, "workspace_symbol_picker": true,
 	"goto_file": true, "goto_hint": true, "callers": true, "calls": true, "supertypes": true, "subtypes": true,
 	"changes_picker": true, "commit": true, "blame_line": true, "file_history": true, "diff_view": true, "merge_view": true,
