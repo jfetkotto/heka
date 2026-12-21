@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jfetkotto/heka/internal/charset"
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/lsp"
 	"github.com/jfetkotto/heka/internal/text"
@@ -878,4 +879,64 @@ func runFormatter(program []string, d *Document, limit time.Duration) (string, e
 		return "", errors.New("it gave nothing back")
 	}
 	return out.String(), nil
+}
+
+// readFile puts the text of a file in below the lines of each selection, and selects it,
+// as pasting lines does. Of a file that is open it is what is there, written or not. With a
+// ! it is what a command writes.
+func (e *Editor) readFile(arg string, _ bool) error {
+	if line, ok := strings.CutPrefix(arg, "!"); ok {
+		return e.readCommand(line)
+	}
+	if arg == "" {
+		return errors.New("which file? Or :read !date for what a command writes")
+	}
+	if err := e.canChange(); err != nil {
+		return err
+	}
+	path, err := expandPath(arg)
+	if err != nil {
+		return err
+	}
+	if path, err = filepath.Abs(path); err != nil {
+		return err
+	}
+	var s string
+	if o, _ := e.docOrPath(e.asOpened(path)); o != nil && o.hex == nil {
+		s = o.text.String()
+	} else {
+		info, err := os.Stat(path)
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("%s is not a file", arg)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		s, _ = charset.Decode(string(data))
+	}
+	if notText(text.New(s)) {
+		return fmt.Errorf("%s is not text", arg)
+	}
+	e.putBelow(s, arg)
+	return nil
+}
+
+// putBelow puts text in below the lines of each selection, and selects it.
+func (e *Editor) putBelow(s, from string) {
+	if s == "" {
+		e.say("%s gave nothing", from)
+		return
+	}
+	d := e.view.doc
+	s = d.withEnds(s)
+	if !endsLine(s) {
+		s += d.eol
+	}
+	e.count = 0
+	e.paste([]string{s}, pasteAfter)
+	e.say("%s from %s", number(strings.Count(s, "\n"), "line", "lines"), from)
 }

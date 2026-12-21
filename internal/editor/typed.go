@@ -54,6 +54,8 @@ func init() {
 			}
 			return e.Open(path)
 		}},
+		{[]string{"read", "r"}, "Put [file] in below the selection (!command: its output)", false, (*Editor).readFile},
+		{[]string{"pipe"}, "Replace each selection with what [command] makes of it", false, func(e *Editor, arg string, _ bool) error { return e.pipe(arg) }},
 		{[]string{"vsplit", "vs"}, "Split side by side (and open [file])", false, func(e *Editor, arg string, _ bool) error { return e.splitTyped(arg, true) }},
 		{[]string{"hsplit", "hs", "sp"}, "Split top and bottom (and open [file])", false, func(e *Editor, arg string, _ bool) error { return e.splitTyped(arg, false) }},
 		{[]string{"new", "n"}, "New empty buffer", false, func(e *Editor, _ string, _ bool) error {
@@ -198,7 +200,7 @@ func takesFile(name string) bool {
 	name = strings.TrimSuffix(name, "!")
 	for _, c := range typedCommands {
 		if slices.Contains(c.names, name) {
-			return slices.Contains([]string{"open", "vsplit", "hsplit", "write", "write-quit", "move"}, c.names[0])
+			return slices.Contains([]string{"open", "vsplit", "hsplit", "write", "write-quit", "move", "read"}, c.names[0])
 		}
 	}
 	return false
@@ -237,6 +239,11 @@ func (e *Editor) promptCommand() {
 // after one of those the themes or files it can take. They replace what is
 // there from an offset on.
 func (e *Editor) completeTyped(line string, paths func(string) (int, []string), words *gitWords) (from int, items []string) {
+	if rest, ok := strings.CutPrefix(line, "!"); ok { // a path, most likely
+		from := lastWord(rest)
+		at, items := paths(rest[from:])
+		return 1 + from + at, items
+	}
 	name, arg, inArg := strings.Cut(line, " ")
 	if !inArg {
 		if e.options.GitAliases[name] != "" && !isTyped(name) {
@@ -312,6 +319,9 @@ func (e *Editor) runTyped(line string) error {
 	if n, err := strconv.Atoi(line); err == nil {
 		e.jump(func() { e.gotoLine(n) })
 		return nil
+	}
+	if rest, ok := strings.CutPrefix(line, "!"); ok {
+		return e.shellTyped(rest)
 	}
 	name, arg, _ := strings.Cut(line, " ")
 	name, force := strings.CutSuffix(name, "!")

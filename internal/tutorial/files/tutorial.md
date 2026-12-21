@@ -696,6 +696,18 @@ Try it:
    file. Then come back with `space b`.
 
 You can also type the name: `:open` and a file, with tab to complete it.
+To have the text of another file in this one, `:read` and its name put it
+below the line you are on.
+
+### Shell commands
+
+- `:!` and a command run it, with the whole terminal, as in `:!make`.
+  Press return to come back.
+- `|` sends what is selected through a command, and puts what it writes in
+  its place. Try it on the list in `shopping.txt`: `%`, then `|` and `sort`.
+- `:read !date` puts in what a command writes, below the line you are on.
+
+In all of these `%` stands for the file you are in, as in `:!wc -l %`.
 
 ### Going through what was found
 
