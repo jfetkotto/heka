@@ -575,8 +575,10 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		empty := line > 0 && start == t.Len() // what follows the last line end
 		d, differs := v.Differs(line)
 		if differs {
-			for i := max(d.From, from); i < min(d.To, end, to); i++ {
-				styles[i-from] = l.differs[d.Kind].part(styles[i-from], l.text)
+			for _, p := range d.Parts {
+				for i := max(p.From(), from); i < min(p.To(), end, to); i++ {
+					styles[i-from] = l.differs[d.Kind].part(styles[i-from], l.text)
+				}
 			}
 		}
 		part := v.ConflictAt(line)

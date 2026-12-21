@@ -440,7 +440,7 @@ func textDiff(a, b []string) (out []DiffLine) {
 
 // compareSince returns the file as of a commit, to compare to what is in the view.
 func compareSince(ctx context.Context, h *git.History, c git.Commit) (m toCompare) {
-	was, name, err := h.Text(ctx, c.ID)
+	was, name, err := h.Data(ctx, c.ID)
 	if err == nil && name == "" {
 		err = errors.New("that commit deletes the file")
 	}
@@ -448,7 +448,7 @@ func compareSince(ctx context.Context, h *git.History, c git.Commit) (m toCompar
 		m.err = err
 		return m
 	}
-	m.was, m.say = fixedDocument(atCommit(name, c.ID), name, was), sayCommit(c)
+	m.was, m.say = fixedFile(atCommit(name, c.ID), name, was), sayCommit(c)
 	m.same = "the text is the same as in " + short(c.ID)
 	return m
 }
@@ -463,10 +463,10 @@ func sayCommit(c git.Commit) string {
 
 // compareCommit returns the file as of a commit and as of the one before, to compare.
 func compareCommit(ctx context.Context, h *git.History, c git.Commit) (m toCompare) {
-	now, name, err := h.Text(ctx, c.ID)
+	now, name, err := h.Data(ctx, c.ID)
 	was, before := "", ""
 	if err == nil && len(c.Parents) > 0 {
-		was, before, err = h.Text(ctx, c.Parents[0])
+		was, before, err = h.Data(ctx, c.Parents[0])
 	}
 	if err != nil {
 		m.err = err
@@ -477,14 +477,14 @@ func compareCommit(ctx context.Context, h *git.History, c git.Commit) (m toCompa
 		return m
 	}
 	if before == "" {
-		m.was = fixedDocument(name+" (not there yet)", name, "")
+		m.was = fixedFile(name+" (not there yet)", name, "")
 	} else {
-		m.was = fixedDocument(atCommit(before, c.Parents[0]), before, was)
+		m.was = fixedFile(atCommit(before, c.Parents[0]), before, was)
 	}
 	if name == "" {
-		m.now = fixedDocument(before+" (deleted)", before, "")
+		m.now = fixedFile(before+" (deleted)", before, "")
 	} else {
-		m.now = fixedDocument(atCommit(name, c.ID), name, now)
+		m.now = fixedFile(atCommit(name, c.ID), name, now)
 	}
 	m.say = sayCommit(c)
 	return m
@@ -492,10 +492,10 @@ func compareCommit(ctx context.Context, h *git.History, c git.Commit) (m toCompa
 
 // compareFrom returns the file as of two commits, to compare.
 func compareFrom(ctx context.Context, h *git.History, a, b git.Commit) (m toCompare) {
-	was, before, err := h.Text(ctx, a.ID)
+	was, before, err := h.Data(ctx, a.ID)
 	now, name := "", ""
 	if err == nil {
-		now, name, err = h.Text(ctx, b.ID)
+		now, name, err = h.Data(ctx, b.ID)
 	}
 	if err == nil && before == "" && name == "" {
 		err = errors.New("neither commit has the file")
@@ -506,9 +506,9 @@ func compareFrom(ctx context.Context, h *git.History, a, b git.Commit) (m toComp
 	}
 	as := func(name, other, id, s string) *Document {
 		if name == "" {
-			return fixedDocument(atCommit(other, id)+" (not there)", other, "")
+			return fixedFile(atCommit(other, id)+" (not there)", other, "")
 		}
-		return fixedDocument(atCommit(name, id), name, s)
+		return fixedFile(atCommit(name, id), name, s)
 	}
 	m.was, m.now = as(before, name, a.ID, was), as(name, before, b.ID, now)
 	m.say = "from " + sayCommit(a) + " to " + sayCommit(b)

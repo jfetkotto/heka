@@ -159,6 +159,11 @@ func (r *Repo) text(ctx context.Context, path, id string) (string, error) {
 	return text, err
 }
 
+// HeadData returns the bytes that the last commit has of the file.
+func (f *File) HeadData(ctx context.Context) (string, error) {
+	return f.Repo.data(ctx, f.Path, f.Head.ID)
+}
+
 // data returns what is in a blob, as a file with a path would have it on disk.
 func (r *Repo) data(ctx context.Context, path, id string) (string, error) {
 	return run(ctx, r.Root, "", "cat-file", "--filters", "--path="+path, id)

@@ -49,6 +49,33 @@ type textSide struct {
 	mixed    bool
 	indent   string
 	indented bool
+	switches []encodingSwitch
+}
+
+// encodingSwitch is a step in the history of a text with which its encoding changed, as the
+// bytes were not of the old one any more. To undo it is to have the old one again, or the
+// file would be written in another encoding than it was in.
+type encodingSwitch struct {
+	step     int
+	from, to charset.Encoding
+}
+
+// travelled puts the encoding right after the history went to another step.
+func (d *Document) travelled(was int) {
+	now := d.history.At()
+	if d.hex != nil || now == was {
+		return
+	}
+	for _, s := range slices.Backward(d.switches) {
+		if d.history.Within(was, s.step) && !d.history.Within(now, s.step) {
+			d.encoding = s.from
+		}
+	}
+	for _, s := range d.switches {
+		if !d.history.Within(was, s.step) && d.history.Within(now, s.step) {
+			d.encoding = s.to
+		}
+	}
 }
 
 // hexColumn is a part of the rows of a dump.
@@ -70,9 +97,12 @@ type hexPlace struct {
 
 var errInHex = errors.New("not while the file is shown in hex: :xxd goes to the text")
 
+// nulWithin is how far into a file a NUL byte says that it is not text.
+const nulWithin = 8000
+
 // notText reports whether something cannot be meant to be read, as it has a NUL byte.
 func notText(t text.Rope) bool {
-	return strings.IndexByte(t.Text(0, min(t.Len(), 8000)), 0) >= 0
+	return strings.IndexByte(t.Text(0, min(t.Len(), nulWithin)), 0) >= 0
 }
 
 // InHex reports whether the document shows the bytes of its file.
@@ -268,6 +298,11 @@ func (e *Editor) showHex(d *Document, l hexdump.Layout) error {
 	case e.comparing(d):
 		return errors.New("not while it is compared: close the other side first")
 	}
+	return e.dumped(d, l)
+}
+
+// dumped is showHex for any document that is a text, also one that git has.
+func (e *Editor) dumped(d *Document, l hexdump.Layout) error {
 	data, err := d.encoding.Encode(d.text.String())
 	if err != nil {
 		return err
@@ -276,7 +311,7 @@ func (e *Editor) showHex(d *Document, l hexdump.Layout) error {
 		return fmt.Errorf("the file is too large to show in hex (more than %d MB)", hexLimit>>20)
 	}
 	enc, was := d.encoding, d.text.String()
-	h := &hexView{layout: l, side: textSide{d.text, d.history, d.eol, d.mixed, d.indent, d.indented}}
+	h := &hexView{layout: l, side: textSide{d.text, d.history, d.eol, d.mixed, d.indent, d.indented, d.switches}}
 	e.moved(d, func(p int, end bool) hexPlace {
 		if end && p > 0 {
 			p = d.text.PrevGrapheme(p)
@@ -360,6 +395,9 @@ func (e *Editor) synced(d *Document) (textSide, charset.Encoding) {
 	side.history.Record(e.now(), side.text, c, at, at)
 	side.history.Checkpoint()
 	side.text = now
+	if enc != d.encoding {
+		side.switches = append(slices.Clip(side.switches), encodingSwitch{side.history.At(), d.encoding, enc})
+	}
 	return side, enc
 }
 
@@ -375,7 +413,7 @@ func (e *Editor) showText(d *Document) error {
 	side, enc := e.synced(d)
 	s := side.text.String()
 	e.moved(d, h.fromDump, func() {
-		d.hex, d.history, d.encoding = nil, side.history, enc
+		d.hex, d.history, d.encoding, d.switches = nil, side.history, enc, side.switches
 		e.swapped(d, side.text)
 		d.eol, d.mixed, d.indent, d.indented = side.eol, side.mixed, side.indent, side.indented
 		d.detectLineEnding()

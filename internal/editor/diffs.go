@@ -13,6 +13,8 @@ import (
 	"github.com/jfetkotto/heka/internal/diff"
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/git"
+	"github.com/jfetkotto/heka/internal/hexdump"
+	"github.com/jfetkotto/heka/internal/text"
 )
 
 // Diff is what is to be compared: two files, or the files of two versions.
@@ -88,19 +90,13 @@ func (e *Editor) compareFiles(d *Diff) error {
 			if err != nil {
 				return err
 			}
-			s, _ := charset.Decode(string(data))
-			docs = append(docs, fixedDocument(path, path, s))
+			docs = append(docs, fixedFile(path, path, string(data)))
 			continue
 		}
 		if err := e.Open(path); err != nil {
 			return err
 		}
 		docs = append(docs, e.view.doc)
-	}
-	for _, x := range docs {
-		if x.hex != nil || strings.Contains(x.text.String(), "\x00") {
-			return errBinary
-		}
 	}
 	if err := e.compare(docs[0], docs[1]); err != nil {
 		return err
@@ -110,6 +106,11 @@ func (e *Editor) compareFiles(d *Diff) error {
 	e.settle()
 	if len(e.view.compared.cols[0].hunks) == 0 {
 		e.say("both have the same text")
+		if e.view.doc.hex != nil {
+			e.say("both have the same bytes")
+		}
+	} else {
+		e.saySizes()
 	}
 	return nil
 }
@@ -120,9 +121,6 @@ func (e *Editor) compareVersions(d *Diff, c git.Changed) error {
 	v := d.versions
 	path := v.Name(c)
 	_, gone := os.Stat(path)
-	if c.Added < 0 {
-		return fmt.Errorf("%s is not text", c.Path)
-	}
 	if v.To.Now() && gone == nil {
 		if err := e.Open(e.asOpened(path)); err != nil {
 			return err
@@ -134,11 +132,11 @@ func (e *Editor) compareVersions(d *Diff, c git.Changed) error {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
 		defer cancel()
-		from, to, err := v.Texts(ctx, c)
+		from, to, err := v.Data(ctx, c)
 		m.err = err
-		m.was = fixedDocument(versionTitle(c.Path, v.From, c.From.Mode != ""), c.Path, from)
+		m.was = fixedFile(versionTitle(c.Path, v.From, c.From.Mode != ""), c.Path, from)
 		if !v.To.Now() || gone != nil {
-			m.now = fixedDocument(versionTitle(c.Path, v.To, c.To.Mode != ""), c.Path, to)
+			m.now = fixedFile(versionTitle(c.Path, v.To, c.To.Mode != ""), c.Path, to)
 		}
 		messages <- m
 	}()
@@ -180,7 +178,12 @@ func (e *Editor) gotoFirst() {
 	v := e.view
 	if hunks := v.compared.cols[0].hunks; len(hunks) > 0 {
 		t := v.doc.text
-		e.setSelection(v, edit.Select(0, edit.Point(t.LineStart(min(hunks[0].B, lastLine(t))))))
+		line := min(hunks[0].B, lastLine(t))
+		at := t.LineStart(line)
+		if v.doc.hex != nil {
+			at = v.firstByte(line)
+		}
+		e.setSelection(v, edit.Select(0, edit.Point(at)))
 		e.layout()
 		e.align(v.height / 3)
 	}
@@ -219,6 +222,7 @@ func (e *Editor) listDiff(d *Diff) {
 		}
 		p.details = append(p.details, s)
 	}
+	l := e.lastHexLayout(&Document{})
 	lines := map[int][]DiffLine{}
 	asked := map[int]bool{}
 	note := func(s string) []DiffLine { return []DiffLine{{Kind: DiffNote, Text: s}} }
@@ -235,20 +239,16 @@ func (e *Editor) listDiff(d *Diff) {
 		}
 		asked[item] = true
 		c := v.Files[item]
-		if c.Added < 0 {
-			lines[item] = note("There is nothing to show of it.")
-			return
-		}
 		go func() {
-			from, to, err := v.Texts(ctx, c)
+			from, to, err := v.Data(ctx, c)
 			if err == nil && v.To.Now() && c.To.Mode != "" {
 				var data []byte
 				data, err = os.ReadFile(v.Name(c))
-				to, _ = charset.Decode(string(data))
+				to = string(data)
 			}
 			found := note(fmt.Sprint(err))
 			if err == nil {
-				found = diffOf(from, to)
+				found = diffOf(from, to, l)
 			}
 			send(diffRead{p, lines, item, found})
 		}()
@@ -259,10 +259,28 @@ func (e *Editor) listDiff(d *Diff) {
 	e.settlePicker()
 }
 
-// diffOf returns all that differs between two texts.
-func diffOf(from, to string) (out []DiffLine) {
-	a, b := diff.Lines(from), diff.Lines(to)
-	for i, h := range diff.Hunks(a, b) {
+// diffOf returns all that differs between two files, in hex if one of them is not text.
+func diffOf(from, to string, l hexdump.Layout) (out []DiffLine) {
+	was, _ := charset.Decode(from)
+	now, _ := charset.Decode(to)
+	var a, b []string
+	var hunks []diff.Hunk
+	if notText(text.New(was)) || notText(text.New(now)) {
+		if max(len(from), len(to)) > hexLimit {
+			return []DiffLine{{Kind: DiffNote, Text: "It is not text, and too large to show in hex."}}
+		}
+		x, y := &hexView{layout: l}, &hexView{layout: l}
+		x.setBase(text.New(l.Dump(0, []byte(from))), []byte(from))
+		y.setBase(text.New(l.Dump(0, []byte(to))), []byte(to))
+		a, b, hunks = diff.Lines(x.base.String()), diff.Lines(y.base.String()), rowHunks(x, y)
+		for i, h := range hunks { // all that follows an added byte can differ
+			hunks[i].AEnd, hunks[i].BEnd = min(h.AEnd, h.A+maxDiff), min(h.BEnd, h.B+maxDiff)
+		}
+	} else {
+		a, b = diff.Lines(was), diff.Lines(now)
+		hunks = diff.Hunks(a, b)
+	}
+	for i, h := range hunks {
 		if i > 0 {
 			out = append(out, DiffLine{Kind: DiffNote})
 		}

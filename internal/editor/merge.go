@@ -64,7 +64,7 @@ func (e *Editor) selectedConflicts() (out []diff.Conflict) {
 	for i, c := range main.doc.Conflicts() {
 		from, to := mine.blocks[i][0], mine.blocks[i][1]
 		switch {
-		case from < to && spans.touch(from, to-1) || from == to && spans.around(from, len(mine.lines)):
+		case from < to && spans.touch(from, to-1) || from == to && spans.around(from, mine.count()):
 			out = append(out, c)
 		case from == to && spans.touch(min(from, last), min(from, last)):
 			beside = append(beside, c)
@@ -112,6 +112,13 @@ func (e *Editor) carry(take bool) error {
 	if c == nil {
 		return errors.New("there is nothing beside this: space g d compares it with the last commit")
 	}
+	for _, x := range c.cols {
+		if x.doc.hex != nil {
+			if err := e.hexDone(x.doc); err != nil {
+				return err
+			}
+		}
+	}
 	c.align()
 	mine, main := c.column(e.view), c.cols[c.main]
 	if c.merge {
@@ -156,12 +163,17 @@ func (e *Editor) carry(take bool) error {
 		if take {
 			h = diff.Hunk{A: h.B, AEnd: h.BEnd, B: h.A, BEnd: h.AEnd}
 		}
-		changes = append(changes, to.replace(h.B, h.BEnd, from.lines[h.A:h.AEnd]))
+		changes = append(changes, to.replace(h.B, h.BEnd, from.textOf(h.A, h.AEnd)))
 	}
 	if len(changes) == 0 {
 		return errNoHunk
 	}
+	at := e.cursor(to.view)
 	e.changeIn(to.view, changes)
+	if d := to.doc; d.hex != nil { // whole rows were replaced, but the cursor is on a byte
+		e.layOut(d)
+		e.setSelection(to.view, edit.Select(0, edit.Point(min(at, d.text.Len()))))
+	}
 	if take {
 		e.say("%s taken from %s", counted(len(changes)), from.doc.Name())
 	} else {
@@ -172,22 +184,22 @@ func (e *Editor) carry(take bool) error {
 
 // replace returns the change that puts lines in place of others. Where the last line
 // has no end, it gets one if there is something after it now.
-func (x *column) replace(from, to int, lines []string) edit.Change {
+func (x *column) replace(from, to int, s string) edit.Change {
 	t := x.doc.text
 	at := func(line int) int {
-		if line >= len(x.lines) {
+		if line >= x.count() {
 			return t.Len()
 		}
 		return t.LineStart(line)
 	}
-	c := edit.Change{From: at(from), To: at(to), Text: strings.Join(lines, "")}
+	c := edit.Change{From: at(from), To: at(to), Text: s}
 	if c.Text == "" {
 		return c
 	}
-	if to < len(x.lines) && !strings.HasSuffix(c.Text, "\n") {
+	if to < x.count() && !strings.HasSuffix(c.Text, "\n") {
 		c.Text += x.doc.eol
 	}
-	if from > 0 && from == len(x.lines) && !strings.HasSuffix(x.lines[from-1], "\n") {
+	if from > 0 && from == x.count() && !strings.HasSuffix(x.textOf(from-1, from), "\n") {
 		c.Text = x.doc.eol + c.Text
 	}
 	return c

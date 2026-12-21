@@ -345,6 +345,9 @@ func (e *Editor) gotoStart(starts []int, back bool, what string) {
 	}
 	at := t.LineStart(starts[i])
 	at += len(leadingSpace(t, at, t.LineEnd(starts[i])))
+	if v.doc.hex != nil {
+		at = v.firstByte(starts[i])
+	}
 	e.jump(func() { e.setSelection(v, edit.Select(0, e.moveTo(t, v.sel.Primary(), at))) })
 }
 

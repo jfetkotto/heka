@@ -218,6 +218,14 @@ func (h *History) GotoSaved() (t Transaction, ok bool) { return h.jump(h.saved) 
 // others are added.
 func (h *History) At() int { return h.at }
 
+// Within reports whether revision n has the change of another one in it.
+func (h *History) Within(n, other int) bool {
+	for n > other { // a revision is always made after its parent
+		n = h.rev(n).parent
+	}
+	return n == other
+}
+
 // Saved returns the number of the revision that was last saved.
 func (h *History) Saved() int { return h.saved }
 

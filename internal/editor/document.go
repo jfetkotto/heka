@@ -44,8 +44,10 @@ type Document struct {
 	conflicts         conflicts
 	commit            *commitDraft // if it is the message of one, or nil
 
-	hex     *hexView        // if it shows the bytes, or nil
-	lastHex *hexdump.Layout // that it had when it last did, or nil
+	hex *hexView // if it shows the bytes, or nil
+	// switches are the steps in the history that came with another encoding.
+	switches []encodingSwitch
+	lastHex  *hexdump.Layout // that it had when it last did, or nil
 
 	output bool // whether it is what git said
 	fixed  bool // whether it is what git has, and not to change

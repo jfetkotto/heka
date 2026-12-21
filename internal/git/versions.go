@@ -38,9 +38,9 @@ func (v *Versions) Name(c Changed) string {
 	return filepath.Join(v.root, filepath.FromSlash(c.Path))
 }
 
-// Texts returns a file in both versions. The second one is empty if that is the file on
-// disk.
-func (v *Versions) Texts(ctx context.Context, c Changed) (from, to string, err error) {
+// Data returns the bytes of a file in both versions, as they would be on disk. The second
+// one is empty if that is the file on disk.
+func (v *Versions) Data(ctx context.Context, c Changed) (from, to string, err error) {
 	for _, x := range []struct {
 		e   Entry
 		out *string
@@ -49,9 +49,9 @@ func (v *Versions) Texts(ctx context.Context, c Changed) (from, to string, err e
 			continue
 		}
 		if !strings.HasPrefix(x.e.Mode, "100") {
-			return "", "", errors.New(c.Path + " is not a file with text")
+			return "", "", errors.New(c.Path + " is not a regular file")
 		}
-		if *x.out, err = v.Repo.text(ctx, c.Path, x.e.ID); err != nil {
+		if *x.out, err = v.Repo.data(ctx, c.Path, x.e.ID); err != nil {
 			return "", "", err
 		}
 	}

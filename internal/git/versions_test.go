@@ -74,7 +74,7 @@ func TestCompareVersions(t *testing.T) {
 	if err != nil || len(v.Files) != 1 || v.Files[0].Path != "a" {
 		t.Fatalf("base...topic has %v, %v", v, err)
 	}
-	if from, to, err := v.Texts(t.Context(), v.Files[0]); err != nil || from != "1\n2\n" || to != "1\n2\n3\n" {
+	if from, to, err := v.Data(t.Context(), v.Files[0]); err != nil || from != "1\n2\n" || to != "1\n2\n3\n" {
 		t.Errorf("the texts are %q and %q, %v", from, to, err)
 	}
 	// From a directory below, and for what is in another repository than that.
