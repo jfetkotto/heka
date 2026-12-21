@@ -99,6 +99,7 @@ type Editor struct {
 	fileWatcher  *fileWatcher // or nil
 	committing   bool
 	terminalRun  *TerminalRun
+	shellRun     *shellRun              // whose output is waited for, or nil
 	noMerges     bool                   // whether histories leave out merges that change nothing themselves
 	gitRuns      []*gitRun              // the first is what git is busy with
 	toSolve      *Document              // what git waits for, or nil

@@ -265,6 +265,8 @@ func init() {
 		{"undo_picker", "Show undo tree", (*Editor).pickUndo},
 		{"recent_files", "Open recent file", (*Editor).pickRecent},
 		{"global_search", "Search project (regex)", (*Editor).grep},
+		{"shell_pipe", "Pipe selections through shell command", (*Editor).promptPipe},
+		{"shell_command", "Run shell command in the terminal", func(e *Editor) { e.promptTyped("!") }},
 		{"session_picker", "List sessions, to open, add or remove one", (*Editor).pickSession},
 		{"quicklist", "Show or hide quicklist", (*Editor).toggleQuicklist},
 		{"goto_next_quicklist_entry", "Go to next in quicklist", func(e *Editor) { e.stepQuick(e.times()) }},
