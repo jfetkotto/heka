@@ -27,7 +27,8 @@ type Prompt struct {
 	// there from an offset on. It can be nil.
 	complete func(line string) (from int, items []string)
 	items    []string
-	about    func(item string) string // says more about one that the line starts with, or is nil
+	about    func(item string) string       // says more about one that the line starts with, or is nil
+	aboutArg func(line, item string) string // the same for one that comes later in a line
 	from     int
 	chosen   int    // of the items, counting from 1, or 0
 	stem     string // the line before one was chosen
@@ -39,11 +40,15 @@ func (p *Prompt) Line() (line string, cursor int) { return p.line, p.at }
 // Menu returns what the line could go on as, with what there is to say about each, and
 // which of them is chosen, or -1.
 func (p *Prompt) Menu() (items []string, chosen int) {
-	if p.about == nil || p.from > 0 {
+	about := p.about
+	if p.from > 0 && p.aboutArg != nil {
+		about = func(item string) string { return p.aboutArg(p.line, item) }
+	}
+	if about == nil || p.from > 0 && p.aboutArg == nil {
 		return p.items, p.chosen - 1
 	}
 	for _, it := range p.items {
-		if about := p.about(it); about != "" {
+		if about := about(it); about != "" {
 			it += "  " + about
 		}
 		items = append(items, it)

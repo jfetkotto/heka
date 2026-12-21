@@ -15,6 +15,7 @@ import (
 
 	"github.com/jfetkotto/heka/internal/charset"
 	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/hexdump"
 	"github.com/jfetkotto/heka/internal/state"
 	"github.com/jfetkotto/heka/internal/syntax"
 	"github.com/jfetkotto/heka/internal/text"
@@ -42,6 +43,9 @@ type Document struct {
 	git               gitState
 	conflicts         conflicts
 	commit            *commitDraft // if it is the message of one, or nil
+
+	hex     *hexView        // if it shows the bytes, or nil
+	lastHex *hexdump.Layout // that it had when it last did, or nil
 
 	output bool // whether it is what git said
 	fixed  bool // whether it is what git has, and not to change
@@ -119,6 +123,9 @@ func (d *Document) change(c edit.ChangeSet) {
 	d.git.change(c)
 	for _, u := range d.upkeep {
 		u.change(c)
+	}
+	if d.hex != nil {
+		d.hex.since = d.hex.since.Compose(c)
 	}
 	d.last = d.last.Map(c)
 	d.version++
@@ -311,7 +318,9 @@ func (d *Document) IndentWidth() int {
 func (d *Document) Text() text.Rope { return d.text }
 
 // Modified reports whether there are changes that are not in the file.
-func (d *Document) Modified() bool { return d.history.Modified() || !d.encoding.Same(d.encoded) }
+func (d *Document) Modified() bool {
+	return d.history.Modified() || !d.encoding.Same(d.encoded) || d.hex != nil && d.hex.side.history.Modified()
+}
 
 // save writes the text to the document's file. Unless force is set, it does
 // not if something else has changed the file.
@@ -334,7 +343,9 @@ func (d *Document) save(force bool) error {
 		return errChanged
 	}
 	t := d.text
-	if !d.encoding.Same(charset.UTF8) { // or a copy is not needed
+	if d.hex != nil {
+		t = text.New(string(d.hex.data))
+	} else if !d.encoding.Same(charset.UTF8) { // or a copy is not needed
 		data, err := d.encoding.Encode(t.String())
 		if err != nil {
 			return err

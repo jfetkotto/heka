@@ -11,6 +11,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/jfetkotto/heka/internal/hexdump"
 	"github.com/jfetkotto/heka/internal/term"
 )
 
@@ -63,6 +64,20 @@ type Editor struct {
 	Picker         Picker         `toml:"picker"`
 	Folding        Folding        `toml:"folding"`
 	Git            Git            `toml:"git"`
+	Xxd            Xxd            `toml:"xxd"`
+}
+
+// Xxd is how files are laid out in hex.
+type Xxd struct {
+	Group          int  `toml:"group"`
+	Row            int  `toml:"row"`
+	LittleEndian   bool `toml:"little-endian"`
+	DecimalOffsets bool `toml:"decimal-offsets"`
+}
+
+// Layout returns it as the options of xxd have it.
+func (x Xxd) Layout() hexdump.Layout {
+	return hexdump.Layout{Group: x.Group, Row: x.Row, Little: x.LittleEndian, Decimal: x.DecimalOffsets}
 }
 
 // CursorShape has the shape of the cursor in each mode.
@@ -126,6 +141,7 @@ func Default() Config {
 			ColourPreviews: ColourPreviews{Show: true, Symbol: "■"},
 			Folding:        Folding{Markers: true, Marker: []string{"{{{", "}}}"}, Syntax: true, StartClosed: CloseMarkers, Remember: true, Symbol: "⋯"},
 			Git:            Git{Gutter: true, Added: "▎", Changed: "▎", Deleted: "▁", Filler: "╱", BranchColours: true, BranchChanges: true, Aliases: defaultAliases()},
+			Xxd:            Xxd{Group: hexdump.Default.Group, Row: hexdump.Default.Row},
 		},
 	}
 }

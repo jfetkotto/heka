@@ -8,7 +8,7 @@ import (
 )
 
 // tidy makes the text as a file should be before it is written: it ends with a
-// line ending, and, if that is in the settings, has no spaces that nobody sees.
+// line ending unless it is not text, and, if that is in the settings, has no spaces that nobody sees.
 // Conflicts stay as both
 // sides wrote them. It is one change, that can be undone.
 func (e *Editor) tidy(d *Document) {
@@ -16,7 +16,7 @@ func (e *Editor) tidy(d *Document) {
 	if e.options.TrimWhitespace && !d.needsSpaces() && len(d.Conflicts()) == 0 {
 		changes = strayWhitespace(d.text.String(), d.Language() == "markdown")
 	}
-	if n := d.text.Len(); n > 0 && d.text.Byte(n-1) != '\n' {
+	if n := d.text.Len(); n > 0 && d.text.Byte(n-1) != '\n' && !notText(d.text) {
 		if i := len(changes) - 1; i >= 0 && changes[i].To == n {
 			changes[i].Text = d.eol
 		} else {
@@ -56,7 +56,7 @@ func (d *Document) needsSpaces() bool {
 	case ".diff", ".patch":
 		return true
 	}
-	return strings.IndexByte(d.text.Text(0, min(d.text.Len(), 8000)), 0) >= 0
+	return notText(d.text)
 }
 
 // strayWhitespace returns the changes that remove spaces and tabs from the ends

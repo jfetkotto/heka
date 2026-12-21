@@ -10,6 +10,10 @@ import (
 
 // run does what a command does.
 func (e *Editor) run(c *Command) {
+	if e.view.doc.hex != nil && notInHex[c.Name] {
+		e.fail(errInHex)
+		return
+	}
 	e.repeats.skip = e.repeats.skip || notRepeated[c.Name]
 	if isJump(c.Name) {
 		e.jump(func() { c.run(e) })

@@ -37,6 +37,8 @@ func (v *View) offers(command string) bool {
 		return len(main.doc.Conflicts()) > 0
 	case command == "merge_view":
 		return len(main.doc.Conflicts()) > 0 || main != v || v.compared != nil && v.compared.merge || d.git.file != nil && d.git.file.Conflict
+	case command == "goto_other_column":
+		return d.hex != nil
 	case command == "diff_put":
 		return v.compared != nil
 	case command == "diff_get":

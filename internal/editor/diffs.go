@@ -98,7 +98,7 @@ func (e *Editor) compareFiles(d *Diff) error {
 		docs = append(docs, e.view.doc)
 	}
 	for _, x := range docs {
-		if strings.Contains(x.text.String(), "\x00") {
+		if x.hex != nil || strings.Contains(x.text.String(), "\x00") {
 			return errBinary
 		}
 	}

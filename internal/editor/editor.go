@@ -12,6 +12,7 @@ import (
 
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/git"
+	"github.com/jfetkotto/heka/internal/hexdump"
 	"github.com/jfetkotto/heka/internal/lsp"
 	"github.com/jfetkotto/heka/internal/picker"
 	"github.com/jfetkotto/heka/internal/snippet"
@@ -147,6 +148,8 @@ type Options struct {
 	Git bool
 	// GitAliases are short names for git commands. Those for "" are none.
 	GitAliases map[string]string
+	// Hex is how files are shown in hex.
+	Hex hexdump.Layout
 	// Tabs is when the open documents show above the views.
 	Tabs ShowTabs
 	// Languages are the settings for each, by name.
@@ -265,6 +268,7 @@ func (e *Editor) Open(path string) error {
 	e.restore(d)
 	e.findPlaces(d)
 	e.startFolds(d)
+	e.inHexIfNotText(d)
 	e.show(d)
 	e.parse(d)
 	d.home = e.home
@@ -280,6 +284,7 @@ func (e *Editor) openBehind(d *Document, home string) {
 	e.restore(d)
 	e.findPlaces(d)
 	e.startFolds(d)
+	e.inHexIfNotText(d)
 	e.parse(d)
 	d.home = home
 	e.attach(d)
@@ -291,6 +296,10 @@ func (e *Editor) sayOpened(d *Document) {
 		e.sayFound(d)
 	case !d.disk.exists:
 		e.say("%s is a new file", d.Name())
+	case d.hex != nil:
+		e.say("%s is not text, so it is shown in hex: :xxd shows it as text", d.Name())
+	case notText(d.text):
+		e.say("%s is not text, but too large to show in hex (more than %d MB)", d.Name(), hexLimit>>20)
 	}
 }
 
@@ -517,6 +526,11 @@ func (e *Editor) settle() {
 	if v.doc.seen != e.seen || e.seen == 0 {
 		e.seen++
 		v.doc.seen = e.seen
+	}
+	for _, d := range e.docs {
+		if d.hex != nil && (e.mode != Insert || d != v.doc) {
+			e.layOut(d) // as part of the step that it belongs to
+		}
 	}
 	if e.mode != Insert {
 		// Only insert mode has cursors between characters.

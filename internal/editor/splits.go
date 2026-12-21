@@ -82,7 +82,7 @@ func (v *View) place(x, y, w, h int) {
 func (e *Editor) layout() {
 	e.settleCompared()
 	for _, v := range e.views {
-		v.wrap = e.options.SoftWrap
+		v.wrap = e.options.SoftWrap && v.doc.hex == nil // where columns are to stay
 	}
 	if e.w > 0 {
 		tabs := e.tabRows()

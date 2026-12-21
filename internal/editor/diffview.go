@@ -72,6 +72,9 @@ func (e *Editor) compareAll(docs []*Document, main int, merge bool) error {
 	if c := e.view.compared; c != nil {
 		e.endCompare(c)
 	}
+	if slices.ContainsFunc(docs, func(d *Document) bool { return d.hex != nil }) {
+		return errInHex
+	}
 	c := &comparison{main: main, back: e.view.doc, merge: merge}
 	for i, d := range docs {
 		if i > 0 {

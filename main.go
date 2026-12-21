@@ -13,6 +13,7 @@ import (
 	"github.com/jfetkotto/heka/internal/editor"
 	"github.com/jfetkotto/heka/internal/git"
 	"github.com/jfetkotto/heka/internal/health"
+	"github.com/jfetkotto/heka/internal/hexdump"
 	"github.com/jfetkotto/heka/internal/tutorial"
 	"github.com/jfetkotto/heka/internal/ui"
 	"github.com/jfetkotto/heka/internal/version"
@@ -25,6 +26,10 @@ const usage = `usage: heka [file ...]
        heka merge           list the files with merge conflicts
        heka merge BASE OURS THEIRS FILE
                             solve them in one file, for git mergetool
+       heka xxd FILE ...    show files in hex, to look at or to change
+       heka xxd -g 4 -c 8 -e FILE
+                            the same in little-endian groups of 4, and 8 in a row
+                            (-d has decimal offsets, and -o N adds N to them)
        heka setup           write the config files with the default settings
        heka setup update    add the settings that the config files do not have
        heka health          say what works here, and what is missing
@@ -81,6 +86,15 @@ func command(args []string) (run func() error, err error) {
 			return nil, errors.New("heka merge takes nothing, or what git mergetool has: BASE OURS THEIRS FILE")
 		}
 		return func() error { return merge(rest[1], rest[2], rest[3]) }, nil
+	case "xxd":
+		if _, files, err := hexdump.Default.Change(rest, hexdump.Default.Group); err != nil {
+			return nil, err
+		} else if len(files) == 0 {
+			return nil, errors.New("which file is to be shown in hex?")
+		}
+		return func() error {
+			return ui.RunWith(func(ed *editor.Editor) error { return ed.ShowHex(rest) })
+		}, nil
 	case "tutorial":
 		if len(rest) == 0 || len(rest) == 1 && rest[0] == "restart" {
 			return func() error { return learn(len(rest) > 0) }, nil

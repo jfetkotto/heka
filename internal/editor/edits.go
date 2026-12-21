@@ -681,6 +681,9 @@ func (d *Document) provider(name string) (*server, error) {
 // format lays out a document, with a program if there is one in the settings, or
 // else with the language server.
 func (e *Editor) format(d *Document, limit time.Duration) error {
+	if d.hex != nil {
+		return errInHex
+	}
 	c, err := e.formatted(d, limit)
 	if err == nil && !c.Empty() {
 		e.changeWhole(d, c)

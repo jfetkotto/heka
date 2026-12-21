@@ -183,6 +183,10 @@ func (e *Editor) leavePlaces(d *Document) {
 // leave makes it do without its document.
 func (p *place) leave() {
 	d := p.doc
+	if d.hex != nil { // what is kept is where it is in the text
+		p.at, d = edit.Point(d.hex.textAt(d, p.at.Cursor(d.text))), &Document{path: d.path, text: d.hex.side.text}
+		p.doc = d
+	}
 	p.line = p.row()
 	p.col = p.at.Cursor(d.text) - d.text.LineStart(p.line)
 	p.text, p.path, p.doc = lineText(d, p.line), d.path, nil
