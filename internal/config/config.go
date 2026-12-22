@@ -11,6 +11,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/jfetkotto/heka/internal/hexdump"
 	"github.com/jfetkotto/heka/internal/term"
 )
 
@@ -47,11 +48,20 @@ type Editor struct {
 	ProjectMarkers []string `toml:"project-markers"`
 	// Exclude are patterns for what not to list or search in a project.
 	Exclude []string `toml:"exclude"`
+	// FollowSymlinks lists and searches what links in a project lead to.
+	FollowSymlinks bool `toml:"follow-symlinks"`
+	// ExplorerWidth is how many columns the tree of files has.
+	ExplorerWidth int `toml:"explorer-width"`
+	// ExplorerKeys shows below it what can be done there.
+	ExplorerKeys bool `toml:"explorer-keys"`
+	// ExplorerIcons is whether it has symbols for the kinds of files: see HasIcons.
+	ExplorerIcons ShowIcons `toml:"explorer-icons"`
 
 	CursorShape CursorShape `toml:"cursor-shape"`
 	Bufferline  Bufferline  `toml:"bufferline"`
 	Statusline  Statusline  `toml:"statusline"`
 
+	SplitLines   SplitLines   `toml:"split-lines"`
 	IndentGuides IndentGuides `toml:"indent-guides"`
 	Rulers       Rulers       `toml:"rulers"`
 	VisibleTabs  VisibleTabs  `toml:"visible-tabs"`
@@ -63,6 +73,20 @@ type Editor struct {
 	Picker         Picker         `toml:"picker"`
 	Folding        Folding        `toml:"folding"`
 	Git            Git            `toml:"git"`
+	Xxd            Xxd            `toml:"xxd"`
+}
+
+// Xxd is how files are laid out in hex.
+type Xxd struct {
+	Group          int  `toml:"group"`
+	Row            int  `toml:"row"`
+	LittleEndian   bool `toml:"little-endian"`
+	DecimalOffsets bool `toml:"decimal-offsets"`
+}
+
+// Layout returns it as the options of xxd have it.
+func (x Xxd) Layout() hexdump.Layout {
+	return hexdump.Layout{Group: x.Group, Row: x.Row, Little: x.LittleEndian, Decimal: x.DecimalOffsets}
 }
 
 // CursorShape has the shape of the cursor in each mode.
@@ -106,6 +130,8 @@ func Default() Config {
 			LinkedEditing:        true,
 
 			ProjectMarkers: []string{".git"},
+			ExplorerWidth:  32,
+			ExplorerKeys:   true,
 			Exclude:        []string{},
 
 			CursorShape: CursorShape{
@@ -116,6 +142,7 @@ func Default() Config {
 			Bufferline: defaultBufferline(),
 			Statusline: defaultStatusline(),
 
+			SplitLines:   SplitLines{Vertical: true},
 			IndentGuides: IndentGuides{Show: true, Symbol: "│"},
 			Rulers:       Rulers{Columns: []int{80}, Symbol: "│"},
 			VisibleTabs:  VisibleTabs{Symbol: "→"},
@@ -126,6 +153,7 @@ func Default() Config {
 			ColourPreviews: ColourPreviews{Show: true, Symbol: "■"},
 			Folding:        Folding{Markers: true, Marker: []string{"{{{", "}}}"}, Syntax: true, StartClosed: CloseMarkers, Remember: true, Symbol: "⋯"},
 			Git:            Git{Gutter: true, Added: "▎", Changed: "▎", Deleted: "▁", Filler: "╱", BranchColours: true, BranchChanges: true, Aliases: defaultAliases()},
+			Xxd:            Xxd{Group: hexdump.Default.Group, Row: hexdump.Default.Row},
 		},
 	}
 }

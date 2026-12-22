@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -39,6 +40,12 @@ func (e *Editor) ShowStart() {
 	add := func(key, label, detail string, run func(*Editor)) {
 		m.items = append(m.items, StartItem{key, label, detail, run})
 	}
+	if list := e.sessions(); len(list) > 0 {
+		if last, err := FindSession(list, ""); err == nil {
+			add("s", "Last session", number(len(last.Files), "file", "files")+", "+e.when(last.Time), func(e *Editor) { e.fail(e.OpenSession(last)) })
+		}
+		add("S", "Sessions", strconv.Itoa(len(list)), command("session_picker"))
+	}
 	add("f", "Find a file", "", command("file_picker"))
 	if recent := e.recent(1); len(recent) > 0 {
 		add("l", "Last file", shorten(recent[0]), func(e *Editor) { e.fail(e.Open(recent[0])) })
@@ -48,6 +55,7 @@ func (e *Editor) ShowStart() {
 	if len(e.marks) > 0 {
 		add("m", "Marks", "", command("mark_picker"))
 	}
+	add("e", "Explorer", "", command("explorer"))
 	add("n", "New file", "", func(e *Editor) { e.start = nil })
 	add("t", "Choose a theme", "", func(e *Editor) { e.promptTyped("theme ") })
 	if e.options.Tutorial != nil {

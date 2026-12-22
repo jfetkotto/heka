@@ -696,6 +696,45 @@ Try it:
    file. Then come back with `space b`.
 
 You can also type the name: `:open` and a file, with tab to complete it.
+To have the text of another file in this one, `:read` and its name put it
+below the line you are on.
+
+### Shell commands
+
+- `:!` and a command run it, with the whole terminal, as in `:!make`.
+  Press return to come back.
+- `|` sends what is selected through a command, and puts what it writes in
+  its place. Try it on the list in `shopping.txt`: `%`, then `|` and `sort`.
+- `:read !date` puts in what a command writes, below the line you are on.
+
+In all of these `%` stands for the file you are in, as in `:!wc -l %`.
+
+### Going through what was found
+
+To visit all that `space /` found, and not only one, press `ctrl-q` in the
+list. That keeps it as the **quicklist**, below the text.
+
+1. Press `space /`, type "marzipan", and then press `ctrl-q`.
+2. `] q` goes to the next place, and `[ q` to the one before. What was
+   found is selected, so that `c` changes it.
+3. `space q` hides the list, and shows it again. In the list, return goes
+   to a line, and `d` takes one off.
+
+This works in other lists of places too, such as those of errors
+(`space d`) and of where a name is used (`g r`).
+
+### Replacing in all files
+
+`:replace marzipan nougat` looks for a word in the whole project, and
+lists the lines where it would put another. Nothing is changed yet.
+`ctrl-x` leaves a line out, or takes it in again, and `alt-x` does so with
+all that are listed, for which you can type a part of a name first.
+
+Return makes the changes. They are not written: look at them, press `u`
+in a file to undo those in it, and write them all with `:wa`.
+
+The first word is a regex, in which case matters. `$1` stands for what its
+first group has. Put quotes around what has spaces in it.
 
 ### What is a project?
 
@@ -714,7 +753,12 @@ directory that you started in.
 So start heka somewhere in what you work on. This tutorial is a project
 too, as it has a `.git` of its own.
 
-Two settings change this. `:config-open` opens the file that they are in:
+To go to another project without leaving heka, use `:cd` and the directory,
+as in a shell. Your files stay open, and `space f`, `space /` and the
+explorer are then about the project there. `:cd -` goes back, `:cd` alone
+goes home, and `:pwd` says where you are.
+
+Three settings change this. `:config-open` opens the file that they are in:
 
 - `project-markers` says what the top of a project has in it, if that is
   not `.git`. A project can have many repositories in it: put an empty
@@ -723,10 +767,37 @@ Two settings change this. `:config-open` opens the file that they are in:
   more, though a `.git` is nearer.
 - `exclude` leaves out what you never want to see, though git has it:
   `["build", "*.log", "ip/*/docs"]`.
+- `follow-symlinks = true` goes into linked directories as well.
 
-**Recap:** `space f` files, `space b` buffers, `space /` text. The project
-is the git repository that you started heka in, unless the settings say
-otherwise.
+### The explorer
+
+`space e` shows the files of the project as a tree, at the left, with the
+cursor on the file that you are in. From there it hides the tree again. The
+keys are below the tree, if the screen is high enough:
+
+- return opens a file, or opens and closes a directory
+- `l` opens a directory, and `h` closes it or goes to the one around it
+- `ctrl-v` opens a file in a new view beside the others, and `ctrl-s` in one
+  below
+- `a` makes a new file. With a `/` at the end of the name it is a directory
+- `r` renames. Change the directory in the path, and the file moves
+- `d` deletes, once you have said yes. This cannot be undone
+- `s` stages for git, and `u` unstages
+- `.` shows what is left out as well
+
+`s`, `u` and `d` take all rows that are selected, so `x x x s` stages three.
+At the right is what git says: `M` for changed, `A` for added, `D` for
+deleted, `?` for a file that git does not know. A dot is for a directory
+with changes in it. The tree follows what other programs do, so there is
+nothing to press for that.
+
+Try it: press `space e`, then `a`, type `mine.txt` and press return. Then
+delete it with `d`. The setting `explorer-width` makes the tree wider, and
+`explorer-icons` has a symbol for each kind of file, with a Nerd Font.
+
+**Recap:** `space f` files, `space b` buffers, `space /` text, `space e` the
+tree. The project is the git repository that you started heka in, unless
+the settings say otherwise.
 
 
 ## Lesson 15: Several files at once
@@ -743,13 +814,35 @@ Try it: press `ctrl-w v`, open `shopping.txt` in the new view with
 `space f`, go back and forth with `ctrl-w h` and `ctrl-w l`, and close it
 with `ctrl-w q`.
 
+If it is hard to see where one view ends, `[editor.split-lines]` in the
+settings has the size and the colour of the lines between them.
+
 Closing a view does not close the file. All open files are in the line at
 the top:
 
 - `g n` and `g p` go to the next and the one before
 - `:buffer-close` closes a file
 
-**Recap:** `ctrl-w` is for views, `g n` and `g p` for files.
+### Coming back to all of it
+
+When you leave with `:qa`, heka remembers the files and views that were
+open. Start it without a file in the same project, and "Last session" in
+the menu brings them back. (`:q` closes the views one by one, so that only
+the last is left to remember.)
+
+To keep several of these, give them names:
+
+- `:session add bug` keeps what is open now as "bug"
+- `:session bug` goes back to it, and `heka session bug` does so from the
+  shell, in any directory
+- `space w` lists them all. In the list, `alt-a` adds one and `ctrl-x`
+  removes one
+
+A session with a name is kept up to date: leave, and it has what was open
+then.
+
+**Recap:** `ctrl-w` is for views, `g n` and `g p` for files, `space w` for
+sessions.
 
 
 ## Lesson 16: Finding your way back
@@ -1001,7 +1094,7 @@ now, and come back when you wonder whether there is a quicker way.
     Yank       y   p   P   R   space y   space p
     Again      u   U   .   Q   q   space u
     Search     /   n   N   *   space /
-    Files      space f   space b   space o   :open   :w   :q
+    Files      space f   space b   space o   space e   :open   :w   :q
     Views      ctrl-w v   ctrl-w s   ctrl-w q   g n   g p
     Places     ctrl-o   ctrl-i   M   '   space m
     Folds      z a   z M   z R

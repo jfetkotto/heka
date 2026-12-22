@@ -153,7 +153,7 @@ func (e *Editor) endCommit(giveUp bool) error {
 	if d.Modified() {
 		d.history.MarkSaved() // there is nothing here to recover
 	}
-	if len(e.views) > 1 {
+	if len(e.fileViews()) > 1 {
 		if err := e.closeView(); err != nil {
 			return err
 		}

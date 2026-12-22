@@ -332,6 +332,9 @@ func (e *Editor) pickSymbol() {
 					return e.followPlace(s, &place{doc: d, path: d.path, at: edit.Point(symbolRange(enc, d, symbols[item]).From())})
 				})
 			}
+			p.at = func(item int) (*place, string) {
+				return &place{path: d.path, doc: d, at: symbolRange(enc, d, symbols[item])}, ""
+			}
 			e.openPicker(p)
 			p.move(inside) // the one that the cursor is in
 		}, nil
@@ -365,6 +368,11 @@ func (e *Editor) pickWorkspaceSymbol() {
 		return e.splitAnd(as, func() error {
 			return e.followPlace(s, e.finder(s).place(lsp.Location{Path: sym.Path, Range: sym.Range}))
 		})
+	}
+	f := e.finder(s)
+	p.at = func(item int) (*place, string) {
+		sym := p.search.symbols[item]
+		return f.place(lsp.Location{Path: sym.Path, Range: sym.Range}), ""
 	}
 	p.prompt = &Prompt{cancel: e.closePicker, changed: func(line string) {
 		p.stop()

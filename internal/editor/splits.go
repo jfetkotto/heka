@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"cmp"
 	"errors"
 	"slices"
 	"strconv"
@@ -40,22 +41,37 @@ func (s *split) parent(v *View) (*split, int) {
 	return nil, 0
 }
 
-// layout gives every view in the node its place.
-func (s *split) layout(x, y, w, h int) {
+// layout gives every view in the node its place. There are across columns between two
+// that are side by side and down rows between two that are one above the other, for a line.
+// The rows are left out if they would leave a view without text.
+func (s *split) layout(x, y, w, h, across, down int) {
 	if s.view != nil {
 		s.view.place(x, y, w, h)
 		return
 	}
 	n := len(s.nodes)
+	if last := s.nodes[n-1].view; !s.beside && n > 1 && last != nil && last.isQuicklist() {
+		// It has only as many rows as it needs, for the files to have the others.
+		rows := min(max(last.doc.text.Lines(), 2)+1, maxQuickRows, h/3)
+		if h-rows-down < 2 {
+			down = 0
+		}
+		(&split{nodes: s.nodes[:n-1]}).layout(x, y, w, h-rows-down, across, down)
+		last.place(x, y+h-rows, w, rows)
+		return
+	}
+	if !s.beside && h-(n-1)*down < 2*n {
+		down = 0
+	}
 	for i, c := range s.nodes {
 		if s.beside {
-			// One column between two is for the line that separates them.
-			space := max(w-(n-1), 0)
+			space := max(w-(n-1)*across, 0)
 			from, to := space*i/n, space*(i+1)/n
-			c.layout(x+from+i, y, to-from, h)
+			c.layout(x+from+i*across, y, to-from, h, across, down)
 		} else {
-			from, to := h*i/n, h*(i+1)/n
-			c.layout(x, y+from, w, to-from)
+			space := h - (n-1)*down
+			from, to := space*i/n, space*(i+1)/n
+			c.layout(x, y+from+i*down, w, to-from, across, down)
 		}
 	}
 }
@@ -66,7 +82,7 @@ func (v *View) place(x, y, w, h int) {
 	lines := v.doc.text.Lines()
 	// Line numbers have a space on either side.
 	v.Gutter = max(len(strconv.Itoa(lines)), 3) + 2
-	if v.Gutter > w/2 {
+	if v.Gutter > w/2 || v.isExplorer() {
 		v.Gutter = 0
 	}
 	v.width, v.height = max(w-v.Gutter, 1), max(h-1, 1)
@@ -82,11 +98,54 @@ func (v *View) place(x, y, w, h int) {
 func (e *Editor) layout() {
 	e.settleCompared()
 	for _, v := range e.views {
-		v.wrap = e.options.SoftWrap
+		v.wrap = e.options.SoftWrap && v.doc.hex == nil && !v.isExplorer() // where columns are to stay
 	}
 	if e.w > 0 {
-		tabs := e.tabRows()
-		e.splits.layout(0, tabs, e.w, e.h-tabs)
+		tabs, x, across, down := e.tabRows(), 0, 1, 0
+		if e.options.NoVerticalLines {
+			across = 0
+		}
+		if e.options.HorizontalLines {
+			down = 1
+		}
+		if e.side != nil {
+			w := cmp.Or(e.options.ExplorerWidth, explorerWidth)
+			e.side.place(0, tabs, min(w, e.w/3), e.h-tabs)
+			_, guide := e.guideFor(e.side.W, e.side.H)
+			e.side.height -= guide
+			x = e.side.W + across
+		}
+		e.splits.layout(x, tabs, e.w-x, e.h-tabs, across, down)
+	}
+}
+
+// listViews is to be called when the splits have changed, or the explorer came or went.
+func (e *Editor) listViews() {
+	e.views = e.splits.views()
+	if e.side != nil {
+		e.views = slices.Insert(e.views, 0, e.side)
+	}
+}
+
+// isPanel reports whether a view shows something about files, and none of them. What is
+// opened does not take its place, and it does not count as a view that is left.
+func (v *View) isPanel() bool { return v.isQuicklist() || v.isExplorer() }
+
+// fileViews returns the views that are no panels.
+func (e *Editor) fileViews() []*View {
+	return slices.DeleteFunc(slices.Clone(e.views), (*View).isPanel)
+}
+
+// leavePanels gives the keys to the view that had them before a panel, as what is opened is
+// not to take its place.
+func (e *Editor) leavePanels() {
+	if !e.view.isPanel() {
+		return
+	}
+	if files := e.fileViews(); slices.Contains(files, e.from) {
+		e.focus(e.from)
+	} else if len(files) > 0 {
+		e.focus(files[len(files)-1])
 	}
 }
 
@@ -99,6 +158,7 @@ const minSplitWidth, minSplitHeight = 20, 6
 // splitView divides the view in two that show the same, and goes to the new
 // one, on the right or below.
 func (e *Editor) splitView(beside bool) error {
+	e.leavePanels()
 	v := e.view
 	if e.w > 0 && (beside && v.W < minSplitWidth || !beside && v.H < minSplitHeight) {
 		return errors.New("there is no room to split the view")
@@ -115,7 +175,7 @@ func (e *Editor) splitView(beside bool) error {
 	default:
 		p.nodes[i] = &split{beside: beside, nodes: []*split{{view: v}, {view: &c}}}
 	}
-	e.views = e.splits.views()
+	e.listViews()
 	e.focus(&c)
 	return nil
 }
@@ -131,7 +191,15 @@ func (e *Editor) closeView() error {
 		e.closeSaid()
 		return nil
 	}
-	if len(e.views) == 1 {
+	if e.view.isExplorer() {
+		e.hideExplorer()
+		return nil
+	}
+	if v := e.view; v.isQuicklist() && len(e.views) > 1 {
+		e.hideQuicklist(v)
+		return nil
+	}
+	if len(e.fileViews()) <= 1 {
 		return errors.New("this is the only view")
 	}
 	e.removeView(e.view)
@@ -150,7 +218,7 @@ func (e *Editor) removeView(v *View) {
 	if len(p.nodes) == 1 {
 		*p = *p.nodes[0]
 	}
-	e.views = e.splits.views()
+	e.listViews()
 	if v == e.view {
 		e.focus(next.views()[0])
 	}
@@ -158,6 +226,7 @@ func (e *Editor) removeView(v *View) {
 
 // closeOthers leaves only the view that keys go to.
 func (e *Editor) closeOthers() {
+	e.leavePanels()
 	for _, v := range slices.Clone(e.views) {
 		if v.compared != nil {
 			e.endCompare(v.compared)
@@ -168,8 +237,11 @@ func (e *Editor) closeOthers() {
 			v.doc.sel, v.doc.top = v.sel, v.top
 		}
 	}
+	if e.side != nil {
+		e.hideExplorer()
+	}
 	e.splits = &split{view: e.view}
-	e.views = []*View{e.view}
+	e.listViews()
 }
 
 // focus makes keys go to a view.
@@ -178,6 +250,9 @@ func (e *Editor) focus(v *View) {
 		return
 	}
 	e.view.doc.history.Checkpoint()
+	if v.isPanel() && !e.view.isPanel() {
+		e.from = e.view
+	}
 	e.view = v
 	e.mode = Normal
 }
@@ -195,15 +270,19 @@ func (e *Editor) focusTowards(dx, dy int) {
 	x, y := v.X+min(v.Gutter+col, max(v.W-1, 0)), v.Y+row
 	switch {
 	case dx < 0:
-		x = v.X - 2 // past the line between them
+		x = v.X - 1
 	case dx > 0:
-		x = v.X + v.W + 1
+		x = v.X + v.W
 	case dy < 0:
 		y = v.Y - 1
 	case dy > 0:
 		y = v.Y + v.H
 	}
-	if to := e.viewAt(x, y); to != nil {
+	to := e.viewAt(x, y)
+	if to == nil {
+		to = e.viewAt(x+dx, y+dy) // there is a line between them
+	}
+	if to != nil {
 		e.focus(to)
 	}
 }

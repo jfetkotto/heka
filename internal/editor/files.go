@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/jfetkotto/heka/internal/lsp"
 )
@@ -56,10 +57,8 @@ var fileOps = map[string]string{"create": "Create", "rename": "Rename", "delete"
 
 // willChangeFiles asks the servers what else is to change along with a file, such
 // as what imports it, and makes those changes.
-func (e *Editor) willChangeFiles(op, from, to string) error {
+func (e *Editor) willChangeFiles(op, from, to string, isDir bool) error {
 	path := cmp.Or(from, to)
-	info, err := os.Stat(path)
-	isDir := err == nil && info.IsDir()
 	for _, s := range e.servers.running {
 		if s.client == nil || !s.ready || !s.client.WantsFile("will"+fileOps[op], path, isDir) {
 			continue
@@ -81,10 +80,8 @@ func (e *Editor) willChangeFiles(op, from, to string) error {
 	return nil
 }
 
-func (e *Editor) didChangeFiles(op, from, to string) {
-	path := cmp.Or(to, from)
-	info, err := os.Stat(path)
-	isDir := err == nil && info.IsDir()
+// didChangeFiles tells the servers what was done to a file, or to a directory.
+func (e *Editor) didChangeFiles(op, from, to string, isDir bool) {
 	for _, s := range e.servers.running {
 		if s.client == nil || !s.ready {
 			continue
@@ -116,34 +113,83 @@ func (e *Editor) moveFile(arg string, force bool) error {
 	if info, err := os.Stat(to); err == nil && info.IsDir() {
 		to = filepath.Join(to, filepath.Base(d.path))
 	}
-	from := d.path
+	err = e.movePath(d.path, to, force)
+	if errors.Is(err, errExists) {
+		return fmt.Errorf("%s exists: use :move! to replace it", arg)
+	}
+	return err
+}
+
+var errExists = errors.New("it exists already")
+
+// movePath gives a file or a directory another path, and with it all that is open of it.
+func (e *Editor) movePath(from, to string, force bool) error {
 	if to == from {
 		return errors.New("that is its name already")
 	}
-	if o, _ := e.docOrPath(to); o != nil {
-		return fmt.Errorf("%s is open", o.Name())
+	if below(from, to) {
+		return errors.New("a directory cannot go into itself")
 	}
-	was, fromErr := os.Stat(from)
-	if there, err := os.Lstat(to); err == nil && !force && !(fromErr == nil && os.SameFile(was, there)) {
-		return fmt.Errorf("%s exists: use :move! to replace it", arg) // a change of case is no other file
+	for _, o := range e.docs {
+		if o.path == to || below(to, o.path) && !below(from, o.path) {
+			return fmt.Errorf("%s is open", o.Name())
+		}
 	}
-	askErr := e.willChangeFiles("rename", from, to)
+	// A link is what is moved, and not what it leads to.
+	was, fromErr := os.Lstat(from)
+	isDir := fromErr == nil && was.IsDir()
+	if there, err := os.Lstat(to); err == nil && !force && !(fromErr == nil && os.SameFile(was, there) && strings.EqualFold(from, to)) {
+		return errExists // a change of case is no other file
+	}
+	askErr := e.willChangeFiles("rename", from, to, isDir)
 	if fromErr == nil {
 		if err := os.Rename(from, to); err != nil {
 			return err
 		}
 	}
 	e.movedFile(from, to)
-	e.didChangeFiles("rename", from, to)
+	e.didChangeFiles("rename", from, to, isDir)
 	if askErr != nil {
 		return fmt.Errorf("moved, but what refers to it may not be changed: %w", askErr)
 	}
-	e.say("%s is now %s", (&Document{path: from}).Name(), d.Name())
+	e.say("%s is now %s", (&Document{path: from}).Name(), (&Document{path: to}).Name())
+	return nil
+}
+
+// createPath makes an empty file, or a directory, and the directories that it is to be in.
+func (e *Editor) createPath(path string, dir bool) error {
+	if _, err := os.Lstat(path); err == nil {
+		return errExists
+	}
+	if o, _ := e.docOrPath(path); o != nil {
+		return fmt.Errorf("%s is open, and :w writes it", o.Name())
+	}
+	askErr := e.willChangeFiles("create", "", path, dir)
+	err := os.MkdirAll(filepath.Dir(path), 0o755)
+	if err == nil && dir {
+		err = os.Mkdir(path, 0o755)
+	} else if err == nil {
+		var f *os.File
+		// Something else can have made it by now, which is not to be emptied.
+		if f, err = os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644); err == nil {
+			err = f.Close()
+		}
+	}
+	if err != nil {
+		return err
+	}
+	e.outdateExplorer()
+	e.didChangeFiles("create", "", path, dir)
+	if askErr != nil {
+		return fmt.Errorf("made, but the language server failed: %w", askErr)
+	}
 	return nil
 }
 
 // movedFile is called when a file, or a directory, has got another path.
 func (e *Editor) movedFile(from, to string) {
+	e.explorer.moved(from, to)
+	e.outdateExplorer()
 	for _, d := range e.docs {
 		if d.path != from && !below(from, d.path) {
 			continue
@@ -168,21 +214,40 @@ func (e *Editor) deleteFile(_ string, force bool) error {
 	if !force {
 		return fmt.Errorf("this cannot be undone: use :delete! to delete %s", d.Name())
 	}
-	path, name := d.path, d.Name()
-	if err := e.willChangeFiles("delete", path, ""); err != nil {
+	name := d.Name()
+	if err := e.deletePath(d.path); err != nil {
 		return err
 	}
-	if err := os.Remove(path); err != nil {
+	e.say("%s is deleted", name)
+	return nil
+}
+
+// deletePath deletes a file, or a directory with all in it, and closes what was open of
+// that. Of a link only the link goes.
+func (e *Editor) deletePath(path string) error {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if err := e.willChangeFiles("delete", path, "", info.IsDir()); err != nil {
+		return err
+	}
+	if info.IsDir() {
+		err = os.RemoveAll(path)
+	} else {
+		err = os.Remove(path)
+	}
+	if err != nil {
 		return err
 	}
 	e.closeDeleted(path)
-	e.didChangeFiles("delete", path, "")
-	e.say("%s is deleted", name)
+	e.didChangeFiles("delete", path, "", info.IsDir())
 	return nil
 }
 
 // closeDeleted closes what was open of a file or a directory that is gone.
 func (e *Editor) closeDeleted(path string) {
+	e.outdateExplorer()
 	for _, d := range slices.Clone(e.docs) {
 		if d.path == path || below(path, d.path) {
 			e.close(d)

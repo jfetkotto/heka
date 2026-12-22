@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"embed"
 	"errors"
 	"fmt"
@@ -23,7 +24,9 @@ var builtin embed.FS
 // Theme gives the style of each scope, which is a name such as
 // "ui.statusline" or "comment.line". Its files have the format of Helix.
 type Theme struct {
-	styles map[string]term.Style
+	styles  map[string]term.Style
+	colours map[string]term.Color // what its styles can use, by name
+	palette []string              // the names of those that are its own
 }
 
 // Style returns the style of a scope, or else of the nearest scope that it is
@@ -47,6 +50,26 @@ func (t *Theme) Find(scope string) (term.Style, bool) {
 	}
 }
 
+// Colour returns a colour by the name that the theme has for it in its palette, or by a scope
+// that has it, such as "function". The scopes are the same in every theme.
+func (t *Theme) Colour(name string) (term.Color, error) {
+	if c, ok := t.colours[name]; ok {
+		return c, nil
+	}
+	s, _ := t.Find(name)
+	if c := cmp.Or(s.Fg, s.Bg); c != 0 {
+		return c, nil
+	}
+	return 0, fmt.Errorf("the theme has no colour %q: use a scope such as \"function\" or \"comment\"%s", name, orOneOf(t.palette))
+}
+
+func orOneOf(names []string) string {
+	if len(names) == 0 {
+		return ""
+	}
+	return ", or one of its own: " + strings.Join(names, ", ")
+}
+
 const defaultTheme = "default"
 
 // LoadTheme reads a theme from the themes directory in dir, or one that comes
@@ -59,7 +82,7 @@ func LoadTheme(dir, name string) (*Theme, error) {
 	if err != nil {
 		return nil, err
 	}
-	colours := maps.Clone(namedColours)
+	colours, own := maps.Clone(namedColours), []string(nil)
 	if p, ok := raw["palette"].(map[string]any); ok {
 		for k, v := range p {
 			s, _ := v.(string)
@@ -68,9 +91,11 @@ func LoadTheme(dir, name string) (*Theme, error) {
 				return nil, fmt.Errorf("theme %s: palette.%s: %w", name, k, err)
 			}
 			colours[k] = c
+			own = append(own, k)
 		}
 	}
-	t := &Theme{styles: map[string]term.Style{}}
+	slices.Sort(own)
+	t := &Theme{styles: map[string]term.Style{}, colours: colours, palette: own}
 	for _, scope := range slices.Sorted(maps.Keys(raw)) {
 		switch scope {
 		case "palette", "inherits", "rainbow":

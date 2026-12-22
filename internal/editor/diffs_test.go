@@ -76,7 +76,8 @@ func TestDiffFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := openTest(t).ShowDiff(d); err != errBinary {
+	e = openTest(t)
+	if err := e.ShowDiff(d); err != nil || e.view.doc.hex == nil {
 		t.Errorf("what is not text gives %v", err)
 	}
 }

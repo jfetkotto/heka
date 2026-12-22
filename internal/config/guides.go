@@ -202,6 +202,9 @@ type ColourPreviews struct {
 // everything after it on the screen would move, and for a ruler that is
 // nowhere.
 func (e *Editor) check() error {
+	if err := e.Xxd.Layout().Check(); err != nil {
+		return fmt.Errorf("editor.xxd: %w", err)
+	}
 	for _, s := range []struct{ name, symbol string }{
 		{"indent-guides.symbol", e.IndentGuides.Symbol},
 		{"rulers.symbol", e.Rulers.Symbol},
@@ -232,6 +235,9 @@ func (e *Editor) check() error {
 	}
 	if _, err := picker.NewExclude(e.Exclude); err != nil {
 		return fmt.Errorf("editor.exclude: %w", err)
+	}
+	if e.ExplorerWidth < 10 {
+		return fmt.Errorf("editor.explorer-width: %d is too little, it takes 10 at least", e.ExplorerWidth)
 	}
 	if e.Completion.Length < 1 {
 		return fmt.Errorf("editor.completion.length: %d is too little, it takes 1 at least", e.Completion.Length)

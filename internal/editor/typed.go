@@ -54,6 +54,8 @@ func init() {
 			}
 			return e.Open(path)
 		}},
+		{[]string{"read", "r"}, "Put [file] in below the selection (!command: its output)", false, (*Editor).readFile},
+		{[]string{"pipe"}, "Replace each selection with what [command] makes of it", false, func(e *Editor, arg string, _ bool) error { return e.pipe(arg) }},
 		{[]string{"vsplit", "vs"}, "Split side by side (and open [file])", false, func(e *Editor, arg string, _ bool) error { return e.splitTyped(arg, true) }},
 		{[]string{"hsplit", "hs", "sp"}, "Split top and bottom (and open [file])", false, func(e *Editor, arg string, _ bool) error { return e.splitTyped(arg, false) }},
 		{[]string{"new", "n"}, "New empty buffer", false, func(e *Editor, _ string, _ bool) error {
@@ -66,6 +68,11 @@ func init() {
 		{[]string{"organise-imports", "organize-imports"}, "Add missing imports, remove unused ones", false, func(e *Editor, _ string, _ bool) error { return e.organiseImports(e.view.doc, formatLimit) }},
 		{[]string{"sort"}, "Sort selected lines, or multiple selections", false, func(e *Editor, _ string, _ bool) error { return e.sort(false) }},
 		{[]string{"sort-reverse", "rsort"}, "Sort in reverse order", false, func(e *Editor, _ string, _ bool) error { return e.sort(true) }},
+		{[]string{"replace"}, "Replace [regex] with [text] in project, after a look at it ($1: first group)", false, (*Editor).replaceTyped},
+		{[]string{"explorer"}, "Go to explorer, or hide it", false, func(e *Editor, _ string, _ bool) error { e.toggleExplorer(); return nil }},
+		{[]string{"change-directory", "cd"}, "Go to [directory], with all files open (-: back, none: home)", false, (*Editor).changeDirectory},
+		{[]string{"show-directory", "pwd"}, "Show working directory", false, (*Editor).showDirectory},
+		{[]string{"session"}, "Open session [name] (add or rm [name], list)", true, (*Editor).sessionTyped},
 		{[]string{"reload", "rl"}, "Reload file from disk (can be undone)", true, (*Editor).reload},
 		{[]string{"theme"}, "Preview theme, for this session (tab: next)", false, func(e *Editor, arg string, _ bool) error {
 			themes := e.options.Themes
@@ -100,6 +107,7 @@ func init() {
 		{[]string{"languages-open"}, "Open languages.toml", false, func(e *Editor, _ string, _ bool) error { return e.openConfig("languages") }},
 		{[]string{"config-reload"}, "Reload config.toml and languages.toml", false, func(e *Editor, _ string, _ bool) error { return e.reloadConfig() }},
 		{[]string{"encoding"}, "Show encoding, or write file in [encoding]", false, (*Editor).setEncoding},
+		{[]string{"xxd"}, "Show file in hex, or as text again (with [options]: change the layout)", false, (*Editor).xxd},
 		{[]string{"line-ending"}, "Show line endings, or change all to [lf or crlf]", false, (*Editor).setLineEnding},
 		{[]string{"toggle-soft-wrap"}, "Toggle soft wrap", false, func(e *Editor, _ string, _ bool) error { e.toggleSoftWrap(); return nil }},
 		{[]string{"toggle-inlay-hints"}, "Toggle inlay hints", false, func(e *Editor, _ string, _ bool) error { e.toggleInlayHints(); return nil }},
@@ -181,6 +189,7 @@ func (e *Editor) reloadConfig() error {
 		_ = e.restartServers() // that there is none for what is open is no error here
 	}
 	e.newUpkeep()
+	e.outdateExplorer()
 	e.say("settings read again")
 	return nil
 }
@@ -195,7 +204,7 @@ func takesFile(name string) bool {
 	name = strings.TrimSuffix(name, "!")
 	for _, c := range typedCommands {
 		if slices.Contains(c.names, name) {
-			return slices.Contains([]string{"open", "vsplit", "hsplit", "write", "write-quit", "move"}, c.names[0])
+			return slices.Contains([]string{"open", "vsplit", "hsplit", "write", "write-quit", "move", "read"}, c.names[0])
 		}
 	}
 	return false
@@ -206,6 +215,7 @@ func (e *Editor) promptCommand() {
 	p := &Prompt{
 		Label:    ":",
 		about:    e.aboutTyped,
+		aboutArg: e.aboutXxd,
 		complete: func(line string) (int, []string) { return e.completeTyped(line, paths, words) },
 		done:     func(line string) { e.fail(e.runTyped(line)) },
 	}
@@ -233,6 +243,11 @@ func (e *Editor) promptCommand() {
 // after one of those the themes or files it can take. They replace what is
 // there from an offset on.
 func (e *Editor) completeTyped(line string, paths func(string) (int, []string), words *gitWords) (from int, items []string) {
+	if rest, ok := strings.CutPrefix(line, "!"); ok { // a path, most likely
+		from := lastWord(rest)
+		at, items := paths(rest[from:])
+		return 1 + from + at, items
+	}
 	name, arg, inArg := strings.Cut(line, " ")
 	if !inArg {
 		if e.options.GitAliases[name] != "" && !isTyped(name) {
@@ -264,6 +279,15 @@ func (e *Editor) completeTyped(line string, paths func(string) (int, []string), 
 		return len(name) + 1, matching(e.options.Themes.Names(), strings.TrimLeft(arg, " "))
 	}
 	switch name {
+	case "session":
+		return e.completeSession(line, arg)
+	case "xxd":
+		from, items = e.completeXxd(arg, paths)
+		return len(line) - len(arg) + from, items
+	case "change-directory", "cd":
+		path := strings.TrimLeft(arg, " ")
+		from, items = paths(path)
+		return len(line) - len(path) + from, onlyDirectories(items)
 	case "encoding":
 		return len(name) + 1, matching(charset.Names, strings.TrimLeft(arg, " "))
 	case "line-ending":
@@ -304,6 +328,9 @@ func (e *Editor) runTyped(line string) error {
 		e.jump(func() { e.gotoLine(n) })
 		return nil
 	}
+	if rest, ok := strings.CutPrefix(line, "!"); ok {
+		return e.shellTyped(rest)
+	}
 	name, arg, _ := strings.Cut(line, " ")
 	name, force := strings.CutSuffix(name, "!")
 	for _, c := range typedCommands {
@@ -343,6 +370,9 @@ func (e *Editor) write(arg string, force bool) error {
 				return err
 			}
 			d.fixed = false // it is a file now
+			if d.hex != nil {
+				return nil // which has no language
+			}
 			e.detach(d)
 			d.detectLanguage()
 			e.parse(d)
@@ -354,11 +384,18 @@ func (e *Editor) write(arg string, force bool) error {
 }
 
 func (e *Editor) save(d *Document, force bool) error {
-	e.notFormatted = e.beforeSave(d) // which is no reason to lose the text
-	e.tidy(d)
+	e.notFormatted = nil
+	if d.hex != nil {
+		if err := e.hexDone(d); err != nil {
+			return err
+		}
+	} else {
+		e.notFormatted = e.beforeSave(d) // which is no reason to lose the text
+		e.tidy(d)
+	}
 	fresh := !d.disk.exists && d.path != ""
 	if fresh {
-		if err := e.willChangeFiles("create", "", d.path); err != nil && e.notFormatted == nil {
+		if err := e.willChangeFiles("create", "", d.path, false); err != nil && e.notFormatted == nil {
 			e.notFormatted = err
 		}
 	}
@@ -370,7 +407,13 @@ func (e *Editor) save(d *Document, force bool) error {
 		return err
 	}
 	d.tellSaved()
+	if d.hex != nil {
+		d.hex.side, d.encoding = e.synced(d)
+		d.encoded = d.encoding
+		d.hex.side.history.MarkSaved()
+	}
 	d.git.stale = true
+	e.outdateExplorer()
 	if f := d.git.file; f != nil && e.gitWatcher != nil {
 		e.gitWatcher.ask(f.Repo.Root)
 	}
@@ -378,9 +421,13 @@ func (e *Editor) save(d *Document, force bool) error {
 		e.outdate(s, pulls) // some only look at files that are written
 	}
 	if fresh {
-		e.didChangeFiles("create", "", d.path)
+		e.didChangeFiles("create", "", d.path, false)
 	}
 	e.keep(d)
+	if d.hex != nil {
+		e.say("%s written, %d bytes", d.Name(), len(d.hex.data))
+		return nil
+	}
 	e.say("%s written, %d lines%s", d.Name(), lastLine(d.text)+1, e.butNotFormatted())
 	return nil
 }
@@ -430,7 +477,7 @@ func (e *Editor) closeOrLeave(_ string, force bool) error {
 	if c := e.view.compared; c != nil && c.alone {
 		return e.leave(force)
 	}
-	if len(e.views) > 1 { // or this ends a comparison
+	if len(e.fileViews()) > 1 || e.view.isPanel() { // or this ends a comparison
 		return e.closeView() // the document stays, so there is nothing to lose
 	}
 	return e.leave(force)
@@ -461,6 +508,9 @@ func (e *Editor) leave(force bool) error {
 }
 
 func (e *Editor) closeBuffer(force bool) error {
+	if e.view.isPanel() {
+		return e.closeView()
+	}
 	d := e.view.doc
 	if d.commit != nil {
 		return e.endCommit(force)
@@ -518,7 +568,9 @@ func (e *Editor) reload(_ string, force bool) error {
 	if !fresh.disk.exists {
 		return errors.New("the file no longer exists")
 	}
-	e.replaceText(d, fresh)
+	if err := e.replaceText(d, fresh); err != nil {
+		return err
+	}
 	e.say("%s read again", d.Name())
 	return nil
 }

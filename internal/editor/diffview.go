@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/jfetkotto/heka/internal/charset"
 	"github.com/jfetkotto/heka/internal/diff"
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/git"
@@ -37,7 +38,9 @@ type comparison struct {
 type column struct {
 	view  *View
 	doc   *Document
-	lines []string
+	lines []string // none in hex: see count and textOf
+	// was is how the document was before it was shown in hex for this, or nil.
+	was *beforeHex
 	// hunks make the main column of this one, and are empty for that itself.
 	hunks []diff.Hunk
 	// blocks has for each conflict from which line to before which this has its side.
@@ -60,6 +63,14 @@ func fixedDocument(title, name, s string) *Document {
 	return d
 }
 
+// fixedFile is fixedDocument for the bytes of a file, which may be no text.
+func fixedFile(title, name, data string) *Document {
+	s, enc := charset.Decode(data)
+	d := fixedDocument(title, name, s)
+	d.encoding, d.encoded = enc, enc
+	return d
+}
+
 // compare shows two documents side by side in place of the view. Only those that are
 // fixed go when that ends.
 func (e *Editor) compare(was, now *Document) error {
@@ -72,17 +83,30 @@ func (e *Editor) compareAll(docs []*Document, main int, merge bool) error {
 	if c := e.view.compared; c != nil {
 		e.endCompare(c)
 	}
+	if merge && slices.ContainsFunc(docs, func(d *Document) bool { return d.hex != nil }) {
+		return errInHex
+	}
 	c := &comparison{main: main, back: e.view.doc, merge: merge}
+	var was []*beforeHex
+	if !merge {
+		var err error
+		if was, err = e.hexTogether(docs, main); err != nil {
+			return err
+		}
+	}
 	for i, d := range docs {
 		if i > 0 {
 			if err := e.splitView(true); err != nil {
 				for _, x := range c.cols[1:] {
 					e.removeView(x.view)
 				}
+				for i, d := range docs {
+					e.hexBefore(d, was[i])
+				}
 				return err
 			}
 		}
-		c.cols = append(c.cols, &column{view: e.view, doc: d})
+		c.cols = append(c.cols, &column{view: e.view, doc: d, was: beforeOf(was, i)})
 	}
 	for _, x := range c.cols {
 		if !slices.Contains(e.docs, x.doc) {
@@ -109,6 +133,23 @@ func (c *comparison) column(v *View) *column {
 	return c.cols[i]
 }
 
+// count returns how many lines the column has.
+func (x *column) count() int {
+	if h := x.doc.hex; h != nil {
+		return h.rows()
+	}
+	return len(x.lines)
+}
+
+// textOf returns some of the lines.
+func (x *column) textOf(from, to int) string {
+	if x.doc.hex != nil {
+		t := x.doc.text
+		return t.Text(t.LineStart(from), t.LineStart(to))
+	}
+	return strings.Join(x.lines[from:to], "")
+}
+
 // other returns the column beside one of two.
 func (c *comparison) other(x *column) *column {
 	if c.cols[0] == x {
@@ -127,8 +168,18 @@ func (c *comparison) align() {
 	if c.known && slices.Equal(c.version, version) {
 		return
 	}
+	inHex := c.cols[c.main].doc.hex != nil
+	if inHex && c.known && slices.ContainsFunc(c.cols, func(x *column) bool { return !x.doc.hex.since.Empty() }) {
+		return // it is half typed, and says nothing yet
+	}
 	c.known, c.version = true, version
 	main := c.cols[c.main]
+	if inHex {
+		x := c.other(main)
+		x.hunks = rowHunks(x.doc.hex, main.doc.hex)
+		c.fill()
+		return
+	}
 	for _, x := range c.cols {
 		x.lines = diff.Lines(x.doc.text.String())
 	}
@@ -304,6 +355,11 @@ func (e *Editor) endCompare(c *comparison) {
 		x.view.compared, x.view.fillers, x.view.lead = nil, nil, 0
 		x.doc.bare = false
 	}
+	defer func() {
+		for _, x := range c.cols {
+			e.hexBefore(x.doc, x.was)
+		}
+	}()
 	main := c.cols[c.main]
 	stays := main.view
 	if !slices.Contains(e.views, stays) {
@@ -410,9 +466,9 @@ func (v *View) Away(line, from int) int { return v.count(line) - v.count(from) }
 // LineDiff is how a line differs from what it is compared to.
 type LineDiff struct {
 	Kind DiffKind // DiffAdded or DiffRemoved
-	// From and To are the part of the line that is another, as offsets in the text. They
-	// are the same if there is no line to compare it to, or nothing in common.
-	From, To int
+	// Parts are what of the line is another, as offsets in the text. There are none if there
+	// is no line to compare it to, or nothing in common.
+	Parts []edit.Range
 }
 
 // Differs returns how a line differs, if it does and the view is of a comparison. The
@@ -440,13 +496,22 @@ func (v *View) Differs(line int) (out LineDiff, ok bool) {
 		if line < from {
 			break
 		}
-		if line >= end || line >= len(mine.lines) {
+		if line >= end || line >= mine.count() {
 			continue
 		}
-		if o := at + line - from; o < atEnd {
+		o := at + line - from
+		if x := mine.doc.hex; x != nil {
+			if o < atEnd {
+				out.Parts = x.differing(line, other.doc.hex, o)
+			}
+			return out, true
+		}
+		if o < atEnd {
 			a, b := changedPart(strings.TrimRight(mine.lines[line], "\r\n"), strings.TrimRight(other.lines[o], "\r\n"))
 			start := v.doc.text.LineStart(line)
-			out.From, out.To = start+a, start+b
+			if a < b {
+				out.Parts = []edit.Range{{Anchor: start + a, Head: start + b}}
+			}
 		}
 		return out, true
 	}
@@ -533,10 +598,9 @@ func (e *Editor) compareCommitted() error {
 			m.err = err
 		case !f.Head.Exists():
 			m.err = errors.New("the last commit does not have this file")
-		case strings.Contains(f.Head.Text, "\x00"):
-			m.err = errBinary
 		default:
-			m.was = fixedDocument(atCommit(f.Path, id), f.Path, f.Head.Text)
+			data, err := f.HeadData(ctx)
+			m.was, m.err = fixedFile(atCommit(f.Path, id), f.Path, data), err
 		}
 		messages <- m
 	}()
@@ -569,7 +633,7 @@ func (m toCompare) apply(e *Editor) {
 	if now == nil {
 		now = m.doc
 	}
-	if m.same != "" && m.was.text.String() == now.text.String() {
+	if m.same != "" && sameFile(m.was, now) {
 		e.say("%s", m.same)
 		return
 	}
@@ -585,5 +649,7 @@ func (m toCompare) apply(e *Editor) {
 	e.settle()
 	if m.say != "" {
 		e.say("%s", m.say)
+	} else {
+		e.saySizes()
 	}
 }

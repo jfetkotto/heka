@@ -93,6 +93,15 @@ func (d *Document) Language() string {
 // Highlights returns what is in a part of the text, in the order to draw it:
 // by its syntax, and over that what the language servers know of the names.
 func (d *Document) Highlights(from, to int) []syntax.Span {
+	if d.hex != nil {
+		return d.hex.spans(d.text, from, to)
+	}
+	if d.quick != nil {
+		return d.quick.spans(from, to)
+	}
+	if d.explorer != nil {
+		return d.explorer.spans(from, to)
+	}
 	spans := d.syntaxIn(from, to)
 	named := d.named(from, to)
 	if len(named) == 0 {

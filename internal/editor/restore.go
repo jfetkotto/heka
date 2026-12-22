@@ -128,6 +128,11 @@ func (e *Editor) recover() error {
 	if d.unsaved == 0 {
 		return errors.New("there is nothing to recover")
 	}
+	if d.hex != nil {
+		if err := e.showText(d); err != nil {
+			return err
+		}
+	}
 	t, ok := d.history.Goto(d.unsaved)
 	d.unsaved = 0
 	if ok {
@@ -148,6 +153,9 @@ func (e *Editor) dropFound(d *Document) {
 
 // file returns the state of a document.
 func (e *Editor) file(d *Document, full bool) *state.File {
+	if d.hex != nil {
+		return e.hexFile(d, full)
+	}
 	sel := d.sel
 	v := e.viewOf(d)
 	if v != nil {
@@ -245,6 +253,7 @@ func (e *Editor) Close() {
 		r.stop() // the user was told of them
 	}
 	e.finishGit()
+	e.KeepSession()
 	for _, d := range e.docs {
 		if d != e.view.doc {
 			e.keepLast(d)

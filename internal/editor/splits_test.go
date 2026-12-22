@@ -147,3 +147,71 @@ func TestSplitsAndBuffers(t *testing.T) {
 		t.Error("did not quit")
 	}
 }
+
+// A horizontal line takes a row, and keys and the mouse get past it.
+func TestHorizontalLines(t *testing.T) {
+	e := newTest(t, "#[o|]#ne\ntwo\nthree\n")
+	e.options.HorizontalLines = true
+	e.Resize(81, 20)
+	feed(t, e, "<C-w>s<C-w>s")
+	checkViews(t, e)
+	for i, v := range e.views[1:] {
+		if p := e.views[i]; v.Y != p.Y+p.H+1 {
+			t.Errorf("view %d is at %d, after one that ends at %d", i+1, v.Y, p.Y+p.H)
+		}
+	}
+	if last := e.views[2]; last.Y+last.H != 20 || e.view != last {
+		t.Errorf("the last ends at %d", last.Y+last.H)
+	}
+	for _, c := range []struct {
+		keys string
+		want int
+	}{{"<C-w>k", 1}, {"<C-w>k", 0}, {"<C-w>k", 0}, {"<C-w>j", 1}, {"<C-w>j", 2}, {"<C-w>j", 2}} {
+		if feed(t, e, c.keys); e.view != e.views[c.want] {
+			t.Errorf("%s does not go to view %d", c.keys, c.want)
+		}
+	}
+	// The text goes before the line if there is not room for both.
+	for h := 1; h < 24; h++ {
+		e.Resize(81, h)
+		if h >= 6 {
+			checkViews(t, e)
+			for i, v := range e.views {
+				if v.H < 2 {
+					t.Errorf("of %d rows view %d has %d", h, i, v.H)
+				}
+			}
+		}
+	}
+}
+
+// Without vertical lines the views have every column.
+func TestNoVerticalLines(t *testing.T) {
+	for _, none := range []bool{false, true} {
+		e := newTest(t, "#[o|]#ne\ntwo\nthree\n")
+		e.options.NoVerticalLines = none
+		e.Resize(100, 20)
+		feed(t, e, "<C-w>v<C-w>v e")
+		calm(t, e)
+		checkViews(t, e)
+		if len(e.views) != 4 {
+			t.Fatalf("there are %d views", len(e.views))
+		}
+		wide := 0
+		for _, v := range e.views {
+			wide += v.W
+		}
+		if want := map[bool]int{false: 97, true: 100}[none]; wide != want {
+			t.Errorf("without lines: %v, the views have %d columns, want %d", none, wide, want)
+		}
+		e.focus(e.views[0])
+		for _, c := range []struct {
+			keys string
+			want int
+		}{{"<C-w>h", 0}, {"<C-w>l", 1}, {"<C-w>l", 2}, {"<C-w>l", 3}, {"<C-w>l", 3}, {"<C-w>h", 2}, {"<C-w>h", 1}, {"<C-w>h", 0}} {
+			if feed(t, e, c.keys); e.view != e.views[c.want] {
+				t.Errorf("without lines: %v, %s does not go to view %d", none, c.keys, c.want)
+			}
+		}
+	}
+}

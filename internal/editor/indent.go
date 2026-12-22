@@ -60,6 +60,10 @@ func (e *Editor) redent(word bool) {
 
 // typeText does what typing text in insert mode does.
 func (e *Editor) typeText(s string) {
+	if e.view.doc.hex != nil {
+		e.insertText(s)
+		return
+	}
 	inWord := classify([]rune(s)[0]) == wordChar
 	if !inWord {
 		e.endWord()
@@ -85,6 +89,10 @@ func (e *Editor) endWord() {
 // insertNewline breaks the line, and indents the new one. A line left with
 // nothing but spaces loses them.
 func (e *Editor) insertNewline() {
+	if e.view.doc.hex != nil {
+		e.insertText("\n") // which is a byte in the text
+		return
+	}
 	e.endWord()
 	d := e.view.doc
 	t, eol := d.text, d.eol

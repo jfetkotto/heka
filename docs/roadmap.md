@@ -163,10 +163,11 @@ Done, but for the exit below, which takes some weeks of use to tell.
 In this order, adjusted by the fallback list:
 
 1. **Hardening:** done. Keys take as long in large files and long lines as in others, and files above 8 MB are not parsed. Soft wrap, as an option and with `:toggle-soft-wrap`. Windows-1252, UTF-16 and byte order marks are kept, also in what is staged, with `:encoding` and `:line-ending`. Drawing does not touch the disk, starting does not wait for recent files on one that is slow, and a file of which only the time has changed is written without asking.
-2. **Quicklist and project replace:** keep grep, reference or diagnostic results; replace with a preview; undo per file.
-3. **File explorer:** sidebar with create, rename and delete.
+2. **Quicklist and project replace:** done. `ctrl-q` in a picker of places, such as those of a search, of references or of diagnostics, keeps them in a list below the text. `:replace` lists what it would change in the project, of which any line can be left out, and each file has its changes as one step to undo.
+3. **File explorer:** done. `space e` shows the project as a tree at the left, which leaves out what searches do and reloads by itself. Files and directories are created, renamed, deleted, staged and unstaged in it, one or several at once. Directories are only read when they are opened, so the size of a project does not matter.
 4. **Git review UI:** done. Conflicts are read from the marks in the text, so solving them needs no git, and undo brings one back. `space g m` shows the file between ours and theirs, `heka diff` and `:diff` compare files or versions, and `heka merge` is for `git mergetool`. Left out: comparing directories, and a column for what both sides came from.
-5. **Saved sessions:** open a project again with the files, splits and places that it was left with.
+5. **Saved sessions:** done. Plain `heka` keeps what is open in a project, and offers it again in the start menu. `:session add` gives it a name, by which `:session`, `space w` and `heka session` open it from anywhere.
+6. **Hex:** done. `:xxd` and `heka xxd` show the bytes of a file as `xxd` does, and files that are not text open so. The dump is edited as any text, in either column, and `:w` always writes bytes. Its layout has the options of `xxd`. Searches go by bytes, and `heka diff` shows files that are not text in hex.
 
 ## Verification
 

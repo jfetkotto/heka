@@ -233,4 +233,7 @@ func (e *Editor) moveLines(v *View, lines int) {
 	})
 	e.setSelection(v, sel)
 	v.goals, v.goalsInRows = goals, false
+	if v.isExplorer() && e.mode != Select {
+		e.toNames(v, true)
+	}
 }

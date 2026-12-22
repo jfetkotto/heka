@@ -46,6 +46,10 @@ type File struct {
 	// Conflict is set during a merge that cannot be done without the user.
 	Conflict bool
 	sides    Sides // without the texts
+	// Staged is the letter that git status has for how Index differs from Head, and OnDisk
+	// that for how the file differs from Index: '.' if it does not, '?' for a file that is
+	// new to git and 'U' for a conflict. Only Status sets them.
+	Staged, OnDisk byte
 }
 
 // run has git do something in a directory.
@@ -157,6 +161,11 @@ func (r *Repo) text(ctx context.Context, path, id string) (string, error) {
 	data, err := r.data(ctx, path, id)
 	text, _ := charset.Decode(data)
 	return text, err
+}
+
+// HeadData returns the bytes that the last commit has of the file.
+func (f *File) HeadData(ctx context.Context) (string, error) {
+	return f.Repo.data(ctx, f.Path, f.Head.ID)
 }
 
 // data returns what is in a blob, as a file with a path would have it on disk.

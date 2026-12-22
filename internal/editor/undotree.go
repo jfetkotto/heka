@@ -76,9 +76,7 @@ func (e *Editor) pickUndo() {
 		return lines
 	}
 	p.accept = func(item int, _ openAs) error {
-		if t, ok := h.Goto(h.Len() - item); ok {
-			e.put(t)
-		}
+		e.travelTo(h.Len() - item)
 		if e.mode == Select {
 			e.mode = Normal
 		}

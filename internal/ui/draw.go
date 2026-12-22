@@ -31,6 +31,7 @@ type look struct {
 	ownCursor                 bool // whether the theme has a style for it
 	status, statusInactive    term.Style
 	separator                 term.Style
+	lines                     config.LineSize // of the lines between views
 	statusSeparator           term.Style
 	statusline                config.Statusline
 	bufferline                config.Bufferline
@@ -139,7 +140,13 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 		l.ownCursor = false
 	}
 	l.status, l.statusInactive = over("ui.statusline"), over("ui.statusline.inactive")
-	l.separator = over("ui.window")
+	l.separator, l.lines = over("ui.window"), cfg.SplitLines.Size
+	if name := cfg.SplitLines.Colour; name != "" {
+		// After a change of theme it can be a name that this one does not have.
+		if c, err := t.Colour(name); err == nil {
+			l.separator.Fg = c
+		}
+	}
 	l.statusSeparator = over("ui.statusline.separator")
 	l.modes = map[editor.Mode]statusColours{}
 	section := over("ui.statusline.section") // that of the line, if there is none
@@ -396,6 +403,12 @@ func (l *look) scope(name string) (term.Style, bool) {
 	s, ok := l.scopes[name]
 	if !ok {
 		s.style, s.ok = l.theme.Find(name)
+		if name == "directory" {
+			// Not each theme has something for these, and then they are to stand out still.
+			if s.style, s.ok = l.theme.Find("ui.text.directory"); s.style == l.theme.Style("ui.text") {
+				s.style, s.ok = l.theme.Find("function")
+			}
+		}
 		s.ok = s.ok || name == "none"
 		l.scopes[name] = s
 	}
@@ -420,18 +433,15 @@ func draw(s *term.Screen, ed *editor.Editor, l *look) {
 		} else {
 			drawText(s, ed, l, v)
 		}
+		drawGuide(s, ed, l, v)
 		if v == ed.View() {
 			for _, label := range ed.Labels() {
 				s.Text(v.X+v.Gutter+label.X, v.Y+label.Row, v.X+v.W, label.Keys, l.label)
 			}
 		}
 		drawStatus(s, ed, l, v)
-		if x := v.X + v.W; x < w {
-			for y := range v.H {
-				s.Set(x, v.Y+y, "│", l.separator)
-			}
-		}
 	}
+	drawLines(s, l, ed.Views(), w, h-1)
 	drawMessage(s, ed, l, h-1, w)
 	if p := ed.Prompt(); p != nil {
 		items, chosen := p.Menu()
@@ -504,7 +514,10 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		}
 	}
 	ranges := sel.Ranges()
-	rows := v.TextRows(v.H - 1)
+	if v.Explorer() {
+		ranges, primary = nil, edit.Point(-1) // drawFileRow shows them
+	}
+	rows := v.TextRows(min(v.Rows(), v.H-1))
 	near := foundInSight(v, rows)
 	worst, inLines := worstLast(near), byLine(t, near)
 	// The styles are those of lines that follow each other, up to a closed fold.
@@ -575,8 +588,10 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		empty := line > 0 && start == t.Len() // what follows the last line end
 		d, differs := v.Differs(line)
 		if differs {
-			for i := max(d.From, from); i < min(d.To, end, to); i++ {
-				styles[i-from] = l.differs[d.Kind].part(styles[i-from], l.text)
+			for _, p := range d.Parts {
+				for i := max(p.From(), from); i < min(p.To(), end, to); i++ {
+					styles[i-from] = l.differs[d.Kind].part(styles[i-from], l.text)
+				}
 			}
 		}
 		part := v.ConflictAt(line)
@@ -637,7 +652,9 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		} else if part > editor.ConflictMark {
 			l.conflicts[part].behind(s, l, v, v.Y+row)
 		}
-		if l.guides.Show && r.First {
+		if v.Explorer() {
+			drawFileRow(s, l, v, v.Y+row, line)
+		} else if l.guides.Show && r.First {
 			drawGuides(s, l, v, row, indentOf(t, line))
 		}
 		if n := v.Hidden(line); n > 0 && r.Last {
@@ -650,12 +667,48 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 			drawRevealed(s, l, v, v.Y+row)
 		}
 	}
-	if l.rulers.Show && !v.Preview {
+	if l.rulers.Show && !v.Preview && !v.Explorer() {
 		drawRulers(s, l, v)
 	}
 	if l.found.Inline != config.InlineNever && !v.Preview {
 		drawInline(s, l, v, inLines, ends, t.Line(max(cursorOf(t, v.Selection().Primary(), mode == editor.Insert), 0)), mode == editor.Insert)
 	}
+}
+
+// drawFileRow shows what git has to say at the right of a row of the explorer, also over a
+// name that is too long. Rows that something would be done with have their names underlined,
+// and no colour behind them: icons can be wider than their column, and it would cut them.
+func drawFileRow(s *term.Screen, l *look, v *editor.View, y, line int) {
+	end, t := v.X+v.W, v.Doc().Text()
+	if at, chosen := v.FileName(line); chosen {
+		from := editor.Column(t, at) - v.Left()
+		to := editor.Column(t, t.LineEnd(line)) - v.Left()
+		for x := max(v.X+from, v.X); x < min(v.X+to, end); x++ {
+			s.Restyle(x, y, func(st term.Style) term.Style {
+				st.Underline = term.LineUnderline
+				st.Attrs |= term.Bold
+				return st
+			})
+		}
+	}
+	signs := v.FileSigns(line)
+	if x := end - len(signs) - 2; len(signs) > 0 && x > v.X {
+		s.Fill(x, y, end-x, 1, l.text)
+		for i, sign := range signs {
+			st := l.severities[lsp.Error].plain
+			if sign.Kind != 0 {
+				st = l.changes[sign.Kind][btoi(sign.Staged)]
+			}
+			s.Set(x+1+i, y, sign.Text, st)
+		}
+	}
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // drawFolded says after a line how many it stands for, and returns the column that

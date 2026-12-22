@@ -12,6 +12,7 @@ import (
 
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/git"
+	"github.com/jfetkotto/heka/internal/hexdump"
 	"github.com/jfetkotto/heka/internal/lsp"
 	"github.com/jfetkotto/heka/internal/picker"
 	"github.com/jfetkotto/heka/internal/snippet"
@@ -39,13 +40,17 @@ type Clipboard interface {
 
 // Editor is the whole state of the editor.
 type Editor struct {
-	docs   []*Document
-	view   *View // the one that keys go to
-	splits *split
-	views  []*View   // all that are in splits
-	w, h   int       // the space there is for them and the tabs
-	last   *Document // the one shown before this one
-	seen   int       // counts up whenever another one is shown
+	docs     []*Document
+	view     *View // the one that keys go to
+	splits   *split
+	side     *View      // the explorer at the left of them all, or nil
+	views    []*View    // the explorer, and all that are in splits
+	from     *View      // that had the keys before a panel got them
+	quick    *quicklist // or nil
+	explorer *explorer  // or nil, also kept while it is hidden
+	w, h     int        // the space there is for them and the tabs
+	last     *Document  // the one shown before this one
+	seen     int        // counts up whenever another one is shown
 
 	mode    Mode
 	keymap  map[Mode]*keyNode
@@ -74,6 +79,8 @@ type Editor struct {
 	statusErr bool
 
 	store    *state.Store // nil keeps nothing
+	session  keptSession
+	lastDir  string // that was the working directory before this one, or ""
 	options  Options
 	storeBad bool // whether it was said that keeping state fails
 
@@ -96,6 +103,7 @@ type Editor struct {
 	fileWatcher  *fileWatcher // or nil
 	committing   bool
 	terminalRun  *TerminalRun
+	shellRun     *shellRun              // whose output is waited for, or nil
 	noMerges     bool                   // whether histories leave out merges that change nothing themselves
 	gitRuns      []*gitRun              // the first is what git is busy with
 	toSolve      *Document              // what git waits for, or nil
@@ -140,6 +148,17 @@ type Options struct {
 	ProjectMarkers []string
 	// Exclude is what is left out when files are listed and searched.
 	Exclude picker.Exclude
+	// Icons shows symbols of a Nerd Font for the kinds of files in the explorer.
+	Icons bool
+	// NoVerticalLines leaves no column for a line between views side by side, and
+	// HorizontalLines leaves a row for one between those above each other.
+	NoVerticalLines, HorizontalLines bool
+	// ExplorerKeys shows below the tree of files what can be done there.
+	ExplorerKeys bool
+	// ExplorerWidth is how many columns the explorer has, or 0 for the usual.
+	ExplorerWidth int
+	// FollowSymlinks has what links lead to among them.
+	FollowSymlinks bool
 	// PreviewBelow has the preview of a picker below its list, and not beside it.
 	PreviewBelow bool
 	Folding      FoldingOptions
@@ -147,6 +166,8 @@ type Options struct {
 	Git bool
 	// GitAliases are short names for git commands. Those for "" are none.
 	GitAliases map[string]string
+	// Hex is how files are shown in hex.
+	Hex hexdump.Layout
 	// Tabs is when the open documents show above the views.
 	Tabs ShowTabs
 	// Languages are the settings for each, by name.
@@ -265,6 +286,7 @@ func (e *Editor) Open(path string) error {
 	e.restore(d)
 	e.findPlaces(d)
 	e.startFolds(d)
+	e.inHexIfNotText(d)
 	e.show(d)
 	e.parse(d)
 	d.home = e.home
@@ -280,6 +302,7 @@ func (e *Editor) openBehind(d *Document, home string) {
 	e.restore(d)
 	e.findPlaces(d)
 	e.startFolds(d)
+	e.inHexIfNotText(d)
 	e.parse(d)
 	d.home = home
 	e.attach(d)
@@ -291,18 +314,25 @@ func (e *Editor) sayOpened(d *Document) {
 		e.sayFound(d)
 	case !d.disk.exists:
 		e.say("%s is a new file", d.Name())
+	case d.hex != nil:
+		e.say("%s is not text, so it is shown in hex: :xxd shows it as text", d.Name())
+	case notText(d.text):
+		e.say("%s is not text, but too large to show in hex (more than %d MB)", d.Name(), hexLimit>>20)
 	}
 }
 
 // show puts a document in the view, where it was when last seen.
 func (e *Editor) show(d *Document) {
+	e.leavePanels()
 	if e.view.doc == d {
 		return
 	}
 	if !e.going && slices.Contains(e.docs, e.view.doc) {
 		e.view.jumps.push(e.here())
 	}
-	e.last = e.view.doc
+	if !e.view.isPanel() {
+		e.last = e.view.doc
+	}
 	e.showIn(e.view, d)
 	e.mode = Normal
 }
@@ -412,6 +442,9 @@ func (e *Editor) key(k term.KeyEvent) {
 	e.status, e.statusErr = "", false
 	defer e.settle()
 	e.stopAsking()
+	if e.view.isExplorer() {
+		e.explorer.want = "" // the cursor is to stay where this puts it
+	}
 	if h := e.hover; h != nil {
 		switch k.String() {
 		case "C-d", "C-f", "pagedown":
@@ -455,6 +488,17 @@ func (e *Editor) key(k term.KeyEvent) {
 
 	if e.mode != Insert && e.node == nil && k.Mod == 0 && (k.Code >= '1' && k.Code <= '9' || k.Code == '0' && e.count > 0) {
 		e.count = min(e.count*10+int(k.Code-'0'), 1_000_000)
+		return
+	}
+	if e.view.isQuicklist() && e.node == nil && e.mode != Insert && k.String() == "ret" {
+		e.count = 0
+		e.repeats.skip = true
+		e.jump(e.openQuick)
+		return
+	}
+	if c := explorerKeys[k.String()]; c != "" && e.view.isExplorer() && e.node == nil && e.mode != Insert {
+		e.count, e.registers.chosen = 0, 0
+		e.run(commands[c])
 		return
 	}
 	node := e.node
@@ -518,15 +562,24 @@ func (e *Editor) settle() {
 		e.seen++
 		v.doc.seen = e.seen
 	}
+	for _, d := range e.docs {
+		if d.hex != nil && (e.mode != Insert || d != v.doc) {
+			e.layOut(d) // as part of the step that it belongs to
+		}
+	}
 	if e.mode != Insert {
 		// Only insert mode has cursors between characters.
 		v.sel = v.sel.Transform(func(r edit.Range) edit.Range { return r.Block(v.doc.text) })
 		v.doc.history.Checkpoint()
 	}
+	if v.isExplorer() && e.mode == Normal {
+		e.toNames(v, false)
+	}
 	if !e.starting() {
 		e.start = nil // it does not come back
 	}
 	e.openAtCursors(v)
+	e.drawQuicklist(false)
 	e.layout()
 	v = e.view // which is another if what it compared has ended
 	v.follow(e.cursor(v))
@@ -569,6 +622,10 @@ func (e *Editor) times() int { return max(e.count, 1) }
 func (e *Editor) apply(c edit.ChangeSet, after edit.Selection) {
 	v := e.view
 	if v.doc.fixed && !c.Empty() {
+		if v.isExplorer() {
+			e.fail(errOnlyTree)
+			return
+		}
 		e.fail(errFixed)
 		return
 	}

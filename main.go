@@ -8,11 +8,13 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/jfetkotto/heka/internal/config"
 	"github.com/jfetkotto/heka/internal/editor"
 	"github.com/jfetkotto/heka/internal/git"
 	"github.com/jfetkotto/heka/internal/health"
+	"github.com/jfetkotto/heka/internal/hexdump"
 	"github.com/jfetkotto/heka/internal/tutorial"
 	"github.com/jfetkotto/heka/internal/ui"
 	"github.com/jfetkotto/heka/internal/version"
@@ -25,6 +27,14 @@ const usage = `usage: heka [file ...]
        heka merge           list the files with merge conflicts
        heka merge BASE OURS THEIRS FILE
                             solve them in one file, for git mergetool
+       heka xxd FILE ...    show files in hex, to look at or to change
+       heka xxd -g 4 -c 8 -e FILE
+                            the same in little-endian groups of 4, and 8 in a row
+                            (-d has decimal offsets, and -o N adds N to them)
+       heka session         open what was open last in this project
+       heka session NAME    open a session, from any directory (:session add NAME
+                            in heka makes one)
+       heka session list    list them
        heka setup           write the config files with the default settings
        heka setup update    add the settings that the config files do not have
        heka health          say what works here, and what is missing
@@ -81,6 +91,20 @@ func command(args []string) (run func() error, err error) {
 			return nil, errors.New("heka merge takes nothing, or what git mergetool has: BASE OURS THEIRS FILE")
 		}
 		return func() error { return merge(rest[1], rest[2], rest[3]) }, nil
+	case "xxd":
+		if _, files, err := hexdump.Default.Change(rest, hexdump.Default.Group); err != nil {
+			return nil, err
+		} else if len(files) == 0 {
+			return nil, errors.New("which file is to be shown in hex?")
+		}
+		return func() error {
+			return ui.RunWith(func(ed *editor.Editor) error { return ed.ShowHex(rest) })
+		}, nil
+	case "session":
+		if len(rest) > 1 {
+			return nil, errors.New("heka session takes one name, or list: in heka, :session add and :session rm make and remove them")
+		}
+		return func() error { return session(strings.Join(rest, "")) }, nil
 	case "tutorial":
 		if len(rest) == 0 || len(rest) == 1 && rest[0] == "restart" {
 			return func() error { return learn(len(rest) > 0) }, nil
@@ -147,6 +171,27 @@ func merge(ours, theirs, file string) error {
 		return err
 	}
 	return m.Solved()
+}
+
+// session opens a session, or lists them. One that is not there is said before anything else,
+// for that to stay in the terminal.
+func session(name string) error {
+	list, err := ui.Sessions()
+	if err != nil {
+		return err
+	}
+	if name == "list" {
+		if len(list) == 0 {
+			fmt.Println("there are no sessions")
+		}
+		fmt.Print(editor.SessionList(list, time.Now()))
+		return nil
+	}
+	s, err := editor.FindSession(list, name)
+	if err != nil {
+		return err
+	}
+	return ui.RunWith(func(ed *editor.Editor) error { return ed.OpenSession(s) })
 }
 
 // learn opens the tutorial, in its own directory for the lists of files to be about that.

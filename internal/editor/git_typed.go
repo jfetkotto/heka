@@ -309,7 +309,7 @@ func (e *Editor) showSaid(what string, args []string, said string) {
 // closeSaid closes what git said, with its view if there are others.
 func (e *Editor) closeSaid() {
 	d := e.view.doc
-	if len(e.views) > 1 {
+	if len(e.fileViews()) > 1 {
 		e.removeView(e.view)
 	}
 	e.close(d)
@@ -329,14 +329,17 @@ func (e *Editor) reloadChanged() (kept []string) {
 		if d.Modified() {
 			kept = append(kept, d.Name())
 		} else if fresh, err := openDocument(d.path); err == nil {
-			e.replaceText(d, fresh)
+			e.fail(e.replaceText(d, fresh))
 		}
 	}
 	return kept
 }
 
 // replaceText has a document take the text of one that was just read.
-func (e *Editor) replaceText(d, fresh *Document) {
+func (e *Editor) replaceText(d, fresh *Document) error {
+	if d.hex != nil {
+		return e.replaceBytes(d, fresh)
+	}
 	if c, err := edit.NewChangeSet(d.text.Len(), lineChanges(d.text, fresh.text)...); err == nil && !c.Empty() {
 		// A cursor in lines that are replaced would end up after them, so it goes to the
 		// same place in what they became.
@@ -361,6 +364,7 @@ func (e *Editor) replaceText(d, fresh *Document) {
 	d.diskSum = fresh.diskSum
 	d.encoding, d.encoded = fresh.encoding, fresh.encoded
 	d.history.MarkSaved()
+	return nil
 }
 
 // placeIn returns what is as many lines below the start of a change, and as far along the

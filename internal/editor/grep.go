@@ -56,6 +56,10 @@ func (e *Editor) grep() {
 		e.jump(func() { err = open(item, as) })
 		return err
 	}
+	p.at = func(item int) (*place, string) {
+		h := p.search.hits[item]
+		return &place{path: filepath.Join(dir, h.Path), line: h.Line, col: h.Col, size: h.Size, text: h.Raw}, ""
+	}
 	p.prompt = &Prompt{cancel: e.closePicker, changed: func(line string) {
 		p.stop()
 		p.note, p.loading, p.search.stale = "", false, true
@@ -70,12 +74,7 @@ func (e *Editor) grep() {
 			p.note = err.Error()
 			return
 		}
-		s := picker.Search{Dir: dir, Pattern: line, IgnoreCase: !hasUpper(line), Instead: map[string]string{}, Exclude: e.options.Exclude}
-		for _, d := range e.docs {
-			if rel, err := filepath.Rel(dir, d.path); d.path != "" && d.Modified() && err == nil && filepath.IsLocal(rel) {
-				s.Instead[rel] = d.text.String()
-			}
-		}
+		s := picker.Search{Dir: dir, Pattern: line, IgnoreCase: !hasUpper(line), Instead: e.unwritten(dir), Exclude: e.options.Exclude, Links: e.options.FollowSymlinks}
 		ctx, cancel := context.WithCancel(context.Background())
 		p.cancel, p.loading = cancel, true
 		run, send, wait := p.search.run, e.sender(ctx), searchDelay

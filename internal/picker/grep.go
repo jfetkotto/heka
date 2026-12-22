@@ -3,6 +3,7 @@ package picker
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -26,6 +27,14 @@ type Hit struct {
 	Line     int    // counting from 0
 	Text     string // of the line, without the space it starts with
 	From, To int    // where the match is in Text
+	// Raw is the start of the line as it is, and Col and Size where the match is in the line.
+	Raw       string
+	Col, Size int
+}
+
+// Compare puts hits in the order of their files and lines.
+func (h Hit) Compare(o Hit) int {
+	return cmp.Or(cmp.Compare(h.Path, o.Path), cmp.Compare(h.Line, o.Line))
 }
 
 // Search is what to look for.
@@ -37,11 +46,12 @@ type Search struct {
 	// those that were changed and not written.
 	Instead map[string]string
 	Exclude Exclude // of the project that Dir is the top of
+	Links   bool    // whether to search what links lead to
 }
 
 const (
 	maxHits     = 10_000  // nobody goes through more
-	maxText     = 400     // bytes of a line that are kept
+	MaxText     = 400     // bytes of a line that are kept
 	maxSearched = 8 << 20 // the size of a file that is searched without rg
 	often       = 50 * time.Millisecond
 )
@@ -66,8 +76,10 @@ func (s Search) Run(ctx context.Context, found func([]Hit)) error {
 		}
 	}
 	if rg, err := exec.LookPath("rg"); err == nil {
-		err = s.ripgrep(ctx, rg, re, c)
-		return c.end(err)
+		if s.Links {
+			return c.end(s.ripgrepLinks(ctx, rg, re, c))
+		}
+		return c.end(s.ripgrep(ctx, rg, re, c, linked{real: s.Dir}))
 	}
 	return c.end(s.search(ctx, re, c))
 }
@@ -116,21 +128,70 @@ func (c *collector) end(err error) error {
 	return err
 }
 
-func (s Search) ripgrep(ctx context.Context, rg string, re *regexp.Regexp, c *collector) error {
+// ripgrepLinks has rg search the project, and at the same time each file and directory that
+// a link in it leads to. rg could follow them by itself, but would go by what is ignored
+// where the link is, and not where the files are, and also follow one to all of the disk.
+func (s Search) ripgrepLinks(ctx context.Context, rg string, re *regexp.Regexp, c *collector) error {
+	var (
+		wg    sync.WaitGroup
+		once  sync.Mutex
+		first error
+	)
+	fail := func(err error) {
+		once.Lock()
+		defer once.Unlock()
+		if first == nil {
+			first = err
+		}
+	}
+	places := make(chan linked, maxRepositories)
+	for range maxRepositories {
+		wg.Go(func() {
+			for l := range places {
+				if err := s.ripgrep(ctx, rg, re, c, l); err != nil {
+					fail(err)
+				}
+			}
+		})
+	}
+	places <- linked{real: s.Dir}
+	err := follow(ctx, s.Dir, s.Exclude, "", func([]string) {}, func(l linked) {
+		select {
+		case places <- l:
+		case <-ctx.Done():
+		}
+	})
+	close(places)
+	wg.Wait()
+	if first == nil {
+		first = err
+	}
+	return first
+}
+
+// ripgrep has rg search the project, or what a link in it leads to.
+func (s Search) ripgrep(ctx context.Context, rg string, re *regexp.Regexp, c *collector, at linked) error {
+	dir, what := at.real, "./"
+	if at.path != "" && !at.isDir {
+		dir, what = filepath.Split(at.real)
+		what = "./" + what
+	}
 	args := []string{"--no-config", "--no-messages", "--color=never", "--no-heading", "--with-filename", "--line-number", "--null"}
 	if s.IgnoreCase {
 		args = append(args, "--ignore-case")
 	} else {
 		args = append(args, "--case-sensitive")
 	}
-	if _, ok := repository(s.Dir); ok {
+	if _, ok := repository(dir); ok {
 		// There git knows which hidden files matter.
 		args = append(args, "--hidden", "--glob=!.git")
 	}
-	args = append(args, s.Exclude.ripgrep()...)
+	if at.path == "" { // elsewhere paths from the top mean nothing
+		args = append(args, s.Exclude.ripgrep()...)
+	}
 	// Without a path it could wait for something on its input.
-	cmd := exec.CommandContext(ctx, rg, append(args, "--regexp="+s.Pattern, "--", "./")...)
-	cmd.Dir = s.Dir
+	cmd := exec.CommandContext(ctx, rg, append(args, "--regexp="+s.Pattern, "--", what)...)
+	cmd.Dir = dir
 	var complaint bytes.Buffer
 	cmd.Stderr = &complaint
 	out, err := cmd.StdoutPipe()
@@ -152,7 +213,9 @@ func (s Search) ripgrep(ctx context.Context, rg string, re *regexp.Regexp, c *co
 		if !ok || !ok2 || err != nil {
 			continue // it says something about a binary file
 		}
-		path = strings.TrimPrefix(path, "./")
+		if path = filepath.Join(at.path, path); at.path != "" && !at.isDir {
+			path = at.path
+		}
 		if _, changed := s.Instead[path]; !changed && !excluded(path, false) {
 			c.add(hit(re, path, n-1, text))
 		}
@@ -193,12 +256,14 @@ func hit(re *regexp.Regexp, path string, n int, line string) Hit {
 	line, _ = charset.Decode(line) // rg has it as it is in the file
 	line = strings.ToValidUTF8(line, "\ufffd")
 	h := Hit{Path: path, Line: n, Text: strings.TrimLeft(line, " \t")}
+	h.Raw = strings.ToValidUTF8(line[:min(len(line), MaxText)], "")
 	if m := re.FindStringIndex(line); m != nil {
+		h.Col, h.Size = m[0], m[1]-m[0]
 		cut := len(line) - len(h.Text)
 		h.From, h.To = max(m[0]-cut, 0), max(m[1]-cut, 0)
 	}
-	if len(h.Text) > maxText {
-		h.Text = strings.ToValidUTF8(h.Text[:maxText], "")
+	if len(h.Text) > MaxText {
+		h.Text = strings.ToValidUTF8(h.Text[:MaxText], "")
 		h.From, h.To = min(h.From, len(h.Text)), min(h.To, len(h.Text))
 	}
 	h.Text = strings.ReplaceAll(h.Text, "\t", " ")
@@ -228,7 +293,11 @@ func (s Search) search(ctx context.Context, re *regexp.Regexp, c *collector) err
 		wg.Go(func() {
 			for path := range paths {
 				full := filepath.Join(s.Dir, path)
-				info, err := os.Stat(full)
+				look := os.Lstat
+				if s.Links {
+					look = os.Stat
+				}
+				info, err := look(full)
 				if err != nil || !info.Mode().IsRegular() || info.Size() > maxSearched {
 					continue
 				}
@@ -241,7 +310,7 @@ func (s Search) search(ctx context.Context, re *regexp.Regexp, c *collector) err
 			}
 		})
 	}
-	err := Files(ctx, s.Dir, s.Exclude, "", func(files []string) {
+	err := Files(ctx, s.Dir, s.Exclude, "", s.Links, func(files []string) {
 		for _, path := range files {
 			if _, changed := s.Instead[path]; changed {
 				continue

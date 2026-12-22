@@ -187,6 +187,9 @@ func init() {
 		{"insert_at_line_start", "Insert at line start", func(e *Editor) {
 			e.enterInsert(func(t text.Rope, r edit.Range) edit.Range {
 				line := t.Line(r.Cursor(t))
+				if h := e.view.doc.hex; h != nil {
+					return edit.Point(t.LineStart(line) + h.offsetWidth(t, line))
+				}
 				return edit.Point(t.LineStart(line) + len(leadingSpace(t, t.LineStart(line), t.LineEnd(line))))
 			})
 		}},
@@ -216,6 +219,10 @@ func init() {
 				s := string(c)
 				if c == '\n' {
 					s = e.view.doc.eol
+				}
+				if e.view.doc.hex != nil {
+					e.mapBytes(func(string) string { return s }, true)
+					return
 				}
 				e.mapGraphemes(func(string) string { return s })
 			}
@@ -258,11 +265,32 @@ func init() {
 		{"undo_picker", "Show undo tree", (*Editor).pickUndo},
 		{"recent_files", "Open recent file", (*Editor).pickRecent},
 		{"global_search", "Search project (regex)", (*Editor).grep},
+		{"shell_pipe", "Pipe selections through shell command", (*Editor).promptPipe},
+		{"shell_command", "Run shell command in the terminal", func(e *Editor) { e.promptTyped("!") }},
+		{"session_picker", "List sessions, to open, add or remove one", (*Editor).pickSession},
+		{"quicklist", "Show or hide quicklist", (*Editor).toggleQuicklist},
+		{"explorer", "Go to explorer, or hide it", (*Editor).toggleExplorer},
+		{"explorer_open", "Open file or directory (explorer)", onRow(openRow(openHere))},
+		{"explorer_open_below", "Open file in split below (explorer)", onRow(openRow(openBelow))},
+		{"explorer_open_beside", "Open file in split beside (explorer)", onRow(openRow(openBeside))},
+		{"explorer_expand", "Open directory (explorer)", onRow(expandRow)},
+		{"explorer_collapse", "Close directory, or go to parent (explorer)", onRow(collapseRow)},
+		{"explorer_show_all", "Show or hide what is left out (explorer)", (*Editor).toggleLeftOut},
+		{"explorer_create", "Create file or directory (explorer)", onRow(createHere)},
+		{"explorer_rename", "Rename or move (explorer)", onRow(renameHere)},
+		{"explorer_delete", "Delete selected (explorer)", (*Editor).deleteRows},
+		{"explorer_stage", "Stage selected (explorer)", func(e *Editor) { e.stageRows(false) }},
+		{"explorer_unstage", "Unstage selected (explorer)", func(e *Editor) { e.stageRows(true) }},
+		{"goto_next_quicklist_entry", "Go to next in quicklist", func(e *Editor) { e.stepQuick(e.times()) }},
+		{"goto_prev_quicklist_entry", "Go to previous in quicklist", func(e *Editor) { e.stepQuick(-e.times()) }},
+		{"goto_first_quicklist_entry", "Go to first in quicklist", func(e *Editor) { e.jump(func() { e.endQuick(false) }) }},
+		{"goto_last_quicklist_entry", "Go to last in quicklist", func(e *Editor) { e.jump(func() { e.endQuick(true) }) }},
 		{"jump_backward", "Jump back", func(e *Editor) { e.goBack(e.times()) }},
 		{"jump_forward", "Jump forward", func(e *Editor) { e.goBack(-e.times()) }},
 		{"save_jump", "Save position to jumps", func(e *Editor) { e.view.jumps.push(e.here()); e.say("added to the jumps") }},
 		{"jump_picker", "Show jumps", (*Editor).pickJump},
 		{"goto_word", "Jump to word by label", (*Editor).gotoWord},
+		{"goto_other_column", "Go to same byte in other column (hex)", (*Editor).otherColumn},
 		{"goto_definition", "Go to definition", func(e *Editor) { e.gotoAnswer("definition", "definition", "Definitions", nil) }},
 		{"goto_declaration", "Go to declaration", func(e *Editor) { e.gotoAnswer("declaration", "declaration", "Declarations", nil) }},
 		{"goto_type_definition", "Go to type definition", func(e *Editor) { e.gotoAnswer("typeDefinition", "type definition", "Type definitions", nil) }},
@@ -634,6 +662,10 @@ func (e *Editor) enterInsert(f func(text.Rope, edit.Range) edit.Range) {
 }
 
 func (e *Editor) openLine(above bool) {
+	if e.view.doc.hex != nil {
+		e.addToRow(above)
+		return
+	}
 	v, d := e.view, e.view.doc
 	t, eol := d.text, d.eol
 	e.change(func(_ int, r edit.Range) (edit.Change, func(int) edit.Range) {
@@ -651,6 +683,11 @@ func (e *Editor) openLine(above bool) {
 }
 
 func (e *Editor) deleteSelection() {
+	if e.view.doc.hex != nil {
+		e.deleteBytes(false)
+		e.mode = Normal
+		return
+	}
 	e.change(func(_ int, r edit.Range) (edit.Change, func(int) edit.Range) {
 		return edit.Change{From: r.From(), To: r.To()}, edit.Point
 	})
@@ -660,6 +697,11 @@ func (e *Editor) deleteSelection() {
 // changeSelection deletes the selection and goes to insert mode. Whole lines
 // leave an empty one, to type in what replaces them.
 func (e *Editor) changeSelection() {
+	if e.view.doc.hex != nil {
+		e.deleteBytes(true)
+		e.mode = Insert
+		return
+	}
 	t := e.view.doc.text
 	whole := true
 	for _, r := range e.view.sel.Ranges() {
@@ -685,7 +727,11 @@ func (e *Editor) yank(register rune) {
 	v := e.view
 	var values []string
 	for _, r := range v.sel.Ranges() {
-		values = append(values, v.doc.text.Text(r.From(), r.To()))
+		s := v.doc.text.Text(r.From(), r.To())
+		if h := v.doc.hex; h != nil {
+			s = h.yanked(v.doc.text, r)
+		}
+		values = append(values, s)
 	}
 	e.fail(e.registers.write(register, values))
 }
@@ -718,6 +764,9 @@ func (e *Editor) pasteRegister(register rune, where pastePlace) {
 func (e *Editor) paste(values []string, where pastePlace) {
 	t, eol, n := e.view.doc.text, e.view.doc.eol, e.times()
 	byLine := where != pasteOver && slices.ContainsFunc(values, endsLine)
+	if h := e.view.doc.hex; h != nil { // where the end of a line can be a byte as any other
+		byLine = byLine && !slices.ContainsFunc(values, func(s string) bool { return !isDump(h.layout, s) })
+	}
 	e.change(func(i int, r edit.Range) (edit.Change, func(int) edit.Range) {
 		s := strings.Repeat(values[min(i, len(values)-1)], n)
 		c := edit.Change{From: r.From(), To: r.To()}
@@ -751,6 +800,10 @@ func (e *Editor) paste(values []string, where pastePlace) {
 
 // mapGraphemes replaces each character of the selection but line ends.
 func (e *Editor) mapGraphemes(f func(string) string) {
+	if e.view.doc.hex != nil {
+		e.mapBytes(f, false)
+		return
+	}
 	t := e.view.doc.text
 	e.change(func(_ int, r edit.Range) (edit.Change, func(int) edit.Range) {
 		var sb strings.Builder
@@ -851,18 +904,48 @@ func (e *Editor) joinLines() {
 
 // travel goes to another state of the document, as many times as the count.
 func (e *Editor) travel(none string, f func(*edit.History) (edit.Transaction, bool)) {
+	d := e.view.doc
 	for range e.times() {
-		t, ok := f(&e.view.doc.history)
+		was := d.history.At()
+		t, ok := f(&d.history)
+		for ok {
+			e.put(t)
+			if d.hex == nil || d.hex.reread(d.text) {
+				break
+			}
+			t, ok = f(&d.history) // half a byte was typed there, which is no state to be in
+		}
+		d.travelled(was)
 		if !ok {
+			e.travelTo(was)
 			e.say("%s", none)
 			return
 		}
-		e.put(t)
 	}
 	e.view.doc.detectLineEnding() // which can have been changed as well
 	if e.mode == Select {
 		e.mode = Normal
 	}
+}
+
+// travelTo goes to a revision of the document.
+func (e *Editor) travelTo(n int) {
+	d := e.view.doc
+	was := d.history.At()
+	t, ok := d.history.Goto(n)
+	if !ok {
+		return
+	}
+	e.put(t)
+	d.travelled(was)
+	if d.hex == nil || d.hex.reread(d.text) {
+		return
+	}
+	if t, ok = d.history.Goto(was); ok {
+		e.put(t)
+		d.hex.reread(d.text)
+	}
+	e.fail(errors.New("half a byte was typed there: choose the step before or after"))
 }
 
 // insertText puts text in at every cursor.

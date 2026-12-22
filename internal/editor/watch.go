@@ -168,17 +168,20 @@ func (m filesChanged) apply(e *Editor) {
 			gone = append(gone, d.Name()) // the text stays, to be written again
 		case d.diskSum == c.fresh.diskSum && d.disk.exists:
 			d.disk = c.fresh.disk // only its time is another
-		case d.text.String() == c.fresh.text.String():
-			e.replaceText(d, c.fresh) // only what is known of the file is another
+		case d.fileText().String() == c.fresh.text.String():
+			e.fail(e.replaceText(d, c.fresh)) // only what is known of the file is another
 		case d.Modified():
 			kept = append(kept, d.Name())
 		case e.mode == Insert && d == e.view.doc:
 			e.fileWatcher.forget(d) // the text is not to move under what is being typed
 		default:
-			e.replaceText(d, c.fresh)
+			e.fail(e.replaceText(d, c.fresh))
 			d.git.stale = true
 			read = append(read, d.Name())
 		}
+	}
+	if len(read)+len(gone) > 0 {
+		e.outdateExplorer()
 	}
 	if len(read) > 0 {
 		e.settle()

@@ -52,12 +52,42 @@ linked-editing = true
 # as [".my-project", ".git"]. With none found, the project is where heka started.
 project-markers = [".git"]
 
-# What space f, space F and space / leave out, also if git tracks it. A name such as
+# What space f, space F, space / and the explorer leave out, also if git tracks it. A name such as
 # "build" stands for files and directories called that anywhere, and "build/" for
 # directories only. In a name * is for any characters, as in "*.runs". With a / before
 # the end it is a path from the top of the project: "/out", or "ip/*/docs", where ** is
 # for any directories. Such files can still be opened by name.
 exclude = []
+
+# Whether space f, space F and space / go into directories that are symbolic links, and
+# space / into files that are. What a link leads to can be outside of the project. A link
+# to a directory that it is in itself is not followed, and no directory more than once.
+follow-symlinks = false
+
+# How many columns the explorer has, which space e shows. It never takes more than a
+# third of the screen.
+explorer-width = 32
+
+# Show the keys of the explorer below the tree, if there is room for them.
+explorer-keys = true
+
+# Symbols for the kinds of files in the explorer, which need a Nerd Font (version 3):
+# "always", "never" or "auto". No terminal says which font it has, so auto goes by the
+# other settings here: it shows them if a separator, the branch-symbol or a symbol for
+# diagnostics is one that only a Nerd Font has, such as section-separators = "slant".
+explorer-icons = "auto"
+
+# The lines between views. vertical has them between those side by side and beside the
+# explorer, and horizontal between those above each other. Each takes a column or a row,
+# which the text has without it. size is "thin" or "thick". colour is ""
+# for the one that the theme has for them, or another colour of the theme: a scope, such
+# as "function", "comment" or "ui.linenr", which every theme has, or a name from the
+# palette of the theme, such as "water" in zenbones.
+[editor.split-lines]
+vertical = true
+horizontal = false
+size = "thin"
+colour = ""
 
 # Lines in the indentation, one for each level.
 [editor.indent-guides]
@@ -210,6 +240,16 @@ insert = "bar"
 show = "multiple"
 section-separators = "none"
 component-separators = "bar"
+
+# How files are laid out in hex, which :xxd shows and files that are not text open in.
+# :xxd -g 4 -c 8 and the like change it for one file.
+[editor.xxd]
+# Bytes in a group (1, 2, 4 or 8), and in a row.
+group = 2
+row = 16
+# Show each group as a little-endian number: the bytes 7f 45 are 457f.
+little-endian = false
+decimal-offsets = false
 
 # What the status line shows. Sections a, b and c are on the left, x, y and z on
 # the right, and a and z have the colour of the mode. There are:

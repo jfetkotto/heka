@@ -55,6 +55,17 @@ func (e *Editor) promptSelect(split bool) {
 		if pattern == "" {
 			return nil
 		}
+		if h := v.doc.hex; h != nil {
+			column := h.searchColumn(v.doc.text, before.Primary())
+			f, err := h.finder(pattern, column)
+			if err != nil {
+				return err
+			}
+			if !e.splitEach(func(r edit.Range) []edit.Range { return h.selectBytes(f, r, column, split) }) {
+				return errors.New("nothing was selected")
+			}
+			return nil
+		}
 		re, err := newMatcher(pattern)
 		if err != nil {
 			return err
@@ -84,8 +95,12 @@ func (e *Editor) promptSelect(split bool) {
 		}
 		return nil
 	}
+	in, ok := e.searchIn()
+	if !ok {
+		return
+	}
 	e.prompt = &Prompt{
-		Label: label,
+		Label: in + label,
 		changed: func(p string) {
 			if size <= 2*typedReach { // or each key would take too long
 				_ = try(p)
@@ -129,8 +144,12 @@ func (e *Editor) promptSearch(back bool) {
 	if back {
 		label = "?"
 	}
+	in, ok := e.searchIn()
+	if !ok {
+		return
+	}
 	e.prompt = &Prompt{
-		Label: label,
+		Label: in + label,
 		changed: func(p string) {
 			restore()
 			if p != "" {
@@ -152,6 +171,22 @@ func (e *Editor) promptSearch(back bool) {
 	}
 }
 
+// searchIn returns what to say in a prompt of what a pattern is for: in hex it depends on
+// the column. ok is false if there is nothing to search in, as the dump is not right.
+func (e *Editor) searchIn() (in string, ok bool) {
+	h := e.view.doc.hex
+	switch {
+	case h == nil:
+		return "", true
+	case !h.since.Empty():
+		e.fail(h.bad)
+		return "", false
+	case h.searchColumn(e.view.doc.text, e.view.sel.Primary()) == textColumn:
+		return "text ", true
+	}
+	return "hex ", true
+}
+
 func (e *Editor) searchAgain(back bool) {
 	p := e.lastSearch()
 	if p == "" {
@@ -165,6 +200,9 @@ func (e *Editor) searchAgain(back bool) {
 // select mode it adds the matches instead. It goes round at the ends. typing is set while
 // the pattern can still become another.
 func (e *Editor) search(pattern string, back, typing bool, n int) error {
+	if e.view.doc.hex != nil {
+		return e.searchBytes(pattern, back, typing, n)
+	}
 	re, err := newMatcher(pattern)
 	if err != nil {
 		return err
@@ -233,10 +271,13 @@ func (e *Editor) searchSelection() {
 			parts = append(parts, p)
 		}
 	}
-	if len(parts) == 0 {
+	p := strings.Join(parts, "|")
+	if h := v.doc.hex; h != nil && h.since.Empty() {
+		p = h.selectedPattern(v.doc.text, v.sel)
+	}
+	if p == "" {
 		return
 	}
-	p := strings.Join(parts, "|")
 	e.say("searching for %s", p)
 	e.fail(e.registers.write(searchRegister, []string{p}))
 }

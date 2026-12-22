@@ -111,7 +111,7 @@ func (e *Editor) keepGit() {
 	for _, v := range e.views {
 		d := v.doc
 		g := &d.git
-		if d.path == "" || g.busy {
+		if d.path == "" || g.busy || d.hex != nil {
 			continue
 		}
 		switch {
@@ -345,6 +345,9 @@ func (e *Editor) gotoStart(starts []int, back bool, what string) {
 	}
 	at := t.LineStart(starts[i])
 	at += len(leadingSpace(t, at, t.LineEnd(starts[i])))
+	if v.doc.hex != nil {
+		at = v.firstByte(starts[i])
+	}
 	e.jump(func() { e.setSelection(v, edit.Select(0, e.moveTo(t, v.sel.Primary(), at))) })
 }
 
@@ -385,6 +388,7 @@ func lineOffset(t text.Rope, line int) int { return t.LineStart(min(line, t.Line
 // them if it is "".
 func (e *Editor) outdateGit(root string) {
 	e.outdateFiles(root)
+	e.outdateExplorer()
 	if e.gitWatcher != nil {
 		e.gitWatcher.ask(root)
 	}
