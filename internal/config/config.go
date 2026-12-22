@@ -52,6 +52,8 @@ type Editor struct {
 	FollowSymlinks bool `toml:"follow-symlinks"`
 	// ExplorerWidth is how many columns the tree of files has.
 	ExplorerWidth int `toml:"explorer-width"`
+	// ExplorerIcons is whether it has symbols for the kinds of files: see HasIcons.
+	ExplorerIcons ShowIcons `toml:"explorer-icons"`
 
 	CursorShape CursorShape `toml:"cursor-shape"`
 	Bufferline  Bufferline  `toml:"bufferline"`

@@ -785,7 +785,8 @@ with changes in it. The tree follows what other programs do, so there is
 nothing to press for that.
 
 Try it: press `space e`, then `a`, type `mine.txt` and press return. Then
-delete it with `d`. The setting `explorer-width` makes the tree wider.
+delete it with `d`. The setting `explorer-width` makes the tree wider, and
+`explorer-icons` has a symbol for each kind of file, with a Nerd Font.
 
 **Recap:** `space f` files, `space b` buffers, `space /` text, `space e` the
 tree. The project is the git repository that you started heka in, unless

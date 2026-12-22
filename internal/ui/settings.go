@@ -41,6 +41,7 @@ func (s settings) options(c config.Editor, l config.Languages, snippets []snippe
 		Exclude:              exclude,
 		FollowSymlinks:       c.FollowSymlinks,
 		ExplorerWidth:        c.ExplorerWidth,
+		Icons:                c.HasIcons(),
 		Folding: editor.FoldingOptions{
 			Markers:     c.Folding.Markers,
 			Marker:      [2]string(c.Folding.Marker),

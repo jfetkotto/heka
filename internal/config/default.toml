@@ -68,6 +68,12 @@ follow-symlinks = false
 # third of the screen.
 explorer-width = 32
 
+# Symbols for the kinds of files in the explorer, which need a Nerd Font (version 3):
+# "always", "never" or "auto". No terminal says which font it has, so auto goes by the
+# other settings here: it shows them if a separator, the branch-symbol or a symbol for
+# diagnostics is one that only a Nerd Font has, such as section-separators = "slant".
+explorer-icons = "auto"
+
 # Lines in the indentation, one for each level.
 [editor.indent-guides]
 show = true

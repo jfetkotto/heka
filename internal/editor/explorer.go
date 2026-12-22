@@ -31,6 +31,7 @@ type explorer struct {
 	told  bool // which keys there are
 	watch *dirWatcher
 	repos map[string]*repoFiles // by the path of their top, without links
+	icons icons
 }
 
 type listedDir struct {
@@ -48,6 +49,7 @@ type fileRow struct {
 	path  string
 	depth int
 	at    int  // where the name begins in the line
+	icon  icon // before the name, or none
 	gone  bool // it is only there for git
 	// repo is the top of the repository that it is in, without links, and rel its path from
 	// there with a / between directories. For the top of one they are of that one.
@@ -113,7 +115,7 @@ func (e *Editor) showExplorer() error {
 	x := e.explorer
 	if x == nil || x.root != root {
 		d := fixedDocument("["+filepath.Base(root)+"]", "", "")
-		x = &explorer{doc: d, root: root, open: map[string]bool{root: true}, dirs: map[string]*listedDir{}, repos: map[string]*repoFiles{}}
+		x = &explorer{doc: d, root: root, open: map[string]bool{root: true}, dirs: map[string]*listedDir{}, repos: map[string]*repoFiles{}, icons: icons{}}
 		d.explorer, e.explorer = x, x
 	}
 	x.watch = watchDirs(x, e.messages)
@@ -190,6 +192,9 @@ func (e *Editor) drawExplorer() {
 	for i, r := range x.rows {
 		if i > 0 {
 			sb.WriteByte('\n')
+		}
+		if e.options.Icons {
+			r.icon = x.iconOf(r)
 		}
 		sb.WriteString(r.line(x.open[r.path]))
 	}
@@ -325,6 +330,21 @@ func oneLine(name string) string {
 	}, strings.ToValidUTF8(name, "�"))
 }
 
+// iconOf returns the symbol for a row. The top has none, as it is what all is in.
+func (x *explorer) iconOf(r *fileRow) icon {
+	switch {
+	case r.depth == 0:
+		return icon{}
+	case r.Dir && x.open[r.path]:
+		return icon{openFolderIcon, "directory"}
+	case r.Dir:
+		return icon{folderIcon, "directory"}
+	case r.Link:
+		return linkIcon
+	}
+	return x.icons.of(r.Name)
+}
+
 // line returns the text of a row, and keeps where the name is in it.
 func (r *fileRow) line(open bool) string {
 	name := oneLine(r.Name)
@@ -335,6 +355,8 @@ func (r *fileRow) line(open bool) string {
 	if r.depth > 0 {
 		before += strings.Repeat("  ", r.depth-1)
 		switch {
+		case r.icon.symbol != "":
+			before += r.icon.symbol + " " // which says too if a directory is open
 		case !r.Dir:
 			before += "  "
 		case open:
@@ -361,8 +383,15 @@ func (x *explorer) spans(from, to int) (out []syntax.Span) {
 		} else if r.Dir {
 			scope = "directory"
 		}
-		if a, b := max(start, from), min(t.LineEnd(line), to); a < b && scope != "" {
-			out = append(out, syntax.Span{From: a, To: b, Scope: scope})
+		add := func(a, b int, scope string) {
+			if a, b = max(a, from), min(b, to); a < b && scope != "" {
+				out = append(out, syntax.Span{From: a, To: b, Scope: scope})
+			}
+		}
+		if scope != "" {
+			add(start, t.LineEnd(line), scope)
+		} else {
+			add(start, start+r.at, r.icon.scope)
 		}
 	}
 	return out

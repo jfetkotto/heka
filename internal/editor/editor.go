@@ -147,6 +147,8 @@ type Options struct {
 	ProjectMarkers []string
 	// Exclude is what is left out when files are listed and searched.
 	Exclude picker.Exclude
+	// Icons shows symbols of a Nerd Font for the kinds of files in the explorer.
+	Icons bool
 	// ExplorerWidth is how many columns the explorer has, or 0 for the usual.
 	ExplorerWidth int
 	// FollowSymlinks has what links lead to among them.
