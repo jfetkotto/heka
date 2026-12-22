@@ -365,7 +365,7 @@ func (e *Editor) pickWorkspaceSymbol() {
 		return
 	}
 	enc := s.client.Encoding()
-	p := &Picker{Title: "Workspace symbols", search: &searching{ranked: true}, lasts: true, again: e.pickWorkspaceSymbol}
+	p := &Picker{Title: "Workspace symbols", search: &searching{ranked: true}, lasts: true, again: e.pickWorkspaceSymbol, server: s}
 	p.source = func(item int) (*Document, string) { return e.docOrPath(p.search.symbols[item].Path) }
 	p.reveal = func(d *Document, item int) edit.Range {
 		if at := p.search.at[item]; at != nil {
@@ -407,6 +407,10 @@ func (e *Editor) pickWorkspaceSymbol() {
 		p.stop()
 		p.note, p.loading, p.search.stale = "", true, true
 		p.search.run++
+		if s.client == nil { // it can end while the list is open
+			symbolsFound{p, p.search.run, line, nil, fmt.Errorf("%s has ended", s.key.name)}.apply(e)
+			return
+		}
 		ctx, cancel := context.WithCancel(context.Background())
 		p.cancel = cancel
 		run, send := p.search.run, e.sender(ctx)

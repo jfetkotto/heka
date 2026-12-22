@@ -25,7 +25,8 @@ func (e *Editor) reopenPicker() {
 		return
 	}
 	unfinished := p.loading && p.tree == nil || p.search != nil && p.search.stale || len(p.items) == 0
-	if p.lasts && !(unfinished && p.again != nil) {
+	ended := p.server != nil && p.server.client == nil // so there is another by now, or none
+	if p.lasts && !((unfinished || ended) && p.again != nil) {
 		p.previews = map[string]*Preview{}
 		e.picker, e.lastPicker = p, nil
 		e.resumeTree(p)

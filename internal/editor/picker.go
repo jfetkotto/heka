@@ -86,6 +86,7 @@ type Picker struct {
 	changes   *changesView // if it is of those, or nil
 	commits   *historyView // if it is of those, or nil
 	replacing *replacing   // if it is what :replace found, or nil
+	server    *server      // that is asked for what is typed, or nil
 }
 
 // openAs says where to show what was chosen.
