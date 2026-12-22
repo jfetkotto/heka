@@ -772,7 +772,8 @@ keys are below the tree, if the screen is high enough:
 
 - return opens a file, or opens and closes a directory
 - `l` opens a directory, and `h` closes it or goes to the one around it
-- `ctrl-v` opens a file in a new view beside the others
+- `ctrl-v` opens a file in a new view beside the others, and `ctrl-s` in one
+  below
 - `a` makes a new file. With a `/` at the end of the name it is a directory
 - `r` renames. Change the directory in the path, and the file moves
 - `d` deletes, once you have said yes. This cannot be undone

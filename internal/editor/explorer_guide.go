@@ -10,14 +10,14 @@ type GuideKey struct {
 }
 
 // guideKeys are the keys in the guide by column: those to look around, and those to change
-// something. The words are short, as the explorer is narrow. Those that work anywhere are in a
-// row below them, as they are longer.
+// something. The words are short, as the explorer is narrow. What hides
+// the explorer is below the second, as it is longer, and next to a short one of the first.
 var guideKeys = [2][]Hint{
-	{{"ret", "open"}, {"C-v", "split"}, {"l", "expand"}, {"h", "collapse"}, {".", "show all"}},
+	{{"ret", "open"}, {"C-s", "split"}, {"C-v", "vsplit"}, {".", "show all"}, {"l", "expand"}, {"h", "collapse"}},
 	{{"a", "create"}, {"r", "rename"}, {"d", "delete"}, {"s", "stage"}, {"u", "unstage"}},
 }
 
-var guideAnywhere = [2]Hint{{"space e", "hide"}, {"space ?", "more"}}
+var guideHide = Hint{"space e", "hide"}
 
 // minTree is how many rows the tree is to have for there to be a guide.
 const minTree = 8
@@ -30,7 +30,7 @@ func (e *Editor) guideFor(w, h int) (keys []GuideKey, rows int) {
 	}
 	const second = 16 // where the second column begins, after the longest words of the first
 	last := len(guideKeys[0])
-	if rows = last + 2; h-1-rows < minTree {
+	if rows = last + 1; h-1-rows < minTree {
 		return nil, 0
 	}
 	for i, x := range []int{1, second} {
@@ -45,13 +45,11 @@ func (e *Editor) guideFor(w, h int) (keys []GuideKey, rows int) {
 			keys = append(keys, GuideKey{k, x, y, x + width})
 		}
 	}
-	x := 1
-	for _, k := range guideAnywhere {
-		keys = append(keys, GuideKey{k, x, last, x + text.Width(k.Keys) + 1})
-		x = min(second, w-text.Width(k.Keys+" "+k.Doc))
-	}
+	x := min(second, w-text.Width(guideHide.Keys+" "+guideHide.Doc))
+	keys = append(keys, GuideKey{guideHide, x, last - 1, x + text.Width(guideHide.Keys) + 1})
 	for _, k := range keys {
-		if k.DocX+text.Width(k.Doc) > w {
+		// One of the first column has to end before the one beside it.
+		if k.DocX+text.Width(k.Doc) > w || k.X == 1 && k.Y == last-1 && k.DocX+text.Width(k.Doc) >= x {
 			return nil, 0
 		}
 	}

@@ -110,11 +110,11 @@ func TestDrawGuide(t *testing.T) {
 	want := []string{
 		strings.Repeat("─", 32),
 		" ret open       a create",
-		" C-v split      r rename",
-		" l   expand     d delete",
-		" h   collapse   s stage",
-		" .   show all   u unstage",
-		" space e hide   space ? more",
+		" C-s split      r rename",
+		" C-v vsplit     d delete",
+		" .   show all   s stage",
+		" l   expand     u unstage",
+		" h   collapse   space e hide",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("the guide is\n%s", strings.Join(got, "\n"))
