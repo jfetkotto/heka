@@ -31,13 +31,34 @@ func alone(cmd *exec.Cmd) {
 	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0")
 }
 
+// english returns an environment in which git does not translate what it says, as some
+// of that is looked at here. What text is written in stays as it was: hooks and filters
+// run in this too.
+func english(env []string) []string {
+	var all string
+	out := make([]string, 0, len(env)+2)
+	for _, s := range env {
+		switch name, value, _ := strings.Cut(s, "="); name {
+		case "LC_ALL": // it would have the last word
+			all = value
+		case "LC_MESSAGES", "LANGUAGE":
+		default:
+			out = append(out, s)
+		}
+	}
+	if all != "" {
+		out = append(out, "LC_CTYPE="+all)
+	}
+	return append(out, "LC_MESSAGES=C")
+}
+
 // Command runs git as the user typed it, and returns all that it says. With an error
-// that is why it failed.
+// that is why it failed. It says it in English, for WantsTerminal.
 func Command(ctx context.Context, dir string, columns int, args ...string) (said string, err error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir, "-c", "color.ui=false"}, args...)...)
 	alone(cmd)
 	refuse := "echo '" + WantsEditor + "' >&2; false"
-	cmd.Env = append(cmd.Env, "GIT_PAGER=cat", "PAGER=cat", "TERM=dumb", "GIT_EDITOR="+refuse, "GIT_SEQUENCE_EDITOR="+refuse, fmt.Sprintf("COLUMNS=%d", columns))
+	cmd.Env = append(english(cmd.Env), "GIT_PAGER=cat", "PAGER=cat", "TERM=dumb", "GIT_EDITOR="+refuse, "GIT_SEQUENCE_EDITOR="+refuse, fmt.Sprintf("COLUMNS=%d", columns))
 	out := &limited{max: maxSaid}
 	cmd.Stdout, cmd.Stderr = out, out
 	err = cmd.Run()
