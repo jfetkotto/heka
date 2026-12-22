@@ -68,7 +68,7 @@ var normalKeys = [][2]string{
 	{"] x", "goto_next_conflict"}, {"[ x", "goto_prev_conflict"}, {"space g o", "take_ours"}, {"space g t", "take_theirs"}, {"space g a", "take_both"}, {"space g n", "take_neither"}, {"space g m", "merge_view"}, {"space g p", "diff_put"}, {"space g f", "diff_get"},
 	{"space r", "rename_symbol"}, {"space a", "code_action"}, {"space i", "accept_inlay_hints"}, {"space h", "select_uses"}, {"space C", "write_colour"},
 	{"space k", "hover"}, {"space s", "symbol_picker"}, {"space S", "workspace_symbol_picker"},
-	{"] p", "next_paragraph"}, {"[ p", "previous_paragraph"},
+	{"] p", "next_paragraph"}, {"[ p", "previous_paragraph"}, {"] space", "add_blank_line_below"}, {"[ space", "add_blank_line_above"},
 
 	{"C-d", "half_page_down"}, {"C-u", "half_page_up"},
 	{"C-f", "page_down"}, {"C-b", "page_up"}, {"pagedown", "page_down"}, {"pageup", "page_up"},

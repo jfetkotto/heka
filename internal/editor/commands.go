@@ -251,6 +251,8 @@ func init() {
 		{"swap_next", "Swap argument, port or entry with next", func(e *Editor) { e.swapItems(false) }},
 		{"swap_previous", "Swap argument, port or entry with previous", func(e *Editor) { e.swapItems(true) }},
 		{"join_selections", "Join lines", (*Editor).joinLines},
+		{"add_blank_line_below", "Add empty line below", func(e *Editor) { e.addBlankLines(false) }},
+		{"add_blank_line_above", "Add empty line above", func(e *Editor) { e.addBlankLines(true) }},
 		{"repeat_change", "Repeat last change", (*Editor).repeatChange},
 		{"record_macro", "Start or stop recording macro", (*Editor).recordMacro},
 		{"replay_macro", "Play macro", (*Editor).replayMacro},

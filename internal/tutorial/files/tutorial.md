@@ -580,6 +580,8 @@ These need no insert mode:
 - `ctrl-a` and `ctrl-x` count the number at the cursor up and down
 - `>` and `<` move lines to the right and to the left
 - `alt-j` and `alt-k` move lines down and up
+- `] space` and `[ space` add an empty line below or above, and leave you
+  where you are
 - `&` puts spaces before the selections for them to line up: select some
   lines, then `s`, `=` and enter to select each =, and `&`
 
