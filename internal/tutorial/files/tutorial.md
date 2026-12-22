@@ -960,6 +960,9 @@ was.
 `space c` turns lines into a comment, and back. Try it on a few lines,
 after selecting them with `x`.
 
+In a comment, enter and `o` start the next line with its sign. Enter on a
+line with nothing but the sign takes it away.
+
 Come back here with `space b`.
 
 **Recap:** `m a f` selects a function, `alt-o` grows the selection,

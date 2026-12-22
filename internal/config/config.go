@@ -27,6 +27,8 @@ type Editor struct {
 	PersistentUndo  bool `toml:"persistent-undo"`
 
 	AutoPairs bool `toml:"auto-pairs"`
+	// ContinueComments starts a line after a comment with its sign.
+	ContinueComments bool `toml:"continue-comments"`
 	// TrimWhitespace removes spaces at the ends of lines, and blank lines at the
 	// end of the file, when it is written.
 	TrimWhitespace bool `toml:"trim-whitespace"`
@@ -135,13 +137,14 @@ func Default() Config {
 	return Config{
 		Theme: defaultTheme,
 		Editor: Editor{
-			RestorePosition: true,
-			PersistentUndo:  true,
-			AutoPairs:       true,
-			TrimWhitespace:  true,
-			EditorConfig:    true,
-			AutoReload:      true,
-			KeyHints:        true,
+			RestorePosition:  true,
+			PersistentUndo:   true,
+			AutoPairs:        true,
+			ContinueComments: true,
+			TrimWhitespace:   true,
+			EditorConfig:     true,
+			AutoReload:       true,
+			KeyHints:         true,
 
 			SemanticHighlighting: true,
 			SearchHighlights:     true,

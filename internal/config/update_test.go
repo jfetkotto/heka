@@ -125,6 +125,10 @@ explorer-icons = "auto"
 # Type the closing bracket or quote along with the opening one.
 auto-pairs = true
 
+# Start the line after a comment with its sign, for enter, o and O. Enter on a line with only the
+# sign takes it away.
+continue-comments = true
+
 # mine
 [editor.cursor-shape]
 normal = "bar"

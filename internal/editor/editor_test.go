@@ -503,6 +503,7 @@ func FuzzKeys(f *testing.F) {
 		t.Chdir(empty) // for a picker to find nothing to open
 		e := newTest(t, "#[|]#")
 		e.options.AutoPairs = len(s)%2 == 0
+		e.options.ContinueComments = len(s)%3 == 0
 		e.ShowStart() // shows if there is no text
 		e.view.doc.text = text.New(s)
 		switch {
@@ -522,6 +523,8 @@ func FuzzKeys(f *testing.F) {
 		for e.prompt != nil {
 			e.HandleKey(term.KeyEvent{Key: term.Key{Code: term.KeyEscape}})
 		}
+		e.HandleKey(term.KeyEvent{Key: term.Key{Code: term.KeyEscape}}) // or space would make the u another command
+		e.closePicker()
 		e.mode = Normal
 		for e.status != "there is nothing to undo" { // a count can make any number of changes
 			e.HandleKey(term.KeyEvent{Key: term.Key{Code: 'u'}, Text: "u"})

@@ -68,6 +68,9 @@ func (e *Editor) typeText(s string) {
 	if !inWord {
 		e.endWord()
 	}
+	if s == "/" && e.closeStars() {
+		return
+	}
 	if !e.typePair(s) {
 		e.insertText(s)
 	}
@@ -97,7 +100,16 @@ func (e *Editor) insertNewline() {
 	d := e.view.doc
 	t, eol := d.text, d.eol
 	done := 0 // the cursor before, which may be in the same spaces
-	e.change(func(_ int, r edit.Range) (edit.Change, func(int) edit.Range) {
+	ranges := e.view.sel.Ranges()
+	e.change(func(i int, r edit.Range) (edit.Change, func(int) edit.Range) {
+		next := t.Len()
+		if i+1 < len(ranges) {
+			next = ranges[i+1].From()
+		}
+		if c, sel, ok := e.newlineInComment(r, done, next); ok {
+			done = c.To
+			return c, sel
+		}
 		start := t.LineStart(t.Line(r.Head))
 		old := leadingSpace(t, start, r.Head)
 		from := r.Head

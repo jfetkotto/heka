@@ -692,9 +692,19 @@ func (e *Editor) openLine(above bool) {
 		first, last := lines(t, r)
 		first, last = v.head(first), v.foldEnd(last)
 		ws := d.indentBelow(last)
+		if c, ok := e.commentOn(last, t.LineEnd(last)); ok {
+			ws = c.lead
+		} else if after, ok := d.afterStars(last, t.LineEnd(last)); ok {
+			ws = after
+		}
 		at, s, cursor := t.LineEnd(last), eol+ws, len(eol)+len(ws)
 		if above {
 			ws = d.indentAbove(first)
+			if c, ok := e.commentOn(first-1, t.LineEnd(max(first-1, 0))); ok && c.block {
+				ws = c.lead
+			} else if c, ok := e.commentOn(first, t.LineEnd(first)); ok && !c.block {
+				ws = c.lead
+			}
 			at, s, cursor = t.LineStart(first), ws+eol, len(ws)
 		}
 		return edit.Change{From: at, To: at, Text: s}, func(at int) edit.Range { return edit.Point(at + cursor) }
