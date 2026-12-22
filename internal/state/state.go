@@ -61,8 +61,12 @@ const (
 	maxSize = 32 << 20
 	// maxRead keeps a damaged file from filling the memory.
 	maxRead = 1 << 30
-	// keepFor is how long a file is remembered after it was last open.
+	// keepFor is how long a file is remembered after it was last open, and changes that
+	// were lost and that nobody asked for.
 	keepFor = 180 * 24 * time.Hour
+	// leftFor is how old something has to be to be taken for what a crash left. A mark
+	// is there for a moment before it is locked, and a file before it has its name.
+	leftFor = 24 * time.Hour
 )
 
 // encode returns what to write. With must the text is in it whatever its
@@ -399,6 +403,9 @@ func (s *Store) write(name string, f *File, must bool) bool {
 	return err == nil
 }
 
+// tmpPrefix is what the names of files begin with that are not finished.
+const tmpPrefix = ".tmp-"
+
 // replaceFile writes a file so that there is always either the old one or the
 // new one. With sync that also goes for when the computer stops, which takes longer.
 func replaceFile(path string, data []byte, sync bool) error {
@@ -406,7 +413,7 @@ func replaceFile(path string, data []byte, sync bool) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
+	tmp, err := os.CreateTemp(filepath.Dir(path), tmpPrefix+"*")
 	if err != nil {
 		return err
 	}
@@ -554,15 +561,40 @@ func readPath(name string) string {
 }
 
 // prune removes the state of files that have not been open for long, and of sessions
-// without a name.
+// without a name. It also removes changes that were lost as long ago, and what else is
+// left of sessions that ended badly.
 func (s *Store) prune() {
-	for _, name := range []string{"files", projectsDir} {
+	for _, name := range []string{"", "files", projectsDir, filepath.Join(projectsDir, namedDir), "recovery", "sessions"} {
 		dir := filepath.Join(s.dir, name)
 		entries, _ := os.ReadDir(dir)
 		for _, e := range entries {
-			if info, err := e.Info(); err == nil && !e.IsDir() && time.Since(info.ModTime()) > keepFor {
+			info, err := e.Info()
+			if err != nil || !info.Mode().IsRegular() {
+				continue
+			}
+			age, old := time.Since(info.ModTime()), false
+			switch {
+			case strings.HasPrefix(e.Name(), tmpPrefix):
+				old = age > leftFor
+			case name == "files" || name == projectsDir:
+				old = age > keepFor
+			case name == "recovery":
+				old = age > keepFor && !s.running(sessionOf(e.Name()))
+			case name == "sessions":
+				if age > leftFor {
+					s.running(e.Name()) // which removes the mark if it is not
+				}
+			}
+			if old {
 				os.Remove(filepath.Join(dir, e.Name()))
 			}
 		}
 	}
+}
+
+// sessionOf returns the session that a recovery file is from.
+func sessionOf(name string) string {
+	_, rest, _ := strings.Cut(name, "-")
+	session, _, _ := strings.Cut(rest, "-")
+	return session
 }
