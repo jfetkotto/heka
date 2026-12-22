@@ -379,11 +379,13 @@ func (e *Editor) write(arg string, force bool) error {
 			was, disk := d.path, d.disk
 			d.path, d.disk = path, diskState{}
 			e.configure(d)
+			undo := func() {}
 			if was == "" {
-				e.configureUnnamed(d)
+				undo = e.configureUnnamed(d)
 			}
 			if err := e.save(d, force); err != nil {
 				d.path, d.disk = was, disk
+				undo()
 				e.configure(d)
 				return err
 			}

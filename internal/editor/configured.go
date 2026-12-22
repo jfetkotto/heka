@@ -39,11 +39,13 @@ func (e *Editor) configureNew(d *Document) {
 	}
 }
 
-// configureUnnamed does that for a text that was typed before it had a file.
-func (e *Editor) configureUnnamed(d *Document) {
+// configureUnnamed does that for a text that was typed before it had a file. It returns what
+// takes it back, for when the file cannot be written: the next one can ask for something else.
+func (e *Editor) configureUnnamed(d *Document) (undo func()) {
 	if d.hex != nil || d != e.view.doc {
-		return
+		return func() {}
 	}
+	eol, mixed, encoding, before := d.eol, d.mixed, d.encoding, d.history.At()
 	if d.conf.EndOfLine != "" {
 		e.fail(e.setLineEnding(map[string]string{"\n": "lf", "\r\n": "crlf"}[d.conf.EndOfLine], false))
 	}
@@ -51,6 +53,13 @@ func (e *Editor) configureUnnamed(d *Document) {
 		if _, err := in.Encode(d.text.String()); err == nil { // or it stays in UTF-8
 			d.encoding = in
 		}
+	}
+	changed := d.history.At() != before
+	return func() {
+		if changed {
+			e.travelTo(before)
+		}
+		d.eol, d.mixed, d.encoding = eol, mixed, encoding
 	}
 }
 
