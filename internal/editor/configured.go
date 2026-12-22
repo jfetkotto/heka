@@ -18,10 +18,19 @@ func (e *Editor) configure(d *Document) {
 				e.configMistakes = map[string]bool{}
 			}
 			e.configMistakes[err.Error()] = true // once is enough, and not for each file
-			e.fail(err)
+			e.tellMistake(err)
 		}
 	}
 	d.findIndent()
+}
+
+// tellMistake shows a mistake until the next key, after whatever else there is to say: files
+// are mostly read on the way to something that has a message of its own.
+func (e *Editor) tellMistake(err error) {
+	if e.mistake != "" {
+		e.mistake += "; "
+	}
+	e.mistake += err.Error()
 }
 
 // configureNew has a file that is not there yet begin with the line endings and the encoding
@@ -57,7 +66,7 @@ func (e *Editor) configureUnnamed(d *Document) {
 // configureAll does it for all documents, when something can have changed. It returns false if
 // there was a mistake, which it has said.
 func (e *Editor) configureAll() bool {
-	e.configMistakes = nil
+	e.configMistakes, e.mistake = nil, ""
 	for _, d := range e.docs {
 		e.configure(d)
 	}
