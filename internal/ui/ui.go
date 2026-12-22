@@ -226,6 +226,11 @@ func loop(t *term.Terminal, ed *editor.Editor, themes *themes) error {
 
 	var drawn time.Time
 	var due, keep <-chan time.Time // set when there is something to do later
+	keepLater := func() {
+		if keep == nil && (ed.NeedsRecovery() || ed.SessionChanged()) {
+			keep = time.After(recoveryTime)
+		}
+	}
 	for {
 		select {
 		case s := <-end:
@@ -249,9 +254,7 @@ func loop(t *term.Terminal, ed *editor.Editor, themes *themes) error {
 				}
 				ed.RanIn(r, failed)
 			}
-			if keep == nil && (ed.NeedsRecovery() || ed.SessionChanged()) {
-				keep = time.After(recoveryTime)
-			}
+			keepLater()
 			if wait := frameTime - time.Since(drawn); wait > 0 {
 				if due == nil {
 					due = time.After(wait)
@@ -273,6 +276,7 @@ func loop(t *term.Terminal, ed *editor.Editor, themes *themes) error {
 					more = false
 				}
 			}
+			keepLater() // what a command or a server changes counts as much as what is typed
 		case <-keep:
 			keep = nil
 			ed.KeepRecovery()

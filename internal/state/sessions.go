@@ -111,7 +111,7 @@ func (s *Store) SaveSession(x *Session, aside bool) {
 		}
 		data, err := json.MarshalIndent(x, "", "\t")
 		if err == nil {
-			err = replaceFile(path, append(data, '\n'))
+			err = replaceFile(path, append(data, '\n'), false)
 		}
 		if err != nil {
 			s.fail(err)
