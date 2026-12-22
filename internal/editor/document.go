@@ -16,6 +16,7 @@ import (
 
 	"github.com/jfetkotto/heka/internal/charset"
 	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/editorconfig"
 	"github.com/jfetkotto/heka/internal/hexdump"
 	"github.com/jfetkotto/heka/internal/state"
 	"github.com/jfetkotto/heka/internal/syntax"
@@ -39,7 +40,8 @@ type Document struct {
 	tab               int    // how wide tabs are, or 0 if nothing says so
 	indented          bool   // whether the text itself shows what indent is
 	disk              diskState
-	diskSum           uint64 // of what is in the file, for when only its time is another
+	conf              editorconfig.Config // what the project says of it
+	diskSum           uint64              // of what is in the file, for when only its time is another
 	syntax            structure
 	folded            folded
 	git               gitState
@@ -183,9 +185,7 @@ func (d *Document) detectLanguage() {
 	const enough = 200
 	end := min(d.text.LineEnd(0), enough)
 	d.syntax = structure{lang: syntax.Detect(d.path, d.text.Text(0, end)), asked: -1}
-	if d.syntax.lang != nil && !d.indented {
-		d.indent = d.syntax.lang.Level()
-	}
+	d.findIndent()
 }
 
 func stateOf(info fs.FileInfo) diskState {
@@ -216,6 +216,16 @@ func (d *Document) detectLineEnding() {
 // detect finds the line ending and indentation that the text uses.
 func (d *Document) detect() {
 	d.detectLineEnding()
+	d.findIndent()
+}
+
+// findIndent finds the indentation: what the project asks for, or else what the text has, or
+// what is usual for the language.
+func (d *Document) findIndent() {
+	if d.hex != nil {
+		return // it is about the text, and found when that is back
+	}
+	d.indent, d.tab = defaultIndent, d.conf.TabWidth
 	const look = 1000
 	tabs, spaces := 0, map[int]int{}
 	last := 0
@@ -245,6 +255,18 @@ func (d *Document) detect() {
 	d.indented = best > 0 || tabs > 0
 	if best > 0 && spaces[best] > tabs {
 		d.indent = strings.Repeat(" ", best)
+	}
+	if d.syntax.lang != nil && !d.indented {
+		d.indent = d.syntax.lang.Level()
+	}
+	spaced := d.indent[0] == ' '
+	switch {
+	case d.conf.Style == "tab":
+		d.indent = "\t"
+	case spaced && d.conf.Size > 0:
+		d.indent = strings.Repeat(" ", d.conf.Size)
+	case d.conf.Style == "space" && !spaced:
+		d.indent = strings.Repeat(" ", cmp.Or(d.conf.Size, d.TabWidth()))
 	}
 }
 

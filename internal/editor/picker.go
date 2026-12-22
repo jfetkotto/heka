@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/editorconfig"
 	"github.com/jfetkotto/heka/internal/lsp"
 	"github.com/jfetkotto/heka/internal/picker"
 	"github.com/jfetkotto/heka/internal/term"
@@ -527,7 +528,8 @@ func (e *Editor) settlePicker() {
 	d := newDocument()
 	d.path = path
 	messages := e.messages
-	go func() { messages <- fetched{p, path, preview(d)} }()
+	configured := e.options.EditorConfig
+	go func() { messages <- fetched{p, path, preview(d, configured)} }()
 }
 
 func (p *Picker) keep(path string, pre *Preview) {
@@ -539,7 +541,7 @@ func (p *Picker) keep(path string, pre *Preview) {
 
 // preview reads a document to look at. Until it returns nothing else can use
 // the document.
-func preview(d *Document) *Preview {
+func preview(d *Document, configured bool) *Preview {
 	info, err := os.Stat(d.path)
 	switch {
 	case err != nil:
@@ -557,6 +559,9 @@ func preview(d *Document) *Preview {
 	}
 	if bytes.IndexByte([]byte(d.text.Text(0, min(d.text.Len(), 8000))), 0) >= 0 {
 		return &Preview{note: "a binary file"}
+	}
+	if configured {
+		d.conf, _ = editorconfig.For(d.path)
 	}
 	d.detectLanguage()
 	if s := &d.syntax; s.lang != nil {

@@ -28,7 +28,7 @@ func TestStrayWhitespace(t *testing.T) {
 		{"a  \nb \n  \nc   \n\n", "a  \nb\n\nc   \n", true},
 	} {
 		old := text.New(c.in)
-		cs, err := edit.NewChangeSet(old.Len(), strayWhitespace(c.in, c.markdown)...)
+		cs, err := edit.NewChangeSet(old.Len(), strayWhitespace(c.in, c.markdown, true)...)
 		if err != nil {
 			t.Fatalf("%q: %v", c.in, err)
 		}

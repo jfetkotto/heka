@@ -1089,6 +1089,9 @@ And in a shell:
 The numbers at the left say how far away each line is, for `5j` and such.
 The setting `line-numbers` has them count from the top, or turns them off.
 
+If a project has an `.editorconfig`, heka indents and writes its files as that
+says, whatever your own settings are.
+
 **Recap:** `:set-theme` and `:config-open`.
 
 

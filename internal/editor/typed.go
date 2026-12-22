@@ -190,6 +190,9 @@ func (e *Editor) reloadConfig() error {
 	}
 	e.newUpkeep()
 	e.outdateExplorer()
+	if !e.configureAll() {
+		return nil // the settings of heka are fine, but not those of the project
+	}
 	e.say("settings read again")
 	return nil
 }
@@ -365,8 +368,13 @@ func (e *Editor) write(arg string, force bool) error {
 			}
 			was, disk := d.path, d.disk
 			d.path, d.disk = path, diskState{}
+			e.configure(d)
+			if was == "" {
+				e.configureUnnamed(d)
+			}
 			if err := e.save(d, force); err != nil {
 				d.path, d.disk = was, disk
+				e.configure(d)
 				return err
 			}
 			d.fixed = false // it is a file now
@@ -427,6 +435,9 @@ func (e *Editor) save(d *Document, force bool) error {
 	if d.hex != nil {
 		e.say("%s written, %d bytes", d.Name(), len(d.hex.data))
 		return nil
+	}
+	if isEditorConfig(d.path) && !e.configureAll() {
+		return nil // the mistake says more
 	}
 	e.say("%s written, %d lines%s", d.Name(), lastLine(d.text)+1, e.butNotFormatted())
 	return nil

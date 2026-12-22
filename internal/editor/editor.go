@@ -68,6 +68,8 @@ type Editor struct {
 	repeats   repeats
 	prompt    *Prompt
 	picker    *Picker
+	// configMistakes are those in .editorconfig files that have been told.
+	configMistakes map[string]bool
 	// lastPicker is the one closed last of those to come back to, or nil.
 	lastPicker *Picker
 	marks      map[rune]*place
@@ -133,6 +135,8 @@ type Options struct {
 	SoftWrap bool
 	// NoNumbers leaves out the line numbers, but not the room for signs.
 	NoNumbers bool
+	// EditorConfig has the .editorconfig files of a project count.
+	EditorConfig bool
 	// AutoReload reads files again that something else has changed, unless there are
 	// changes to them that are not written.
 	AutoReload bool
@@ -287,6 +291,8 @@ func (e *Editor) Open(path string) error {
 		e.docs = nil
 	}
 	e.docs = append(e.docs, d)
+	e.configure(d)
+	e.configureNew(d)
 	e.restore(d)
 	e.findPlaces(d)
 	e.startFolds(d)
@@ -303,6 +309,8 @@ func (e *Editor) Open(path string) error {
 // it is not open already.
 func (e *Editor) openBehind(d *Document, home string) {
 	e.docs = append(e.docs, d)
+	e.configure(d)
+	e.configureNew(d)
 	e.restore(d)
 	e.findPlaces(d)
 	e.startFolds(d)

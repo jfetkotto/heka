@@ -35,6 +35,8 @@ type Editor struct {
 	AutoReload bool `toml:"auto-reload"`
 	// SoftWrap has lines that are too long for the view go on in the next row.
 	SoftWrap bool `toml:"soft-wrap"`
+	// EditorConfig has the .editorconfig files of a project go before the settings here.
+	EditorConfig bool `toml:"editorconfig"`
 	// LineNumbers is what is left of each line.
 	LineNumbers LineNumbers `toml:"line-numbers"`
 	// KeyHints shows what can follow the keys typed so far of a command.
@@ -124,6 +126,7 @@ func Default() Config {
 			PersistentUndo:  true,
 			AutoPairs:       true,
 			TrimWhitespace:  true,
+			EditorConfig:    true,
 			AutoReload:      true,
 			KeyHints:        true,
 
