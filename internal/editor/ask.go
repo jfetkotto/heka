@@ -95,6 +95,8 @@ func (e *Editor) serverFor(method, what string) (*server, error) {
 	var err error
 	for _, s := range d.servers {
 		switch {
+		case s.missing:
+			err = cmp.Or(err, s.notInstalled())
 		case s.client == nil:
 			err = cmp.Or(err, fmt.Errorf("%s is not running: see :lsp-log", s.key.name))
 		case !s.ready:

@@ -32,6 +32,7 @@ type server struct {
 	key     serverKey
 	conf    lsp.Server
 	client  *lsp.Client // nil if it does not run
+	missing bool        // it does not run as there is no such program
 	ready   bool        // whether it knows the documents
 	crashes []time.Time
 	// diagnostics is what it last found in each file, by path.
@@ -162,21 +163,27 @@ func (e *Editor) startServer(conf lsp.Server, key serverKey, crashes []time.Time
 	})
 	if err != nil {
 		e.servers.log.Add(key.name, "not started: %v", err)
+		s.missing = errors.Is(err, exec.ErrNotFound)
 		switch {
-		case conf.Optional && errors.Is(err, exec.ErrNotFound):
-		case !errors.Is(err, exec.ErrNotFound):
+		case conf.Optional && s.missing:
+		case !s.missing:
 			e.fail(fmt.Errorf("%s does not start: %w", key.name, err))
 		case !e.servers.missing[conf.Command[0]]:
 			// Many do without it, so it is said once and not as an error.
 			e.servers.missing[conf.Command[0]] = true
 			if e.status == "" {
-				e.say("%s is not installed, so there is no language server for %s", conf.Command[0], strings.Join(conf.Languages, ", "))
+				e.say("%v", s.notInstalled())
 			}
 		}
 		return s
 	}
 	s.client = client
 	return s
+}
+
+// notInstalled returns what to say of a server that is missing.
+func (s *server) notInstalled() error {
+	return fmt.Errorf("%s is not installed, so there is no language server for %s", s.conf.Command[0], strings.Join(s.conf.Languages, ", "))
 }
 
 // attach gives a document to the servers for its language.
