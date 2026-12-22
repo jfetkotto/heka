@@ -45,6 +45,10 @@ line-numbers = "relative"
 # information. [] turns it off.
 todo-words = ["TODO", "FIXME", "XXX"]
 
+# Colour ( ), [ ] and { } by how deep they are, for the two of a pair to look the same. The
+# colours are those that the theme calls rainbow, or else some that it has for code.
+rainbow-brackets = false
+
 # Show what can follow the keys typed so far of a command, such as space or g.
 key-hints = true
 

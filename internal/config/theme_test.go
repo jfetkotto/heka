@@ -146,3 +146,41 @@ func TestThemesElsewhere(t *testing.T) {
 	}
 	t.Logf("%d themes", len(names))
 }
+
+func TestRainbow(t *testing.T) {
+	dir := t.TempDir()
+	writeTheme(t, dir, "own", "rainbow = [\"a\", { fg = \"#010203\", modifiers = [\"bold\"] }]\n[palette]\na = \"#0a0b0c\"\n")
+	writeTheme(t, dir, "heir", "inherits = \"own\"\n")
+	writeTheme(t, dir, "bad", "rainbow = [\"nocolour\"]\n")
+	writeTheme(t, dir, "worse", "rainbow = \"red\"\n")
+	for _, name := range []string{"own", "heir"} {
+		th, err := LoadTheme(dir, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r := th.Rainbow(); len(r) != 2 || r[0].Fg != term.RGB(10, 11, 12) || r[1].Attrs != term.Bold {
+			t.Errorf("%s has %+v", name, r)
+		}
+	}
+	for _, name := range []string{"bad", "worse"} {
+		if _, err := LoadTheme(dir, name); err == nil || !strings.Contains(err.Error(), "rainbow") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for _, name := range Themes("") {
+		th, err := LoadTheme("", name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := th.Rainbow()
+		for i, s := range r {
+			if s.Fg == 0 || s.Fg == r[(i+1)%len(r)].Fg {
+				t.Errorf("%s has %+v", name, r)
+				break
+			}
+		}
+		if len(r) < 3 {
+			t.Errorf("%s has only %d", name, len(r))
+		}
+	}
+}

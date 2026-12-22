@@ -24,8 +24,9 @@ type look struct {
 	scopes map[string]scopeStyle
 
 	todo                      editor.TodoWords
-	absolute                  bool       // line numbers do not count from the cursor
-	text                      term.Style // what all the others are drawn over
+	rainbow                   []term.Style // for brackets by their depth, or nil
+	absolute                  bool         // line numbers do not count from the cursor
+	text                      term.Style   // what all the others are drawn over
 	number, currentNumber     term.Style
 	selected, primarySelected term.Style
 	cursor                    term.Style
@@ -92,6 +93,9 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 	over := func(scope string) term.Style { return t.Style(scope).Over(l.text) }
 	l.number, l.currentNumber = over("ui.linenr"), over("ui.linenr.selected")
 	l.todo = cfg.TodoWords
+	if cfg.RainbowBrackets {
+		l.rainbow = t.Rainbow()
+	}
 	l.absolute = cfg.LineNumbers == config.NumbersAbsolute
 	l.guides, l.rulers = cfg.IndentGuides, cfg.Rulers
 	if cfg.VisibleTabs.Show {
@@ -317,7 +321,8 @@ func (l *look) styles(d *editor.Document, from, to int, found []editor.Diagnosti
 	for i := range out {
 		out[i] = l.text
 	}
-	for _, s := range l.todo.Mark(d, d.Highlights(from, to), from, to) {
+	spans := d.Highlights(from, to)
+	for _, s := range l.todo.Mark(d, spans, from, to) {
 		style, ok := l.scope(s.Scope)
 		for i := s.From - from; ok && i < s.To-from; i++ {
 			if s.Scope == "none" {
@@ -325,6 +330,11 @@ func (l *look) styles(d *editor.Document, from, to int, found []editor.Diagnosti
 			} else {
 				out[i] = style.Over(out[i])
 			}
+		}
+	}
+	if len(l.rainbow) > 0 {
+		for _, b := range d.Brackets(spans, from, to) {
+			out[b.At-from] = l.rainbow[b.Depth%len(l.rainbow)].Over(out[b.At-from])
 		}
 	}
 	if l.found.Underline {

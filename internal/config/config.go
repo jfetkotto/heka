@@ -39,6 +39,8 @@ type Editor struct {
 	EditorConfig bool `toml:"editorconfig"`
 	// TodoWords are highlighted in comments, and listed for the project.
 	TodoWords []string `toml:"todo-words"`
+	// RainbowBrackets colours brackets by how deep they are.
+	RainbowBrackets bool `toml:"rainbow-brackets"`
 	// LineNumbers is what is left of each line.
 	LineNumbers LineNumbers `toml:"line-numbers"`
 	// KeyHints shows what can follow the keys typed so far of a command.
