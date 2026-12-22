@@ -8,7 +8,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+
+	"github.com/jfetkotto/heka/internal/git"
 )
 
 // Entry is something in a directory.
@@ -86,7 +89,7 @@ func gitIgnores(ctx context.Context, l Listing, names []string) (map[string]bool
 	if len(names) == 0 {
 		return nil, nil
 	}
-	cmd := exec.CommandContext(ctx, "git", "-C", l.Real, "check-ignore", "-z", "--stdin")
+	cmd := exec.CommandContext(ctx, "git", slices.Concat([]string{"-C", l.Real}, git.Monitor(ctx, l.Real), []string{"check-ignore", "-z", "--stdin"})...)
 	// A name can look like a pattern of git's, such as :x, but not with this before it.
 	cmd.Stdin = strings.NewReader("./" + strings.Join(names, "\x00./") + "\x00")
 	var out bytes.Buffer

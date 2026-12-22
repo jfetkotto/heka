@@ -40,8 +40,8 @@ func TestList(t *testing.T) {
 	}
 	write(t, top, ".dot", "a", "b.log", "one/.gitignore=*.o\nout/\n:x\n", "one/.dot", "one/a.o", "one/kept.o", "one/new ü\n.txt",
 		"one/out/x", "one/gen/y", "one/:x", "one/-z", "one/two/deep")
-	git(t, filepath.Join(top, "one"), "init", "-q")
-	git(t, filepath.Join(top, "one"), "add", "-f", "kept.o")
+	runGit(t, filepath.Join(top, "one"), "init", "-q")
+	runGit(t, filepath.Join(top, "one"), "add", "-f", "kept.o")
 	for link, to := range map[string]string{"up": "..", "one/to": "two", "one/none": "nowhere"} {
 		if err := os.Symlink(to, filepath.Join(top, link)); err != nil {
 			t.Fatal(err)
