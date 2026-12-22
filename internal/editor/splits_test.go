@@ -147,3 +147,40 @@ func TestSplitsAndBuffers(t *testing.T) {
 		t.Error("did not quit")
 	}
 }
+
+// A line between views that are stacked takes a row, and keys and the mouse get past it.
+func TestLineBetweenStacked(t *testing.T) {
+	e := newTest(t, "#[o|]#ne\ntwo\nthree\n")
+	e.options.LineBetweenStacked = true
+	e.Resize(81, 20)
+	feed(t, e, "<C-w>s<C-w>s")
+	checkViews(t, e)
+	for i, v := range e.views[1:] {
+		if p := e.views[i]; v.Y != p.Y+p.H+1 {
+			t.Errorf("view %d is at %d, after one that ends at %d", i+1, v.Y, p.Y+p.H)
+		}
+	}
+	if last := e.views[2]; last.Y+last.H != 20 || e.view != last {
+		t.Errorf("the last ends at %d", last.Y+last.H)
+	}
+	for _, c := range []struct {
+		keys string
+		want int
+	}{{"<C-w>k", 1}, {"<C-w>k", 0}, {"<C-w>k", 0}, {"<C-w>j", 1}, {"<C-w>j", 2}, {"<C-w>j", 2}} {
+		if feed(t, e, c.keys); e.view != e.views[c.want] {
+			t.Errorf("%s does not go to view %d", c.keys, c.want)
+		}
+	}
+	// The text goes before the line if there is not room for both.
+	for h := 1; h < 24; h++ {
+		e.Resize(81, h)
+		if h >= 6 {
+			checkViews(t, e)
+			for i, v := range e.views {
+				if v.H < 2 {
+					t.Errorf("of %d rows view %d has %d", h, i, v.H)
+				}
+			}
+		}
+	}
+}

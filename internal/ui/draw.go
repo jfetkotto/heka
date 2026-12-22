@@ -31,6 +31,7 @@ type look struct {
 	ownCursor                 bool // whether the theme has a style for it
 	status, statusInactive    term.Style
 	separator                 term.Style
+	lines                     config.LineSize // of the lines between views
 	statusSeparator           term.Style
 	statusline                config.Statusline
 	bufferline                config.Bufferline
@@ -139,7 +140,10 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 		l.ownCursor = false
 	}
 	l.status, l.statusInactive = over("ui.statusline"), over("ui.statusline.inactive")
-	l.separator = over("ui.window")
+	l.separator, l.lines = over("ui.window"), cfg.SplitLines.Size
+	if c, own, err := cfg.SplitLines.Own(); own && err == nil {
+		l.separator.Fg = c
+	}
 	l.statusSeparator = over("ui.statusline.separator")
 	l.modes = map[editor.Mode]statusColours{}
 	section := over("ui.statusline.section") // that of the line, if there is none
@@ -432,12 +436,8 @@ func draw(s *term.Screen, ed *editor.Editor, l *look) {
 			}
 		}
 		drawStatus(s, ed, l, v)
-		if x := v.X + v.W; x < w {
-			for y := range v.H {
-				s.Set(x, v.Y+y, "│", l.separator)
-			}
-		}
 	}
+	drawLines(s, l, ed.Views(), w, h-1)
 	drawMessage(s, ed, l, h-1, w)
 	if p := ed.Prompt(); p != nil {
 		items, chosen := p.Menu()

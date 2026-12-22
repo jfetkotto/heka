@@ -807,6 +807,9 @@ Try it: press `ctrl-w v`, open `shopping.txt` in the new view with
 `space f`, go back and forth with `ctrl-w h` and `ctrl-w l`, and close it
 with `ctrl-w q`.
 
+If it is hard to see where one view ends, `[editor.split-lines]` in the
+settings has the size and the colour of the lines between them.
+
 Closing a view does not close the file. All open files are in the line at
 the top:
 

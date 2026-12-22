@@ -59,6 +59,7 @@ type Editor struct {
 	Bufferline  Bufferline  `toml:"bufferline"`
 	Statusline  Statusline  `toml:"statusline"`
 
+	SplitLines   SplitLines   `toml:"split-lines"`
 	IndentGuides IndentGuides `toml:"indent-guides"`
 	Rulers       Rulers       `toml:"rulers"`
 	VisibleTabs  VisibleTabs  `toml:"visible-tabs"`

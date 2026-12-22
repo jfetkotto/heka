@@ -149,6 +149,8 @@ type Options struct {
 	Exclude picker.Exclude
 	// Icons shows symbols of a Nerd Font for the kinds of files in the explorer.
 	Icons bool
+	// LineBetweenStacked leaves a row for a line between views one above the other.
+	LineBetweenStacked bool
 	// ExplorerWidth is how many columns the explorer has, or 0 for the usual.
 	ExplorerWidth int
 	// FollowSymlinks has what links lead to among them.

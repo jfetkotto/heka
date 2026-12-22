@@ -74,6 +74,15 @@ explorer-width = 32
 # diagnostics is one that only a Nerd Font has, such as section-separators = "slant".
 explorer-icons = "auto"
 
+# The lines between views, also beside the explorer. Those side by side always have one.
+# stacked puts one between those above each other too, which takes a row. size is "thin",
+# "thick" or "block". colour is "" for that of the theme, or your own: "#5f87af", a name
+# such as "blue" or "light-gray", or a number of the terminal's 256 colours, as "67".
+[editor.split-lines]
+stacked = false
+size = "thin"
+colour = ""
+
 # Lines in the indentation, one for each level.
 [editor.indent-guides]
 show = true

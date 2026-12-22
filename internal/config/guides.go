@@ -222,6 +222,9 @@ func (e *Editor) check() error {
 			return fmt.Errorf("editor.%s: %q is not one symbol that is one column wide", s.name, s.symbol)
 		}
 	}
+	if _, _, err := e.SplitLines.Own(); err != nil {
+		return fmt.Errorf("editor.split-lines.colour: %w: use a name such as \"blue\", a number up to 255, or one such as \"#5f87af\"", err)
+	}
 	for _, n := range e.Rulers.Columns {
 		if n < 1 {
 			return fmt.Errorf("editor.rulers.columns: there is no column %d", n)

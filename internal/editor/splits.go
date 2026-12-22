@@ -41,8 +41,9 @@ func (s *split) parent(v *View) (*split, int) {
 	return nil, 0
 }
 
-// layout gives every view in the node its place.
-func (s *split) layout(x, y, w, h int) {
+// layout gives every view in the node its place. There are gap rows between two that are one
+// above the other, for a line, unless that would leave them without text.
+func (s *split) layout(x, y, w, h, gap int) {
 	if s.view != nil {
 		s.view.place(x, y, w, h)
 		return
@@ -51,19 +52,26 @@ func (s *split) layout(x, y, w, h int) {
 	if last := s.nodes[n-1].view; !s.beside && n > 1 && last != nil && last.isQuicklist() {
 		// It has only as many rows as it needs, for the files to have the others.
 		rows := min(max(last.doc.text.Lines(), 2)+1, maxQuickRows, h/3)
-		(&split{nodes: s.nodes[:n-1]}).layout(x, y, w, h-rows)
+		if h-rows-gap < 2 {
+			gap = 0
+		}
+		(&split{nodes: s.nodes[:n-1]}).layout(x, y, w, h-rows-gap, gap)
 		last.place(x, y+h-rows, w, rows)
 		return
+	}
+	if !s.beside && h-(n-1)*gap < 2*n {
+		gap = 0
 	}
 	for i, c := range s.nodes {
 		if s.beside {
 			// One column between two is for the line that separates them.
 			space := max(w-(n-1), 0)
 			from, to := space*i/n, space*(i+1)/n
-			c.layout(x+from+i, y, to-from, h)
+			c.layout(x+from+i, y, to-from, h, gap)
 		} else {
-			from, to := h*i/n, h*(i+1)/n
-			c.layout(x, y+from, w, to-from)
+			space := h - (n-1)*gap
+			from, to := space*i/n, space*(i+1)/n
+			c.layout(x, y+from+i*gap, w, to-from, gap)
 		}
 	}
 }
@@ -99,7 +107,11 @@ func (e *Editor) layout() {
 			e.side.place(0, tabs, min(w, e.w/3), e.h-tabs)
 			x = e.side.W + 1 // with the line that separates it from the others
 		}
-		e.splits.layout(x, tabs, e.w-x, e.h-tabs)
+		gap := 0
+		if e.options.LineBetweenStacked {
+			gap = 1
+		}
+		e.splits.layout(x, tabs, e.w-x, e.h-tabs, gap)
 	}
 }
 
@@ -262,7 +274,11 @@ func (e *Editor) focusTowards(dx, dy int) {
 	case dy > 0:
 		y = v.Y + v.H
 	}
-	if to := e.viewAt(x, y); to != nil {
+	to := e.viewAt(x, y)
+	if to == nil && dy != 0 {
+		to = e.viewAt(x, y+dy) // there is a line between them
+	}
+	if to != nil {
 		e.focus(to)
 	}
 }
