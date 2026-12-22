@@ -18,6 +18,8 @@ type structure struct {
 	since, sinceAsked edit.ChangeSet
 	asked             int // the version last given to the parser
 	parsing           bool
+	// result gets the tree that is being parsed, for a command that needs it at once.
+	result chan *syntax.Tree
 }
 
 func (s *structure) change(c edit.ChangeSet) {
@@ -46,8 +48,12 @@ func (e *Editor) parse(d *Document) {
 	}
 	s.parsing, s.asked, s.sinceAsked = true, d.version, unchanged(d.text.Len())
 	lang, t, tree, since, messages := s.lang, d.text, s.tree, s.since, e.messages
+	result := make(chan *syntax.Tree, 1)
+	s.result = result
 	go func() {
-		messages <- parsed{d, lang, lang.Parse(t, tree, since)}
+		tree := lang.Parse(t, tree, since)
+		result <- tree
+		messages <- parsed{d, lang, tree}
 	}()
 }
 
@@ -76,7 +82,12 @@ func (p parsed) apply(e *Editor) {
 func (d *Document) structure() *syntax.Tree {
 	s := &d.syntax
 	if s.lang != nil && (s.tree == nil || !s.since.Empty()) {
-		s.tree = s.lang.Parse(d.text, s.tree, s.since)
+		if s.parsing && s.sinceAsked.Empty() {
+			s.tree = <-s.result // which is of this text, and has begun already
+			s.result <- s.tree  // for the next time, if there is none to be had
+		} else {
+			s.tree = s.lang.Parse(d.text, s.tree, s.since)
+		}
 		s.since, s.asked = unchanged(d.text.Len()), d.version
 	}
 	return s.tree

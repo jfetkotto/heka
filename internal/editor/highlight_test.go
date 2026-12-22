@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jfetkotto/heka/internal/syntax"
 )
 
 // waitParsed handles messages until nothing is being parsed.
@@ -74,5 +76,44 @@ func TestLanguageFollowsName(t *testing.T) {
 	waitParsed(t, e)
 	if got := scopesOf(e, "constant.numeric.integer"); got != "1" {
 		t.Errorf("numbers are %q", got)
+	}
+}
+
+// A command that needs the structure takes what is being parsed already, if that is of the text
+// as it is.
+func TestStructureWaits(t *testing.T) {
+	e := newTestIn(t, "go", "package a\nfunc f() {\n\tx(#[1|]#)\n}\n")
+	d := e.view.doc
+	e.parse(d)
+	first := d.structure()
+	if first == nil || first != d.structure() {
+		t.Fatal("there is no tree, or another one each time")
+	}
+	select {
+	case tree := <-d.syntax.result:
+		if tree != first {
+			t.Error("it was parsed twice")
+		}
+		d.syntax.result <- tree
+	default:
+		t.Error("it did not wait for the one on its way")
+	}
+	feed(t, e, "iab<esc>") // while that is on its way still
+	if tree := d.structure(); tree == first || tree == nil {
+		t.Error("the tree is of the text before")
+	}
+	waitParsed(t, e)
+	feed(t, e, "maf")
+	if got := e.view.sel.Primary(); d.text.Text(got.From(), got.To()) != "func f() {\n\tx(ab1)\n}" {
+		t.Errorf("it selects %q", d.text.Text(got.From(), got.To()))
+	}
+
+	// Without a tree to be had it must not wait for ever.
+	d.syntax = structure{lang: d.syntax.lang, parsing: true, sinceAsked: unchanged(d.text.Len()), result: make(chan *syntax.Tree, 1)}
+	d.syntax.result <- nil
+	for range 2 {
+		if d.structure() != nil {
+			t.Error("there is a tree")
+		}
 	}
 }
