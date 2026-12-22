@@ -88,7 +88,7 @@ var normalKeys = [][2]string{
 	{"v", "select_mode"}, {"esc", "normal_mode"},
 	{"x", "extend_line_below"}, {"X", "extend_to_line_bounds"},
 	{"%", "select_all"},
-	{"s", "select_regex"}, {"S", "split_selection"}, {"A-s", "split_selection_on_newline"},
+	{"s", "select_regex"}, {"S", "split_selection"}, {"A-s", "split_selection_on_newline"}, {"K", "keep_selections"}, {"A-K", "remove_selections"},
 	{"C", "copy_selection_on_next_line"}, {"A-C", "copy_selection_on_prev_line"},
 	{",", "keep_primary_selection"}, {"A-,", "remove_primary_selection"},
 	{";", "collapse_selection"}, {"A-;", "flip_selections"}, {"A-:", "ensure_selections_forward"},

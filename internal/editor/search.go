@@ -37,15 +37,42 @@ func unescaped(pattern string) string {
 	return sb.String()
 }
 
-// promptSelect asks for a regex and selects its matches inside the selection,
-// or with split what is between them. The result shows as it is typed.
-func (e *Editor) promptSelect(split bool) {
+// matchUse is what to do with the matches of a regex in the selection.
+type matchUse int
+
+const (
+	selectMatches matchUse = iota
+	splitAtMatches
+	keepMatching // the ranges that have one, as they are
+	removeMatching
+)
+
+var matchLabels = [...]string{"select:", "split:", "keep:", "remove:"}
+
+func nothingLeft(use matchUse) error {
+	switch use {
+	case keepMatching:
+		return errors.New("no selection matches")
+	case removeMatching:
+		return errors.New("every selection matches, so none would be left")
+	}
+	return errors.New("nothing was selected")
+}
+
+// filtered returns a range if it is to stay, going by whether something in it matches.
+func filtered(r edit.Range, matches bool, use matchUse) []edit.Range {
+	if matches == (use == keepMatching) {
+		return []edit.Range{r}
+	}
+	return nil
+}
+
+// promptSelect asks for a regex, and selects its matches inside the selection, what is between
+// them, or the ranges with or without one. The result shows as it is typed.
+func (e *Editor) promptSelect(use matchUse) {
 	v := e.view
 	before := v.sel
-	label := "select:"
-	if split {
-		label = "split:"
-	}
+	split, filters := use == splitAtMatches, use >= keepMatching
 	size := 0
 	for _, r := range before.Ranges() {
 		size += r.Len()
@@ -61,8 +88,13 @@ func (e *Editor) promptSelect(split bool) {
 			if err != nil {
 				return err
 			}
-			if !e.splitEach(func(r edit.Range) []edit.Range { return h.selectBytes(f, r, column, split) }) {
-				return errors.New("nothing was selected")
+			if !e.splitEach(func(r edit.Range) []edit.Range {
+				if filters {
+					return filtered(r, len(h.selectBytes(f, r, column, false)) > 0, use)
+				}
+				return h.selectBytes(f, r, column, split)
+			}) {
+				return nothingLeft(use)
 			}
 			return nil
 		}
@@ -72,6 +104,9 @@ func (e *Editor) promptSelect(split bool) {
 		}
 		t := v.doc.text
 		if !e.splitEach(func(r edit.Range) []edit.Range {
+			if filters {
+				return filtered(r, len(re.all(t.Text(r.From(), r.To()), 1)) > 0, use)
+			}
 			var out []edit.Range
 			at, from := r.From(), r.From()
 			for _, m := range re.all(t.Text(r.From(), r.To()), -1) {
@@ -91,7 +126,7 @@ func (e *Editor) promptSelect(split bool) {
 			}
 			return out
 		}) {
-			return errors.New("nothing was selected")
+			return nothingLeft(use)
 		}
 		return nil
 	}
@@ -100,7 +135,7 @@ func (e *Editor) promptSelect(split bool) {
 		return
 	}
 	e.prompt = &Prompt{
-		Label: in + label,
+		Label: in + matchLabels[use],
 		changed: func(p string) {
 			if size <= 2*typedReach { // or each key would take too long
 				_ = try(p)

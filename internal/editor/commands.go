@@ -143,8 +143,10 @@ func init() {
 		{"select_all", "Select whole file", func(e *Editor) {
 			e.setSelection(e.view, edit.Select(0, edit.Range{Head: e.view.doc.text.Len()}))
 		}},
-		{"select_regex", "Select regex matches in selection", func(e *Editor) { e.promptSelect(false) }},
-		{"split_selection", "Split selection at regex matches", func(e *Editor) { e.promptSelect(true) }},
+		{"select_regex", "Select regex matches in selection", func(e *Editor) { e.promptSelect(selectMatches) }},
+		{"split_selection", "Split selection at regex matches", func(e *Editor) { e.promptSelect(splitAtMatches) }},
+		{"keep_selections", "Keep selections that match regex", func(e *Editor) { e.promptSelect(keepMatching) }},
+		{"remove_selections", "Remove selections that match regex", func(e *Editor) { e.promptSelect(removeMatching) }},
 		{"split_selection_on_newline", "Split selection into lines", (*Editor).splitLines},
 		{"copy_selection_on_next_line", "Add cursor on next line", func(e *Editor) { e.copySelection(1) }},
 		{"copy_selection_on_prev_line", "Add cursor on previous line", func(e *Editor) { e.copySelection(-1) }},

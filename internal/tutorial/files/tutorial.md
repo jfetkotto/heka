@@ -464,6 +464,8 @@ toad toad vicar toad
 
 - `S` is the other way round: it splits the selection at what matches
 - `%` selects the whole file, so `%` and `s` change something everywhere
+- `K` keeps only the selections with a match in them, and `alt-K` removes
+  those: `alt-s` makes one of each line, and `K` leaves the lines you want
 
 Several selections can also swap places, with `alt-)` and `alt-(`.
 
