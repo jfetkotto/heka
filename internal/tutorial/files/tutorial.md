@@ -1093,7 +1093,8 @@ And in a shell:
 
 The numbers at the left say how far away each line is, for `5j` and such.
 The setting `line-numbers` has them count from the top, or turns them off. With `rainbow-brackets`
-each pair of brackets has the colour of how deep it is.
+each pair of brackets has the colour of how deep it is. `scrolloff` and
+`hscrolloff` are how many lines and columns stay in sight around the cursor.
 
 If a project has an `.editorconfig`, heka indents and writes its files as that
 says, whatever your own settings are.

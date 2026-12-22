@@ -256,6 +256,9 @@ func (e *Editor) check() error {
 			return fmt.Errorf("editor.project-markers: %q is not the name of a file or directory", m)
 		}
 	}
+	if e.ScrollOff < 0 || e.HScrollOff < 0 {
+		return fmt.Errorf("editor.%s: it takes 0 at least", map[bool]string{true: "scrolloff", false: "hscrolloff"}[e.ScrollOff < 0])
+	}
 	if _, err := e.Todo(); err != nil {
 		return err
 	}

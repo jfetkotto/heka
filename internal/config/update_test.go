@@ -94,7 +94,7 @@ func TestUpdate(t *testing.T) {
 }
 
 func TestUpdateKeepsOrder(t *testing.T) {
-	_, out := update(t, "theme = \"nord\"\n\n[editor]\nrestore-position = false\npersistent-undo = true\ntrim-whitespace = true\neditorconfig = true\nauto-reload = true\nsoft-wrap = false\nline-numbers = \"relative\"\ntodo-words = [[\"TODO\", \"info\"], [\"FIXME\", \"error\"], [\"XXX\", \"error\"]]\nrainbow-brackets = false\nkey-hints = true\nsemantic-highlighting = true\nsymbol-highlights = true\nlinked-editing = true\nproject-markers = [\".git\"]\nexclude = []\nfollow-symlinks = false\nexplorer-width = 32\nexplorer-keys = true\nexplorer-icons = \"auto\"\n\n# mine\n[editor.cursor-shape]\nnormal = \"bar\"\nselect = \"bar\"\ninsert = \"bar\"\n")
+	_, out := update(t, "theme = \"nord\"\n\n[editor]\nrestore-position = false\npersistent-undo = true\ntrim-whitespace = true\neditorconfig = true\nauto-reload = true\nsoft-wrap = false\nscrolloff = 5\nhscrolloff = 0\nline-numbers = \"relative\"\ntodo-words = [[\"TODO\", \"info\"], [\"FIXME\", \"error\"], [\"XXX\", \"error\"]]\nrainbow-brackets = false\nkey-hints = true\nsemantic-highlighting = true\nsymbol-highlights = true\nlinked-editing = true\nproject-markers = [\".git\"]\nexclude = []\nfollow-symlinks = false\nexplorer-width = 32\nexplorer-keys = true\nexplorer-icons = \"auto\"\n\n# mine\n[editor.cursor-shape]\nnormal = \"bar\"\nselect = \"bar\"\ninsert = \"bar\"\n")
 	want := `theme = "nord"
 
 [editor]
@@ -104,6 +104,8 @@ trim-whitespace = true
 editorconfig = true
 auto-reload = true
 soft-wrap = false
+scrolloff = 5
+hscrolloff = 0
 line-numbers = "relative"
 todo-words = [["TODO", "info"], ["FIXME", "error"], ["XXX", "error"]]
 rainbow-brackets = false

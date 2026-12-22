@@ -35,6 +35,12 @@ auto-reload = true
 # then go by rows, but with a count by lines, as the line numbers do.
 soft-wrap = false
 
+# How many lines to keep in sight above and below the cursor, and how many columns at its
+# left and right, by scrolling before it gets to the edge. A large number, such as 999, keeps
+# the cursor in the middle. With soft-wrap there is no scrolling sideways.
+scrolloff = 5
+hscrolloff = 0
+
 # How the lines are numbered: relative, for how far from the cursor each is, as in 5j,
 # with the number of the line itself at the cursor, absolute, or off. Marks, what was
 # found and changes since the last commit show beside the text also without numbers.
@@ -42,8 +48,8 @@ line-numbers = "relative"
 
 # Words that stand out in comments, written as they are here, each with its colour. That is
 # "error", "warning", "info" or "hint", or another colour of the theme: a scope, such as
-# "function" or "ui.linenr", or a name from its palette: :theme-colours lists all. space t lists the words for the
-# project. [] turns it off.
+# "function" or "ui.linenr", or a name from its palette: :theme-colours lists all. space t
+# lists the words for the project. [] turns it off.
 todo-words = [["TODO", "info"], ["FIXME", "error"], ["XXX", "error"]]
 
 # Colour ( ), [ ] and { } by how deep they are, for the two of a pair to look the same. The

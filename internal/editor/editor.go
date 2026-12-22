@@ -133,6 +133,8 @@ type Options struct {
 	TrimWhitespace bool
 	// SoftWrap has lines that are too long go on in the next row.
 	SoftWrap bool
+	// ScrollOff is what is kept in sight around the cursor, or nil for five lines.
+	ScrollOff *ScrollOff
 	// NoNumbers leaves out the line numbers, but not the room for signs.
 	NoNumbers bool
 	// TodoWords say in a comment that something is left to do.
