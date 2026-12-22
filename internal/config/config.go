@@ -37,6 +37,8 @@ type Editor struct {
 	SoftWrap bool `toml:"soft-wrap"`
 	// EditorConfig has the .editorconfig files of a project go before the settings here.
 	EditorConfig bool `toml:"editorconfig"`
+	// TodoWords are highlighted in comments, and listed for the project.
+	TodoWords []string `toml:"todo-words"`
 	// LineNumbers is what is left of each line.
 	LineNumbers LineNumbers `toml:"line-numbers"`
 	// KeyHints shows what can follow the keys typed so far of a command.
@@ -148,6 +150,7 @@ func Default() Config {
 			Statusline: defaultStatusline(),
 
 			LineNumbers:  NumbersRelative,
+			TodoWords:    []string{"TODO", "FIXME", "XXX"},
 			SplitLines:   SplitLines{Vertical: true},
 			IndentGuides: IndentGuides{Show: true, Symbol: "│"},
 			Rulers:       Rulers{Columns: []int{80}, Symbol: "│"},

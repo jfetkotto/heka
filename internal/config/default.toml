@@ -40,6 +40,11 @@ soft-wrap = false
 # found and changes since the last commit show beside the text also without numbers.
 line-numbers = "relative"
 
+# Words that stand out in comments, in capitals as they are here. space t lists them for
+# the project. FIXME and XXX have the colour of errors, and all others that of
+# information. [] turns it off.
+todo-words = ["TODO", "FIXME", "XXX"]
+
 # Show what can follow the keys typed so far of a command, such as space or g.
 key-hints = true
 

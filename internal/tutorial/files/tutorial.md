@@ -686,6 +686,7 @@ from inside heka, write it with `:w`, leave, and start it with
 - `space o` lists the files you had open lately
 - `space b` lists those that are open now, which are called buffers
 - `space /` searches the text of all files
+- `space t` lists what is left to do: comments with TODO, FIXME or XXX
 
 In these lists the arrow keys choose, return opens, and `esc` closes the
 list. `space '` brings the last one back as you left it, for the next thing

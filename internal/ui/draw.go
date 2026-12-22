@@ -23,6 +23,7 @@ type look struct {
 	// trying several names.
 	scopes map[string]scopeStyle
 
+	todo                      editor.TodoWords
 	absolute                  bool       // line numbers do not count from the cursor
 	text                      term.Style // what all the others are drawn over
 	number, currentNumber     term.Style
@@ -90,6 +91,7 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 	l.text = t.Style("ui.text").Over(t.Style("ui.background"))
 	over := func(scope string) term.Style { return t.Style(scope).Over(l.text) }
 	l.number, l.currentNumber = over("ui.linenr"), over("ui.linenr.selected")
+	l.todo = cfg.TodoWords
 	l.absolute = cfg.LineNumbers == config.NumbersAbsolute
 	l.guides, l.rulers = cfg.IndentGuides, cfg.Rulers
 	if cfg.VisibleTabs.Show {
@@ -315,7 +317,7 @@ func (l *look) styles(d *editor.Document, from, to int, found []editor.Diagnosti
 	for i := range out {
 		out[i] = l.text
 	}
-	for _, s := range d.Highlights(from, to) {
+	for _, s := range l.todo.Mark(d, d.Highlights(from, to), from, to) {
 		style, ok := l.scope(s.Scope)
 		for i := s.From - from; ok && i < s.To-from; i++ {
 			if s.Scope == "none" {
@@ -411,10 +413,28 @@ func (l *look) scope(name string) (term.Style, bool) {
 				s.style, s.ok = l.theme.Find("function")
 			}
 		}
+		if name == editor.TodoScope || name == editor.FixmeScope {
+			s.style, s.ok = l.todoStyle(name), true
+		}
 		s.ok = s.ok || name == "none"
 		l.scopes[name] = s
 	}
 	return s.style, s.ok
+}
+
+// todoStyle returns the style of a word such as TODO. Few themes have one for these, and then they
+// have the colour of messages.
+func (l *look) todoStyle(scope string) term.Style {
+	name, sev := "comment.info", lsp.Info
+	if scope == editor.FixmeScope {
+		name, sev = "comment.error", lsp.Error
+	}
+	s := l.theme.Style(name)
+	if s == l.theme.Style("comment") {
+		s = term.Style{Fg: l.severities[sev].plain.Fg}
+	}
+	s.Attrs |= term.Bold
+	return s
 }
 
 // draw shows the editor on the screen.

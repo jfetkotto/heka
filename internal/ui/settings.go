@@ -33,6 +33,7 @@ func (s settings) options(c config.Editor, l config.Languages, snippets []snippe
 		SoftWrap:        c.SoftWrap,
 		NoNumbers:       c.LineNumbers == config.NumbersOff,
 		EditorConfig:    c.EditorConfig,
+		TodoWords:       c.TodoWords,
 		KeyHints:        c.KeyHints,
 
 		SemanticHighlighting: c.SemanticHighlighting,

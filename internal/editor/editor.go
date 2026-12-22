@@ -135,6 +135,8 @@ type Options struct {
 	SoftWrap bool
 	// NoNumbers leaves out the line numbers, but not the room for signs.
 	NoNumbers bool
+	// TodoWords say in a comment that something is left to do.
+	TodoWords TodoWords
 	// EditorConfig has the .editorconfig files of a project count.
 	EditorConfig bool
 	// AutoReload reads files again that something else has changed, unless there are
