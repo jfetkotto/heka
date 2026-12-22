@@ -37,7 +37,7 @@ func TestDrawLines(t *testing.T) {
                │
          file  │ NORMAL  file
 `)
-	for size, want := range map[config.LineSize][3]string{config.LineThin: {"│", "├", "─"}, config.LineThick: {"┃", "┣", "━"}, config.LineBlock: {"█", "█", "▀"}} {
+	for size, want := range map[config.LineSize][3]string{config.LineThin: {"│", "├", "─"}, config.LineThick: {"┃", "┣", "━"}} {
 		draw(s, ed, lined(size, "water"))
 		for i, at := range [][2]int{{15, 0}, {15, 4}, {20, 4}} {
 			c := s.Cell(at[0], at[1])

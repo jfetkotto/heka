@@ -12,8 +12,8 @@ import (
 func TestSplitLines(t *testing.T) {
 	for in, want := range map[string]string{
 		"": "",
-		"vertical = false\nhorizontal = true\nsize = \"block\"\ncolour = \"function\"": "",
-		`size = "2"`: "use thin, thick or block",
+		"vertical = false\nhorizontal = true\nsize = \"thick\"\ncolour = \"function\"": "",
+		`size = "block"`: "use thin or thick",
 	} {
 		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte("[editor.split-lines]\n"+in+"\n"), 0o644); err != nil {

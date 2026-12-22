@@ -32,7 +32,6 @@ type LineSize int
 const (
 	LineThin LineSize = iota
 	LineThick
-	LineBlock
 )
 
 func (s *LineSize) UnmarshalText(b []byte) error {
@@ -41,10 +40,8 @@ func (s *LineSize) UnmarshalText(b []byte) error {
 		*s = LineThin
 	case "thick":
 		*s = LineThick
-	case "block":
-		*s = LineBlock
 	default:
-		return fmt.Errorf("%q is not a size of a line: use thin, thick or block", b)
+		return fmt.Errorf("%q is not a size of a line: use thin or thick", b)
 	}
 	return nil
 }

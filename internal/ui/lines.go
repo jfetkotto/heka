@@ -15,12 +15,10 @@ const (
 )
 
 // lineSymbols has a symbol for each set of sides. One that ends goes across its whole cell,
-// so that it reaches the edge of the screen. The blocks that go sideways have half the height
-// of a cell, as cells are about twice as high as wide.
+// so that it reaches the edge of the screen.
 var lineSymbols = [...][]rune{
 	config.LineThin:  []rune("││││─┘┐┤─└┌├─┴┬┼"),
 	config.LineThick: []rune("┃┃┃┃━┛┓┫━┗┏┣━┻┳╋"),
-	config.LineBlock: []rune("████▀▀██▀▀██▀▀██"),
 }
 
 // drawLines draws the lines between views, which are where there is no view, in the first h

@@ -76,9 +76,9 @@ explorer-icons = "auto"
 
 # The lines between views. vertical has them between those side by side and beside the
 # explorer, and horizontal between those above each other. Each takes a column or a row,
-# which the text has without it. size is "thin", "thick" or "block". colour
-# is "" for the one that the theme has for them, or another colour of the theme: a scope,
-# such as "function", "comment" or "ui.linenr", which every theme has, or a name from the
+# which the text has without it. size is "thin" or "thick". colour is ""
+# for the one that the theme has for them, or another colour of the theme: a scope, such
+# as "function", "comment" or "ui.linenr", which every theme has, or a name from the
 # palette of the theme, such as "water" in zenbones.
 [editor.split-lines]
 vertical = true
