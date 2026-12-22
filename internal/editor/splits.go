@@ -86,8 +86,9 @@ func (v *View) Numbered() bool { return v.Gutter > signs }
 func (v *View) place(x, y, w, h int) {
 	v.X, v.Y, v.W, v.H = x, y, w, h
 	lines := v.doc.text.Lines()
-	// Line numbers have a space on either side.
-	v.Gutter = max(len(strconv.Itoa(lines)), 3) + 2
+	// A symbol, a space, the number, and what git says. The space is for icons, which many
+	// fonts have wider than a column: terminals cut them off if something is right after them.
+	v.Gutter = max(len(strconv.Itoa(lines)), 2) + 3
 	if v.unnumbered {
 		v.Gutter = signs
 	}
