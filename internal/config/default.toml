@@ -52,7 +52,7 @@ linked-editing = true
 # as [".my-project", ".git"]. With none found, the project is where heka started.
 project-markers = [".git"]
 
-# What space f, space F and space / leave out, also if git tracks it. A name such as
+# What space f, space F, space / and the explorer leave out, also if git tracks it. A name such as
 # "build" stands for files and directories called that anywhere, and "build/" for
 # directories only. In a name * is for any characters, as in "*.runs". With a / before
 # the end it is a path from the top of the project: "/out", or "ip/*/docs", where ** is
@@ -63,6 +63,16 @@ exclude = []
 # space / into files that are. What a link leads to can be outside of the project. A link
 # to a directory that it is in itself is not followed, and no directory more than once.
 follow-symlinks = false
+
+# How many columns the explorer has, which space e shows. It never takes more than a
+# third of the screen.
+explorer-width = 32
+
+# Symbols for the kinds of files in the explorer, which need a Nerd Font (version 3):
+# "always", "never" or "auto". No terminal says which font it has, so auto goes by the
+# other settings here: it shows them if a separator, the branch-symbol or a symbol for
+# diagnostics is one that only a Nerd Font has, such as section-separators = "slant".
+explorer-icons = "auto"
 
 # Lines in the indentation, one for each level.
 [editor.indent-guides]

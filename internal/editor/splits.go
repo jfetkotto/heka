@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"cmp"
 	"errors"
 	"slices"
 	"strconv"
@@ -73,7 +74,7 @@ func (v *View) place(x, y, w, h int) {
 	lines := v.doc.text.Lines()
 	// Line numbers have a space on either side.
 	v.Gutter = max(len(strconv.Itoa(lines)), 3) + 2
-	if v.Gutter > w/2 {
+	if v.Gutter > w/2 || v.isExplorer() {
 		v.Gutter = 0
 	}
 	v.width, v.height = max(w-v.Gutter, 1), max(h-1, 1)
@@ -89,11 +90,46 @@ func (v *View) place(x, y, w, h int) {
 func (e *Editor) layout() {
 	e.settleCompared()
 	for _, v := range e.views {
-		v.wrap = e.options.SoftWrap && v.doc.hex == nil // where columns are to stay
+		v.wrap = e.options.SoftWrap && v.doc.hex == nil && !v.isExplorer() // where columns are to stay
 	}
 	if e.w > 0 {
-		tabs := e.tabRows()
-		e.splits.layout(0, tabs, e.w, e.h-tabs)
+		tabs, x := e.tabRows(), 0
+		if e.side != nil {
+			w := cmp.Or(e.options.ExplorerWidth, explorerWidth)
+			e.side.place(0, tabs, min(w, e.w/3), e.h-tabs)
+			x = e.side.W + 1 // with the line that separates it from the others
+		}
+		e.splits.layout(x, tabs, e.w-x, e.h-tabs)
+	}
+}
+
+// listViews is to be called when the splits have changed, or the explorer came or went.
+func (e *Editor) listViews() {
+	e.views = e.splits.views()
+	if e.side != nil {
+		e.views = slices.Insert(e.views, 0, e.side)
+	}
+}
+
+// isPanel reports whether a view shows something about files, and none of them. What is
+// opened does not take its place, and it does not count as a view that is left.
+func (v *View) isPanel() bool { return v.isQuicklist() || v.isExplorer() }
+
+// fileViews returns the views that are no panels.
+func (e *Editor) fileViews() []*View {
+	return slices.DeleteFunc(slices.Clone(e.views), (*View).isPanel)
+}
+
+// leavePanels gives the keys to the view that had them before a panel, as what is opened is
+// not to take its place.
+func (e *Editor) leavePanels() {
+	if !e.view.isPanel() {
+		return
+	}
+	if files := e.fileViews(); slices.Contains(files, e.from) {
+		e.focus(e.from)
+	} else if len(files) > 0 {
+		e.focus(files[len(files)-1])
 	}
 }
 
@@ -106,7 +142,7 @@ const minSplitWidth, minSplitHeight = 20, 6
 // splitView divides the view in two that show the same, and goes to the new
 // one, on the right or below.
 func (e *Editor) splitView(beside bool) error {
-	e.leaveQuicklist()
+	e.leavePanels()
 	v := e.view
 	if e.w > 0 && (beside && v.W < minSplitWidth || !beside && v.H < minSplitHeight) {
 		return errors.New("there is no room to split the view")
@@ -123,7 +159,7 @@ func (e *Editor) splitView(beside bool) error {
 	default:
 		p.nodes[i] = &split{beside: beside, nodes: []*split{{view: v}, {view: &c}}}
 	}
-	e.views = e.splits.views()
+	e.listViews()
 	e.focus(&c)
 	return nil
 }
@@ -137,6 +173,10 @@ func (e *Editor) closeView() error {
 	}
 	if len(e.views) > 1 && e.view.doc.output {
 		e.closeSaid()
+		return nil
+	}
+	if e.view.isExplorer() {
+		e.hideExplorer()
 		return nil
 	}
 	if v := e.view; v.isQuicklist() && len(e.views) > 1 {
@@ -162,7 +202,7 @@ func (e *Editor) removeView(v *View) {
 	if len(p.nodes) == 1 {
 		*p = *p.nodes[0]
 	}
-	e.views = e.splits.views()
+	e.listViews()
 	if v == e.view {
 		e.focus(next.views()[0])
 	}
@@ -170,7 +210,7 @@ func (e *Editor) removeView(v *View) {
 
 // closeOthers leaves only the view that keys go to.
 func (e *Editor) closeOthers() {
-	e.leaveQuicklist()
+	e.leavePanels()
 	for _, v := range slices.Clone(e.views) {
 		if v.compared != nil {
 			e.endCompare(v.compared)
@@ -181,8 +221,11 @@ func (e *Editor) closeOthers() {
 			v.doc.sel, v.doc.top = v.sel, v.top
 		}
 	}
+	if e.side != nil {
+		e.hideExplorer()
+	}
 	e.splits = &split{view: e.view}
-	e.views = []*View{e.view}
+	e.listViews()
 }
 
 // focus makes keys go to a view.
@@ -191,8 +234,8 @@ func (e *Editor) focus(v *View) {
 		return
 	}
 	e.view.doc.history.Checkpoint()
-	if v.isQuicklist() {
-		e.quick.from = e.view
+	if v.isPanel() && !e.view.isPanel() {
+		e.from = e.view
 	}
 	e.view = v
 	e.mode = Normal

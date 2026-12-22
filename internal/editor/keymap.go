@@ -62,7 +62,7 @@ var normalKeys = [][2]string{
 	{"g f", "goto_file"}, {"g H", "goto_hint"},
 	{"g C", "callers"}, {"g O", "calls"}, {"g S", "supertypes"}, {"g B", "subtypes"},
 	{"] d", "goto_next_diagnostic"}, {"[ d", "goto_prev_diagnostic"}, {"] D", "goto_last_diagnostic"}, {"[ D", "goto_first_diagnostic"},
-	{"] q", "goto_next_quicklist_entry"}, {"[ q", "goto_prev_quicklist_entry"}, {"] Q", "goto_last_quicklist_entry"}, {"[ Q", "goto_first_quicklist_entry"}, {"space q", "quicklist"}, {"space w", "session_picker"}, {"|", "shell_pipe"}, {"!", "shell_command"},
+	{"] q", "goto_next_quicklist_entry"}, {"[ q", "goto_prev_quicklist_entry"}, {"] Q", "goto_last_quicklist_entry"}, {"[ Q", "goto_first_quicklist_entry"}, {"space q", "quicklist"}, {"space e", "explorer"}, {"space w", "session_picker"}, {"|", "shell_pipe"}, {"!", "shell_command"},
 	{"space d", "diagnostics_picker"}, {"space D", "workspace_diagnostics_picker"},
 	{"] g", "goto_next_hunk"}, {"[ g", "goto_prev_hunk"}, {"space g s", "stage_hunk"}, {"space g u", "unstage_hunk"}, {"space g g", "changes_picker"}, {"space g c", "commit"}, {"space g b", "blame_line"}, {"space g d", "diff_view"}, {"space g h", "file_history"}, {"space g r", "reset_hunk"},
 	{"] x", "goto_next_conflict"}, {"[ x", "goto_prev_conflict"}, {"space g o", "take_ours"}, {"space g t", "take_theirs"}, {"space g a", "take_both"}, {"space g n", "take_neither"}, {"space g m", "merge_view"}, {"space g p", "diff_put"}, {"space g f", "diff_get"},

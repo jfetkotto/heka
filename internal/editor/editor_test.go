@@ -567,6 +567,9 @@ func TestKeymapCommandsAreUsed(t *testing.T) {
 	for _, n := range defaultKeymap() {
 		walk(n)
 	}
+	for _, name := range explorerKeys {
+		bound[name] = true
+	}
 	for _, c := range commandList {
 		if !bound[c.Name] {
 			t.Errorf("no key runs %s", c.Name)

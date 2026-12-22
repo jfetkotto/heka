@@ -396,6 +396,12 @@ func (l *look) scope(name string) (term.Style, bool) {
 	s, ok := l.scopes[name]
 	if !ok {
 		s.style, s.ok = l.theme.Find(name)
+		if name == "directory" {
+			// Not each theme has something for these, and then they are to stand out still.
+			if s.style, s.ok = l.theme.Find("ui.text.directory"); s.style == l.theme.Style("ui.text") {
+				s.style, s.ok = l.theme.Find("function")
+			}
+		}
 		s.ok = s.ok || name == "none"
 		l.scopes[name] = s
 	}
@@ -504,6 +510,9 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		}
 	}
 	ranges := sel.Ranges()
+	if v.Explorer() {
+		ranges, primary = nil, edit.Point(-1) // drawFileRow shows them
+	}
 	rows := v.TextRows(v.H - 1)
 	near := foundInSight(v, rows)
 	worst, inLines := worstLast(near), byLine(t, near)
@@ -639,7 +648,9 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		} else if part > editor.ConflictMark {
 			l.conflicts[part].behind(s, l, v, v.Y+row)
 		}
-		if l.guides.Show && r.First {
+		if v.Explorer() {
+			drawFileRow(s, l, v, v.Y+row, line)
+		} else if l.guides.Show && r.First {
 			drawGuides(s, l, v, row, indentOf(t, line))
 		}
 		if n := v.Hidden(line); n > 0 && r.Last {
@@ -652,12 +663,48 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 			drawRevealed(s, l, v, v.Y+row)
 		}
 	}
-	if l.rulers.Show && !v.Preview {
+	if l.rulers.Show && !v.Preview && !v.Explorer() {
 		drawRulers(s, l, v)
 	}
 	if l.found.Inline != config.InlineNever && !v.Preview {
 		drawInline(s, l, v, inLines, ends, t.Line(max(cursorOf(t, v.Selection().Primary(), mode == editor.Insert), 0)), mode == editor.Insert)
 	}
+}
+
+// drawFileRow shows what git has to say at the right of a row of the explorer, also over a
+// name that is too long. Rows that something would be done with have their names underlined,
+// and no colour behind them: icons can be wider than their column, and it would cut them.
+func drawFileRow(s *term.Screen, l *look, v *editor.View, y, line int) {
+	end, t := v.X+v.W, v.Doc().Text()
+	if at, chosen := v.FileName(line); chosen {
+		from := editor.Column(t, at) - v.Left()
+		to := editor.Column(t, t.LineEnd(line)) - v.Left()
+		for x := max(v.X+from, v.X); x < min(v.X+to, end); x++ {
+			s.Restyle(x, y, func(st term.Style) term.Style {
+				st.Underline = term.LineUnderline
+				st.Attrs |= term.Bold
+				return st
+			})
+		}
+	}
+	signs := v.FileSigns(line)
+	if x := end - len(signs) - 2; len(signs) > 0 && x > v.X {
+		s.Fill(x, y, end-x, 1, l.text)
+		for i, sign := range signs {
+			st := l.severities[lsp.Error].plain
+			if sign.Kind != 0 {
+				st = l.changes[sign.Kind][btoi(sign.Staged)]
+			}
+			s.Set(x+1+i, y, sign.Text, st)
+		}
+	}
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // drawFolded says after a line how many it stands for, and returns the column that

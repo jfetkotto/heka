@@ -17,7 +17,6 @@ type quicklist struct {
 	entries []*quickEntry
 	at      int       // the one that was gone to last, or -1
 	doc     *Document // which is in no list of documents, as it is none to work on
-	from    *View     // that had the keys before the list got them
 	edits   int       // e.edits when the rows were last looked at
 }
 
@@ -113,11 +112,6 @@ func (e *Editor) quickView() *View {
 	return nil
 }
 
-// fileViews returns the views that are not of the quicklist.
-func (e *Editor) fileViews() []*View {
-	return slices.DeleteFunc(slices.Clone(e.views), (*View).isQuicklist)
-}
-
 // showQuicklist shows the quicklist below all else. The keys stay where they are.
 func (e *Editor) showQuicklist() error {
 	if e.h > 0 && e.h < 2*minSplitHeight {
@@ -131,7 +125,7 @@ func (e *Editor) showQuicklist() error {
 	}
 	root.nodes = append(root.nodes, &split{view: v})
 	e.splits = root
-	e.views = root.views()
+	e.listViews()
 	e.markQuick()
 	return nil
 }
@@ -153,26 +147,13 @@ func (e *Editor) toggleQuicklist() {
 }
 
 func (e *Editor) hideQuicklist(v *View) {
-	e.leaveQuicklist()
+	e.leavePanels()
 	e.removeView(v)
 }
 
 func (e *Editor) focusQuicklist() {
 	if v := e.quickView(); v != nil {
 		e.focus(v)
-	}
-}
-
-// leaveQuicklist gives the keys to the view that had them before the quicklist, as what is
-// opened is not to take its place.
-func (e *Editor) leaveQuicklist() {
-	if !e.view.isQuicklist() {
-		return
-	}
-	if files := e.fileViews(); slices.Contains(files, e.quick.from) {
-		e.focus(e.quick.from)
-	} else if len(files) > 0 {
-		e.focus(files[len(files)-1])
 	}
 }
 
@@ -251,7 +232,7 @@ func (e *Editor) markQuick() {
 // gotoQuick goes to an entry of the quicklist, in a view of files.
 func (e *Editor) gotoQuick(i int) {
 	q := e.quick
-	e.leaveQuicklist()
+	e.leavePanels()
 	q.at = i
 	e.markQuick()
 	if err := e.goTo(q.entries[i].place); err != nil {

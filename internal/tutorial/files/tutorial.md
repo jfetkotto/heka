@@ -764,9 +764,33 @@ Three settings change this. `:config-open` opens the file that they are in:
   `["build", "*.log", "ip/*/docs"]`.
 - `follow-symlinks = true` goes into linked directories as well.
 
-**Recap:** `space f` files, `space b` buffers, `space /` text. The project
-is the git repository that you started heka in, unless the settings say
-otherwise.
+### The explorer
+
+`space e` shows the files of the project as a tree, at the left, with the
+cursor on the file that you are in. From there it hides the tree again.
+
+- return opens a file, or opens and closes a directory
+- `l` opens a directory, and `h` closes it or goes to the one around it
+- `ctrl-v` opens a file in a new view beside the others
+- `a` makes a new file. With a `/` at the end of the name it is a directory
+- `r` renames. Change the directory in the path, and the file moves
+- `d` deletes, once you have said yes. This cannot be undone
+- `s` stages for git, and `u` unstages
+- `.` shows what is left out as well
+
+`s`, `u` and `d` take all rows that are selected, so `x x x s` stages three.
+At the right is what git says: `M` for changed, `A` for added, `D` for
+deleted, `?` for a file that git does not know. A dot is for a directory
+with changes in it. The tree follows what other programs do, so there is
+nothing to press for that.
+
+Try it: press `space e`, then `a`, type `mine.txt` and press return. Then
+delete it with `d`. The setting `explorer-width` makes the tree wider, and
+`explorer-icons` has a symbol for each kind of file, with a Nerd Font.
+
+**Recap:** `space f` files, `space b` buffers, `space /` text, `space e` the
+tree. The project is the git repository that you started heka in, unless
+the settings say otherwise.
 
 
 ## Lesson 15: Several files at once
@@ -1060,7 +1084,7 @@ now, and come back when you wonder whether there is a quicker way.
     Yank       y   p   P   R   space y   space p
     Again      u   U   .   Q   q   space u
     Search     /   n   N   *   space /
-    Files      space f   space b   space o   :open   :w   :q
+    Files      space f   space b   space o   space e   :open   :w   :q
     Views      ctrl-w v   ctrl-w s   ctrl-w q   g n   g p
     Places     ctrl-o   ctrl-i   M   '   space m
     Folds      z a   z M   z R

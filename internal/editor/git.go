@@ -388,6 +388,7 @@ func lineOffset(t text.Rope, line int) int { return t.LineStart(min(line, t.Line
 // them if it is "".
 func (e *Editor) outdateGit(root string) {
 	e.outdateFiles(root)
+	e.outdateExplorer()
 	if e.gitWatcher != nil {
 		e.gitWatcher.ask(root)
 	}

@@ -46,6 +46,10 @@ type File struct {
 	// Conflict is set during a merge that cannot be done without the user.
 	Conflict bool
 	sides    Sides // without the texts
+	// Staged is the letter that git status has for how Index differs from Head, and OnDisk
+	// that for how the file differs from Index: '.' if it does not, '?' for a file that is
+	// new to git and 'U' for a conflict. Only Status sets them.
+	Staged, OnDisk byte
 }
 
 // run has git do something in a directory.

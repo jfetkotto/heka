@@ -69,6 +69,7 @@ func init() {
 		{[]string{"sort"}, "Sort selected lines, or multiple selections", false, func(e *Editor, _ string, _ bool) error { return e.sort(false) }},
 		{[]string{"sort-reverse", "rsort"}, "Sort in reverse order", false, func(e *Editor, _ string, _ bool) error { return e.sort(true) }},
 		{[]string{"replace"}, "Replace [regex] with [text] in project, after a look at it ($1: first group)", false, (*Editor).replaceTyped},
+		{[]string{"explorer"}, "Go to explorer, or hide it", false, func(e *Editor, _ string, _ bool) error { e.toggleExplorer(); return nil }},
 		{[]string{"session"}, "Open session [name] (add or rm [name], list)", true, (*Editor).sessionTyped},
 		{[]string{"reload", "rl"}, "Reload file from disk (can be undone)", true, (*Editor).reload},
 		{[]string{"theme"}, "Preview theme, for this session (tab: next)", false, func(e *Editor, arg string, _ bool) error {
@@ -186,6 +187,7 @@ func (e *Editor) reloadConfig() error {
 		_ = e.restartServers() // that there is none for what is open is no error here
 	}
 	e.newUpkeep()
+	e.outdateExplorer()
 	e.say("settings read again")
 	return nil
 }
@@ -387,7 +389,7 @@ func (e *Editor) save(d *Document, force bool) error {
 	}
 	fresh := !d.disk.exists && d.path != ""
 	if fresh {
-		if err := e.willChangeFiles("create", "", d.path); err != nil && e.notFormatted == nil {
+		if err := e.willChangeFiles("create", "", d.path, false); err != nil && e.notFormatted == nil {
 			e.notFormatted = err
 		}
 	}
@@ -405,6 +407,7 @@ func (e *Editor) save(d *Document, force bool) error {
 		d.hex.side.history.MarkSaved()
 	}
 	d.git.stale = true
+	e.outdateExplorer()
 	if f := d.git.file; f != nil && e.gitWatcher != nil {
 		e.gitWatcher.ask(f.Repo.Root)
 	}
@@ -412,7 +415,7 @@ func (e *Editor) save(d *Document, force bool) error {
 		e.outdate(s, pulls) // some only look at files that are written
 	}
 	if fresh {
-		e.didChangeFiles("create", "", d.path)
+		e.didChangeFiles("create", "", d.path, false)
 	}
 	e.keep(d)
 	if d.hex != nil {
@@ -468,7 +471,7 @@ func (e *Editor) closeOrLeave(_ string, force bool) error {
 	if c := e.view.compared; c != nil && c.alone {
 		return e.leave(force)
 	}
-	if len(e.fileViews()) > 1 || e.view.isQuicklist() { // or this ends a comparison
+	if len(e.fileViews()) > 1 || e.view.isPanel() { // or this ends a comparison
 		return e.closeView() // the document stays, so there is nothing to lose
 	}
 	return e.leave(force)
@@ -499,7 +502,7 @@ func (e *Editor) leave(force bool) error {
 }
 
 func (e *Editor) closeBuffer(force bool) error {
-	if e.view.isQuicklist() {
+	if e.view.isPanel() {
 		return e.closeView()
 	}
 	d := e.view.doc

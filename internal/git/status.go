@@ -25,22 +25,23 @@ func (r *Repo) Status(ctx context.Context) ([]*File, error) {
 	}
 	for _, line := range strings.Split(out, "\x00") {
 		kind, rest, _ := strings.Cut(line, " ")
-		f := &File{Repo: r}
+		f := &File{Repo: r, Staged: '.', OnDisk: '.'}
 		switch kind {
 		case "?":
-			f.Path = rest
+			f.Path, f.OnDisk = rest, '?'
 		case "1": // XY sub mH mI mW hH hI path
 			p := strings.SplitN(rest, " ", 8)
-			if len(p) < 8 {
+			if len(p) < 8 || len(p[0]) != 2 {
 				return nil, errors.New("git status says something unexpected")
 			}
 			f.Head, f.Index, f.Path = entry(p[2], p[5]), entry(p[3], p[6]), p[7]
+			f.Staged, f.OnDisk = p[0][0], p[0][1]
 		case "u": // XY sub m1 m2 m3 mW h1 h2 h3 path
 			p := strings.SplitN(rest, " ", 10)
 			if len(p) < 10 {
 				return nil, errors.New("git status says something unexpected")
 			}
-			f.Conflict, f.Path = true, p[9]
+			f.Conflict, f.OnDisk, f.Path = true, 'U', p[9]
 			f.sides = Sides{entry(p[2], p[6]), entry(p[3], p[7]), entry(p[4], p[8])}
 		default:
 			continue
@@ -84,6 +85,39 @@ func (f *File) Name() string { return filepath.Join(f.Repo.Root, filepath.FromSl
 // Add has the index take the file as it is on disk, also if it is not there any more.
 func (f *File) Add(ctx context.Context) error {
 	_, err := run(ctx, f.Repo.Root, "", "add", "-A", "--", f.Path)
+	return err
+}
+
+// StageAll has the index take files that Status returned as they are on disk, also those that
+// are not there any more. It is one command however many there are, that old versions of git
+// have as well.
+func (r *Repo) StageAll(ctx context.Context, files []*File) error {
+	if len(files) == 0 {
+		return nil
+	}
+	var in strings.Builder
+	for _, f := range files {
+		in.WriteString(f.Path + "\x00")
+	}
+	_, err := run(ctx, r.Root, in.String(), "update-index", "--add", "--remove", "--replace", "-z", "--stdin")
+	return err
+}
+
+// UnstageAll has the index take files that Status returned as the last commit has them.
+func (r *Repo) UnstageAll(ctx context.Context, files []*File) error {
+	var gone, back strings.Builder
+	for _, f := range files {
+		if f.Head.Exists() {
+			back.WriteString(f.Head.Mode + " " + f.Head.ID + "\t" + f.Path + "\x00")
+		} else if f.Index.Exists() {
+			gone.WriteString("0 " + strings.Repeat("0", len(f.Index.ID)) + "\t" + f.Path + "\x00")
+		}
+	}
+	if gone.Len()+back.Len() == 0 {
+		return nil
+	}
+	// What goes is first, as it can be a file where the commit has a directory.
+	_, err := run(ctx, r.Root, gone.String()+back.String(), "update-index", "-z", "--index-info")
 	return err
 }
 

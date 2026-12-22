@@ -85,7 +85,7 @@ func (e *Editor) sessionNow() *state.Session {
 			if !e.inSession(v.doc) {
 				return nil
 			}
-			if v == e.view || e.view.isQuicklist() && v == e.quick.from {
+			if v == e.view || e.view.isPanel() && v == e.from {
 				s.Focus = n
 			}
 			n++
@@ -251,6 +251,7 @@ func (e *Editor) closeAll() {
 		e.detach(d)
 	}
 	e.docs = nil
+	e.dropExplorer()
 	e.quick, e.last, e.start, e.toSolve, e.diffed = nil, nil, nil, nil, nil
 	e.hover, e.completion, e.blamed, e.fill = nil, nil, nil, nil
 	e.linked.forget()
@@ -265,7 +266,8 @@ func (e *Editor) onlyView(d *Document) {
 }
 
 func (e *Editor) setSplits(s *split, focus int) {
-	e.splits, e.views = s, s.views()
+	e.splits = s
+	e.listViews()
 	e.view = e.views[max(min(focus, len(e.views)-1), 0)]
 }
 

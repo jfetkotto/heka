@@ -99,6 +99,9 @@ func (d *Document) Highlights(from, to int) []syntax.Span {
 	if d.quick != nil {
 		return d.quick.spans(from, to)
 	}
+	if d.explorer != nil {
+		return d.explorer.spans(from, to)
+	}
 	spans := d.syntaxIn(from, to)
 	named := d.named(from, to)
 	if len(named) == 0 {

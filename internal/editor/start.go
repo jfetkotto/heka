@@ -55,6 +55,7 @@ func (e *Editor) ShowStart() {
 	if len(e.marks) > 0 {
 		add("m", "Marks", "", command("mark_picker"))
 	}
+	add("e", "Explorer", "", command("explorer"))
 	add("n", "New file", "", func(e *Editor) { e.start = nil })
 	add("t", "Choose a theme", "", func(e *Editor) { e.promptTyped("theme ") })
 	if e.options.Tutorial != nil {
