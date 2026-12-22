@@ -157,7 +157,7 @@ func (e *Editor) pickRegister() {
 		e.say("the registers are empty")
 		return
 	}
-	p := &Picker{Title: "Registers"}
+	p := &Picker{Title: "Registers", again: e.pickRegister}
 	docs := make([]*Document, len(list))
 	for _, h := range list {
 		p.items = append(p.items, string(h.name)+"  "+h.summary(maxListed))

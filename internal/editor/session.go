@@ -252,7 +252,7 @@ func (e *Editor) closeAll() {
 	e.docs = nil
 	e.dropExplorer()
 	e.quick, e.last, e.start, e.toSolve, e.diffed = nil, nil, nil, nil, nil
-	e.hover, e.completion, e.blamed, e.fill = nil, nil, nil, nil
+	e.hover, e.completion, e.blamed, e.fill, e.lastPicker = nil, nil, nil, nil, nil
 	e.linked.forget()
 	e.mode = Normal
 	e.onlyView(newDocument())
@@ -553,7 +553,7 @@ func (e *Editor) pickSession() {
 	for _, s := range list {
 		width = max(width, len(name(s)))
 	}
-	p := &Picker{Title: "Sessions"}
+	p := &Picker{Title: "Sessions", again: e.pickSession}
 	for _, s := range list {
 		detail := e.when(s.Time)
 		if e.isOpen(s) {

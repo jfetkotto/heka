@@ -54,8 +54,16 @@ type Picker struct {
 	at func(item int) (*place, string)
 	// dismissed is called if it is closed without anything being chosen, or nil.
 	dismissed func()
-	add       func()         // makes another item, or nil
-	remove    func(item int) // takes an item off what the list is of, or nil
+	// lasts is set if it can be shown again as it is after it was closed. again makes it anew,
+	// for one that does not last or that was closed too early. Without either it is gone.
+	lasts bool
+	again func()
+	// places are those that it lists, if nothing else has them, to move with the text. pinned
+	// adds those in a document that was opened, or is nil.
+	places []*place
+	pinned func(d *Document)
+	add    func()         // makes another item, or nil
+	remove func(item int) // takes an item off what the list is of, or nil
 	// source returns what to show of an item: a document, or else the path
 	// of one. It is nil if there is nothing to show of any.
 	source func(item int) (*Document, string)
@@ -319,6 +327,7 @@ func (e *Editor) closePicker() {
 		p := e.picker
 		p.stop()
 		e.picker = nil
+		e.rememberPicker(p)
 		if p.dismissed != nil {
 			p.dismissed()
 		}
@@ -439,7 +448,7 @@ func (e *Editor) pickFile(dir string) {
 		base = filepath.ToSlash(rel)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	p := &Picker{Title: "Files", Paths: true, cancel: cancel, loading: true}
+	p := &Picker{Title: "Files", Paths: true, cancel: cancel, loading: true, lasts: true, again: func() { e.pickFile(dir) }}
 	p.source = func(item int) (*Document, string) { return e.docOrPath(filepath.Join(dir, p.items[item])) }
 	p.accept = func(item int, as openAs) error { return e.openPath(filepath.Join(dir, p.items[item]), as) }
 	e.openPicker(p)
@@ -604,7 +613,7 @@ func (e *Editor) pickBuffer() {
 		}
 		return cmp.Compare(b.seen, a.seen)
 	})
-	p := &Picker{Title: "Buffers", Paths: true}
+	p := &Picker{Title: "Buffers", Paths: true, again: e.pickBuffer}
 	for _, d := range docs {
 		if v := e.viewOf(d); v != nil {
 			d.top = v.top // for the preview to show what is seen of it

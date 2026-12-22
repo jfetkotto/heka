@@ -266,7 +266,7 @@ func (e *Editor) choosePlace(s *server, places []*place, what, title string) {
 	case 1:
 		e.fail(e.followPlace(s, places[0]))
 	default:
-		e.pickPlace(title, places, nil, func(p *place) error { return e.followPlace(s, p) }, nil)
+		e.pickPlace(title, places, nil, func(p *place) error { return e.followPlace(s, p) }, nil, nil)
 	}
 }
 
@@ -315,26 +315,29 @@ func (e *Editor) pickSymbol() {
 				return
 			}
 			enc := s.client.Encoding()
-			p := &Picker{Title: "Symbols"}
+			p := &Picker{Title: "Symbols", lasts: true}
 			inside := 0
 			for i, sym := range symbols {
 				p.items = append(p.items, sym.Name)
 				p.details = append(p.details, sym.Kind)
 				p.graph = append(p.graph, strings.Repeat("  ", sym.Depth))
+				name := symbolRange(enc, d, sym)
+				p.places = append(p.places, &place{path: d.path, doc: d, at: name, size: name.Len()})
 				if enc.Offset(d.text, sym.Whole.Start) <= at && at < enc.Offset(d.text, sym.Whole.End) {
 					inside = i
 				}
 			}
-			p.source = func(int) (*Document, string) { return d, "" }
-			p.reveal = func(d *Document, item int) edit.Range { return symbolRange(enc, d, symbols[item]) }
+			p.source = func(item int) (*Document, string) {
+				if d := p.places[item].doc; d != nil {
+					return d, ""
+				}
+				return e.docOrPath(p.places[item].path)
+			}
+			p.reveal = func(d *Document, item int) edit.Range { return p.places[item].in(d) }
 			p.accept = func(item int, as openAs) error {
-				return e.splitAnd(as, func() error {
-					return e.followPlace(s, &place{doc: d, path: d.path, at: edit.Point(symbolRange(enc, d, symbols[item]).From())})
-				})
+				return e.splitAnd(as, func() error { return e.followPlace(s, p.places[item].start()) })
 			}
-			p.at = func(item int) (*place, string) {
-				return &place{path: d.path, doc: d, at: symbolRange(enc, d, symbols[item])}, ""
-			}
+			p.at = func(item int) (*place, string) { return p.places[item], "" }
 			e.openPicker(p)
 			p.move(inside) // the one that the cursor is in
 		}, nil
@@ -360,17 +363,41 @@ func (e *Editor) pickWorkspaceSymbol() {
 		return
 	}
 	enc := s.client.Encoding()
-	p := &Picker{Title: "Workspace symbols", search: &searching{ranked: true}}
+	p := &Picker{Title: "Workspace symbols", search: &searching{ranked: true}, lasts: true, again: e.pickWorkspaceSymbol}
 	p.source = func(item int) (*Document, string) { return e.docOrPath(p.search.symbols[item].Path) }
-	p.reveal = func(d *Document, item int) edit.Range { return symbolRange(enc, d, p.search.symbols[item]) }
+	p.reveal = func(d *Document, item int) edit.Range {
+		if at := p.search.at[item]; at != nil {
+			return at.in(d)
+		}
+		return symbolRange(enc, d, p.search.symbols[item])
+	}
+	p.pinned = func(d *Document) {
+		for i, sym := range p.search.symbols {
+			if p.search.at[i] == nil && sym.Path == d.path {
+				if at := e.pin(enc, sym.Path, sym.Range); at != nil {
+					p.search.at[i] = at
+					p.places = append(p.places, at)
+				}
+			}
+		}
+	}
 	p.accept = func(item int, as openAs) error {
 		sym := p.search.symbols[item]
 		return e.splitAnd(as, func() error {
+			if at := p.search.at[item]; at != nil {
+				return e.followPlace(s, at.start())
+			}
+			if s.client == nil {
+				return fmt.Errorf("%s has ended", s.key.name)
+			}
 			return e.followPlace(s, e.finder(s).place(lsp.Location{Path: sym.Path, Range: sym.Range}))
 		})
 	}
 	f := e.finder(s)
 	p.at = func(item int) (*place, string) {
+		if at := p.search.at[item]; at != nil {
+			return at, ""
+		}
 		sym := p.search.symbols[item]
 		return f.place(lsp.Location{Path: sym.Path, Range: sym.Range}), ""
 	}
@@ -411,7 +438,8 @@ func (f symbolsFound) apply(e *Editor) {
 	if f.err != nil {
 		p.note = f.err.Error()
 	}
-	p.search.symbols = f.symbols
+	p.search.symbols, p.search.at, p.places = f.symbols, make([]*place, len(f.symbols)), nil
+	pinAll(e, p)
 	for _, s := range f.symbols {
 		name := (&Document{path: s.Path}).Name()
 		p.items = append(p.items, s.Name)

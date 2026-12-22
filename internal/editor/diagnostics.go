@@ -253,7 +253,7 @@ func (e *Editor) pickDiagnostic() {
 		e.say("nothing was found here")
 		return
 	}
-	p := &Picker{Title: "Errors and warnings in " + d.Name()}
+	p := &Picker{Title: "Errors and warnings in " + d.Name(), again: e.pickDiagnostic}
 	for _, o := range list {
 		p.items = append(p.items, o.Text())
 		p.details = append(p.details, fmt.Sprint(d.text.Line(o.From)+1))
@@ -315,7 +315,7 @@ func (e *Editor) pickWorkspaceDiagnostic() {
 	slices.SortStableFunc(list, func(a, b item) int {
 		return cmp.Or(cmp.Compare(a.Severity, b.Severity), cmp.Compare(a.path, b.path), cmp.Compare(a.Range.Start.Line, b.Range.Start.Line))
 	})
-	p := &Picker{Title: "Errors and warnings in the workspace"}
+	p := &Picker{Title: "Errors and warnings in the workspace", again: e.pickWorkspaceDiagnostic}
 	for _, it := range list {
 		p.items = append(p.items, diagnosticText(it.Diagnostic))
 		p.details = append(p.details, fmt.Sprintf("%s:%d", (&Document{path: it.path}).Name(), it.Range.Start.Line+1))

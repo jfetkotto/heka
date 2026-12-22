@@ -153,6 +153,21 @@ func (e *Editor) places(f func(*place)) {
 			f(x.place)
 		}
 	}
+	for _, p := range e.lists() {
+		for _, x := range p.places {
+			f(x)
+		}
+	}
+}
+
+// lists returns the picker that is open, and the one to come back to.
+func (e *Editor) lists() (out []*Picker) {
+	for _, p := range []*Picker{e.picker, e.lastPicker} {
+		if p != nil && !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // movePlaces keeps the places in a document on what they are on.
@@ -217,6 +232,11 @@ func (e *Editor) findPlaces(d *Document) {
 			p.at, p.doc = p.in(d), d
 		}
 	})
+	for _, p := range e.lists() {
+		if p.pinned != nil {
+			p.pinned(d)
+		}
+	}
 }
 
 // jump does something that can go far, and if it does remembers where that was
@@ -409,9 +429,12 @@ func (e *Editor) goToMark(name rune) {
 }
 
 // pickPlace has one of some places chosen. They are listed with a label each,
-// or none. remove is nil if they are not a list that the user keeps.
-func (e *Editor) pickPlace(title string, places []*place, labels []string, goTo func(*place) error, remove func(*place)) {
-	p := &Picker{Title: title}
+// or none. remove and again are nil if they are not a list that the user keeps.
+func (e *Editor) pickPlace(title string, places []*place, labels []string, goTo func(*place) error, remove func(*place), again func()) {
+	p := &Picker{Title: title, again: again}
+	if again == nil {
+		p.lasts, p.places = true, places
+	}
 	for i, pl := range places {
 		item := pl.String()
 		if labels != nil {
@@ -453,7 +476,7 @@ func (e *Editor) pickJump() {
 		return e.goToJump(slices.Index(from.jumps.list, p))
 	}, func(p *place) {
 		from.jumps.remove(slices.Index(from.jumps.list, p))
-	})
+	}, e.pickJump)
 }
 
 func (e *Editor) pickMark() {
@@ -481,5 +504,5 @@ func (e *Editor) pickMark() {
 				e.removeMark(name)
 			}
 		}
-	})
+	}, e.pickMark)
 }

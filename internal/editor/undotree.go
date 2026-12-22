@@ -44,7 +44,7 @@ func (e *Editor) pickUndo() {
 		e.fail(errors.New("there have been no changes"))
 		return
 	}
-	p := &Picker{Title: "Undo tree"}
+	p := &Picker{Title: "Undo tree", again: e.pickUndo}
 	now := e.now()
 	var parents [][]int // as items
 	for n := h.Len(); n >= 0; n-- {

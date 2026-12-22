@@ -28,14 +28,15 @@ func (e *Editor) grep() {
 		return
 	}
 	dir = picker.Root(dir, e.options.ProjectMarkers)
-	p := &Picker{Title: "Search", search: &searching{}}
+	p := &Picker{Title: "Search", search: &searching{}, lasts: true, again: e.grep}
 	var re *regexp.Regexp
 	p.source = func(item int) (*Document, string) {
 		return e.docOrPath(filepath.Join(dir, p.search.hits[item].Path))
 	}
 	p.reveal = func(d *Document, item int) edit.Range {
 		// The text can have changed since, so it is looked for again.
-		t, line := d.text, min(p.search.hits[item].Line, lastLine(d.text))
+		at, _ := p.at(item)
+		t, line := d.text, at.findLine(d)
 		start := t.LineStart(line)
 		if m := re.FindStringIndex(t.Text(start, t.LineEnd(line))); m != nil {
 			return edit.Range{Anchor: start + m[0], Head: start + m[1]}
@@ -113,6 +114,7 @@ type searching struct {
 	ranked  bool
 	symbols []lsp.Symbol
 	marks   [][2]int // what was typed, in the name of each
+	at      []*place // of those in files that are open, and else nil
 }
 
 // place returns the part of an item that was searched for.
@@ -124,7 +126,7 @@ func (s *searching) place(item int) (from, to int) {
 }
 
 func (s *searching) clear(p *Picker) {
-	s.hits, s.symbols, s.marks, s.stale = nil, nil, nil, false
+	s.hits, s.symbols, s.marks, s.at, s.stale = nil, nil, nil, nil, false
 	p.items, p.details, p.matches = nil, nil, nil
 	p.chosen, p.top = 0, 0
 }

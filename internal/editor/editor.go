@@ -68,12 +68,14 @@ type Editor struct {
 	repeats   repeats
 	prompt    *Prompt
 	picker    *Picker
-	marks     map[rune]*place
-	labels    []Label             // shown while onChar waits for what they say
-	charHints []Hint              // what onChar can be given, if that is worth saying
-	start     *startMenu          // or nil
-	going     bool                // through the jumps, which is not one itself
-	histories map[string][]string // what was entered in prompts, by label
+	// lastPicker is the one closed last of those to come back to, or nil.
+	lastPicker *Picker
+	marks      map[rune]*place
+	labels     []Label             // shown while onChar waits for what they say
+	charHints  []Hint              // what onChar can be given, if that is worth saying
+	start      *startMenu          // or nil
+	going      bool                // through the jumps, which is not one itself
+	histories  map[string][]string // what was entered in prompts, by label
 
 	status    string
 	statusErr bool

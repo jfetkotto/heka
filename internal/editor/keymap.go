@@ -118,7 +118,7 @@ var normalKeys = [][2]string{
 	{"/", "search"}, {"?", "search_back"}, {"n", "search_next"}, {"N", "search_prev"}, {"*", "search_selection"},
 	{"space f", "file_picker"}, {"space F", "file_picker_in_current_directory"}, {"space o", "recent_files"}, {"space b", "buffer_picker"}, {"space u", "undo_picker"}, {"space ?", "command_palette"}, {"space /", "global_search"},
 	{"C-o", "jump_backward"}, {"C-i", "jump_forward"}, {"tab", "jump_forward"}, {"C-s", "save_jump"}, {"space j", "jump_picker"},
-	{"M", "set_mark"}, {"A-m", "remove_mark"}, {"'", "goto_mark"}, {"space m", "mark_picker"}, {"space \"", "register_picker"},
+	{"M", "set_mark"}, {"A-m", "remove_mark"}, {"'", "goto_mark"}, {"space m", "mark_picker"}, {"space '", "last_picker"}, {"space \"", "register_picker"},
 	{":", "command_mode"}, {"C-z", "suspend"},
 }
 

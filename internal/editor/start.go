@@ -173,7 +173,7 @@ func (e *Editor) pickRecent() {
 		e.fail(errors.New("there are no recent files"))
 		return
 	}
-	p := &Picker{Title: "Recent files", Paths: true}
+	p := &Picker{Title: "Recent files", Paths: true, again: e.pickRecent}
 	for _, path := range paths {
 		p.items = append(p.items, shorten(path))
 	}
