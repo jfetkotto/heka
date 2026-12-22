@@ -88,6 +88,7 @@ type fakeClipboard struct {
 }
 
 func (c *fakeClipboard) Copy(s string) error    { c.text = s; return nil }
+func (c *fakeClipboard) Waits() bool            { return false }
 func (c *fakeClipboard) Paste() (string, error) { return c.text, c.err }
 
 func newTest(t testing.TB, s string) *Editor {

@@ -31,6 +31,7 @@ func lookOf(dir, name string) *look {
 type noClipboard struct{}
 
 func (noClipboard) Copy(string) error      { return nil }
+func (noClipboard) Waits() bool            { return false }
 func (noClipboard) Paste() (string, error) { return "", term.ErrNoClipboard }
 
 func open(t *testing.T, s string) *editor.Editor {

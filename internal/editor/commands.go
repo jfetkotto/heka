@@ -386,9 +386,11 @@ func init() {
 		{"insert_register", "Insert register", func(e *Editor) {
 			e.charHints = e.registerHints(false)
 			e.onChar = func(c rune) {
-				if values := e.registers.read(c); len(values) > 0 {
+				values, err := e.registers.read(c)
+				if len(values) > 0 {
 					e.insertEach(values)
 				}
+				e.fail(err)
 			}
 		}},
 		{"commit_undo_checkpoint", "Start new undo step", func(e *Editor) { e.view.doc.history.Checkpoint() }},
@@ -786,7 +788,11 @@ const (
 )
 
 func (e *Editor) pasteRegister(register rune, where pastePlace) {
-	values := e.registers.read(register)
+	values, err := e.registers.read(register)
+	if err != nil {
+		e.fail(err)
+		return
+	}
 	if len(values) == 0 {
 		e.say("register %c is empty", register)
 		return
