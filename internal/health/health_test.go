@@ -78,6 +78,8 @@ func TestReport(t *testing.T) {
 	reported(t, "", "2 things", "✗ config.toml", "line 1: there is no setting thame", "✗ languages.toml")
 	place(t, map[string]string{"config.toml": "theme = \"none such\"\n"})
 	reported(t, "", "one thing", "✗ theme")
+	place(t, map[string]string{"config.toml": "[editor.split-lines]\ncolour = \"#5f87af\"\n"})
+	reported(t, "", "one thing", "✗ theme", "the theme has no colour")
 	place(t, map[string]string{"config.toml": "[editor.git.aliases]\nw = \"push\"\n"})
 	reported(t, "", "one thing", "✗ aliases")
 }

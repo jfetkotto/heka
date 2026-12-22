@@ -50,6 +50,8 @@ func RunWith(open func(*editor.Editor) error) (err error) {
 		if err := themes.Use(config.Default().Theme); err != nil {
 			return err // it comes with heka
 		}
+	} else if themes.wrong != nil {
+		cfgErr = errors.Join(cfgErr, fmt.Errorf("config.toml: %w", themes.wrong))
 	}
 	var store *state.Store
 	if dir, err := state.DefaultDir(); err == nil {
@@ -138,6 +140,7 @@ type themes struct {
 	editor  config.Editor
 	current string
 	look    *look
+	wrong   error // in the settings, for the theme in use
 }
 
 func (t *themes) Names() []string { return config.Themes(t.dir) }
@@ -152,7 +155,7 @@ func (t *themes) Use(name string) error {
 	if err != nil {
 		return err
 	}
-	t.current, t.look = name, newLook(theme, t.editor)
+	t.current, t.look, t.wrong = name, newLook(theme, t.editor), t.editor.CheckTheme(theme)
 	return nil
 }
 

@@ -139,6 +139,7 @@ func Default() Config {
 			Bufferline: defaultBufferline(),
 			Statusline: defaultStatusline(),
 
+			SplitLines:   SplitLines{Vertical: true},
 			IndentGuides: IndentGuides{Show: true, Symbol: "│"},
 			Rulers:       Rulers{Columns: []int{80}, Symbol: "│"},
 			VisibleTabs:  VisibleTabs{Symbol: "→"},

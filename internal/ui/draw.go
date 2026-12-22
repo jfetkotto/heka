@@ -141,8 +141,11 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 	}
 	l.status, l.statusInactive = over("ui.statusline"), over("ui.statusline.inactive")
 	l.separator, l.lines = over("ui.window"), cfg.SplitLines.Size
-	if c, own, err := cfg.SplitLines.Own(); own && err == nil {
-		l.separator.Fg = c
+	if name := cfg.SplitLines.Colour; name != "" {
+		// After a change of theme it can be a name that this one does not have.
+		if c, err := t.Colour(name); err == nil {
+			l.separator.Fg = c
+		}
 	}
 	l.statusSeparator = over("ui.statusline.separator")
 	l.modes = map[editor.Mode]statusColours{}

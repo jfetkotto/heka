@@ -42,7 +42,8 @@ func (s settings) options(c config.Editor, l config.Languages, snippets []snippe
 		FollowSymlinks:       c.FollowSymlinks,
 		ExplorerWidth:        c.ExplorerWidth,
 		Icons:                c.HasIcons(),
-		LineBetweenStacked:   c.SplitLines.Stacked,
+		NoVerticalLines:      !c.SplitLines.Vertical,
+		HorizontalLines:      c.SplitLines.Horizontal,
 		Folding: editor.FoldingOptions{
 			Markers:     c.Folding.Markers,
 			Marker:      [2]string(c.Folding.Marker),
@@ -153,6 +154,9 @@ func (s settings) Reload() (editor.Options, error) {
 	next := &themes{dir: s.themes.dir, editor: cfg.Editor}
 	if err := next.Use(cfg.Theme); err != nil {
 		return editor.Options{}, err
+	}
+	if next.wrong != nil {
+		return editor.Options{}, fmt.Errorf("config.toml: %w", next.wrong)
 	}
 	*s.themes = *next
 	return s.options(cfg.Editor, langs, snippets), nil
