@@ -42,7 +42,7 @@ line-numbers = "relative"
 
 # Words that stand out in comments, written as they are here, each with its colour. That is
 # "error", "warning", "info" or "hint", or another colour of the theme: a scope, such as
-# "function" or "ui.linenr", or a name from its palette. space t lists the words for the
+# "function" or "ui.linenr", or a name from its palette: :theme-colours lists all. space t lists the words for the
 # project. [] turns it off.
 todo-words = [["TODO", "info"], ["FIXME", "error"], ["XXX", "error"]]
 
@@ -102,7 +102,7 @@ explorer-icons = "auto"
 # which the text has without it. size is "thin" or "thick". colour is ""
 # for the one that the theme has for them, or another colour of the theme: a scope, such
 # as "function", "comment" or "ui.linenr", which every theme has, or a name from the
-# palette of the theme, such as "water" in zenbones.
+# palette of the theme, such as "water" in zenbones. :theme-colours lists them.
 [editor.split-lines]
 vertical = true
 horizontal = false

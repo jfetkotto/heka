@@ -1077,6 +1077,8 @@ opens. The setting `project-markers` is not for servers.
 
 - `:theme` and a space, then tab, goes through the themes and shows each
 - `:set-theme` does the same, and keeps the one you choose
+- `:theme-colours` lists the colours of the theme, by the names that the
+  settings have for them
 - `:config-open` opens the file with all settings, each with what it does
 - `:config-reload` uses that file as it is now
 

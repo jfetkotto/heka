@@ -80,20 +80,21 @@ func init() {
 				return errors.New("there are no themes")
 			}
 			if arg != "" {
-				if err := themes.Use(arg); err != nil {
+				if err := e.useTheme(arg); err != nil {
 					return err
 				}
 			}
 			e.say("theme is %s (theme = %q in config.toml or :set-theme keeps it)", themes.Current(), themes.Current())
 			return nil
 		}},
+		{[]string{"theme-colours"}, "List the colours of the theme, with the names for them in the settings", false, (*Editor).showColours},
 		{[]string{"set-theme"}, "Set theme and save it to config.toml", false, func(e *Editor, arg string, _ bool) error {
 			themes := e.options.Themes
 			if themes == nil {
 				return errors.New("there are no themes")
 			}
 			if arg != "" {
-				if err := themes.Use(arg); err != nil {
+				if err := e.useTheme(arg); err != nil {
 					return err
 				}
 			}
@@ -190,6 +191,7 @@ func (e *Editor) reloadConfig() error {
 	}
 	e.newUpkeep()
 	e.outdateExplorer()
+	e.refreshColours()
 	if !e.configureAll() {
 		return nil // the settings of heka are fine, but not those of the project
 	}
@@ -227,12 +229,12 @@ func (e *Editor) promptCommand() {
 		before := themes.Current()
 		back := func() {
 			if themes.Current() != before {
-				_ = themes.Use(before)
+				_ = e.useTheme(before)
 			}
 		}
 		p.changed = func(line string) {
 			name, arg, _ := strings.Cut(strings.TrimSpace(line), " ")
-			if !takesTheme(name) || themes.Use(strings.TrimSpace(arg)) != nil {
+			if !takesTheme(name) || e.useTheme(strings.TrimSpace(arg)) != nil {
 				back()
 			}
 		}

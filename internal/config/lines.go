@@ -20,7 +20,7 @@ type SplitLines struct {
 
 // CheckTheme returns an error for a setting that names something the theme does not have.
 func (e *Editor) CheckTheme(t *Theme) error {
-	if name := e.SplitLines.Colour; name != "" {
+	if name := e.SplitLines.Colour; name != "" && !slices.Contains(Messages, name) {
 		if _, err := t.Colour(name); err != nil {
 			return fmt.Errorf("editor.split-lines.colour: %w", err)
 		}

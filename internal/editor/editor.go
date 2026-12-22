@@ -245,6 +245,8 @@ type Themes interface {
 	// Use changes to another theme, or leaves things as they are if there is
 	// an error.
 	Use(name string) error
+	// Colours returns what the settings can name.
+	Colours() []ColourGroup
 	// Save makes the current theme the one to start with.
 	Save() error
 }

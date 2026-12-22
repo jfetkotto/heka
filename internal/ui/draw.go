@@ -157,7 +157,7 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 	l.separator, l.lines = over("ui.window"), cfg.SplitLines.Size
 	if name := cfg.SplitLines.Colour; name != "" {
 		// After a change of theme it can be a name that this one does not have.
-		if c, err := t.Colour(name); err == nil {
+		if c, ok := l.colour(name); ok {
 			l.separator.Fg = c
 		}
 	}
@@ -432,27 +432,33 @@ func (l *look) scope(name string) (term.Style, bool) {
 		if word, ok := strings.CutPrefix(name, editor.TodoScope); ok {
 			s.style, s.ok = l.todoStyle(word), true
 		}
+		if colour, ok := strings.CutPrefix(name, editor.ColourScope); ok {
+			s.style.Fg, s.ok = l.colour(colour)
+		}
 		s.ok = s.ok || name == "none"
 		l.scopes[name] = s
 	}
 	return s.style, s.ok
 }
 
-// todoStyle returns the style of a word such as TODO.
-func (l *look) todoStyle(word string) term.Style {
-	name := l.todoColours[word]
-	s := term.Style{Attrs: term.Bold, Fg: l.severities[lsp.Info].plain.Fg}
+// colour returns a colour by the name that the settings have for it.
+func (l *look) colour(name string) (term.Color, bool) {
 	for sev, st := range l.severities {
-		if lsp.Severity(sev).String() == name {
-			s.Fg = st.plain.Fg
-			return s
+		if lsp.Severity(sev).String() == name && slices.Contains(config.Messages, name) {
+			return st.plain.Fg, true
 		}
 	}
-	// After a change of theme it can be a name that this one does not have.
-	if c, err := l.theme.Colour(name); err == nil {
-		s.Fg = c
+	c, err := l.theme.Colour(name)
+	return c, err == nil
+}
+
+// todoStyle returns the style of a word such as TODO.
+func (l *look) todoStyle(word string) term.Style {
+	c, ok := l.colour(l.todoColours[word])
+	if !ok { // after a change of theme it can be a name that this one does not have
+		c, _ = l.colour("info")
 	}
-	return s
+	return term.Style{Attrs: term.Bold, Fg: c}
 }
 
 // draw shows the editor on the screen.

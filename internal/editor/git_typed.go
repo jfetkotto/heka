@@ -273,7 +273,11 @@ func (e *Editor) showSaid(what string, args []string, said string) {
 	if slices.Contains([]string{"diff", "show", "log", "stash"}, args[0]) && strings.Contains("\n"+said, "\ndiff --") {
 		name = "x.diff"
 	}
-	d := fixedDocument("["+what+"]", name, said)
+	e.showBelow(fixedDocument("["+what+"]", name, said))
+}
+
+// showBelow shows a text that is no file as showSaid does, of which there is only one.
+func (e *Editor) showBelow(d *Document) {
 	d.output = true
 	from, mode := e.view, e.mode
 	busy := mode != Normal || e.picker != nil || e.prompt != nil || e.node != nil || e.onChar != nil

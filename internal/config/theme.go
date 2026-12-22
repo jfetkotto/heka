@@ -91,6 +91,22 @@ func (t *Theme) Rainbow() []term.Style {
 	return out
 }
 
+// Names returns what Colour takes: the colours of the theme's own palette, the scopes that have
+// one, and those that every terminal has.
+func (t *Theme) Names() (palette, scopes, terminal []string) {
+	for _, name := range slices.Sorted(maps.Keys(t.styles)) {
+		if s := t.styles[name]; cmp.Or(s.Fg, s.Bg) != 0 && t.colours[name] == 0 {
+			scopes = append(scopes, name)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(namedColours)) {
+		if namedColours[name] != 0 && !slices.Contains(t.palette, name) {
+			terminal = append(terminal, name)
+		}
+	}
+	return t.palette, scopes, terminal
+}
+
 func orOneOf(names []string) string {
 	if len(names) == 0 {
 		return ""
