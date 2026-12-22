@@ -161,25 +161,28 @@ func (e *Editor) pickTodo() {
 	p.at = func(item int) (*place, string) { return p.places[item], "" }
 	e.openPicker(p)
 
+	langs := map[string]*syntax.Language{} // by path
+	commented := func(h picker.Hit) (todoWord, bool) {
+		l, ok := langs[h.Path]
+		if !ok {
+			l = languageOf(filepath.Join(dir, h.Path))
+			langs[h.Path] = l
+		}
+		if l == nil {
+			return todoWord{}, false
+		}
+		return words.commented(l, h.Raw)
+	}
 	s := picker.Search{Dir: dir, Pattern: words.pattern(), Instead: e.unwritten(dir), Exclude: e.options.Exclude, Links: e.options.FollowSymlinks}
+	// Many projects have such words all over the place, and most are not in comments.
+	s.Keep = func(h picker.Hit) bool { _, ok := commented(h); return ok }
 	send := e.sender(ctx)
 	go func() {
-		langs := map[string]*syntax.Language{}
 		err := s.Run(ctx, func(hits []picker.Hit) { // one call at a time
 			var found []todoItem
 			for _, h := range hits {
-				path := filepath.Join(dir, h.Path)
-				l, ok := langs[path]
-				if !ok {
-					l = languageOf(path)
-					langs[path] = l
-				}
-				if l == nil {
-					continue
-				}
-				if x, ok := words.commented(l, h.Raw); ok {
-					found = append(found, todoItem{h, &place{path: path, line: h.Line, col: x.from, size: x.to - x.from, text: h.Raw}})
-				}
+				x, _ := commented(h)
+				found = append(found, todoItem{h, &place{path: filepath.Join(dir, h.Path), line: h.Line, col: x.from, size: x.to - x.from, text: h.Raw}})
 			}
 			send(todoFound{p, found, false, nil})
 		})
