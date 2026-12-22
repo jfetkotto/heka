@@ -83,7 +83,7 @@ func (s slow) apply(e *Editor) {
 	}
 }
 
-// serverFor returns a server of the document that can do something.
+// serverFor returns a server of the document that can do something, or any if method is "".
 func (e *Editor) serverFor(method, what string) (*server, error) {
 	d := e.view.doc
 	if len(d.servers) == 0 {
@@ -101,20 +101,13 @@ func (e *Editor) serverFor(method, what string) (*server, error) {
 			err = cmp.Or(err, fmt.Errorf("%s is not running: see :lsp-log", s.key.name))
 		case !s.ready:
 			err = cmp.Or(err, fmt.Errorf("%s is still starting", s.key.name))
-		case !s.client.Provides(method + "Provider"):
+		case !s.provides(method):
 			err = cmp.Or(err, fmt.Errorf("%s has no %s", s.key.name, what))
 		default:
 			return s, nil
 		}
 	}
 	return nil, err
-}
-
-// served reports whether a server that is running can do something for the document.
-func (d *Document) served(method string) bool {
-	return slices.ContainsFunc(d.servers, func(s *server) bool {
-		return s.client != nil && s.ready && s.client.Provides(method+"Provider")
-	})
 }
 
 // ask asks a server about what is at the cursor.

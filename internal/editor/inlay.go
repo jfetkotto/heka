@@ -193,7 +193,7 @@ func (e *Editor) acceptInlayHints() {
 		}
 	}
 	if len(all) == 0 {
-		e.say("there is no inlay hint here")
+		e.nothing("accept_inlay_hints", "inlay hints", "there is no inlay hint here")
 		return
 	}
 	s := all[0].u.s // edits of two servers do not know of each other

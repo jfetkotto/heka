@@ -149,7 +149,7 @@ func TestDiagnostics(t *testing.T) {
 	want(`error A="o"`)
 	feed(t, e, ":lsp-stop<ret><space>D")
 	want("")
-	if msg, _ := e.Status(); msg != "nothing was found in the workspace" {
+	if msg, _ := e.Status(); msg != "there is no language server for go" {
 		t.Errorf("it says %q", msg)
 	}
 }

@@ -1046,7 +1046,9 @@ file, heka finds it, and then also has:
 - `space a` for what the server can do or repair here
 - `] d` to go to the next error
 
-and better suggestions while you type. Some also show small notes in the
+and better suggestions while you type. The hints after `space` and `g` have
+these keys only if a server for the file does them, but `space ?` lists
+them all. Some also show small notes in the
 text, such as the names of arguments. Those are not in the file.
 
 To see which servers you have, run `heka health` in a shell.

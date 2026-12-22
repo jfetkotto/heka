@@ -318,7 +318,7 @@ func (e *Editor) hintBlocks() []block {
 func (e *Editor) gotoHint() {
 	hints, s := e.hintsHere()
 	if len(hints) == 0 {
-		e.say("there is no inlay hint here")
+		e.nothing("goto_hint", "inlay hints", "there is no inlay hint here")
 		return
 	}
 	var locations []lsp.Location
