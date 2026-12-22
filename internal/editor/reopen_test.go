@@ -199,3 +199,36 @@ func TestReopenElsewhere(t *testing.T) {
 	feed(t, e, ":cd ../../q<ret><space>'")
 	wantStatus(t, e, "no list has been closed yet")
 }
+
+// The server can end while the list is closed, and also while it is open.
+func TestReopenAfterServerEnded(t *testing.T) {
+	project(t, "go.mod=", "a.go=one\ntwo\n")
+	e := withServers(t, testServer())
+	feed(t, e, ":open a.go<ret>")
+	until(t, e, "ready", allReady(e))
+	symbols := `[{"name":"two","kind":6,"location":` + loc(t, "a.go", 1, 0, 3) + `}]`
+	s := e.view.doc.servers[0]
+	answer(s, "workspace/symbol", symbols)
+	feed(t, e, "<space>S")
+	loaded(t, e)
+	feed(t, e, "<esc>")
+	s.client.Notify("exit", nil)
+	until(t, e, "ended", func() bool { return s.client == nil })
+	until(t, e, "ready again", allReady(e))
+	now := e.view.doc.servers[0]
+	if now == s {
+		t.Fatal("it is the same server")
+	}
+	answer(now, "workspace/symbol", symbols)
+	feed(t, e, "<space>'t")
+	loaded(t, e)
+	if e.picker == nil || len(e.picker.items) != 1 || e.picker.server != now {
+		t.Fatalf("the list is %+v", e.picker)
+	}
+	now.client.Notify("exit", nil)
+	until(t, e, "ended", func() bool { return now.client == nil })
+	feed(t, e, "w")
+	if e.picker.note != "test has ended" || e.picker.loading || len(e.picker.items) != 0 {
+		t.Errorf("the note is %q", e.picker.note)
+	}
+}
