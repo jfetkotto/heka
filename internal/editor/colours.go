@@ -82,12 +82,13 @@ func (e *Editor) refreshColours() {
 		old := d.text
 		d.text, d.swatches = text.New(s), swatches
 		d.version++
-		d.sel = edit.Select(0, edit.Point(0))
-		for _, v := range e.views {
-			if v.doc == d {
-				line := min(old.Line(v.sel.Primary().Cursor(old)), lastLine(d.text))
-				e.setSelection(v, edit.Select(0, edit.Point(d.text.LineStart(line))))
-			}
+		// All that points into it stays on its line, if the new list has as many.
+		e.positions(d, func(r edit.Range) edit.Range {
+			line := min(old.Line(r.Cursor(old)), lastLine(d.text))
+			return edit.Point(d.text.LineStart(line))
+		})
+		if e.viewOf(d) != nil {
+			d.sel = edit.Select(0, edit.Point(0)) // which is not kept while a view has it
 		}
 	}
 }
