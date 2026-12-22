@@ -205,6 +205,13 @@ func (e *Editor) replaceTyped(line string, _ bool) error {
 		return "[x] "
 	}
 	p.diff = r.diff
+	width := e.tabWidths()
+	p.tabs = func(item int) int {
+		if item >= len(r.hits) {
+			return tabWidth
+		}
+		return width(filepath.Join(dir, r.hits[item].Path))
+	}
 	p.at = func(item int) (*place, string) { return r.place(item), "" }
 	p.accept = func(item int, as openAs) error {
 		if as != openHere {

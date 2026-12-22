@@ -230,3 +230,13 @@ func TestPickerPlace(t *testing.T) {
 		}
 	}
 }
+
+func TestDrawDiffTabs(t *testing.T) {
+	for _, tab := range []int{2, 8} {
+		s := term.NewScreen(30, 2)
+		drawDiff(s, plainLook, []editor.DiffLine{{Kind: editor.DiffAdded, Text: "\tx"}}, tab, 0, 0, 30, 2)
+		if row := strings.Split(s.String(), "\n")[0]; !strings.HasSuffix(strings.TrimRight(row, " "), "+ "+strings.Repeat(" ", tab)+"x") {
+			t.Errorf("with tabs of %d it is %q", tab, row)
+		}
+	}
+}

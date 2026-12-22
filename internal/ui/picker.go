@@ -104,7 +104,7 @@ func drawPicker(s *term.Screen, ed *editor.Editor, l *look, p *editor.Picker) {
 		return
 	}
 	if lines, ok := p.Diff(); ok {
-		drawDiff(s, l, lines, px, py, x1, y1)
+		drawDiff(s, l, lines, p.DiffTabWidth(), px, py, x1, y1)
 	} else if v, note := p.Preview(); v != nil {
 		drawText(s, ed, l, v)
 		name := v.Doc().Name()
@@ -118,8 +118,8 @@ func drawPicker(s *term.Screen, ed *editor.Editor, l *look, p *editor.Picker) {
 }
 
 // drawDiff shows a difference in the columns from x0 to x1 and the rows from y0
-// to y1, which are not included.
-func drawDiff(s *term.Screen, l *look, lines []editor.DiffLine, x0, y0, x1, y1 int) {
+// to y1, which are not included. tab is how wide tabs are.
+func drawDiff(s *term.Screen, l *look, lines []editor.DiffLine, tab, x0, y0, x1, y1 int) {
 	if len(lines) == 0 {
 		s.Text(x0+1, y0, x1, "the same as the text now", l.number)
 		return
@@ -163,7 +163,7 @@ func drawDiff(s *term.Screen, l *look, lines []editor.DiffLine, x0, y0, x1, y1 i
 			styles[i] = style
 		}
 		none := edit.Point(-1)
-		drawLine(s, l, lineView{text.New(d.Text), 0, len(d.Text), 0, x, x1, y, styles, 0, nil, 4, 0, 0}, nil, none, -1, editor.Normal)
+		drawLine(s, l, lineView{text.New(d.Text), 0, len(d.Text), 0, x, x1, y, styles, 0, nil, tab, 0, 0}, nil, none, -1, editor.Normal)
 	}
 }
 

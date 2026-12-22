@@ -196,6 +196,8 @@ func (e *Editor) pickHistory() error {
 	p := &Picker{loading: true, cancel: cancel}
 	h := &historyView{e: e, picker: p, now: e.view.doc.text, from: -1, diffs: map[shownCommit][]DiffLine{}}
 	p.commits, p.Title = h, h.title()
+	d := e.view.doc
+	p.tabs = func(int) int { return d.TabWidth() }
 	p.mark = func(item int) string {
 		switch h.from {
 		case -1:

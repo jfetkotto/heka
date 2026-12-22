@@ -232,6 +232,8 @@ func (e *Editor) listDiff(d *Diff) {
 		}
 		return note("")
 	}
+	width := e.tabWidths()
+	p.tabs = func(item int) int { return width(v.Name(v.Files[item])) }
 	send := e.sender(ctx)
 	p.wants = func(item int) {
 		if asked[item] {
