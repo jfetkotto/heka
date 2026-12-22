@@ -101,3 +101,23 @@ func TestNodes(t *testing.T) {
 		t.Errorf("end goes with %d, %v", m, ok)
 	}
 }
+
+// Many queries have the comma as a part of the item before it, which is then not all there is.
+func TestObjectsWithCommas(t *testing.T) {
+	for lang, src := range map[string]string{
+		"py": "f(aa, bb=1, cc)\n", "c": "int f(int aa, char *bb, int cc);\n", "rust": "fn f(aa: u8, bb: u8, cc: u8) {}\n", "js": "f(aa, [1], cc);\n", "go": "package a\n\nfunc f(aa int, bb int, cc int) {}\n",
+	} {
+		tree := Lookup(lang).Parse(text.New(src), nil, edit.ChangeSet{})
+		var got []string
+		for _, o := range tree.Objects("parameter", 0, len(src)) {
+			if o.From != o.InsideFrom || o.To != o.InsideTo {
+				t.Errorf("%s: %q has %q inside", lang, src[o.From:o.To], src[o.InsideFrom:o.InsideTo])
+			}
+			got = append(got, src[o.From:o.To])
+		}
+		in := src[strings.LastIndex(src[:strings.Index(src, "aa")], "(")+1 : strings.LastIndex(src, ")")]
+		if want := strings.Split(in, ", "); !slices.Equal(got, want) {
+			t.Errorf("%s has %q, want %q", lang, got, want)
+		}
+	}
+}

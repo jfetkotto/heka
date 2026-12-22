@@ -110,7 +110,7 @@ var normalKeys = [][2]string{
 	{"space R", "replace_with_clipboard"},
 	{"\"", "select_register"},
 	{"r", "replace"}, {"~", "switch_case"}, {"`", "switch_to_lowercase"}, {"A-`", "switch_to_uppercase"},
-	{">", "indent"}, {"<", "unindent"}, {"=", "format_selections"}, {"J", "join_selections"}, {"C-a", "increment"}, {"C-x", "decrement"},
+	{">", "indent"}, {"<", "unindent"}, {"=", "format_selections"}, {"J", "join_selections"}, {"A-j", "move_lines_down"}, {"A-k", "move_lines_up"}, {"A-l", "swap_next"}, {"A-h", "swap_previous"}, {"C-a", "increment"}, {"C-x", "decrement"},
 	{"C-c", "toggle_comments"}, {"space c", "toggle_comments"},
 	{"u", "undo"}, {"U", "redo"}, {"A-u", "earlier"}, {"A-U", "later"},
 	{".", "repeat_change"}, {"Q", "record_macro"}, {"q", "replay_macro"},

@@ -578,6 +578,7 @@ These need no insert mode:
 - `J` joins the line with the next one
 - `ctrl-a` and `ctrl-x` count the number at the cursor up and down
 - `>` and `<` move lines to the right and to the left
+- `alt-j` and `alt-k` move lines down and up
 
 Try it, line by line:
 
@@ -605,7 +606,7 @@ These two spirits share one sheet.
 Room 666
 ```
 
-**Recap:** `r` `~` `J` `ctrl-a` `ctrl-x` `>` `<`.
+**Recap:** `r` `~` `J` `ctrl-a` `ctrl-x` `>` `<` `alt-j` `alt-k`.
 
 
 ## Lesson 13: Doing it again
@@ -932,6 +933,8 @@ is, and not only how it looks. Open `shapes.go` again, and try these:
 - `m a f` selects the whole function that you are in, and `m i f` what is
   in it
 - `m i a` selects an argument, and `m i t` what is in a type
+- `alt-l` swaps the argument, port or list entry you are on with the next
+  one, and `alt-h` with the one before
 - `alt-o` selects what is around the selection: a name, then the call that
   it is in, then the line, and so on. `alt-i` goes back
 
