@@ -125,6 +125,10 @@ func (e *Editor) registerHints(macros bool) []Hint {
 	slices.SortStableFunc(out, func(a, b Hint) int { return strings.Compare(a.Keys, b.Keys) })
 	at := slices.IndexFunc(out, func(h Hint) bool { return h.Keys == string(clipboardRegister) })
 
+	if e.registers.copying != nil { // it still has what was there before
+		out[at].Doc = held{name: clipboardRegister, values: e.registers.values[clipboardRegister]}.hint()
+		return out
+	}
 	clip, send := e.registers.clip, e.sender(context.Background())
 	go func() {
 		s, err := clip.Paste()
@@ -142,14 +146,18 @@ type clipboardRead struct {
 }
 
 func (c clipboardRead) apply(e *Editor) {
-	c.hint.Doc = held{name: clipboardRegister, values: e.registers.pasted(c.text, c.err)}.hint()
+	if values, err := e.registers.pasted(c.text, c.err); err == nil { // or nobody knows what it has
+		c.hint.Doc = held{name: clipboardRegister, values: values}.hint()
+	}
 }
 
 // pickRegister lists the registers with all that they have. Choosing one pastes it, or
 // plays it if it is a macro.
 func (e *Editor) pickRegister() {
 	list := slices.DeleteFunc(e.held(), func(h held) bool { return h.name == clipboardRegister && h.keys == nil })
-	if h := (held{name: clipboardRegister, values: e.registers.read(clipboardRegister)}); h.text() != "" {
+	values, err := e.registers.read(clipboardRegister)
+	defer func() { e.fail(err) }() // the others are there all the same
+	if h := (held{name: clipboardRegister, values: values}); h.text() != "" {
 		list = append(list, h)
 		slices.SortStableFunc(list, func(a, b held) int { return int(a.name - b.name) })
 	}
@@ -157,7 +165,7 @@ func (e *Editor) pickRegister() {
 		e.say("the registers are empty")
 		return
 	}
-	p := &Picker{Title: "Registers"}
+	p := &Picker{Title: "Registers", again: e.pickRegister}
 	docs := make([]*Document, len(list))
 	for _, h := range list {
 		p.items = append(p.items, string(h.name)+"  "+h.summary(maxListed))

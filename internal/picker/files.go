@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/jfetkotto/heka/internal/git"
 )
 
 // maxFiles is where to give up, as in a home directory by accident.
@@ -75,7 +77,7 @@ func Files(ctx context.Context, dir string, exclude Exclude, base string, links 
 
 func gitFiles(ctx context.Context, dir string) ([]string, error) {
 	list := func(args ...string) ([]string, error) {
-		args = append([]string{"-C", dir, "ls-files", "-z"}, args...)
+		args = slices.Concat([]string{"-C", dir}, git.Monitor(ctx, dir), []string{"ls-files", "-z"}, args)
 		out, err := exec.CommandContext(ctx, "git", args...).Output()
 		if err != nil {
 			return nil, err

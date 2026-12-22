@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func lookup(name string) (string, bool) {
@@ -113,5 +114,23 @@ func TestLoad(t *testing.T) {
 	}
 	if got, err := Load(filepath.Join(dir, "none")); got != nil || err != nil {
 		t.Errorf("without a directory there is %v, %v", got, err)
+	}
+}
+
+// What is never closed is text, and takes no longer than that to read.
+func TestParseUnclosed(t *testing.T) {
+	for _, part := range []string{"${1:", "${1:a${2:b}", "${x:", "${1:$", "${1|"} {
+		s := strings.Repeat(part, 300)
+		began := time.Now()
+		got := Parse(s, lookup)
+		if took := time.Since(began); took > 2*time.Second {
+			t.Errorf("%q takes %v", part, took)
+		}
+		if part == "${1:" && got.Text != s {
+			t.Errorf("%q gives %.40q", part, got.Text)
+		}
+	}
+	if got := show(Parse("${2:${1:x}", lookup)); got != "${2:[1:x][0:] 10" {
+		t.Errorf("with one that is not closed it is %q", got)
 	}
 }

@@ -58,12 +58,25 @@ func (t *Tree) Objects(kind string, from, to int) (out []Object) {
 		if !ok {
 			break
 		}
-		var around extent
-		have := false
+		var around, inside extent
+		have, within := false, false
 		for _, c := range m.Captures {
-			if c.Name == kind+".around" {
-				a, b := c.ByteRange()
+			switch a, b := c.ByteRange(); {
+			case c.Name == kind+".inside":
+				inside, within = extent{int(a), int(b)}, true
+			case c.Name != kind+".around":
+			case have: // it is all of them together
+				around = extent{min(around.from, int(a)), max(around.to, int(b))}
+			default:
 				around, have = extent{int(a), int(b)}, true
+			}
+		}
+		if have && within {
+			// Many queries take the comma after an item for a part of it. The commands that need
+			// that find it themselves.
+			all := extent{min(around.from, inside.from), max(around.to, inside.to)}
+			if rest := strings.TrimSpace(string(t.src[inside.to:all.to])); all.from == inside.from && rest == "," {
+				around = inside
 			}
 		}
 		if !have {

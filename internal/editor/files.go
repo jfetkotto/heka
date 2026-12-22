@@ -197,6 +197,7 @@ func (e *Editor) movedFile(from, to string) {
 		e.detach(d)
 		d.path = to + d.path[len(from):]
 		d.detectLanguage()
+		e.configure(d)
 		e.parse(d)
 		e.attach(d)
 		if !d.Modified() {

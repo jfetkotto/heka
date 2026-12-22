@@ -24,17 +24,30 @@ type settings struct{ themes *themes }
 // options returns what the editor has to know of the settings.
 func (s settings) options(c config.Editor, l config.Languages, snippets []snippet.Entry) editor.Options {
 	exclude, _ := picker.NewExclude(c.Exclude) // the config was checked when it was read
+	words, _ := c.Todo()
+	var todo editor.TodoWords
+	for _, w := range words {
+		todo = append(todo, w.Word)
+	}
 	return editor.Options{
-		RestorePosition: c.RestorePosition,
-		PersistentUndo:  c.PersistentUndo,
-		AutoPairs:       c.AutoPairs,
-		TrimWhitespace:  c.TrimWhitespace,
-		AutoReload:      c.AutoReload,
-		SoftWrap:        c.SoftWrap,
-		KeyHints:        c.KeyHints,
+		RestorePosition:  c.RestorePosition,
+		PersistentUndo:   c.PersistentUndo,
+		TextWidth:        c.TextWidth,
+		AutoPairs:        c.AutoPairs,
+		ContinueComments: c.ContinueComments,
+		TrimWhitespace:   c.TrimWhitespace,
+		AutoReload:       c.AutoReload,
+		SoftWrap:         c.SoftWrap,
+		ScrollOff:        &editor.ScrollOff{Lines: c.ScrollOff, Columns: c.HScrollOff},
+		NoNumbers:        c.LineNumbers == config.NumbersOff,
+		EditorConfig:     c.EditorConfig,
+		ToggleWords:      c.ToggleWords,
+		TodoWords:        todo,
+		KeyHints:         c.KeyHints,
 
 		SemanticHighlighting: c.SemanticHighlighting,
 		InlayHints:           editor.InlayOptions(c.InlayHints),
+		SearchHighlights:     c.SearchHighlights,
 		SymbolHighlights:     c.SymbolHighlights,
 		LinkedEditing:        c.LinkedEditing,
 		ProjectMarkers:       c.ProjectMarkers,

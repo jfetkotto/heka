@@ -31,6 +31,7 @@ type wrappedLine struct {
 type wrappings struct {
 	doc            *Document
 	version, width int
+	tab            int
 	lines          map[int]wrappedLine
 }
 
@@ -50,13 +51,13 @@ func (v *View) wrapped() bool {
 // rowsOf returns the rows of a line. There is always one.
 func (v *View) rowsOf(line int) []rowStart {
 	c := &v.wrappings
-	if c.doc != v.doc || c.version != v.doc.version || c.width != v.width {
-		*c = wrappings{v.doc, v.doc.version, v.width, map[int]wrappedLine{}}
+	if c.doc != v.doc || c.version != v.doc.version || c.width != v.width || c.tab != v.doc.TabWidth() {
+		*c = wrappings{v.doc, v.doc.version, v.width, v.doc.TabWidth(), map[int]wrappedLine{}}
 	}
 	hints := v.doc.lineHints(line)
 	have, ok := c.lines[line]
 	if !ok || !slices.EqualFunc(have.hints, hints, func(a [2]int, b InlayHint) bool { return a == [2]int{b.At, b.Width} }) {
-		have = wrappedLine{rows: wrapLine(v.doc.text, line, v.width, hints)}
+		have = wrappedLine{rows: wrapLine(v.doc.text, line, v.width, v.doc.TabWidth(), hints)}
 		for _, h := range hints {
 			have.hints = append(have.hints, [2]int{h.At, h.Width})
 		}
@@ -69,7 +70,7 @@ func (v *View) rowsOf(line int) []rowStart {
 // are parted after a space if there is one far enough to the right. The last column is
 // only for spaces, for the next row not to start with one, and for the end of the line,
 // as the cursor can be there.
-func wrapLine(t text.Rope, line, width int, hints []InlayHint) []rowStart {
+func wrapLine(t text.Rope, line, width, tab int, hints []InlayHint) []rowStart {
 	at, end := t.LineStart(line), t.LineEnd(line)
 	rows := []rowStart{{at: at}}
 	first := 0       // the column that the row starts in
@@ -122,7 +123,7 @@ func wrapLine(t text.Rope, line, width int, hints []InlayHint) []rowStart {
 		}
 		next := t.NextGrapheme(at)
 		g := t.Text(at, next)
-		w := CellWidth(g, col)
+		w := CellWidth(g, col, tab)
 		put(here, w, g == "\t")
 		at, col = next, col+w
 	}

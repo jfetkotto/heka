@@ -201,7 +201,7 @@ func (e *Editor) diagnosticsAt() (out []Diagnostic) {
 func (e *Editor) gotoDiagnostic(back bool) {
 	list := e.view.doc.diagnostics
 	if len(list) == 0 {
-		e.say("nothing was found here")
+		e.nothing("goto_next_diagnostic", "diagnostics", "nothing was found here")
 		return
 	}
 	at, n := e.cursor(e.view), e.times()
@@ -230,7 +230,7 @@ func (e *Editor) gotoDiagnostic(back bool) {
 func (e *Editor) gotoEndDiagnostic(last bool) {
 	list := e.view.doc.diagnostics
 	if len(list) == 0 {
-		e.say("nothing was found here")
+		e.nothing("goto_first_diagnostic", "diagnostics", "nothing was found here")
 		return
 	}
 	i := 0
@@ -250,27 +250,26 @@ func (e *Editor) pickDiagnostic() {
 	d := e.view.doc
 	list := slices.Clone(d.diagnostics)
 	if len(list) == 0 {
-		e.say("nothing was found here")
+		e.nothing("diagnostics_picker", "diagnostics", "nothing was found here")
 		return
 	}
-	p := &Picker{Title: "Errors and warnings in " + d.Name()}
+	p := &Picker{Title: "Errors and warnings in " + d.Name(), again: e.pickDiagnostic}
 	for _, o := range list {
 		p.items = append(p.items, o.Text())
 		p.details = append(p.details, fmt.Sprint(d.text.Line(o.From)+1))
 		p.severities = append(p.severities, o.Severity)
+		at := edit.Range{Anchor: o.From, Head: o.To}
+		p.places = append(p.places, &place{path: d.path, doc: d, at: at, size: at.Len()})
 	}
 	p.source = func(int) (*Document, string) { return d, "" }
-	p.reveal = func(_ *Document, item int) edit.Range {
-		return edit.Range{Anchor: list[item].From, Head: list[item].To}
-	}
+	p.reveal = func(d *Document, item int) edit.Range { return p.places[item].in(d) }
 	p.accept = func(item int, as openAs) error {
 		return e.splitAnd(as, func() error {
-			return e.followPlace(list[item].server, &place{path: d.path, doc: d, at: edit.Point(list[item].From)})
+			return e.followPlace(list[item].server, p.places[item].start())
 		})
 	}
 	p.at = func(item int) (*place, string) {
-		o := list[item]
-		return &place{path: d.path, doc: d, at: edit.Range{Anchor: o.From, Head: o.To}}, o.Text()
+		return p.places[item], list[item].Text()
 	}
 	e.openPicker(p)
 }
@@ -309,23 +308,26 @@ func (e *Editor) pickWorkspaceDiagnostic() {
 		}
 	}
 	if len(list) == 0 {
-		e.say("nothing was found in the workspace")
+		e.nothing("workspace_diagnostics_picker", "diagnostics", "nothing was found in the workspace")
 		return
 	}
 	slices.SortStableFunc(list, func(a, b item) int {
 		return cmp.Or(cmp.Compare(a.Severity, b.Severity), cmp.Compare(a.path, b.path), cmp.Compare(a.Range.Start.Line, b.Range.Start.Line))
 	})
-	p := &Picker{Title: "Errors and warnings in the workspace"}
+	p := &Picker{Title: "Errors and warnings in the workspace", again: e.pickWorkspaceDiagnostic}
 	for _, it := range list {
 		p.items = append(p.items, diagnosticText(it.Diagnostic))
 		p.details = append(p.details, fmt.Sprintf("%s:%d", (&Document{path: it.path}).Name(), it.Range.Start.Line+1))
 		p.severities = append(p.severities, it.Severity)
+		if it.at != nil {
+			p.places = append(p.places, it.at)
+		}
 	}
 	p.source = func(i int) (*Document, string) { return e.docOrPath(list[i].path) }
 	p.reveal = func(d *Document, i int) edit.Range {
 		it := list[i]
 		if it.at != nil {
-			return it.at.at
+			return it.at.in(d)
 		}
 		enc := it.s.client.Encoding()
 		return edit.Range{Anchor: enc.Offset(d.text, it.Range.Start), Head: enc.Offset(d.text, it.Range.End)}
@@ -340,7 +342,7 @@ func (e *Editor) pickWorkspaceDiagnostic() {
 			if at == nil {
 				at = e.finder(it.s).place(lsp.Location{Path: it.path, Range: it.Range})
 			} else {
-				at = &place{path: at.path, doc: at.doc, at: edit.Point(at.at.From())}
+				at = at.start()
 			}
 			return e.followPlace(it.s, at)
 		})

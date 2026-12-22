@@ -29,7 +29,8 @@ var objectOf = map[string]string{}
 
 // offers reports whether a command is worth a line among the hints for keys. One that goes
 // to a kind of object is not if the languages of the document have none, and nor is one
-// for conflicts if there are none, or for a comparison if there is no such thing.
+// for conflicts if there are none, or for a comparison if there is no such thing. Editor.offers
+// knows of servers as well.
 func (v *View) offers(command string) bool {
 	d := v.doc
 	switch main := v.merged(); {

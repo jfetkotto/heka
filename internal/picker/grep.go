@@ -8,11 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -47,6 +49,9 @@ type Search struct {
 	Instead map[string]string
 	Exclude Exclude // of the project that Dir is the top of
 	Links   bool    // whether to search what links lead to
+	// Keep says which of the lines that the pattern finds count, or is nil if all do. Only
+	// those are listed, and there is a limit only to how many of them. It gets one at a time.
+	Keep func(Hit) bool
 }
 
 const (
@@ -68,11 +73,11 @@ func (s Search) Run(ctx context.Context, found func([]Hit)) error {
 	}
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	c := &collector{found: found, stop: stop, last: time.Now()}
+	c := &collector{found: found, keep: s.Keep, stop: stop, last: time.Now()}
 	out := s.Exclude.matcher("")
 	for path, text := range s.Instead {
 		if !out(path, false) {
-			c.add(searchText(re, path, text)...)
+			c.add(searchText(re, path, text, s.most())...)
 		}
 	}
 	if rg, err := exec.LookPath("rg"); err == nil {
@@ -95,6 +100,7 @@ func (s Search) regex() (*regexp.Regexp, error) {
 type collector struct {
 	sync.Mutex
 	found func([]Hit)
+	keep  func(Hit) bool
 	stop  func()
 	batch []Hit
 	n     int
@@ -104,6 +110,9 @@ type collector struct {
 func (c *collector) add(hits ...Hit) {
 	c.Lock()
 	defer c.Unlock()
+	if c.keep != nil {
+		hits = slices.DeleteFunc(hits, func(h Hit) bool { return !c.keep(h) })
+	}
 	if over := c.n + len(hits) - maxHits; over > 0 {
 		hits = hits[:max(len(hits)-over, 0)]
 		defer c.stop()
@@ -270,13 +279,21 @@ func hit(re *regexp.Regexp, path string, n int, line string) Hit {
 	return h
 }
 
-func searchText(re *regexp.Regexp, path, text string) []Hit {
+// most returns how many lines to find in one file at most.
+func (s Search) most() int {
+	if s.Keep != nil {
+		return math.MaxInt // those that count can come after any number of others
+	}
+	return maxHits + 1
+}
+
+func searchText(re *regexp.Regexp, path, text string, most int) []Hit {
 	var out []Hit
 	for n := 0; text != ""; n++ {
 		line, rest, _ := strings.Cut(text, "\n")
 		line = strings.TrimSuffix(line, "\r")
 		if re.MatchString(line) {
-			if out = append(out, hit(re, path, n, line)); len(out) > maxHits {
+			if out = append(out, hit(re, path, n, line)); len(out) >= most {
 				break
 			}
 		}
@@ -302,11 +319,11 @@ func (s Search) search(ctx context.Context, re *regexp.Regexp, c *collector) err
 					continue
 				}
 				data, err := os.ReadFile(full)
-				s, _ := charset.Decode(string(data))
-				if err != nil || strings.IndexByte(s[:min(len(s), 8000)], 0) >= 0 {
+				text, _ := charset.Decode(string(data))
+				if err != nil || strings.IndexByte(text[:min(len(text), 8000)], 0) >= 0 {
 					continue
 				}
-				c.add(searchText(re, path, s)...)
+				c.add(searchText(re, path, text, s.most())...)
 			}
 		})
 	}

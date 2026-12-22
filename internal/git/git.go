@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/jfetkotto/heka/internal/charset"
@@ -54,14 +55,15 @@ type File struct {
 
 // run has git do something in a directory.
 func run(ctx context.Context, dir, in string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	cmd := exec.CommandContext(ctx, "git", slices.Concat([]string{"-C", dir}, Monitor(ctx, dir), args)...)
+	alone(cmd)
 	// Names of files are not patterns, and to look at something is no reason to take
 	// a lock that another git could be waiting for.
-	cmd.Env = append(os.Environ(), "GIT_LITERAL_PATHSPECS=1", "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = append(english(cmd.Env), "GIT_LITERAL_PATHSPECS=1", "GIT_OPTIONAL_LOCKS=0")
 	cmd.Stdin = strings.NewReader(in)
 	var out, said bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &said
-	if err := cmd.Run(); err != nil {
+	if err := finished(cmd.Run()); err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
 			return "", errors.New("git is not installed")
 		}

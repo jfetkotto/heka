@@ -22,25 +22,64 @@ const maxSaid = 4 << 20
 const WantsEditor = "git wants an editor for this"
 
 // alone has a command run with no terminal: what it would ask or draw there would be in
-// the middle of the editor. It also has all that the command starts end with it.
+// the middle of the editor. It also has all that the command starts end with it, and has
+// them asked to end before they are made to: git then removes its locks, which would keep
+// every later git from doing anything.
 func alone(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
+	cmd.Cancel = func() error {
+		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+		if errors.Is(err, syscall.ESRCH) {
+			return os.ErrProcessDone
+		}
+		return err
+	}
 	cmd.WaitDelay = 3 * time.Second
 	cmd.Env = slices.DeleteFunc(os.Environ(), func(s string) bool { return strings.HasPrefix(s, "GPG_TTY=") })
 	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0")
 }
 
+// finished returns the error of a command that alone was used for. If something that git
+// left behind held on to its output, such as an ssh that stays for the next time, git
+// itself did what it was to do.
+func finished(err error) error {
+	if errors.Is(err, exec.ErrWaitDelay) {
+		return nil
+	}
+	return err
+}
+
+// english returns an environment in which git does not translate what it says, as some
+// of that is looked at here. What text is written in stays as it was: hooks and filters
+// run in this too.
+func english(env []string) []string {
+	var all string
+	out := make([]string, 0, len(env)+2)
+	for _, s := range env {
+		switch name, value, _ := strings.Cut(s, "="); name {
+		case "LC_ALL": // it would have the last word
+			all = value
+		case "LC_MESSAGES", "LANGUAGE":
+		default:
+			out = append(out, s)
+		}
+	}
+	if all != "" {
+		out = append(out, "LC_CTYPE="+all)
+	}
+	return append(out, "LC_MESSAGES=C")
+}
+
 // Command runs git as the user typed it, and returns all that it says. With an error
-// that is why it failed.
+// that is why it failed. It says it in English, for WantsTerminal.
 func Command(ctx context.Context, dir string, columns int, args ...string) (said string, err error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir, "-c", "color.ui=false"}, args...)...)
 	alone(cmd)
 	refuse := "echo '" + WantsEditor + "' >&2; false"
-	cmd.Env = append(cmd.Env, "GIT_PAGER=cat", "PAGER=cat", "TERM=dumb", "GIT_EDITOR="+refuse, "GIT_SEQUENCE_EDITOR="+refuse, fmt.Sprintf("COLUMNS=%d", columns))
+	cmd.Env = append(english(cmd.Env), "GIT_PAGER=cat", "PAGER=cat", "TERM=dumb", "GIT_EDITOR="+refuse, "GIT_SEQUENCE_EDITOR="+refuse, fmt.Sprintf("COLUMNS=%d", columns))
 	out := &limited{max: maxSaid}
 	cmd.Stdout, cmd.Stderr = out, out
-	err = cmd.Run()
+	err = finished(cmd.Run())
 	if errors.Is(err, exec.ErrNotFound) {
 		return "", errors.New("git is not installed")
 	}

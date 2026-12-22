@@ -61,18 +61,19 @@ func BenchmarkSelectInLargeText(b *testing.B) {
 func TestColumnsOfRuns(t *testing.T) {
 	r := rand.New(rand.NewPCG(3, 4))
 	for range 60 {
+		tab := []int{2, 3, 4, 8}[r.IntN(4)]
 		s := pieces(r, 400, "plain text ", "x", "\t", "漢", "e\u0301", "\u0301", "\xff", "\x01", "👩‍👩‍👧")
 		rope := text.New("first\n" + s + "\nlast")
 		start, end := rope.LineStart(1), rope.LineEnd(1)
 		col := 0
 		for at := start; at < end; {
 			next := rope.NextGrapheme(at)
-			w := CellWidth(rope.Text(at, next), col)
-			if got := Column(rope, at); got != col {
+			w := CellWidth(rope.Text(at, next), col, tab)
+			if got := Column(rope, at, tab); got != col {
 				t.Fatalf("column of %d is %d, want %d in %q", at-start, got, col, s)
 			}
 			if w > 0 {
-				if got, c := AtColumn(rope, 1, col+w-1); got != at || c != col {
+				if got, c := AtColumn(rope, 1, col+w-1, tab); got != at || c != col {
 					t.Fatalf("at column %d is %d (%d), want %d (%d) in %q", col+w-1, got-start, c, at-start, col, s)
 				}
 			}

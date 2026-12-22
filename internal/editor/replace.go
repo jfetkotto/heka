@@ -195,7 +195,8 @@ func (e *Editor) replaceTyped(line string, _ bool) error {
 	dir := picker.Root(wd, e.options.ProjectMarkers)
 	r := &replacing{re: re, with: with, dir: dir, left: map[int]bool{}}
 	ctx, cancel := context.WithCancel(context.Background())
-	p := &Picker{Title: "Replace", Paths: false, loading: true, cancel: cancel, replacing: r}
+	p := &Picker{Title: "Replace", Paths: false, loading: true, cancel: cancel, replacing: r, lasts: true}
+	p.again = func() { e.fail(e.replaceTyped(line, false)) }
 	r.picker = p
 	p.mark = func(item int) string {
 		if r.left[item] {
@@ -204,11 +205,19 @@ func (e *Editor) replaceTyped(line string, _ bool) error {
 		return "[x] "
 	}
 	p.diff = r.diff
+	width := e.tabWidths()
+	p.tabs = func(item int) int {
+		if item >= len(r.hits) {
+			return tabWidth
+		}
+		return width(filepath.Join(dir, r.hits[item].Path))
+	}
 	p.at = func(item int) (*place, string) { return r.place(item), "" }
 	p.accept = func(item int, as openAs) error {
 		if as != openHere {
 			return e.splitAnd(as, func() error { return e.goTo(r.place(item)) })
 		}
+		p.lasts = false // what is left is found anew
 		return e.replaceAll(r)
 	}
 	e.openPicker(p)

@@ -47,7 +47,7 @@ func run(t *testing.T, s Search) ([]string, error) {
 func TestSearch(t *testing.T) {
 	both(t, func(t *testing.T) {
 		dir := t.TempDir()
-		git(t, dir, "init", "-q")
+		runGit(t, dir, "init", "-q")
 		write(t, dir, ".gitignore=*.o\n", "a.go=one\n\tTwo one\r\nthree", "sub/b=\xff one", "c.o=one", ".dot=one",
 			"bin=one\x00one", "long="+strings.Repeat("x", 1000)+"one"+strings.Repeat("y", 100_000)+"\none", "-e=two", "changed=one")
 		for _, c := range []struct {
@@ -71,6 +71,25 @@ func TestSearch(t *testing.T) {
 		}
 		write(t, dir, "many="+strings.Repeat("m\n", maxHits+5))
 		if got, err := run(t, Search{Dir: dir, Pattern: "m"}); len(got) != maxHits || err != errEnough {
+			t.Errorf("%d hits, %v", len(got), err)
+		}
+	})
+}
+
+// What does not count is no part of the limit either.
+func TestSearchKeep(t *testing.T) {
+	both(t, func(t *testing.T) {
+		dir := t.TempDir()
+		write(t, dir, "many="+strings.Repeat("m\n", maxHits+5)+"m this\n")
+		s := Search{Dir: dir, Pattern: "m", Keep: func(h Hit) bool { return strings.Contains(h.Raw, "this") }}
+		for _, instead := range []map[string]string{nil, {"many": strings.Repeat("m\n", maxHits+5) + "m this\n"}} {
+			s.Instead = instead
+			if got, err := run(t, s); len(got) != 1 || err != nil {
+				t.Errorf("%d hits, %v", len(got), err)
+			}
+		}
+		s.Keep = func(Hit) bool { return true }
+		if got, err := run(t, s); len(got) != maxHits || err != errEnough {
 			t.Errorf("%d hits, %v", len(got), err)
 		}
 	})

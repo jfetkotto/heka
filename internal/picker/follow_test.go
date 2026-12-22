@@ -26,7 +26,7 @@ func TestFollowLinks(t *testing.T) {
 			write(t, dir, "top/a=it", "top/sub/b=it", "out/c=it", "out/d.log=it", "out/gen/e=it", "out/.gitignore=*.o\n", "deep/f=it", "one=it", "gone/g=it")
 			top := filepath.Join(dir, "top")
 			for _, r := range repositories {
-				git(t, filepath.Join(dir, r), "init", "-q")
+				runGit(t, filepath.Join(dir, r), "init", "-q")
 			}
 			link(t, "../out", filepath.Join(top, "ip"))
 			link(t, "../out", filepath.Join(top, "twice"))
@@ -79,7 +79,7 @@ func TestFollowIgnored(t *testing.T) {
 	both(t, func(t *testing.T) {
 		dir := t.TempDir()
 		write(t, dir, "top/a=it", "out/.gitignore=*.o\n", "out/src/b=it", "out/src/b.o=it")
-		git(t, filepath.Join(dir, "out"), "init", "-q")
+		runGit(t, filepath.Join(dir, "out"), "init", "-q")
 		top := filepath.Join(dir, "top")
 		link(t, "../out/src", filepath.Join(top, "src"))
 		got, err := run(t, Search{Dir: top, Pattern: "it", Links: true})

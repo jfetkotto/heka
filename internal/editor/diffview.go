@@ -95,6 +95,9 @@ func (e *Editor) compareAll(docs []*Document, main int, merge bool) error {
 		}
 	}
 	for i, d := range docs {
+		if d.fixed {
+			d.tab = docs[main].tab // or the same lines would not look the same
+		}
 		if i > 0 {
 			if err := e.splitView(true); err != nil {
 				for _, x := range c.cols[1:] {

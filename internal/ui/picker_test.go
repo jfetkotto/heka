@@ -230,3 +230,38 @@ func TestPickerPlace(t *testing.T) {
 		}
 	}
 }
+
+func TestDrawDiffTabs(t *testing.T) {
+	for _, tab := range []int{2, 8} {
+		s := term.NewScreen(30, 2)
+		drawDiff(s, plainLook, []editor.DiffLine{{Kind: editor.DiffAdded, Text: "\tx"}}, tab, 0, 0, 30, 2)
+		if row := strings.Split(s.String(), "\n")[0]; !strings.HasSuffix(strings.TrimRight(row, " "), "+ "+strings.Repeat(" ", tab)+"x") {
+			t.Errorf("with tabs of %d it is %q", tab, row)
+		}
+	}
+}
+
+func TestInSight(t *testing.T) {
+	for _, c := range []struct {
+		line  string
+		at, w int
+		want  string
+	}{
+		{"", 0, 5, ""}, {"abc", 3, 5, "abc"}, {"abcde", 5, 5, "bcde"}, {"abcdefgh", 5, 5, "bcdefgh"}, {"abcdefgh", 2, 5, "abcdefgh"},
+		{"🙂🙂🙂", 12, 5, "🙂🙂"}, {"a🙂🙂", 9, 5, "🙂🙂"}, {"abc", 3, 0, ""}, {"abc", 2, -3, "c"}, {"e\u0301e\u0301e\u0301", 9, 3, "e\u0301e\u0301"},
+	} {
+		got, at := inSight(c.line, c.at, c.w)
+		if got != c.want || at != c.at-(len(c.line)-len(c.want)) {
+			t.Errorf("%q at %d in %d columns is %q at %d, want %q", c.line, c.at, c.w, got, at, c.want)
+		}
+	}
+	// As much as can be pasted by mistake must not take seconds.
+	long := strings.Repeat("some text ", 100_000)
+	began := time.Now()
+	for range 20 {
+		inSight(long, len(long), 80)
+	}
+	if took := time.Since(began); took > 2*time.Second {
+		t.Errorf("20 frames take %v", took)
+	}
+}

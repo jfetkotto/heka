@@ -10,6 +10,7 @@ const wheelLines = 3
 // HandleMouse does what something done with the mouse does. The place is on
 // the same screen that Resize is about.
 func (e *Editor) HandleMouse(m term.MouseEvent) {
+	e.inputs++
 	if h := e.hover; h != nil {
 		switch m.Action {
 		case term.WheelUp:
@@ -105,7 +106,7 @@ func (e *Editor) HandleMouse(m term.MouseEvent) {
 
 // leaveKeys forgets a command that was typed in part.
 func (e *Editor) leaveKeys() {
-	e.status = ""
+	e.clearStatus()
 	e.onChar, e.labels, e.charHints, e.node, e.pending, e.count = nil, nil, nil, nil, nil, 0
 }
 

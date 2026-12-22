@@ -101,7 +101,7 @@ func (s *Store) changeMarks(f func([]Mark) []Mark) {
 			if err != nil {
 				return err
 			}
-			return replaceFile(s.marksFile(), append(data, '\n'))
+			return replaceFile(s.marksFile(), append(data, '\n'), false)
 		}()
 		if err != nil {
 			s.fail(err)

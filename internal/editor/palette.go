@@ -90,7 +90,7 @@ func (e *Editor) pickCommand() {
 			}
 		}
 		const enough = 2 // there are more for some, but only as variations
-		add(c.Name, c.Doc, strings.Join(keys[:min(len(keys), enough)], ", "), func() error {
+		add(c.Name, c.Doc+needs(c.Name), strings.Join(keys[:min(len(keys), enough)], ", "), func() error {
 			e.run(commands[c.Name])
 			return nil
 		})
@@ -102,7 +102,7 @@ func (e *Editor) pickCommand() {
 		for _, n := range c.names[1:] {
 			short = append(short, ":"+n)
 		}
-		add(":"+c.names[0], c.doc, strings.Join(short, ", "), func() error {
+		add(":"+c.names[0], c.doc+needs(":"+c.names[0]), strings.Join(short, ", "), func() error {
 			e.repeats.skip = true
 			if c.names[0] == "open" || takesTheme(c.names[0]) {
 				e.promptTyped(c.names[0] + " ") // there is more to say

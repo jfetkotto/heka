@@ -27,6 +27,7 @@ type Theme struct {
 	styles  map[string]term.Style
 	colours map[string]term.Color // what its styles can use, by name
 	palette []string              // the names of those that are its own
+	rainbow []term.Style          // or nil
 }
 
 // Style returns the style of a scope, or else of the nearest scope that it is
@@ -61,6 +62,49 @@ func (t *Theme) Colour(name string) (term.Color, error) {
 		return c, nil
 	}
 	return 0, fmt.Errorf("the theme has no colour %q: use a scope such as \"function\" or \"comment\"%s", name, orOneOf(t.palette))
+}
+
+// Rainbow returns the styles for brackets by how deep they are, to begin anew after the last.
+// Few themes say which, and the others have colours for code that are as different as they can
+// be from each other.
+func (t *Theme) Rainbow() []term.Style {
+	if len(t.rainbow) > 0 {
+		return t.rainbow
+	}
+	const enough = 6
+	var out []term.Style
+	text, _ := t.Find("ui.text")
+	comment, _ := t.Find("comment")
+	for _, scope := range []string{"keyword", "string", "function", "type", "constant", "constant.numeric", "special", "variable.parameter", "attribute", "tag", "label", "operator"} {
+		s, _ := t.Find(scope)
+		s = term.Style{Fg: s.Fg}
+		if s.Fg != 0 && s.Fg != text.Fg && s.Fg != comment.Fg && !slices.Contains(out, s) && len(out) < enough {
+			out = append(out, s)
+		}
+	}
+	if len(out) < 3 { // the theme does without colours, but who asks for these wants them
+		out = nil
+		for _, n := range []uint8{3, 5, 6, 2, 4, 1} {
+			out = append(out, term.Style{Fg: term.Palette(n)})
+		}
+	}
+	return out
+}
+
+// Names returns what Colour takes: the colours of the theme's own palette, the scopes that have
+// one, and those that every terminal has.
+func (t *Theme) Names() (palette, scopes, terminal []string) {
+	for _, name := range slices.Sorted(maps.Keys(t.styles)) {
+		if s := t.styles[name]; cmp.Or(s.Fg, s.Bg) != 0 && t.colours[name] == 0 {
+			scopes = append(scopes, name)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(namedColours)) {
+		if namedColours[name] != 0 && !slices.Contains(t.palette, name) {
+			terminal = append(terminal, name)
+		}
+	}
+	return t.palette, scopes, terminal
 }
 
 func orOneOf(names []string) string {
@@ -98,7 +142,20 @@ func LoadTheme(dir, name string) (*Theme, error) {
 	t := &Theme{styles: map[string]term.Style{}, colours: colours, palette: own}
 	for _, scope := range slices.Sorted(maps.Keys(raw)) {
 		switch scope {
-		case "palette", "inherits", "rainbow":
+		case "palette", "inherits":
+			continue
+		case "rainbow":
+			list, ok := raw[scope].([]any)
+			if !ok {
+				return nil, fmt.Errorf("theme %s: rainbow is a list of colours", name)
+			}
+			for _, v := range list {
+				s, err := parseStyle(v, colours)
+				if err != nil {
+					return nil, fmt.Errorf("theme %s: rainbow: %w", name, err)
+				}
+				t.rainbow = append(t.rainbow, s)
+			}
 			continue
 		}
 		s, err := parseStyle(raw[scope], colours)

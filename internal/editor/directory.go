@@ -70,6 +70,7 @@ func (e *Editor) changeDirectory(arg string, _ bool) error {
 	}
 	if root != old {
 		err = e.moveExplorer()
+		e.lastPicker = nil // it is about the project that was left
 	}
 	if starting {
 		e.ShowStart() // with the sessions of the project here

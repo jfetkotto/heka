@@ -8,15 +8,23 @@ import (
 )
 
 // tidy makes the text as a file should be before it is written: it ends with a
-// line ending unless it is not text, and, if that is in the settings, has no spaces that nobody sees.
+// line ending unless it is not text, and has no spaces that nobody sees. The project or the
+// settings can say otherwise.
 // Conflicts stay as both
 // sides wrote them. It is one change, that can be undone.
 func (e *Editor) tidy(d *Document) {
 	var changes []edit.Change
-	if e.options.TrimWhitespace && !d.needsSpaces() && len(d.Conflicts()) == 0 {
-		changes = strayWhitespace(d.text.String(), d.Language() == "markdown")
+	trim, ended := e.options.TrimWhitespace, true
+	if is := d.conf.Trim; is != nil {
+		trim = *is
 	}
-	if n := d.text.Len(); n > 0 && d.text.Byte(n-1) != '\n' && !notText(d.text) {
+	if is := d.conf.FinalLine; is != nil {
+		ended = *is
+	}
+	if trim && !d.needsSpaces() && len(d.Conflicts()) == 0 {
+		changes = strayWhitespace(d.text.String(), d.Language() == "markdown", ended)
+	}
+	if n := d.text.Len(); ended && n > 0 && d.text.Byte(n-1) != '\n' && !notText(d.text) {
 		if i := len(changes) - 1; i >= 0 && changes[i].To == n {
 			changes[i].Text = d.eol
 		} else {
@@ -61,14 +69,15 @@ func (d *Document) needsSpaces() bool {
 
 // strayWhitespace returns the changes that remove spaces and tabs from the ends
 // of lines, and blank lines from the end of the text. In Markdown two spaces
-// after some text are a line break, and stay.
-func strayWhitespace(s string, markdown bool) []edit.Change {
+// after some text are a line break, and stay. Without ended the end of the text is left alone but
+// for spaces.
+func strayWhitespace(s string, markdown, ended bool) []edit.Change {
 	const blank = " \t"
 	body := strings.TrimRight(s, blank+"\r\n")
 	end := len(s) // of what is gone through line by line
 	var last []edit.Change
 	// The line ending of the last line stays, and all after it goes.
-	if i := strings.IndexByte(s[len(body):], '\n'); i >= 0 {
+	if i := strings.IndexByte(s[len(body):], '\n'); ended && i >= 0 {
 		end = len(body) + i + 1
 		if end < len(s) {
 			last = []edit.Change{{From: end, To: len(s)}}

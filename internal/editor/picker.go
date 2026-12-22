@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/editorconfig"
 	"github.com/jfetkotto/heka/internal/lsp"
 	"github.com/jfetkotto/heka/internal/picker"
 	"github.com/jfetkotto/heka/internal/term"
@@ -47,6 +48,8 @@ type Picker struct {
 	X, Y, W, H, ListW, ListH int
 	// Below is set if the preview goes below the list.
 	Below bool
+	// unnumbered is set if previews have no line numbers.
+	unnumbered bool
 
 	accept func(item int, as openAs) error
 	// at returns where an item is, for a quicklist, and what was found there if that is not
@@ -54,8 +57,16 @@ type Picker struct {
 	at func(item int) (*place, string)
 	// dismissed is called if it is closed without anything being chosen, or nil.
 	dismissed func()
-	add       func()         // makes another item, or nil
-	remove    func(item int) // takes an item off what the list is of, or nil
+	// lasts is set if it can be shown again as it is after it was closed. again makes it anew,
+	// for one that does not last or that was closed too early. Without either it is gone.
+	lasts bool
+	again func()
+	// places are those that it lists, if nothing else has them, to move with the text. pinned
+	// adds those in a document that was opened, or is nil.
+	places []*place
+	pinned func(d *Document)
+	add    func()         // makes another item, or nil
+	remove func(item int) // takes an item off what the list is of, or nil
 	// source returns what to show of an item: a document, or else the path
 	// of one. It is nil if there is nothing to show of any.
 	source func(item int) (*Document, string)
@@ -64,6 +75,8 @@ type Picker struct {
 	reveal func(d *Document, item int) edit.Range
 	// diff returns a difference to show for an item, in place of a document.
 	diff func(item int) []DiffLine
+	// tabs returns how wide tabs are in that, or is nil if they are as usual.
+	tabs func(item int) int
 	// wants is told which item is chosen, to find out what to show of it, or nil.
 	wants     func(item int)
 	tree      *tree               // set if the items have others below them
@@ -75,6 +88,7 @@ type Picker struct {
 	changes   *changesView // if it is of those, or nil
 	commits   *historyView // if it is of those, or nil
 	replacing *replacing   // if it is what :replace found, or nil
+	server    *server      // that is asked for what is typed, or nil
 }
 
 // openAs says where to show what was chosen.
@@ -217,7 +231,7 @@ func (p *Picker) Preview() (v *View, note string) {
 	}
 	v = p.view
 	if v == nil || v.doc != d {
-		v = &View{doc: d, top: d.top, sel: edit.Select(0, edit.Point(0)), Preview: true}
+		v = &View{doc: d, top: d.top, sel: edit.Select(0, edit.Point(0)), Preview: true, unnumbered: p.unnumbered}
 		p.view = v
 	}
 	// Its last row would be a status line, which is where the border is.
@@ -240,6 +254,35 @@ func (p *Picker) Diff() (lines []DiffLine, ok bool) {
 		return nil, false
 	}
 	return p.diff(item), true
+}
+
+// DiffTabWidth returns how wide tabs are in what Diff returns.
+func (p *Picker) DiffTabWidth() int {
+	if item, ok := p.item(); ok && p.tabs != nil {
+		return p.tabs(item)
+	}
+	return tabWidth
+}
+
+// tabWidths returns a function for how wide tabs are in a file, open or not. It is for as long
+// as a list is open: it reads the .editorconfig files only once for each file.
+func (e *Editor) tabWidths() func(path string) int {
+	known := map[string]int{}
+	return func(path string) int {
+		if d, _ := e.docOrPath(path); d != nil {
+			return d.TabWidth()
+		}
+		n, ok := known[path]
+		if !ok {
+			if e.options.EditorConfig {
+				conf, _ := editorconfig.For(path) // mistakes are told when it is opened
+				n = conf.TabWidth
+			}
+			n = cmp.Or(n, tabWidth)
+			known[path] = n
+		}
+		return n
+	}
 }
 
 // PreviewAt returns the first column and row of the preview, if there is one. It
@@ -319,6 +362,7 @@ func (e *Editor) closePicker() {
 		p := e.picker
 		p.stop()
 		e.picker = nil
+		e.rememberPicker(p)
 		if p.dismissed != nil {
 			p.dismissed()
 		}
@@ -439,7 +483,7 @@ func (e *Editor) pickFile(dir string) {
 		base = filepath.ToSlash(rel)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	p := &Picker{Title: "Files", Paths: true, cancel: cancel, loading: true}
+	p := &Picker{Title: "Files", Paths: true, cancel: cancel, loading: true, lasts: true, again: func() { e.pickFile(dir) }}
 	p.source = func(item int) (*Document, string) { return e.docOrPath(filepath.Join(dir, p.items[item])) }
 	p.accept = func(item int, as openAs) error { return e.openPath(filepath.Join(dir, p.items[item]), as) }
 	e.openPicker(p)
@@ -499,7 +543,7 @@ func (e *Editor) settlePicker() {
 	if p == nil || e.w == 0 {
 		return
 	}
-	p.Below = e.options.PreviewBelow
+	p.Below, p.unnumbered = e.options.PreviewBelow, e.options.NoNumbers
 	p.place(e.w, e.h)
 	item, ok := p.item()
 	if ok && p.wants != nil && p.hasPreview() {
@@ -516,7 +560,8 @@ func (e *Editor) settlePicker() {
 	d := newDocument()
 	d.path = path
 	messages := e.messages
-	go func() { messages <- fetched{p, path, preview(d)} }()
+	configured := e.options.EditorConfig
+	go func() { messages <- fetched{p, path, preview(d, configured)} }()
 }
 
 func (p *Picker) keep(path string, pre *Preview) {
@@ -528,7 +573,7 @@ func (p *Picker) keep(path string, pre *Preview) {
 
 // preview reads a document to look at. Until it returns nothing else can use
 // the document.
-func preview(d *Document) *Preview {
+func preview(d *Document, configured bool) *Preview {
 	info, err := os.Stat(d.path)
 	switch {
 	case err != nil:
@@ -546,6 +591,9 @@ func preview(d *Document) *Preview {
 	}
 	if bytes.IndexByte([]byte(d.text.Text(0, min(d.text.Len(), 8000))), 0) >= 0 {
 		return &Preview{note: "a binary file"}
+	}
+	if configured {
+		d.conf, _ = editorconfig.For(d.path)
 	}
 	d.detectLanguage()
 	if s := &d.syntax; s.lang != nil {
@@ -604,7 +652,7 @@ func (e *Editor) pickBuffer() {
 		}
 		return cmp.Compare(b.seen, a.seen)
 	})
-	p := &Picker{Title: "Buffers", Paths: true}
+	p := &Picker{Title: "Buffers", Paths: true, again: e.pickBuffer}
 	for _, d := range docs {
 		if v := e.viewOf(d); v != nil {
 			d.top = v.top // for the preview to show what is seen of it

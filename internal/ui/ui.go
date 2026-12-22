@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"slices"
 	"syscall"
 	"time"
 
@@ -159,6 +160,42 @@ func (t *themes) Use(name string) error {
 	return nil
 }
 
+// Colours returns all names that the settings can have for a colour.
+func (t *themes) Colours() []editor.ColourGroup {
+	const messages = "Messages, in every theme"
+	palette, scopes, terminal := t.look.theme.Names()
+	var out []editor.ColourGroup
+	for _, g := range []struct {
+		title string
+		names []string
+	}{
+		{messages, config.Messages},
+		{"Palette of this theme", palette},
+		{"Scopes, which most themes have", scopes},
+		{"Terminal", terminal},
+	} {
+		group := editor.ColourGroup{Title: g.title}
+		for _, name := range g.names {
+			if g.title != messages && slices.Contains(config.Messages, name) {
+				continue // a theme can have one of its own by that name, which the settings do not get
+			}
+			if c, ok := t.look.colour(name); ok && c != 0 {
+				group.Colours = append(group.Colours, editor.NamedColour{Name: name, Value: valueOf(c)})
+			}
+		}
+		out = append(out, group)
+	}
+	return out
+}
+
+// valueOf says what a colour is.
+func valueOf(c term.Color) string {
+	if r, g, b, ok := c.RGB(); ok {
+		return fmt.Sprintf("#%02x%02x%02x", r, g, b)
+	}
+	return fmt.Sprintf("terminal %d", uint8(c))
+}
+
 func (t *themes) Save() error { return config.SetTheme(t.dir, t.current) }
 
 // openAll opens the files and shows the first of them.
@@ -189,6 +226,11 @@ func loop(t *term.Terminal, ed *editor.Editor, themes *themes) error {
 
 	var drawn time.Time
 	var due, keep <-chan time.Time // set when there is something to do later
+	keepLater := func() {
+		if keep == nil && (ed.NeedsRecovery() || ed.SessionChanged()) {
+			keep = time.After(recoveryTime)
+		}
+	}
 	for {
 		select {
 		case s := <-end:
@@ -212,9 +254,7 @@ func loop(t *term.Terminal, ed *editor.Editor, themes *themes) error {
 				}
 				ed.RanIn(r, failed)
 			}
-			if keep == nil && (ed.NeedsRecovery() || ed.SessionChanged()) {
-				keep = time.After(recoveryTime)
-			}
+			keepLater()
 			if wait := frameTime - time.Since(drawn); wait > 0 {
 				if due == nil {
 					due = time.After(wait)
@@ -236,6 +276,7 @@ func loop(t *term.Terminal, ed *editor.Editor, themes *themes) error {
 					more = false
 				}
 			}
+			keepLater() // what a command or a server changes counts as much as what is typed
 		case <-keep:
 			keep = nil
 			ed.KeepRecovery()

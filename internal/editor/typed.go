@@ -68,6 +68,8 @@ func init() {
 		{[]string{"organise-imports", "organize-imports"}, "Add missing imports, remove unused ones", false, func(e *Editor, _ string, _ bool) error { return e.organiseImports(e.view.doc, formatLimit) }},
 		{[]string{"sort"}, "Sort selected lines, or multiple selections", false, func(e *Editor, _ string, _ bool) error { return e.sort(false) }},
 		{[]string{"sort-reverse", "rsort"}, "Sort in reverse order", false, func(e *Editor, _ string, _ bool) error { return e.sort(true) }},
+		{[]string{"reflow"}, "Fit selected text or comment to [columns]", false, (*Editor).reflowTyped},
+		{[]string{"naming"}, "Change naming style to [snake, camel, pascal, upper or kebab]", false, func(e *Editor, arg string, _ bool) error { return e.namingCommand(arg) }},
 		{[]string{"replace"}, "Replace [regex] with [text] in project, after a look at it ($1: first group)", false, (*Editor).replaceTyped},
 		{[]string{"explorer"}, "Go to explorer, or hide it", false, func(e *Editor, _ string, _ bool) error { e.toggleExplorer(); return nil }},
 		{[]string{"change-directory", "cd"}, "Go to [directory], with all files open (-: back, none: home)", false, (*Editor).changeDirectory},
@@ -80,20 +82,21 @@ func init() {
 				return errors.New("there are no themes")
 			}
 			if arg != "" {
-				if err := themes.Use(arg); err != nil {
+				if err := e.useTheme(arg); err != nil {
 					return err
 				}
 			}
 			e.say("theme is %s (theme = %q in config.toml or :set-theme keeps it)", themes.Current(), themes.Current())
 			return nil
 		}},
+		{[]string{"theme-colours"}, "List the colours of the theme, with the names for them in the settings", false, (*Editor).showColours},
 		{[]string{"set-theme"}, "Set theme and save it to config.toml", false, func(e *Editor, arg string, _ bool) error {
 			themes := e.options.Themes
 			if themes == nil {
 				return errors.New("there are no themes")
 			}
 			if arg != "" {
-				if err := themes.Use(arg); err != nil {
+				if err := e.useTheme(arg); err != nil {
 					return err
 				}
 			}
@@ -190,6 +193,10 @@ func (e *Editor) reloadConfig() error {
 	}
 	e.newUpkeep()
 	e.outdateExplorer()
+	e.refreshColours()
+	if !e.configureAll() {
+		return nil // the settings of heka are fine, but not those of the project
+	}
 	e.say("settings read again")
 	return nil
 }
@@ -224,12 +231,12 @@ func (e *Editor) promptCommand() {
 		before := themes.Current()
 		back := func() {
 			if themes.Current() != before {
-				_ = themes.Use(before)
+				_ = e.useTheme(before)
 			}
 		}
 		p.changed = func(line string) {
 			name, arg, _ := strings.Cut(strings.TrimSpace(line), " ")
-			if !takesTheme(name) || themes.Use(strings.TrimSpace(arg)) != nil {
+			if !takesTheme(name) || e.useTheme(strings.TrimSpace(arg)) != nil {
 				back()
 			}
 		}
@@ -290,6 +297,12 @@ func (e *Editor) completeTyped(line string, paths func(string) (int, []string), 
 		return len(line) - len(path) + from, onlyDirectories(items)
 	case "encoding":
 		return len(name) + 1, matching(charset.Names, strings.TrimLeft(arg, " "))
+	case "naming":
+		var styles []string
+		for _, n := range namingStyles {
+			styles = append(styles, n.name)
+		}
+		return len(name) + 1, matching(styles, strings.TrimLeft(arg, " "))
 	case "line-ending":
 		return len(name) + 1, matching([]string{"lf", "crlf"}, strings.TrimLeft(arg, " "))
 	}
@@ -365,8 +378,15 @@ func (e *Editor) write(arg string, force bool) error {
 			}
 			was, disk := d.path, d.disk
 			d.path, d.disk = path, diskState{}
+			e.configure(d)
+			undo := func() {}
+			if was == "" {
+				undo = e.configureUnnamed(d)
+			}
 			if err := e.save(d, force); err != nil {
 				d.path, d.disk = was, disk
+				undo()
+				e.configure(d)
 				return err
 			}
 			d.fixed = false // it is a file now
@@ -427,6 +447,9 @@ func (e *Editor) save(d *Document, force bool) error {
 	if d.hex != nil {
 		e.say("%s written, %d bytes", d.Name(), len(d.hex.data))
 		return nil
+	}
+	if isEditorConfig(d.path) && !e.configureAll() {
+		return nil // the mistake says more
 	}
 	e.say("%s written, %d lines%s", d.Name(), lastLine(d.text)+1, e.butNotFormatted())
 	return nil

@@ -80,6 +80,7 @@ func init() {
 			}
 		}},
 		{"goto_last_line", "Go to last line", func(e *Editor) { e.gotoLine(lastLine(e.view.doc.text) + 1) }},
+		{"goto_last_change", "Go to last change (again: the one before)", (*Editor).gotoLastChange},
 		{"goto_last_position", "Go to position when last closed", func(e *Editor) {
 			if d := e.view.doc; d.hasLast {
 				e.setSelection(e.view, edit.Select(0, e.moveTo(d.text, e.view.sel.Primary(), d.last.Primary().Head)))
@@ -133,6 +134,8 @@ func init() {
 			if e.mode == Insert {
 				e.endWord()
 				e.endFill()
+			} else {
+				e.markMatches("")
 			}
 			e.mode = Normal
 		}},
@@ -143,8 +146,10 @@ func init() {
 		{"select_all", "Select whole file", func(e *Editor) {
 			e.setSelection(e.view, edit.Select(0, edit.Range{Head: e.view.doc.text.Len()}))
 		}},
-		{"select_regex", "Select regex matches in selection", func(e *Editor) { e.promptSelect(false) }},
-		{"split_selection", "Split selection at regex matches", func(e *Editor) { e.promptSelect(true) }},
+		{"select_regex", "Select regex matches in selection", func(e *Editor) { e.promptSelect(selectMatches) }},
+		{"split_selection", "Split selection at regex matches", func(e *Editor) { e.promptSelect(splitAtMatches) }},
+		{"keep_selections", "Keep selections that match regex", func(e *Editor) { e.promptSelect(keepMatching) }},
+		{"remove_selections", "Remove selections that match regex", func(e *Editor) { e.promptSelect(removeMatching) }},
 		{"split_selection_on_newline", "Split selection into lines", (*Editor).splitLines},
 		{"copy_selection_on_next_line", "Add cursor on next line", func(e *Editor) { e.copySelection(1) }},
 		{"copy_selection_on_prev_line", "Add cursor on previous line", func(e *Editor) { e.copySelection(-1) }},
@@ -166,6 +171,11 @@ func init() {
 		{"rotate_contents_backward", "Rotate text between selections backwards", func(e *Editor) { e.rotateContents(-e.times()) }},
 		{"rotate_selections_backward", "Make previous selection primary", func(e *Editor) { e.setSelection(e.view, e.view.sel.Rotate(-e.times())) }},
 		{"trim_selections", "Trim spaces from ends of selection", (*Editor).trim},
+		{"align_selections", "Align selections in columns", func(e *Editor) {
+			if err := e.alignSelections(); err != nil {
+				e.fail(err)
+			}
+		}},
 
 		{"expand_selection", "Expand selection to enclosing syntax", (*Editor).expand},
 		{"shrink_selection", "Shrink selection to inner syntax", (*Editor).shrink},
@@ -230,6 +240,8 @@ func init() {
 		{"switch_case", "Switch case", func(e *Editor) { e.mapGraphemes(switchCase) }},
 		{"switch_to_lowercase", "Make lower case", func(e *Editor) { e.mapGraphemes(strings.ToLower) }},
 		{"switch_to_uppercase", "Make upper case", func(e *Editor) { e.mapGraphemes(strings.ToUpper) }},
+		{"change_naming", "Change naming style (snake_case, camelCase ...)", (*Editor).askNaming},
+		{"reflow", "Fit text or comment to width (count: columns)", func(e *Editor) { e.fail(e.reflow(e.count)) }},
 		{"format_selections", "Format selected lines", (*Editor).formatSelections},
 		{"indent", "Indent lines", (*Editor).indentLines},
 		{"unindent", "Unindent lines", (*Editor).unindentLines},
@@ -237,7 +249,13 @@ func init() {
 		{"decrement", "Decrease number", func(e *Editor) { e.increment(-e.times()) }},
 		{"accept_inlay_hints", "Insert the selected inlay hints as text", (*Editor).acceptInlayHints},
 		{"toggle_comments", "Toggle comments", (*Editor).toggleComments},
+		{"move_lines_down", "Move selected lines down", func(e *Editor) { e.moveSelectedLines(true) }},
+		{"move_lines_up", "Move selected lines up", func(e *Editor) { e.moveSelectedLines(false) }},
+		{"swap_next", "Swap argument, port or entry with next", func(e *Editor) { e.swapItems(false) }},
+		{"swap_previous", "Swap argument, port or entry with previous", func(e *Editor) { e.swapItems(true) }},
 		{"join_selections", "Join lines", (*Editor).joinLines},
+		{"add_blank_line_below", "Add empty line below", func(e *Editor) { e.addBlankLines(false) }},
+		{"add_blank_line_above", "Add empty line above", func(e *Editor) { e.addBlankLines(true) }},
 		{"repeat_change", "Repeat last change", (*Editor).repeatChange},
 		{"record_macro", "Start or stop recording macro", (*Editor).recordMacro},
 		{"replay_macro", "Play macro", (*Editor).replayMacro},
@@ -267,6 +285,8 @@ func init() {
 		{"global_search", "Search project (regex)", (*Editor).grep},
 		{"shell_pipe", "Pipe selections through shell command", (*Editor).promptPipe},
 		{"shell_command", "Run shell command in the terminal", func(e *Editor) { e.promptTyped("!") }},
+		{"todo_picker", "List what is left to do in project", (*Editor).pickTodo},
+		{"last_picker", "Reopen last list", (*Editor).reopenPicker},
 		{"session_picker", "List sessions, to open, add or remove one", (*Editor).pickSession},
 		{"quicklist", "Show or hide quicklist", (*Editor).toggleQuicklist},
 		{"explorer", "Go to explorer, or hide it", (*Editor).toggleExplorer},
@@ -366,9 +386,11 @@ func init() {
 		{"insert_register", "Insert register", func(e *Editor) {
 			e.charHints = e.registerHints(false)
 			e.onChar = func(c rune) {
-				if values := e.registers.read(c); len(values) > 0 {
+				values, err := e.registers.read(c)
+				if len(values) > 0 {
 					e.insertEach(values)
 				}
+				e.fail(err)
 			}
 		}},
 		{"commit_undo_checkpoint", "Start new undo step", func(e *Editor) { e.view.doc.history.Checkpoint() }},
@@ -497,7 +519,7 @@ func (e *Editor) gotoLine(n int) {
 
 func (e *Editor) gotoWindow(row int) {
 	v := e.view
-	off := min(scrollOff, max(v.height-1, 0)/2)
+	off, _ := v.margins()
 	if v.top > 0 || row > off {
 		row = max(row, off)
 	}
@@ -605,7 +627,7 @@ func (e *Editor) splitEach(f func(edit.Range) []edit.Range) bool {
 // that is long enough for it.
 func (e *Editor) copySelection(step int) {
 	v := e.view
-	t := v.doc.text
+	t, tab := v.doc.text, v.doc.TabWidth()
 	for range e.times() {
 		ranges := slices.Clone(v.sel.Ranges())
 		primary := v.sel.PrimaryIndex()
@@ -614,16 +636,17 @@ func (e *Editor) copySelection(step int) {
 			if first != last {
 				continue // a selection of several lines has no copy to make
 			}
-			from, to := Column(t, r.From()), Column(t, r.From())
+			from := Column(t, r.From(), tab)
+			to := from
 			if !r.Empty() {
-				to = Column(t, t.PrevGrapheme(r.To()))
+				to = Column(t, t.PrevGrapheme(r.To()), tab)
 			}
 			for line := first + step; line >= 0 && line <= lastLine(t); line += step {
-				a, b := atColumn(t, line, from), atColumn(t, line, to)
-				if Column(t, a) != from && t.LineEnd(line) == a {
+				a, b := atColumn(t, line, from, tab), atColumn(t, line, to, tab)
+				if Column(t, a, tab) != from && t.LineEnd(line) == a {
 					continue
 				}
-				if t.LineEnd(line) == b && Column(t, b) != to {
+				if t.LineEnd(line) == b && Column(t, b, tab) != to {
 					continue
 				}
 				c := directed(edit.Range{Anchor: a, Head: t.NextGrapheme(b)}, r)
@@ -672,9 +695,23 @@ func (e *Editor) openLine(above bool) {
 		first, last := lines(t, r)
 		first, last = v.head(first), v.foldEnd(last)
 		ws := d.indentBelow(last)
+		if !e.options.ContinueComments {
+			// Then it is a line as any other.
+		} else if c, ok := d.commentOn(last, t.LineEnd(last)); ok {
+			ws = c.lead
+		} else if after, ok := d.afterStars(last, t.LineEnd(last)); ok {
+			ws = after
+		}
 		at, s, cursor := t.LineEnd(last), eol+ws, len(eol)+len(ws)
 		if above {
 			ws = d.indentAbove(first)
+			if !e.options.ContinueComments {
+				// The same.
+			} else if c, ok := d.commentOn(first-1, t.LineEnd(max(first-1, 0))); ok && c.block {
+				ws = c.lead
+			} else if c, ok := d.commentOn(first, t.LineEnd(first)); ok && !c.block {
+				ws = c.lead
+			}
 			at, s, cursor = t.LineStart(first), ws+eol, len(ws)
 		}
 		return edit.Change{From: at, To: at, Text: s}, func(at int) edit.Range { return edit.Point(at + cursor) }
@@ -751,7 +788,11 @@ const (
 )
 
 func (e *Editor) pasteRegister(register rune, where pastePlace) {
-	values := e.registers.read(register)
+	values, err := e.registers.read(register)
+	if err != nil {
+		e.fail(err)
+		return
+	}
 	if len(values) == 0 {
 		e.say("register %c is empty", register)
 		return
@@ -860,16 +901,13 @@ func (e *Editor) indentLines() {
 
 func (e *Editor) unindentLines() {
 	t := e.view.doc.text
-	width := tabWidth
-	if ind := e.view.doc.indent; ind[0] == ' ' {
-		width = len(ind)
-	}
+	width, tab := e.view.doc.IndentWidth(), e.view.doc.TabWidth()
 	var changes []edit.Change
 	for _, line := range e.selectedLines() {
 		at := t.LineStart(line)
 		ws, n, col := leadingSpace(t, at, t.LineEnd(line)), 0, 0
 		for n < len(ws) && col < width*e.times() {
-			col += CellWidth(ws[n:n+1], col)
+			col += CellWidth(ws[n:n+1], col, tab)
 			n++
 		}
 		if n > 0 {

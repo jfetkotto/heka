@@ -36,9 +36,11 @@ type View struct {
 
 	// wrap is set if lines that are too long go on in the next row, skip is how many rows
 	// of the line in the corner are out of sight then.
-	wrap      bool
-	skip      int
-	wrappings wrappings
+	unnumbered bool // there is only room for signs at the left
+	wrap       bool
+	scrollOff  *ScrollOff // or nil for the usual
+	skip       int
+	wrappings  wrappings
 
 	// goals are the display columns that moving up and down aims for, one for
 	// each range. They outlive lines too short to have them, and are dropped
@@ -48,9 +50,23 @@ type View struct {
 }
 
 const (
-	tabWidth  = 4
-	scrollOff = 5 // the lines kept in sight above and below the cursor
+	tabWidth  = 4 // unless something says otherwise
+	scrollOff = 5
 )
+
+// ScrollOff is how much is kept in sight around the cursor: lines above and below it, and
+// columns at its left and right.
+type ScrollOff struct{ Lines, Columns int }
+
+// margins returns how many lines and columns are kept around the cursor. If the view is too
+// small for them the cursor is in its middle, which very large ones are for.
+func (v *View) margins() (lines, columns int) {
+	off := ScrollOff{Lines: scrollOff}
+	if v.scrollOff != nil {
+		off = *v.scrollOff
+	}
+	return min(off.Lines, max(v.height-1, 0)/2), min(off.Columns, max(v.width-1, 0)/2)
+}
 
 // Doc returns the document it shows.
 func (v *View) Doc() *Document { return v.doc }
@@ -65,30 +81,20 @@ func (v *View) Top() int { return v.top }
 func (v *View) Left() int { return v.left }
 
 // CellWidth returns how many cells the grapheme takes when it starts at a
-// display column.
-func CellWidth(grapheme string, col int) int {
+// display column. A tab goes on to the next multiple of tab.
+func CellWidth(grapheme string, col, tab int) int {
 	switch grapheme {
 	case "\t":
-		return tabWidth - col%tabWidth
+		return tab - col%tab
 	case "\n", "\r\n":
 		return 1 // only seen when the cursor is on it
 	}
 	return term.Width(grapheme)
 }
 
-// Column returns the display column of off in its line.
-func Column(t text.Rope, off int) int {
-	col := 0
-	for at := t.LineStart(t.Line(off)); at < off; {
-		if n := plainRun(t, at, off); n > 0 {
-			at, col = at+n, col+n
-			continue
-		}
-		next := t.NextGrapheme(at)
-		col += CellWidth(t.Text(at, next), col)
-		at = next
-	}
-	return col
+// Column returns the display column of off in its line, with tabs so wide.
+func Column(t text.Rope, off, tab int) int {
+	return columnFrom(t, t.LineStart(t.Line(off)), off, 0, tab)
 }
 
 // plainRun returns how many of the next bytes, up to end, are characters that surely take
@@ -113,13 +119,13 @@ func plainRun(t text.Rope, at, end int) int {
 
 // atColumn returns the start of the grapheme that a display column of a line
 // is in, or the end of the line if it is shorter.
-func atColumn(t text.Rope, line, want int) int {
-	at, _ := AtColumn(t, line, want)
+func atColumn(t text.Rope, line, want, tab int) int {
+	at, _ := AtColumn(t, line, want, tab)
 	return at
 }
 
 // AtColumn is atColumn, and returns the column that the grapheme starts in as well.
-func AtColumn(t text.Rope, line, want int) (at, col int) {
+func AtColumn(t text.Rope, line, want, tab int) (at, col int) {
 	at, end := t.LineStart(line), t.LineEnd(line)
 	for at < end {
 		if n := min(plainRun(t, at, end), want-col); n > 0 {
@@ -127,7 +133,7 @@ func AtColumn(t text.Rope, line, want int) (at, col int) {
 			continue
 		}
 		next := t.NextGrapheme(at)
-		w := CellWidth(t.Text(at, next), col)
+		w := CellWidth(t.Text(at, next), col, tab)
 		if col+w > want {
 			break
 		}
@@ -154,7 +160,7 @@ func (v *View) follow(cursor int) {
 	}
 	t := v.doc.text
 	line := t.Line(cursor)
-	off := min(scrollOff, max(v.height-1, 0)/2)
+	off, side := v.margins()
 	if v.wrapped() {
 		p := v.placeOf(cursor)
 		if row := v.rowOf(p); row < off {
@@ -171,12 +177,13 @@ func (v *View) follow(cursor int) {
 	}
 
 	col := v.doc.shownColumn(cursor)
-	if col < v.width {
+	fits := func() bool { return v.doc.atShownColumn(line, v.width) >= t.LineEnd(line) }
+	if col < v.width-side || col < v.width && fits() { // there is nothing more to see of it
 		v.left = 0
-	} else if col < v.left {
-		v.left = max(col-v.width/4, 0)
-	} else if col >= v.left+v.width {
-		v.left = max(col-v.width*3/4, 0)
+	} else if col < v.left+side {
+		v.left = max(col-max(v.width/4, side), 0)
+	} else if col >= v.left+v.width-side {
+		v.left = max(col-min(v.width*3/4, v.width-1-side), 0)
 	}
 }
 
@@ -188,7 +195,7 @@ func (e *Editor) scroll(v *View, lines int) {
 	} else {
 		v.scrollBy(lines)
 	}
-	off := min(scrollOff, max(v.height-1, 0)/2)
+	off, _ := v.margins()
 	row, _ := v.at(e.cursor(v))
 	lo, hi := off, max(v.height-1-off, 0)
 	if v.top == 0 && v.skip == 0 && v.firstRow() <= 0 {
@@ -221,13 +228,13 @@ func (e *Editor) moveLines(v *View, lines int) {
 	if len(goals) != len(ranges) || v.goalsInRows {
 		goals = make([]int, len(ranges))
 		for i, r := range ranges {
-			goals[i] = Column(t, e.headOf(t, r))
+			goals[i] = Column(t, e.headOf(t, r), v.doc.TabWidth())
 		}
 	}
 	i := 0
 	sel := v.sel.Transform(func(r edit.Range) edit.Range {
 		line := v.step(t.Line(e.headOf(t, r)), lines)
-		to := atColumn(t, line, goals[i])
+		to := atColumn(t, line, goals[i], v.doc.TabWidth())
 		i++
 		return e.moveTo(t, r, to)
 	})

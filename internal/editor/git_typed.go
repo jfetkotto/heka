@@ -273,7 +273,11 @@ func (e *Editor) showSaid(what string, args []string, said string) {
 	if slices.Contains([]string{"diff", "show", "log", "stash"}, args[0]) && strings.Contains("\n"+said, "\ndiff --") {
 		name = "x.diff"
 	}
-	d := fixedDocument("["+what+"]", name, said)
+	e.showBelow(fixedDocument("["+what+"]", name, said))
+}
+
+// showBelow shows a text that is no file as showSaid does, of which there is only one.
+func (e *Editor) showBelow(d *Document) {
 	d.output = true
 	from, mode := e.view, e.mode
 	busy := mode != Normal || e.picker != nil || e.prompt != nil || e.node != nil || e.onChar != nil
@@ -351,7 +355,7 @@ func (e *Editor) replaceText(d, fresh *Document) error {
 			from := v.sel.Primary().Cursor(old)
 			for change := range c.Changes() {
 				if from >= change.From && from < change.To {
-					at[v] = placeIn(old, fresh.text, from, change.From, c.MapPos(change.From, edit.Before), len(change.Text))
+					at[v] = placeIn(old, fresh.text, from, change.From, c.MapPos(change.From, edit.Before), len(change.Text), d.TabWidth())
 				}
 			}
 		}
@@ -361,6 +365,7 @@ func (e *Editor) replaceText(d, fresh *Document) error {
 		}
 	}
 	d.disk, d.eol, d.mixed, d.indent = fresh.disk, fresh.eol, fresh.mixed, fresh.indent
+	d.findIndent()
 	d.diskSum = fresh.diskSum
 	d.encoding, d.encoded = fresh.encoding, fresh.encoded
 	d.history.MarkSaved()
@@ -369,13 +374,13 @@ func (e *Editor) replaceText(d, fresh *Document) error {
 
 // placeIn returns what is as many lines below the start of a change, and as far along the
 // line, as a place was before. The change has n bytes now.
-func placeIn(old, now text.Rope, place, start, startNow, n int) int {
+func placeIn(old, now text.Rope, place, start, startNow, n, tab int) int {
 	last := now.Line(startNow)
 	if n > 0 {
 		last = now.Line(startNow + n - 1)
 	}
 	line := min(now.Line(startNow)+old.Line(place)-old.Line(start), last)
-	return atColumn(now, line, Column(old, place))
+	return atColumn(now, line, Column(old, place, tab), tab)
 }
 
 // lineChanges returns the changes from one text to another by whole lines, so that what

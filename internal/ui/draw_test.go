@@ -31,6 +31,7 @@ func lookOf(dir, name string) *look {
 type noClipboard struct{}
 
 func (noClipboard) Copy(string) error      { return nil }
+func (noClipboard) Waits() bool            { return false }
 func (noClipboard) Paste() (string, error) { return "", term.ErrNoClipboard }
 
 func open(t *testing.T, s string) *editor.Editor {
@@ -423,7 +424,7 @@ func TestDrawInlay(t *testing.T) {
 		s.Clear(plainLook.text)
 		styles := make([]term.Style, len(line))
 		at := edit.Point(cursor)
-		drawLine(s, plainLook, lineView{text.New(line), 0, len(line), left, 0, 12, 0, styles, 0, hints, 0, 0}, []edit.Range{at}, at, cursor, mode)
+		drawLine(s, plainLook, lineView{text.New(line), 0, len(line), left, 0, 12, 0, styles, 0, hints, 4, 0, 0}, []edit.Range{at}, at, cursor, mode)
 		return strings.TrimRight(s.String(), "\n"), s.Cursor().X
 	}
 	for _, c := range []struct {
@@ -460,7 +461,7 @@ func TestUsesStyle(t *testing.T) {
 func TestDrawColour(t *testing.T) {
 	s := term.NewScreen(12, 1)
 	h := editor.InlayHint{At: 0, Width: 2, Ahead: true, Colour: &lsp.Colour{Red: 1, Alpha: 1}}
-	drawLine(s, plainLook, lineView{text.New("red"), 0, 3, 0, 0, 12, 0, make([]term.Style, 3), 0, []editor.InlayHint{h}, 0, 0}, nil, edit.Point(-1), -1, editor.Normal)
+	drawLine(s, plainLook, lineView{text.New("red"), 0, 3, 0, 0, 12, 0, make([]term.Style, 3), 0, []editor.InlayHint{h}, 4, 0, 0}, nil, edit.Point(-1), -1, editor.Normal)
 	if got := strings.TrimSpace(s.String()); got != "■ red" || s.Cell(0, 0).Style.Fg != term.RGB(255, 0, 0) {
 		t.Errorf("it is %q in %v", got, s.Cell(0, 0).Style)
 	}

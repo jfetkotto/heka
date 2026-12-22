@@ -27,6 +27,8 @@ type Editor struct {
 	PersistentUndo  bool `toml:"persistent-undo"`
 
 	AutoPairs bool `toml:"auto-pairs"`
+	// ContinueComments starts a line after a comment with its sign.
+	ContinueComments bool `toml:"continue-comments"`
 	// TrimWhitespace removes spaces at the ends of lines, and blank lines at the
 	// end of the file, when it is written.
 	TrimWhitespace bool `toml:"trim-whitespace"`
@@ -35,10 +37,29 @@ type Editor struct {
 	AutoReload bool `toml:"auto-reload"`
 	// SoftWrap has lines that are too long for the view go on in the next row.
 	SoftWrap bool `toml:"soft-wrap"`
+	// TextWidth is how many columns reflowed text takes.
+	TextWidth int `toml:"text-width"`
+	// ScrollOff is how many lines are kept in sight above and below the cursor.
+	ScrollOff int `toml:"scrolloff"`
+	// HScrollOff is how many columns are kept in sight left and right of the cursor.
+	HScrollOff int `toml:"hscrolloff"`
+	// EditorConfig has the .editorconfig files of a project go before the settings here.
+	EditorConfig bool `toml:"editorconfig"`
+	// TodoWords are highlighted in comments, and listed for the project. Each is a word with
+	// its colour, or only a word: see Todo.
+	TodoWords []any `toml:"todo-words"`
+	// ToggleWords are lists of words that ctrl-a goes through.
+	ToggleWords [][]string `toml:"toggle-words"`
+	// RainbowBrackets colours brackets by how deep they are.
+	RainbowBrackets bool `toml:"rainbow-brackets"`
+	// LineNumbers is what is left of each line.
+	LineNumbers LineNumbers `toml:"line-numbers"`
 	// KeyHints shows what can follow the keys typed so far of a command.
 	KeyHints bool `toml:"key-hints"`
 	// SemanticHighlighting has colours from what language servers know of names.
 	SemanticHighlighting bool `toml:"semantic-highlighting"`
+	// SearchHighlights marks all matches of a search until esc.
+	SearchHighlights bool `toml:"search-highlights"`
 	// SymbolHighlights shows where else the name at the cursor is used.
 	SymbolHighlights bool `toml:"symbol-highlights"`
 	// LinkedEditing changes the other tag of an element with the one at the cursor.
@@ -118,14 +139,17 @@ func Default() Config {
 	return Config{
 		Theme: defaultTheme,
 		Editor: Editor{
-			RestorePosition: true,
-			PersistentUndo:  true,
-			AutoPairs:       true,
-			TrimWhitespace:  true,
-			AutoReload:      true,
-			KeyHints:        true,
+			RestorePosition:  true,
+			PersistentUndo:   true,
+			AutoPairs:        true,
+			ContinueComments: true,
+			TrimWhitespace:   true,
+			EditorConfig:     true,
+			AutoReload:       true,
+			KeyHints:         true,
 
 			SemanticHighlighting: true,
+			SearchHighlights:     true,
 			SymbolHighlights:     true,
 			LinkedEditing:        true,
 
@@ -142,6 +166,11 @@ func Default() Config {
 			Bufferline: defaultBufferline(),
 			Statusline: defaultStatusline(),
 
+			TextWidth:    80,
+			ScrollOff:    5,
+			LineNumbers:  NumbersRelative,
+			TodoWords:    []any{[]any{"TODO", "info"}, []any{"FIXME", "error"}, []any{"XXX", "error"}},
+			ToggleWords:  [][]string{{"true", "false"}, {"yes", "no"}, {"on", "off"}, {"posedge", "negedge"}, {"input", "output"}, {"1'b0", "1'b1"}},
 			SplitLines:   SplitLines{Vertical: true},
 			IndentGuides: IndentGuides{Show: true, Symbol: "│"},
 			Rulers:       Rulers{Columns: []int{80}, Symbol: "│"},

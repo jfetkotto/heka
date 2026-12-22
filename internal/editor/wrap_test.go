@@ -13,6 +13,7 @@ import (
 func TestWrapLine(t *testing.T) {
 	r := rand.New(rand.NewPCG(5, 6))
 	for range 400 {
+		tab := []int{2, 3, 4, 8}[r.IntN(4)]
 		s := pieces(r, 60, "word ", "a", "longer_name", "\t", "漢", "e\u0301", "  ", "(x, y)")
 		line, width := text.New("one\n"+s+"\ntwo"), 10+r.IntN(30)
 		start := line.LineStart(1)
@@ -22,9 +23,9 @@ func TestWrapLine(t *testing.T) {
 				hints = append(hints, InlayHint{At: at, Width: 1 + r.IntN(8)})
 			}
 		}
-		rows := wrapLine(line, 1, width, hints)
+		rows := wrapLine(line, 1, width, tab, hints)
 		shownAt := func(off int, with bool) int { // with those at off itself
-			n := Column(line, off)
+			n := Column(line, off, tab)
 			for _, h := range hints {
 				if h.At < off || with && h.At == off {
 					n += h.Width
@@ -36,7 +37,7 @@ func TestWrapLine(t *testing.T) {
 			t.Fatalf("the first row starts at %+v", rows[0])
 		}
 		for i, a := range rows {
-			if a.col != Column(line, a.at) || a.shift != shownAt(a.at, false)-a.col || a.shown != shownAt(a.at, false) && a.shown != shownAt(a.at, true) {
+			if a.col != Column(line, a.at, tab) || a.shift != shownAt(a.at, false)-a.col || a.shown != shownAt(a.at, false) && a.shown != shownAt(a.at, true) {
 				t.Fatalf("%+v is not where that is in %q", a, s)
 			}
 			if i == 0 {
@@ -79,7 +80,7 @@ func TestMoveInWrapped(t *testing.T) {
 		feed(t, e, c.keys)
 		at := e.cursor(e.view)
 		row, _ := e.view.at(at)
-		if got := fmt.Sprintf("%d:%d row %d", e.view.doc.text.Line(at)+1, Column(e.view.doc.text, at)+1, row); got != c.want {
+		if got := fmt.Sprintf("%d:%d row %d", e.view.doc.text.Line(at)+1, Column(e.view.doc.text, at, tabWidth)+1, row); got != c.want {
 			t.Errorf("%q: at %s, want %s", c.keys, got, c.want)
 		}
 	}

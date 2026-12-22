@@ -187,7 +187,7 @@ func (r *Repo) Commit(ctx context.Context, message string) (string, error) {
 	alone(cmd)
 	cmd.Stdin = strings.NewReader(message)
 	out, err := cmd.CombinedOutput()
-	if err != nil {
+	if err = finished(err); err != nil {
 		if s := strings.TrimSpace(string(out)); s != "" {
 			return "", errors.New(s)
 		}

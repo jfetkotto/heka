@@ -18,12 +18,17 @@ import (
 
 // look is how things look: the styles of a theme, and the cursor's shapes.
 type look struct {
-	theme *config.Theme
+	searched term.Style // what matches a search
+	theme    *config.Theme
 	// scopes has the styles that were asked for so far, as finding one means
 	// trying several names.
 	scopes map[string]scopeStyle
 
-	text                      term.Style // what all the others are drawn over
+	todo                      editor.TodoWords
+	todoColours               map[string]string // the names of their colours
+	rainbow                   []term.Style      // for brackets by their depth, or nil
+	absolute                  bool              // line numbers do not count from the cursor
+	text                      term.Style        // what all the others are drawn over
 	number, currentNumber     term.Style
 	selected, primarySelected term.Style
 	cursor                    term.Style
@@ -89,6 +94,16 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 	l.text = t.Style("ui.text").Over(t.Style("ui.background"))
 	over := func(scope string) term.Style { return t.Style(scope).Over(l.text) }
 	l.number, l.currentNumber = over("ui.linenr"), over("ui.linenr.selected")
+	words, _ := cfg.Todo() // the config was checked when it was read
+	l.todoColours = map[string]string{}
+	for _, w := range words {
+		l.todo = append(l.todo, w.Word)
+		l.todoColours[w.Word] = w.Colour
+	}
+	if cfg.RainbowBrackets {
+		l.rainbow = t.Rainbow()
+	}
+	l.absolute = cfg.LineNumbers == config.NumbersAbsolute
 	l.guides, l.rulers = cfg.IndentGuides, cfg.Rulers
 	if cfg.VisibleTabs.Show {
 		l.tabSymbol = cfg.VisibleTabs.Symbol
@@ -143,7 +158,7 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 	l.separator, l.lines = over("ui.window"), cfg.SplitLines.Size
 	if name := cfg.SplitLines.Colour; name != "" {
 		// After a change of theme it can be a name that this one does not have.
-		if c, err := t.Colour(name); err == nil {
+		if c, ok := l.colour(name); ok {
 			l.separator.Fg = c
 		}
 	}
@@ -194,6 +209,7 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 		}
 		return otherwise
 	}
+	l.searched = l.searchedStyle()
 	l.border = own("ui.picker.border", l.text)
 	// Labels are read amid text of every colour, so they need one that hardly
 	// any of it has.
@@ -313,7 +329,8 @@ func (l *look) styles(d *editor.Document, from, to int, found []editor.Diagnosti
 	for i := range out {
 		out[i] = l.text
 	}
-	for _, s := range d.Highlights(from, to) {
+	spans := d.Highlights(from, to)
+	for _, s := range l.todo.Mark(d, spans, from, to) {
 		style, ok := l.scope(s.Scope)
 		for i := s.From - from; ok && i < s.To-from; i++ {
 			if s.Scope == "none" {
@@ -321,6 +338,11 @@ func (l *look) styles(d *editor.Document, from, to int, found []editor.Diagnosti
 			} else {
 				out[i] = style.Over(out[i])
 			}
+		}
+	}
+	if len(l.rainbow) > 0 {
+		for _, b := range d.Brackets(spans, from, to) {
+			out[b.At-from] = l.rainbow[b.Depth%len(l.rainbow)].Over(out[b.At-from])
 		}
 	}
 	if l.found.Underline {
@@ -409,10 +431,36 @@ func (l *look) scope(name string) (term.Style, bool) {
 				s.style, s.ok = l.theme.Find("function")
 			}
 		}
+		if word, ok := strings.CutPrefix(name, editor.TodoScope); ok {
+			s.style, s.ok = l.todoStyle(word), true
+		}
+		if colour, ok := strings.CutPrefix(name, editor.ColourScope); ok {
+			s.style.Fg, s.ok = l.colour(colour)
+		}
 		s.ok = s.ok || name == "none"
 		l.scopes[name] = s
 	}
 	return s.style, s.ok
+}
+
+// colour returns a colour by the name that the settings have for it.
+func (l *look) colour(name string) (term.Color, bool) {
+	for sev, st := range l.severities {
+		if lsp.Severity(sev).String() == name && slices.Contains(config.Messages, name) {
+			return st.plain.Fg, true
+		}
+	}
+	c, err := l.theme.Colour(name)
+	return c, err == nil
+}
+
+// todoStyle returns the style of a word such as TODO.
+func (l *look) todoStyle(word string) term.Style {
+	c, ok := l.colour(l.todoColours[word])
+	if !ok { // after a change of theme it can be a name that this one does not have
+		c, _ = l.colour("info")
+	}
+	return term.Style{Attrs: term.Bold, Fg: c}
 }
 
 // draw shows the editor on the screen.
@@ -537,8 +585,8 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		if to-from > maxStyled {
 			// Only what is in sight, line by line: the rest can be millions of characters.
 			if from, to = row.At, row.End; row.First && row.Last {
-				from, _ = editor.AtColumn(t, line, firstColumn(v, line))
-				to, _ = editor.AtColumn(t, line, v.Left()+v.W)
+				from, _ = editor.AtColumn(t, line, firstColumn(v, line), v.Doc().TabWidth())
+				to, _ = editor.AtColumn(t, line, v.Left()+v.W, v.Doc().TabWidth())
 				to = t.NextGrapheme(to)
 			}
 		}
@@ -553,6 +601,11 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 			}
 			for i := max(u.From-from, 0); i < min(u.To-from, len(styles)); i++ {
 				styles[i] = st.Over(styles[i])
+			}
+		}
+		for _, m := range ed.Matches(v.Doc(), from, to) {
+			for i := m.From() - from; i < m.To()-from; i++ {
+				styles[i] = l.searched.Over(styles[i])
 			}
 		}
 	}
@@ -608,7 +661,9 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 			if !v.Preview { // or there is nothing to count from
 				away = v.Away(line, current)
 			}
-			drawNumber(s, l, v.X+v.Gutter, v.Y+row, line, away)
+			if v.Numbered() {
+				drawNumber(s, l, v.X+v.Gutter, v.Y+row, line, away)
+			}
 			c, changed := v.Doc().GitChange(line, line+v.Hidden(line))
 			if differs {
 				st := l.differs[d.Kind].sign
@@ -646,7 +701,7 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 			hints = hints[1:]
 		}
 		x0 := v.X + v.Gutter
-		x := drawLine(s, l, lineView{t, r.At, end, r.Left, x0, x0 + r.Width, v.Y + row, styles, from, hints, r.Col, r.Shift}, ranges, primary, cursor, mode)
+		x := drawLine(s, l, lineView{t, r.At, end, r.Left, x0, x0 + r.Width, v.Y + row, styles, from, hints, v.Doc().TabWidth(), r.Col, r.Shift}, ranges, primary, cursor, mode)
 		if differs {
 			l.differs[d.Kind].behind(s, l, v, v.Y+row)
 		} else if part > editor.ConflictMark {
@@ -655,7 +710,7 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		if v.Explorer() {
 			drawFileRow(s, l, v, v.Y+row, line)
 		} else if l.guides.Show && r.First {
-			drawGuides(s, l, v, row, indentOf(t, line))
+			drawGuides(s, l, v, row, indentOf(t, line, v.Doc().TabWidth()))
 		}
 		if n := v.Hidden(line); n > 0 && r.Last {
 			x = drawFolded(s, l, v, v.Y+row, x, line, n, cursor)
@@ -681,8 +736,8 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 func drawFileRow(s *term.Screen, l *look, v *editor.View, y, line int) {
 	end, t := v.X+v.W, v.Doc().Text()
 	if at, chosen := v.FileName(line); chosen {
-		from := editor.Column(t, at) - v.Left()
-		to := editor.Column(t, t.LineEnd(line)) - v.Left()
+		from := editor.Column(t, at, v.Doc().TabWidth()) - v.Left()
+		to := editor.Column(t, t.LineEnd(line), v.Doc().TabWidth()) - v.Left()
 		for x := max(v.X+from, v.X); x < min(v.X+to, end); x++ {
 			s.Restyle(x, y, func(st term.Style) term.Style {
 				st.Underline = term.LineUnderline
@@ -784,14 +839,17 @@ func drawInline(s *term.Screen, l *look, v *editor.View, found map[int]foundInLi
 const minInline = 8
 
 // drawNumber shows how many rows away the cursor is, or the number of the line if it
-// is there.
+// is there or if that is to show for all.
 func drawNumber(s *term.Screen, l *look, x0, y, line, away int) {
 	n, style := away, l.number
 	if n < 0 {
 		n = -n
 	}
 	if n == 0 {
-		n, style = line+1, l.currentNumber
+		style = l.currentNumber
+	}
+	if n == 0 || l.absolute {
+		n = line + 1
 	}
 	num := strconv.Itoa(n)
 	s.Text(x0-1-len(num), y, x0, num, style)
@@ -839,6 +897,7 @@ type lineView struct {
 	styles     []term.Style // of each byte in sight
 	styled     int          // where those begin
 	hints      []editor.InlayHint
+	tab        int // how wide tabs are
 	col, shift int // the column that start has without hints, and what those before take up
 }
 
@@ -847,7 +906,7 @@ func drawLine(s *term.Screen, look *look, l lineView, ranges []edit.Range, prima
 	insert, shape := mode == editor.Insert, look.shapes[mode]
 	at, col, shift := l.start, l.col, l.shift // shift is what the hints so far take up
 	if l.col+l.shift == 0 && l.left > maxSkipped {
-		at, col = editor.AtColumn(l.t, l.t.Line(l.start), max(l.left-hintsWidth(l.hints), 0))
+		at, col = editor.AtColumn(l.t, l.t.Line(l.start), max(l.left-hintsWidth(l.hints), 0), l.tab)
 		for ; len(l.hints) > 0 && l.hints[0].At < at; l.hints = l.hints[1:] {
 			shift += l.hints[0].Width
 		}
@@ -919,7 +978,7 @@ func drawLine(s *term.Screen, look *look, l lineView, ranges []edit.Range, prima
 		}
 		next := l.t.NextGrapheme(at)
 		g := l.t.Text(at, next)
-		width := editor.CellWidth(g, col)
+		width := editor.CellWidth(g, col, l.tab)
 		switch g {
 		case "\n", "\r\n":
 			if x >= l.x0 && marked {
@@ -963,6 +1022,10 @@ func usesOf(t *config.Theme, text term.Style) (out [2]term.Style) {
 	}
 	for i, part := range []int{50, 75} {
 		out[i].Underline = term.LineUnderline
+		// The selection itself can hardly be seen in some themes, and then it takes more.
+		for part < 400 && apart(text.Bg, mixed(text.Bg, sel, part)) < []int{24, 36}[i] {
+			part += 5
+		}
 		if c, ok := mix(text.Bg, sel, part); ok {
 			out[i] = term.Style{Bg: c}
 		}
@@ -984,8 +1047,39 @@ func mix(a, b term.Color, percent int) (term.Color, bool) {
 	if !ok || !ok2 || a == b {
 		return 0, false
 	}
-	m := func(x, y uint8) uint8 { return uint8(int(x) + (int(y)-int(x))*percent/100) }
+	m := func(x, y uint8) uint8 { return uint8(min(max(int(x)+(int(y)-int(x))*percent/100, 0), 255)) }
 	return term.RGB(m(r1, r2), m(g1, g2), m(b1, b2)), true
+}
+
+// mixed is mix for where it does not matter if there is no such colour.
+func mixed(a, b term.Color, percent int) term.Color {
+	c, _ := mix(a, b, percent)
+	return c
+}
+
+// searchedStyle returns how to mark what matches a search. It has a colour behind it that is
+// neither to be missed nor to be taken for a selection.
+func (l *look) searchedStyle() term.Style {
+	best, most := term.Style{Fg: term.Palette(0), Bg: term.Palette(3)}, 0
+	for _, sev := range []lsp.Severity{lsp.Warning, lsp.Info, lsp.Hint, lsp.Error} {
+		c, ok := mix(l.text.Bg, l.severities[sev].plain.Fg, 45)
+		if !ok {
+			continue
+		}
+		least := apart(c, l.text.Bg)
+		for _, s := range []term.Style{l.selected, l.primarySelected} {
+			if s.Bg != 0 {
+				least = min(least, apart(c, s.Bg))
+			}
+		}
+		if least > most {
+			best, most = term.Style{Bg: c}, least
+		}
+		if least >= 40 {
+			break
+		}
+	}
+	return best
 }
 
 // apart returns how much two colours differ in what they differ most in, red, green
@@ -1018,15 +1112,25 @@ func cursorOf(t text.Rope, r edit.Range, insert bool) int {
 	return r.Cursor(t)
 }
 
+// inSight cuts off the start of a line that is typed in if it is too long for the cursor to be
+// among its first w columns. It goes back from there, as a whole file can have been pasted.
+func inSight(line string, at, w int) (string, int) {
+	t, from := text.New(line), at
+	for used := 0; from > 0; {
+		start := t.PrevGrapheme(from)
+		if used += text.Width(line[start:from]); used >= w {
+			break
+		}
+		from = start
+	}
+	return line[from:], at - from
+}
+
 func drawMessage(s *term.Screen, ed *editor.Editor, l *look, y, w int) {
 	if p := ed.Prompt(); p != nil {
 		line, at := p.Line()
 		x := s.Text(0, y, w, p.Label, l.prompt)
-		// Keep the cursor in sight when the line is too long.
-		for text.Width(line[:at]) >= w-x && at > 0 {
-			n := text.New(line).NextGrapheme(0)
-			line, at = line[n:], at-n
-		}
+		line, at = inSight(line, at, w-x)
 		s.Text(x, y, w, line, l.message)
 		s.SetCursor(term.Cursor{X: x + text.Width(line[:at]), Y: y, Shape: term.BarCursor})
 		return

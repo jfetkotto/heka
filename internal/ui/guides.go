@@ -55,7 +55,7 @@ func drawVirtual(s *term.Screen, x, y int, symbol string, colour term.Color) {
 // indentOf returns the display column that the text of a line starts at. A
 // blank line has the indentation of the lines around it, the lesser of the two,
 // for guides to go on through it.
-func indentOf(t text.Rope, line int) int {
+func indentOf(t text.Rope, line, tab int) int {
 	const (
 		look = 100  // lines, past which nobody sees that they belong together
 		most = 1000 // columns, as no screen is that wide
@@ -66,7 +66,7 @@ func indentOf(t text.Rope, line int) int {
 			case ' ':
 				col++
 			case '\t':
-				col += editor.CellWidth("\t", col)
+				col += editor.CellWidth("\t", col, tab)
 			default:
 				return col, false
 			}

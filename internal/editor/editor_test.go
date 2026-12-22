@@ -88,6 +88,7 @@ type fakeClipboard struct {
 }
 
 func (c *fakeClipboard) Copy(s string) error    { c.text = s; return nil }
+func (c *fakeClipboard) Waits() bool            { return false }
 func (c *fakeClipboard) Paste() (string, error) { return c.text, c.err }
 
 func newTest(t testing.TB, s string) *Editor {
@@ -469,7 +470,7 @@ func TestScrolling(t *testing.T) {
 func TestHorizontalScroll(t *testing.T) {
 	e := newTest(t, "#[0|]#"+strings.Repeat("0123456789", 30))
 	feed(t, e, "gl")
-	col := Column(e.view.doc.text, e.cursor(e.view))
+	col := Column(e.view.doc.text, e.cursor(e.view), tabWidth)
 	if e.view.left > col || col >= e.view.left+80 {
 		t.Errorf("column %d is not in sight from %d", col, e.view.left)
 	}
@@ -503,6 +504,7 @@ func FuzzKeys(f *testing.F) {
 		t.Chdir(empty) // for a picker to find nothing to open
 		e := newTest(t, "#[|]#")
 		e.options.AutoPairs = len(s)%2 == 0
+		e.options.ContinueComments = len(s)%3 == 0
 		e.ShowStart() // shows if there is no text
 		e.view.doc.text = text.New(s)
 		switch {
@@ -522,6 +524,8 @@ func FuzzKeys(f *testing.F) {
 		for e.prompt != nil {
 			e.HandleKey(term.KeyEvent{Key: term.Key{Code: term.KeyEscape}})
 		}
+		e.HandleKey(term.KeyEvent{Key: term.Key{Code: term.KeyEscape}}) // or space would make the u another command
+		e.closePicker()
 		e.mode = Normal
 		for e.status != "there is nothing to undo" { // a count can make any number of changes
 			e.HandleKey(term.KeyEvent{Key: term.Key{Code: 'u'}, Text: "u"})

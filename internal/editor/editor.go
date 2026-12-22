@@ -5,6 +5,7 @@
 package editor
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -36,10 +37,13 @@ func (m Mode) String() string { return [...]string{"NORMAL", "SELECT", "INSERT"}
 type Clipboard interface {
 	Copy(text string) error
 	Paste() (string, error)
+	// Waits reports whether the two can take long, and so are for another goroutine.
+	Waits() bool
 }
 
 // Editor is the whole state of the editor.
 type Editor struct {
+	matched  matched
 	docs     []*Document
 	view     *View // the one that keys go to
 	splits   *split
@@ -68,12 +72,17 @@ type Editor struct {
 	repeats   repeats
 	prompt    *Prompt
 	picker    *Picker
-	marks     map[rune]*place
-	labels    []Label             // shown while onChar waits for what they say
-	charHints []Hint              // what onChar can be given, if that is worth saying
-	start     *startMenu          // or nil
-	going     bool                // through the jumps, which is not one itself
-	histories map[string][]string // what was entered in prompts, by label
+	// configMistakes are those in .editorconfig files that have been told.
+	configMistakes map[string]bool
+	mistake        string // those to show now, or ""
+	// lastPicker is the one closed last of those to come back to, or nil.
+	lastPicker *Picker
+	marks      map[rune]*place
+	labels     []Label             // shown while onChar waits for what they say
+	charHints  []Hint              // what onChar can be given, if that is worth saying
+	start      *startMenu          // or nil
+	going      bool                // through the jumps, which is not one itself
+	histories  map[string][]string // what was entered in prompts, by label
 
 	status    string
 	statusErr bool
@@ -102,6 +111,8 @@ type Editor struct {
 	gitWatcher   *gitWatcher  // or nil
 	fileWatcher  *fileWatcher // or nil
 	committing   bool
+	refused      *refusal // a commit that git did not make, whose message is still to be opened, or nil
+	inputs       int      // counts the keys and the like, to know whether the user has gone on
 	terminalRun  *TerminalRun
 	shellRun     *shellRun              // whose output is waited for, or nil
 	noMerges     bool                   // whether histories leave out merges that change nothing themselves
@@ -123,12 +134,26 @@ type Options struct {
 	RestorePosition bool
 	// PersistentUndo keeps the history of a file for the next time.
 	PersistentUndo bool
+	// ContinueComments starts a line after a comment with its sign.
+	ContinueComments bool
+	// TextWidth is how wide text is made, or 0 for 80 columns.
+	TextWidth int
 	// AutoPairs types brackets and quotes in twos.
 	AutoPairs bool
 	// TrimWhitespace removes spaces that nobody sees when a file is written.
 	TrimWhitespace bool
 	// SoftWrap has lines that are too long go on in the next row.
 	SoftWrap bool
+	// ScrollOff is what is kept in sight around the cursor, or nil for five lines.
+	ScrollOff *ScrollOff
+	// NoNumbers leaves out the line numbers, but not the room for signs.
+	NoNumbers bool
+	// ToggleWords are lists of words that take the place of each other.
+	ToggleWords [][]string
+	// TodoWords say in a comment that something is left to do.
+	TodoWords TodoWords
+	// EditorConfig has the .editorconfig files of a project count.
+	EditorConfig bool
 	// AutoReload reads files again that something else has changed, unless there are
 	// changes to them that are not written.
 	AutoReload bool
@@ -137,6 +162,8 @@ type Options struct {
 	// SemanticHighlighting has colours from what language servers know of names.
 	SemanticHighlighting bool
 	InlayHints           InlayOptions
+	// SearchHighlights marks all matches of a search.
+	SearchHighlights bool
 	// SymbolHighlights shows where else the name at the cursor is used, and
 	// ColourPreviews what a colour in the text looks like.
 	SymbolHighlights, ColourPreviews bool
@@ -235,6 +262,8 @@ type Themes interface {
 	// Use changes to another theme, or leaves things as they are if there is
 	// an error.
 	Use(name string) error
+	// Colours returns what the settings can name.
+	Colours() []ColourGroup
 	// Save makes the current theme the one to start with.
 	Save() error
 }
@@ -254,6 +283,7 @@ func New(clip Clipboard, store *state.Store, options Options) *Editor {
 		now:       time.Now,
 		openURL:   openURL,
 	}
+	e.registers.send = e.sender(context.Background())
 	d := newDocument()
 	e.docs = []*Document{d}
 	e.view = &View{doc: d}
@@ -283,6 +313,8 @@ func (e *Editor) Open(path string) error {
 		e.docs = nil
 	}
 	e.docs = append(e.docs, d)
+	e.configure(d)
+	e.configureNew(d)
 	e.restore(d)
 	e.findPlaces(d)
 	e.startFolds(d)
@@ -299,6 +331,8 @@ func (e *Editor) Open(path string) error {
 // it is not open already.
 func (e *Editor) openBehind(d *Document, home string) {
 	e.docs = append(e.docs, d)
+	e.configure(d)
+	e.configureNew(d)
 	e.restore(d)
 	e.findPlaces(d)
 	e.startFolds(d)
@@ -356,7 +390,17 @@ func (e *Editor) Docs() []*Document { return e.docs }
 func (e *Editor) Prompt() *Prompt { return e.prompt }
 
 // Status returns the message to show, and whether it is an error.
-func (e *Editor) Status() (msg string, isErr bool) { return e.status, e.statusErr }
+func (e *Editor) Status() (msg string, isErr bool) {
+	switch {
+	case e.mistake == "" && e.status == "" && e.refused != nil:
+		return e.refused.String() + ": space g c opens the message", true
+	case e.mistake == "":
+		return e.status, e.statusErr
+	case e.status == "":
+		return e.mistake, true
+	}
+	return e.status + "; " + e.mistake, true
+}
 
 // Pending returns the keys typed so far of a command that takes several.
 func (e *Editor) Pending() string {
@@ -393,6 +437,9 @@ func (e *Editor) TakeSuspend() bool {
 func (e *Editor) say(format string, args ...any) {
 	e.status, e.statusErr = fmt.Sprintf(format, args...), false
 }
+
+// clearStatus takes away what was said, when the user goes on.
+func (e *Editor) clearStatus() { e.status, e.statusErr, e.mistake = "", false, "" }
 
 // Fail shows an error that came from outside the editor.
 func (e *Editor) Fail(err error) { e.fail(err) }
@@ -439,7 +486,7 @@ func (e *Editor) moveTo(t text.Rope, r edit.Range, off int) edit.Range {
 }
 
 func (e *Editor) key(k term.KeyEvent) {
-	e.status, e.statusErr = "", false
+	e.clearStatus()
 	defer e.settle()
 	e.stopAsking()
 	if e.view.isExplorer() {
@@ -531,7 +578,7 @@ func (e *Editor) key(k term.KeyEvent) {
 }
 
 func (e *Editor) pasted(s string) {
-	e.status, e.statusErr = "", false
+	e.clearStatus()
 	defer e.settle()
 	e.stopAsking()
 	e.hover = nil
@@ -719,6 +766,7 @@ type registers struct {
 	values map[rune][]string
 	chosen rune // by ", for the next command, or 0
 	clip   Clipboard
+	system // what clip is busy with
 }
 
 const (
@@ -744,25 +792,14 @@ func (r *registers) write(name rune, values []string) error {
 	}
 	r.values[name] = values
 	if name == clipboardRegister {
-		return r.clip.Copy(strings.Join(values, "\n"))
+		return r.copy(strings.Join(values, "\n"))
 	}
 	return nil
 }
 
-func (r *registers) read(name rune) []string {
+func (r *registers) read(name rune) ([]string, error) {
 	if name == clipboardRegister {
-		return r.pasted(r.clip.Paste())
+		return r.fromClipboard()
 	}
-	return r.values[name]
-}
-
-// pasted returns the values of the clipboard, given what reading it gave. If it still
-// holds what was last copied from here, they are known one by one. If it cannot be read,
-// that is the best there is.
-func (r *registers) pasted(s string, err error) []string {
-	values := r.values[clipboardRegister]
-	if err == nil && s != strings.Join(values, "\n") {
-		return []string{s}
-	}
-	return values
+	return r.values[name], nil
 }

@@ -27,7 +27,7 @@ func (e *Editor) Hints() (typed string, hints []Hint) {
 	case e.onChar != nil:
 		return typed, e.charHints
 	case e.node != nil:
-		return typed, e.node.hints(e.view)
+		return typed, e.node.hints(e)
 	}
 	return "", nil
 }
@@ -35,7 +35,7 @@ func (e *Editor) Hints() (typed string, hints []Hint) {
 // hints returns what the keys of a node do, in the order they were bound.
 // Keys that do the same share a hint, and those that can do nothing in the document
 // have none.
-func (n *keyNode) hints(v *View) []Hint {
+func (n *keyNode) hints(e *Editor) []Hint {
 	var out []Hint
 	at := map[*Command]int{}
 	for _, k := range n.order {
@@ -44,7 +44,7 @@ func (n *keyNode) hints(v *View) []Hint {
 			out = append(out, Hint{k.String(), cmp.Or(next.name, "more keys")})
 			continue
 		}
-		if !v.offers(next.command.Name) {
+		if !e.offers(next.command.Name) {
 			continue
 		}
 		if i, ok := at[next.command]; ok {

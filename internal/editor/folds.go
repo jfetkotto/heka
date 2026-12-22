@@ -287,7 +287,7 @@ func (e *Editor) closes(d *Document, folds []fold) {
 			if to == line || r.From() <= t.LineStart(to) && r.To() >= t.LineEnd(v.foldEnd(line)) {
 				return r
 			}
-			return edit.Point(atColumn(t, to, Column(t, at)))
+			return edit.Point(atColumn(t, to, Column(t, at, d.TabWidth()), d.TabWidth()))
 		})
 		if !sel.Equal(v.sel) {
 			e.setSelection(v, sel)

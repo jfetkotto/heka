@@ -36,6 +36,7 @@ type branch struct {
 	depth       int
 	asked, have bool
 	open        bool
+	at          *place // if its file is open
 }
 
 // tree is what a picker of a hierarchy has.
@@ -45,6 +46,7 @@ type tree struct {
 	roots []*branch
 	shown []*branch // as the items of the picker
 	ctx   context.Context
+	enc   lsp.Encoding
 }
 
 // pickHierarchy shows what is next to what is at the cursor, and next to that.
@@ -66,28 +68,44 @@ func (e *Editor) pickHierarchy(kind hierarchy) {
 
 func (e *Editor) openHierarchy(kind hierarchy, s *server, items []lsp.HierarchyItem) {
 	ctx, cancel := context.WithCancel(context.Background())
-	h := &tree{kind: kind, s: s, ctx: ctx}
+	h := &tree{kind: kind, s: s, ctx: ctx, enc: s.client.Encoding()}
 	for _, it := range items {
 		h.roots = append(h.roots, &branch{HierarchyItem: it})
 	}
-	p := &Picker{Title: kind.title + " (right: open, left: close)", tree: h, cancel: cancel}
+	p := &Picker{Title: kind.title + " (right: open, left: close)", tree: h, cancel: cancel, lasts: true}
 	p.source = func(item int) (*Document, string) {
 		path, _ := h.place(h.shown[item])
 		return e.docOrPath(path)
 	}
 	p.reveal = func(d *Document, item int) edit.Range {
-		if s.client == nil {
-			return edit.Point(0)
+		if at := h.shown[item].at; at != nil {
+			return at.in(d)
 		}
 		_, r := h.place(h.shown[item])
-		enc := s.client.Encoding()
-		return edit.Range{Anchor: enc.Offset(d.text, r.Start), Head: enc.Offset(d.text, r.End)}
+		return edit.Range{Anchor: h.enc.Offset(d.text, r.Start), Head: h.enc.Offset(d.text, r.End)}
 	}
+	p.pinned = func(d *Document) {
+		var visit func([]*branch)
+		visit = func(list []*branch) {
+			for _, b := range list {
+				if path, r := h.place(b); b.at == nil && path == d.path {
+					if b.at = e.pin(h.enc, path, r); b.at != nil {
+						p.places = append(p.places, b.at)
+					}
+				}
+				visit(b.below)
+			}
+		}
+		visit(h.roots)
+	}
+	pinAll(e, p)
 	p.accept = func(item int, as openAs) error {
 		path, r := h.place(h.shown[item])
 		switch {
 		case path == "":
 			return fmt.Errorf("%s is not in a file", h.shown[item].Name)
+		case h.shown[item].at != nil:
+			return e.splitAnd(as, func() error { return e.followPlace(s, h.shown[item].at.start()) })
 		case s.client == nil:
 			return fmt.Errorf("%s has ended", s.key.name)
 		}
@@ -201,13 +219,14 @@ func (e *Editor) openBranch(p *Picker, b *branch) {
 		return
 	}
 	b.asked, p.loading = true, true
-	send := e.sender(h.ctx)
-	h.s.client.Call(h.ctx, h.kind.next, map[string]any{"item": b.Raw}, func(answer json.RawMessage, err error) {
+	ctx := h.ctx
+	send := e.sender(ctx)
+	h.s.client.Call(ctx, h.kind.next, map[string]any{"item": b.Raw}, func(answer json.RawMessage, err error) {
 		var items []lsp.HierarchyItem
 		if err == nil {
 			items, err = lsp.ParseHierarchy(answer)
 		}
-		send(branched{p, b, items, serverError(h.s, err)})
+		send(branched{p, b, ctx, items, serverError(h.s, err)})
 	})
 }
 
@@ -215,13 +234,14 @@ func (e *Editor) openBranch(p *Picker, b *branch) {
 type branched struct {
 	picker *Picker
 	b      *branch
+	ctx    context.Context // it was asked for with
 	items  []lsp.HierarchyItem
 	err    error
 }
 
 func (m branched) apply(e *Editor) {
 	p, b := m.picker, m.b
-	if e.picker != p {
+	if e.picker != p || p.tree.ctx != m.ctx {
 		return
 	}
 	b.asked, p.note = false, ""
@@ -233,6 +253,7 @@ func (m branched) apply(e *Editor) {
 		for _, it := range m.items {
 			b.below = append(b.below, &branch{HierarchyItem: it, above: b, depth: b.depth + 1})
 		}
+		pinAll(e, p)
 	}
 	p.tree.relist(p, p.branch())
 	e.settlePicker()

@@ -392,6 +392,7 @@ found is selected, so you can act on it at once.
 - `n` goes to the next place
 - `N` goes back to the one before
 - `*` searches for what is selected: press `n` after it
+- `esc` takes away the marks on all that was found
 
 Try it: go to the first line below, and search for "teh" with `/`. Press
 `c`, type "the", and press `esc`. Then `n` for the next one, and the same
@@ -464,6 +465,8 @@ toad toad vicar toad
 
 - `S` is the other way round: it splits the selection at what matches
 - `%` selects the whole file, so `%` and `s` change something everywhere
+- `K` keeps only the selections with a match in them, and `alt-K` removes
+  those: `alt-s` makes one of each line, and `K` leaves the lines you want
 
 Several selections can also swap places, with `alt-)` and `alt-(`.
 
@@ -574,8 +577,16 @@ These need no insert mode:
 - `r` and a character replace what is selected with it
 - `~` turns small letters into capitals and back
 - `J` joins the line with the next one
-- `ctrl-a` and `ctrl-x` count the number at the cursor up and down
+- `ctrl-a` and `ctrl-x` count the number at the cursor up and down, and on
+  a word such as true they put false in its place
+- `g u` and a letter write the name at the cursor in another style: `s` for
+  snake_case, `c` for camelCase, `p` for PascalCase, `u` for UPPER_CASE
 - `>` and `<` move lines to the right and to the left
+- `alt-j` and `alt-k` move lines down and up
+- `] space` and `[ space` add an empty line below or above, and leave you
+  where you are
+- `&` puts spaces before the selections for them to line up: select some
+  lines, then `s`, `=` and enter to select each =, and `&`
 
 Try it, line by line:
 
@@ -603,7 +614,7 @@ These two spirits share one sheet.
 Room 666
 ```
 
-**Recap:** `r` `~` `J` `ctrl-a` `ctrl-x` `>` `<`.
+**Recap:** `r` `~` `J` `ctrl-a` `ctrl-x` `>` `<` `alt-j` `alt-k` `&`.
 
 
 ## Lesson 13: Doing it again
@@ -683,9 +694,11 @@ from inside heka, write it with `:w`, leave, and start it with
 - `space o` lists the files you had open lately
 - `space b` lists those that are open now, which are called buffers
 - `space /` searches the text of all files
+- `space t` lists what is left to do: comments with TODO, FIXME or XXX
 
 In these lists the arrow keys choose, return opens, and `esc` closes the
-list.
+list. `space '` brings the last one back as you left it, for the next thing
+that it found.
 
 Try it:
 
@@ -795,8 +808,8 @@ Try it: press `space e`, then `a`, type `mine.txt` and press return. Then
 delete it with `d`. The setting `explorer-width` makes the tree wider, and
 `explorer-icons` has a symbol for each kind of file, with a Nerd Font.
 
-**Recap:** `space f` files, `space b` buffers, `space /` text, `space e` the
-tree. The project is the git repository that you started heka in, unless
+**Recap:** `space f` files, `space b` buffers, `space /` text, `space '` the
+last list again, `space e` the tree. The project is the git repository that you started heka in, unless
 the settings say otherwise.
 
 
@@ -850,6 +863,7 @@ sessions.
 heka remembers where you were before you jumped somewhere:
 
 - `ctrl-o` goes back to there
+- `g .` goes to your last change in this file, and again to the one before
 - `ctrl-i` goes forward again
 - `space j` lists all of these places
 
@@ -930,6 +944,8 @@ is, and not only how it looks. Open `shapes.go` again, and try these:
 - `m a f` selects the whole function that you are in, and `m i f` what is
   in it
 - `m i a` selects an argument, and `m i t` what is in a type
+- `alt-l` swaps the argument, port or list entry you are on with the next
+  one, and `alt-h` with the one before
 - `alt-o` selects what is around the selection: a name, then the call that
   it is in, then the line, and so on. `alt-i` goes back
 
@@ -943,6 +959,10 @@ was.
 
 `space c` turns lines into a comment, and back. Try it on a few lines,
 after selecting them with `x`.
+
+In a comment, enter and `o` start the next line with its sign. Enter on a
+line with nothing but the sign takes it away. `g q` fits a comment or a
+paragraph to 80 columns, and `:reflow 60` to 60.
 
 Come back here with `space b`.
 
@@ -1036,7 +1056,9 @@ file, heka finds it, and then also has:
 - `space a` for what the server can do or repair here
 - `] d` to go to the next error
 
-and better suggestions while you type. Some also show small notes in the
+and better suggestions while you type. The hints after `space` and `g` have
+these keys only if a server for the file does them, but `space ?` lists
+them all. Some also show small notes in the
 text, such as the names of arguments. Those are not in the file.
 
 To see which servers you have, run `heka health` in a shell.
@@ -1070,6 +1092,8 @@ opens. The setting `project-markers` is not for servers.
 
 - `:theme` and a space, then tab, goes through the themes and shows each
 - `:set-theme` does the same, and keeps the one you choose
+- `:theme-colours` lists the colours of the theme, by the names that the
+  settings have for them
 - `:config-open` opens the file with all settings, each with what it does
 - `:config-reload` uses that file as it is now
 
@@ -1079,6 +1103,14 @@ And in a shell:
   change
 - `heka setup update` adds settings that are new since then
 - `heka health` says whether something is missing or not right
+
+The numbers at the left say how far away each line is, for `5j` and such.
+The setting `line-numbers` has them count from the top, or turns them off. With `rainbow-brackets`
+each pair of brackets has the colour of how deep it is. `scrolloff` and
+`hscrolloff` are how many lines and columns stay in sight around the cursor.
+
+If a project has an `.editorconfig`, heka indents and writes its files as that
+says, whatever your own settings are.
 
 **Recap:** `:set-theme` and `:config-open`.
 

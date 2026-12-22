@@ -28,6 +28,14 @@ type commitDraft struct {
 	empty string // what is no message, though it is there from the beginning
 }
 
+// refusal is why git did not make a commit, and the message for the next try.
+type refusal struct{ root, message, said string }
+
+func (r *refusal) String() string {
+	first, _, _ := strings.Cut(r.said, "\n")
+	return "git did not commit: " + first
+}
+
 // gitDir returns the directory of the file in view, or where the editor was started.
 func (e *Editor) gitDir() string {
 	if p := e.view.doc.path; p != "" {
@@ -42,33 +50,31 @@ func (e *Editor) startCommit() {
 	if c := e.view.doc.commit; c != nil {
 		dir = c.repo.Root
 	}
-	e.draftCommit(dir, "", "")
+	e.draftCommit(dir, e.refused, true)
 }
 
-// draftCommit does that with a message to go on with, and why git did not take it.
-func (e *Editor) draftCommit(dir, message, refused string) {
+// draftCommit does that. If git refused one in the same repository it goes on with the message
+// of that, and says why. asked is set if the user wants it now.
+func (e *Editor) draftCommit(dir string, refused *refusal, asked bool) {
 	if e.committing {
 		e.fail(errCommitting)
 		return
 	}
-	messages := e.messages
+	messages, inputs := e.messages, e.inputs
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
 		defer cancel()
-		m := drafted{}
+		m := drafted{inputs: inputs, asked: asked}
 		m.repo, _, m.err = git.Find(ctx, dir)
 		if m.err == nil {
 			m.Draft, m.err = m.repo.Draft(ctx)
 		}
 		if m.err == nil {
-			if message != "" {
-				m.Message, m.Template = message, false
+			said := ""
+			if refused != nil && refused.root == m.repo.Root {
+				m.Message, m.Template, m.refused, said = refused.message, false, refused, refused.said
 			}
-			m.err = os.WriteFile(m.Path, []byte(draftText(m.Draft, refused)), 0o644)
-		}
-		if refused != "" && m.err == nil {
-			first, _, _ := strings.Cut(refused, "\n")
-			m.refused = "git did not commit: " + first
+			m.err = os.WriteFile(m.Path, []byte(draftText(m.Draft, said)), 0o644)
 		}
 		messages <- m
 	}()
@@ -77,7 +83,9 @@ func (e *Editor) draftCommit(dir, message, refused string) {
 type drafted struct {
 	git.Draft
 	repo    *git.Repo
-	refused string
+	refused *refusal // what it goes on with, or nil
+	inputs  int      // so many there were when it was begun
+	asked   bool
 	err     error
 }
 
@@ -100,6 +108,9 @@ func (m drafted) apply(e *Editor) {
 	if m.err != nil {
 		e.fail(m.err)
 		return
+	}
+	if !m.asked && e.inputs != m.inputs {
+		return // the user is doing something else by now, and is told until it is opened
 	}
 	e.closePicker()
 	e.prompt = nil
@@ -126,8 +137,9 @@ func (m drafted) apply(e *Editor) {
 		e.mode = Insert
 	}
 	e.settle()
-	if m.refused != "" {
-		e.fail(errors.New(m.refused))
+	if m.refused != nil {
+		e.refused = nil
+		e.fail(errors.New(m.refused.String()))
 	} else {
 		e.say("write the message: :wq commits, and :q! gives up")
 	}
@@ -165,7 +177,7 @@ func (e *Editor) endCommit(giveUp bool) error {
 	}
 	e.committing = true
 	e.say("committing…")
-	before, done, messages := e.gitLast, make(chan struct{}), e.messages
+	before, done, messages, inputs := e.gitLast, make(chan struct{}), e.messages, e.inputs
 	e.gitLast = done
 	go func() {
 		if before != nil {
@@ -175,7 +187,7 @@ func (e *Editor) endCommit(giveUp bool) error {
 		defer cancel()
 		short, err := c.repo.Commit(ctx, message)
 		close(done)
-		messages <- committed{c.repo, message, short, err}
+		messages <- committed{c.repo, message, short, inputs, err}
 	}()
 	return nil
 }
@@ -183,6 +195,7 @@ func (e *Editor) endCommit(giveUp bool) error {
 type committed struct {
 	repo           *git.Repo
 	message, short string
+	inputs         int
 	err            error
 }
 
@@ -190,9 +203,13 @@ func (m committed) apply(e *Editor) {
 	e.committing = false
 	e.outdateGit("")
 	if m.err != nil {
-		e.draftCommit(m.repo.Root, m.message, m.err.Error())
+		e.refused = &refusal{m.repo.Root, m.message, m.err.Error()}
+		if e.inputs == m.inputs { // or it would take the keys of something else
+			e.draftCommit(m.repo.Root, e.refused, false)
+		}
 		return
 	}
+	e.refused = nil
 	e.say("committed %s", m.short)
 }
 
@@ -203,6 +220,9 @@ func (e *Editor) leaveCommit() error {
 	}
 	if len(e.gitRuns) > 0 {
 		return fmt.Errorf("%s is still running: :git-stop stops it", e.gitRuns[0].what)
+	}
+	if e.refused != nil {
+		return fmt.Errorf("%s: space g c opens the message", e.refused)
 	}
 	for _, d := range e.docs {
 		if d.commit != nil {

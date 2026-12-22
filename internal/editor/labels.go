@@ -125,7 +125,7 @@ func (e *Editor) wordsInSight() []Label {
 			if next == at {
 				break
 			}
-			col += CellWidth(t.Text(at, next), col)
+			col += CellWidth(t.Text(at, next), col, v.doc.TabWidth())
 			at = next
 		}
 	}

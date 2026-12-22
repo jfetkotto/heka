@@ -90,7 +90,7 @@ func TestRulerBackground(t *testing.T) {
 func TestIndentOf(t *testing.T) {
 	doc := text.New("a\n\n    b\n  \n        c\n\n\n\td")
 	for line, want := range []int{0, 0, 4, 4, 8, 4, 4, 4} {
-		if got := indentOf(doc, line); got != want {
+		if got := indentOf(doc, line, 4); got != want {
 			t.Errorf("line %d is indented by %d, want %d", line, got, want)
 		}
 	}

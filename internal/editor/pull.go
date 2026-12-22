@@ -39,14 +39,26 @@ type projectPull struct {
 // all files again.
 const projectDelay = time.Second
 
-// known returns all that a server found, by path.
+// known returns all that a server found, by path. What it both said by itself and
+// answered is there once.
 func (s *server) known() map[string][]lsp.Diagnostic {
+	type same struct { // for two that sameDiagnostic is true of, in one place
+		at            lsp.Range
+		severity      lsp.Severity
+		code, message string
+	}
+	of := func(l lsp.Diagnostic) same { return same{l.Range, l.Severity, l.Code, l.Message} }
 	out := maps.Clone(s.diagnostics)
 	for k, p := range s.pulled {
 		if len(p.list) > 0 {
 			list := slices.Clip(out[k.path])
+			seen := make(map[same]bool, len(list)+len(p.list)) // there can be too many to compare each with each
+			for _, l := range list {
+				seen[of(l)] = true
+			}
 			for _, l := range p.list {
-				if !slices.ContainsFunc(list, func(o lsp.Diagnostic) bool { return o.Range == l.Range && sameDiagnostic(o, l) }) {
+				if !seen[of(l)] {
+					seen[of(l)] = true
 					list = append(list, l)
 				}
 			}
@@ -251,10 +263,10 @@ func (e *Editor) gotoRelated() {
 	}
 	switch len(places) {
 	case 0:
-		e.say("nothing here has to do with another place")
+		e.nothing("goto_related", "diagnostics", "nothing here has to do with another place")
 	case 1:
 		e.fail(e.followPlace(from, places[0]))
 	default:
-		e.pickPlace("Related to error", places, labels, func(p *place) error { return e.followPlace(from, p) }, nil)
+		e.pickPlace("Related to error", places, labels, func(p *place) error { return e.followPlace(from, p) }, nil, nil)
 	}
 }

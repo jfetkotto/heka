@@ -37,32 +37,63 @@ func unescaped(pattern string) string {
 	return sb.String()
 }
 
-// promptSelect asks for a regex and selects its matches inside the selection,
-// or with split what is between them. The result shows as it is typed.
-func (e *Editor) promptSelect(split bool) {
-	v := e.view
-	before := v.sel
-	label := "select:"
-	if split {
-		label = "split:"
+// matchUse is what to do with the matches of a regex in the selection.
+type matchUse int
+
+const (
+	selectMatches matchUse = iota
+	splitAtMatches
+	keepMatching // the ranges that have one, as they are
+	removeMatching
+)
+
+var matchLabels = [...]string{"select:", "split:", "keep:", "remove:"}
+
+func nothingLeft(use matchUse) error {
+	switch use {
+	case keepMatching:
+		return errors.New("no selection matches")
+	case removeMatching:
+		return errors.New("every selection matches, so none would be left")
 	}
+	return errors.New("nothing was selected")
+}
+
+// filtered returns a range if it is to stay, going by whether something in it matches.
+func filtered(r edit.Range, matches bool, use matchUse) []edit.Range {
+	if matches == (use == keepMatching) {
+		return []edit.Range{r}
+	}
+	return nil
+}
+
+// promptSelect asks for a regex, and selects its matches inside the selection, what is between
+// them, or the ranges with or without one. The result shows as it is typed.
+func (e *Editor) promptSelect(use matchUse) {
+	v := e.view
+	before := hold(v)
+	split, filters := use == splitAtMatches, use >= keepMatching
 	size := 0
-	for _, r := range before.Ranges() {
+	for _, r := range before.sel.Ranges() {
 		size += r.Len()
 	}
 	try := func(pattern string) error {
-		e.setSelection(v, before)
-		if pattern == "" {
+		if !before.back(e) || pattern == "" {
 			return nil
 		}
 		if h := v.doc.hex; h != nil {
-			column := h.searchColumn(v.doc.text, before.Primary())
+			column := h.searchColumn(v.doc.text, before.sel.Primary())
 			f, err := h.finder(pattern, column)
 			if err != nil {
 				return err
 			}
-			if !e.splitEach(func(r edit.Range) []edit.Range { return h.selectBytes(f, r, column, split) }) {
-				return errors.New("nothing was selected")
+			if !e.splitEach(func(r edit.Range) []edit.Range {
+				if filters {
+					return filtered(r, len(h.selectBytes(f, r, column, false)) > 0, use)
+				}
+				return h.selectBytes(f, r, column, split)
+			}) {
+				return nothingLeft(use)
 			}
 			return nil
 		}
@@ -72,6 +103,9 @@ func (e *Editor) promptSelect(split bool) {
 		}
 		t := v.doc.text
 		if !e.splitEach(func(r edit.Range) []edit.Range {
+			if filters {
+				return filtered(r, len(re.all(t.Text(r.From(), r.To()), 1)) > 0, use)
+			}
 			var out []edit.Range
 			at, from := r.From(), r.From()
 			for _, m := range re.all(t.Text(r.From(), r.To()), -1) {
@@ -91,7 +125,7 @@ func (e *Editor) promptSelect(split bool) {
 			}
 			return out
 		}) {
-			return errors.New("nothing was selected")
+			return nothingLeft(use)
 		}
 		return nil
 	}
@@ -100,7 +134,7 @@ func (e *Editor) promptSelect(split bool) {
 		return
 	}
 	e.prompt = &Prompt{
-		Label: in + label,
+		Label: in + matchLabels[use],
 		changed: func(p string) {
 			if size <= 2*typedReach { // or each key would take too long
 				_ = try(p)
@@ -116,12 +150,13 @@ func (e *Editor) promptSelect(split bool) {
 			}
 			e.fail(err)
 		},
-		cancel: func() { e.setSelection(v, before) },
+		cancel: func() { before.back(e) },
+		before: before,
 	}
 }
 
 func (e *Editor) lastSearch() string {
-	if v := e.registers.read(searchRegister); len(v) > 0 {
+	if v := e.registers.values[searchRegister]; len(v) > 0 {
 		return v[0]
 	}
 	return ""
@@ -131,14 +166,14 @@ func (e *Editor) lastSearch() string {
 // is typed.
 func (e *Editor) promptSearch(back bool) {
 	v := e.view
-	before, top, skip, left, closed := v.sel, v.top, v.skip, v.left, v.doc.folded.closed
-	version := v.doc.version
+	before, top, skip, left, closed := hold(v), v.top, v.skip, v.left, v.doc.folded.closed
+	marked := e.matched
 	restore := func() {
-		if v.doc.version == version {
+		e.matched = marked
+		if before.back(e) && before.same() {
 			v.doc.folded.set(closed) // some can have been opened to show a match
+			v.top, v.skip, v.left = top, skip, left
 		}
-		e.setSelection(v, before)
-		v.top, v.skip, v.left = top, skip, left
 	}
 	label := "/"
 	if back {
@@ -154,6 +189,7 @@ func (e *Editor) promptSearch(back bool) {
 			restore()
 			if p != "" {
 				_ = e.search(p, back, true, 1)
+				e.markMatches(p)
 			}
 		},
 		done: func(p string) {
@@ -165,9 +201,11 @@ func (e *Editor) promptSearch(back bool) {
 				return
 			}
 			e.fail(e.registers.write(searchRegister, []string{p}))
+			e.markMatches(p)
 			e.jump(func() { e.fail(e.search(p, back, false, 1)) })
 		},
 		cancel: restore,
+		before: before,
 	}
 }
 
@@ -193,6 +231,7 @@ func (e *Editor) searchAgain(back bool) {
 		e.fail(errors.New("there is nothing to search for yet"))
 		return
 	}
+	e.markMatches(p)
 	e.fail(e.search(p, back, false, e.times()))
 }
 
@@ -279,5 +318,6 @@ func (e *Editor) searchSelection() {
 		return
 	}
 	e.say("searching for %s", p)
+	e.markMatches(p)
 	e.fail(e.registers.write(searchRegister, []string{p}))
 }

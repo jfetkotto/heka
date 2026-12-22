@@ -1,6 +1,9 @@
 package config
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 // SplitLines are the lines between views.
 type SplitLines struct {
@@ -17,11 +20,22 @@ type SplitLines struct {
 
 // CheckTheme returns an error for a setting that names something the theme does not have.
 func (e *Editor) CheckTheme(t *Theme) error {
-	if e.SplitLines.Colour == "" {
-		return nil
+	if name := e.SplitLines.Colour; name != "" && !slices.Contains(Messages, name) {
+		if _, err := t.Colour(name); err != nil {
+			return fmt.Errorf("editor.split-lines.colour: %w", err)
+		}
 	}
-	if _, err := t.Colour(e.SplitLines.Colour); err != nil {
-		return fmt.Errorf("editor.split-lines.colour: %w", err)
+	words, err := e.Todo()
+	if err != nil {
+		return err
+	}
+	for _, w := range words {
+		if slices.Contains(Messages, w.Colour) {
+			continue
+		}
+		if _, err := t.Colour(w.Colour); err != nil {
+			return fmt.Errorf("editor.todo-words: %w", err)
+		}
 	}
 	return nil
 }

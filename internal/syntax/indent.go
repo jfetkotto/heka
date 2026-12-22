@@ -81,6 +81,14 @@ func (l *Language) Comment() (before, after string) {
 	return y.blockComment[0], y.blockComment[1]
 }
 
+// BlockComment returns what a comment starts and ends with that can go over several lines.
+func (l *Language) BlockComment() (before, after string) {
+	if l.layout == nil {
+		return "", ""
+	}
+	return l.layout.blockComment[0], l.layout.blockComment[1]
+}
+
 // CommentStarts returns all that a comment can start with.
 func (l *Language) CommentStarts() (out []string) {
 	if y := l.layout; y != nil {

@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -99,6 +100,29 @@ func (c *StartClosed) UnmarshalText(b []byte) error {
 		*c = CloseAll
 	default:
 		return fmt.Errorf("%q does not say what to close: there are none, markers and all", b)
+	}
+	return nil
+}
+
+// LineNumbers is how the lines are numbered.
+type LineNumbers int
+
+const (
+	NumbersRelative LineNumbers = iota // how far from the cursor each is
+	NumbersAbsolute
+	NumbersOff
+)
+
+func (n *LineNumbers) UnmarshalText(b []byte) error {
+	switch string(b) {
+	case "relative":
+		*n = NumbersRelative
+	case "absolute":
+		*n = NumbersAbsolute
+	case "off":
+		*n = NumbersOff
+	default:
+		return fmt.Errorf("%q does not say how to number lines: there are relative, absolute and off", b)
 	}
 	return nil
 }
@@ -232,6 +256,28 @@ func (e *Editor) check() error {
 		if clean := filepath.Clean(m); clean == "." || clean == ".." || filepath.IsAbs(m) {
 			return fmt.Errorf("editor.project-markers: %q is not the name of a file or directory", m)
 		}
+	}
+	if e.TextWidth < 10 {
+		return fmt.Errorf("editor.text-width: %d is too small, 10 is the least", e.TextWidth)
+	}
+	if e.ScrollOff < 0 || e.HScrollOff < 0 {
+		return fmt.Errorf("editor.%s: it takes 0 at least", map[bool]string{true: "scrolloff", false: "hscrolloff"}[e.ScrollOff < 0])
+	}
+	for _, list := range e.ToggleWords {
+		if len(list) < 2 {
+			return fmt.Errorf("editor.toggle-words: %q has no other word to put in its place", list)
+		}
+		for i, w := range list {
+			if w == "" || strings.ContainsAny(w, " \t\r\n") {
+				return fmt.Errorf("editor.toggle-words: %q in %q is not one word", w, list)
+			}
+			if slices.Contains(list[:i], w) {
+				return fmt.Errorf("editor.toggle-words: %q is in %q twice", w, list)
+			}
+		}
+	}
+	if _, err := e.Todo(); err != nil {
+		return err
 	}
 	if _, err := picker.NewExclude(e.Exclude); err != nil {
 		return fmt.Errorf("editor.exclude: %w", err)
