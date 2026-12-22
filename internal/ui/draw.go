@@ -1112,15 +1112,25 @@ func cursorOf(t text.Rope, r edit.Range, insert bool) int {
 	return r.Cursor(t)
 }
 
+// inSight cuts off the start of a line that is typed in if it is too long for the cursor to be
+// among its first w columns. It goes back from there, as a whole file can have been pasted.
+func inSight(line string, at, w int) (string, int) {
+	t, from := text.New(line), at
+	for used := 0; from > 0; {
+		start := t.PrevGrapheme(from)
+		if used += text.Width(line[start:from]); used >= w {
+			break
+		}
+		from = start
+	}
+	return line[from:], at - from
+}
+
 func drawMessage(s *term.Screen, ed *editor.Editor, l *look, y, w int) {
 	if p := ed.Prompt(); p != nil {
 		line, at := p.Line()
 		x := s.Text(0, y, w, p.Label, l.prompt)
-		// Keep the cursor in sight when the line is too long.
-		for text.Width(line[:at]) >= w-x && at > 0 {
-			n := text.New(line).NextGrapheme(0)
-			line, at = line[n:], at-n
-		}
+		line, at = inSight(line, at, w-x)
 		s.Text(x, y, w, line, l.message)
 		s.SetCursor(term.Cursor{X: x + text.Width(line[:at]), Y: y, Shape: term.BarCursor})
 		return

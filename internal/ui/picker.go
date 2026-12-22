@@ -46,10 +46,7 @@ func drawPicker(s *term.Screen, ed *editor.Editor, l *look, p *editor.Picker) {
 	}
 	line, at := p.Line()
 	x := x0 + 2
-	for text.Width(line[:at]) >= right-x && at > 0 {
-		n := text.New(line).NextGrapheme(0)
-		line, at = line[n:], at-n
-	}
+	line, at = inSight(line, at, right-x)
 	s.Text(x, y0+1, right, line, l.text)
 	s.SetCursor(term.Cursor{X: x + text.Width(line[:at]), Y: y0 + 1, Shape: term.BarCursor})
 
