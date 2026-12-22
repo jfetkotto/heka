@@ -510,7 +510,7 @@ func (e *Editor) gotoLine(n int) {
 
 func (e *Editor) gotoWindow(row int) {
 	v := e.view
-	off := min(scrollOff, max(v.height-1, 0)/2)
+	off, _ := v.margins()
 	if v.top > 0 || row > off {
 		row = max(row, off)
 	}

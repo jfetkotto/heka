@@ -38,6 +38,7 @@ type View struct {
 	// of the line in the corner are out of sight then.
 	unnumbered bool // there is only room for signs at the left
 	wrap       bool
+	scrollOff  *ScrollOff // or nil for the usual
 	skip       int
 	wrappings  wrappings
 
@@ -50,8 +51,22 @@ type View struct {
 
 const (
 	tabWidth  = 4 // unless something says otherwise
-	scrollOff = 5 // the lines kept in sight above and below the cursor
+	scrollOff = 5
 )
+
+// ScrollOff is how much is kept in sight around the cursor: lines above and below it, and
+// columns at its left and right.
+type ScrollOff struct{ Lines, Columns int }
+
+// margins returns how many lines and columns are kept around the cursor. If the view is too
+// small for them the cursor is in its middle, which very large ones are for.
+func (v *View) margins() (lines, columns int) {
+	off := ScrollOff{Lines: scrollOff}
+	if v.scrollOff != nil {
+		off = *v.scrollOff
+	}
+	return min(off.Lines, max(v.height-1, 0)/2), min(off.Columns, max(v.width-1, 0)/2)
+}
 
 // Doc returns the document it shows.
 func (v *View) Doc() *Document { return v.doc }
@@ -145,7 +160,7 @@ func (v *View) follow(cursor int) {
 	}
 	t := v.doc.text
 	line := t.Line(cursor)
-	off := min(scrollOff, max(v.height-1, 0)/2)
+	off, side := v.margins()
 	if v.wrapped() {
 		p := v.placeOf(cursor)
 		if row := v.rowOf(p); row < off {
@@ -162,12 +177,13 @@ func (v *View) follow(cursor int) {
 	}
 
 	col := v.doc.shownColumn(cursor)
-	if col < v.width {
+	fits := func() bool { return v.doc.atShownColumn(line, v.width) >= t.LineEnd(line) }
+	if col < v.width-side || col < v.width && fits() { // there is nothing more to see of it
 		v.left = 0
-	} else if col < v.left {
-		v.left = max(col-v.width/4, 0)
-	} else if col >= v.left+v.width {
-		v.left = max(col-v.width*3/4, 0)
+	} else if col < v.left+side {
+		v.left = max(col-max(v.width/4, side), 0)
+	} else if col >= v.left+v.width-side {
+		v.left = max(col-min(v.width*3/4, v.width-1-side), 0)
 	}
 }
 
@@ -179,7 +195,7 @@ func (e *Editor) scroll(v *View, lines int) {
 	} else {
 		v.scrollBy(lines)
 	}
-	off := min(scrollOff, max(v.height-1, 0)/2)
+	off, _ := v.margins()
 	row, _ := v.at(e.cursor(v))
 	lo, hi := off, max(v.height-1-off, 0)
 	if v.top == 0 && v.skip == 0 && v.firstRow() <= 0 {

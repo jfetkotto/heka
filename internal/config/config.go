@@ -35,6 +35,10 @@ type Editor struct {
 	AutoReload bool `toml:"auto-reload"`
 	// SoftWrap has lines that are too long for the view go on in the next row.
 	SoftWrap bool `toml:"soft-wrap"`
+	// ScrollOff is how many lines are kept in sight above and below the cursor.
+	ScrollOff int `toml:"scrolloff"`
+	// HScrollOff is how many columns are kept in sight left and right of the cursor.
+	HScrollOff int `toml:"hscrolloff"`
 	// EditorConfig has the .editorconfig files of a project go before the settings here.
 	EditorConfig bool `toml:"editorconfig"`
 	// TodoWords are highlighted in comments, and listed for the project. Each is a word with
@@ -152,6 +156,7 @@ func Default() Config {
 			Bufferline: defaultBufferline(),
 			Statusline: defaultStatusline(),
 
+			ScrollOff:    5,
 			LineNumbers:  NumbersRelative,
 			TodoWords:    []any{[]any{"TODO", "info"}, []any{"FIXME", "error"}, []any{"XXX", "error"}},
 			SplitLines:   SplitLines{Vertical: true},
