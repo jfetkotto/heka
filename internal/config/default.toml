@@ -40,10 +40,11 @@ soft-wrap = false
 # found and changes since the last commit show beside the text also without numbers.
 line-numbers = "relative"
 
-# Words that stand out in comments, in capitals as they are here. space t lists them for
-# the project. FIXME and XXX have the colour of errors, and all others that of
-# information. [] turns it off.
-todo-words = ["TODO", "FIXME", "XXX"]
+# Words that stand out in comments, written as they are here, each with its colour. That is
+# "error", "warning", "info" or "hint", or another colour of the theme: a scope, such as
+# "function" or "ui.linenr", or a name from its palette. space t lists the words for the
+# project. [] turns it off.
+todo-words = [["TODO", "info"], ["FIXME", "error"], ["XXX", "error"]]
 
 # Colour ( ), [ ] and { } by how deep they are, for the two of a pair to look the same. The
 # colours are those that the theme calls rainbow, or else some that it has for code.

@@ -21,18 +21,8 @@ import (
 // they stand alone and are written as they are here.
 type TodoWords []string
 
-// The scopes that they are drawn with. Those that say that something is wrong have the second.
-const (
-	TodoScope  = "comment.todo"
-	FixmeScope = "comment.fixme"
-)
-
-func scopeOf(word string) string {
-	if word == "FIXME" || word == "XXX" {
-		return FixmeScope
-	}
-	return TodoScope
-}
+// TodoScope goes before a word in the scope that it is drawn with, as each has its own colour.
+const TodoScope = "comment.todo."
 
 // todoWord is one of them in a text.
 type todoWord struct {
@@ -88,7 +78,7 @@ func (w TodoWords) Mark(d *Document, spans []syntax.Span, from, to int) []syntax
 		for _, x := range w.in(d.text.Text(start, min(c.To()+more, d.text.Len()))) {
 			a, b := max(start+x.from, c.From()), min(start+x.to, c.To())
 			if a < b {
-				spans = append(spans, syntax.Span{From: a, To: b, Scope: scopeOf(x.word)})
+				spans = append(spans, syntax.Span{From: a, To: b, Scope: TodoScope + x.word})
 			}
 		}
 	}

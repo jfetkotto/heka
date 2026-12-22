@@ -37,8 +37,9 @@ type Editor struct {
 	SoftWrap bool `toml:"soft-wrap"`
 	// EditorConfig has the .editorconfig files of a project go before the settings here.
 	EditorConfig bool `toml:"editorconfig"`
-	// TodoWords are highlighted in comments, and listed for the project.
-	TodoWords []string `toml:"todo-words"`
+	// TodoWords are highlighted in comments, and listed for the project. Each is a word with
+	// its colour, or only a word: see Todo.
+	TodoWords []any `toml:"todo-words"`
 	// RainbowBrackets colours brackets by how deep they are.
 	RainbowBrackets bool `toml:"rainbow-brackets"`
 	// LineNumbers is what is left of each line.
@@ -152,7 +153,7 @@ func Default() Config {
 			Statusline: defaultStatusline(),
 
 			LineNumbers:  NumbersRelative,
-			TodoWords:    []string{"TODO", "FIXME", "XXX"},
+			TodoWords:    []any{[]any{"TODO", "info"}, []any{"FIXME", "error"}, []any{"XXX", "error"}},
 			SplitLines:   SplitLines{Vertical: true},
 			IndentGuides: IndentGuides{Show: true, Symbol: "│"},
 			Rulers:       Rulers{Columns: []int{80}, Symbol: "│"},

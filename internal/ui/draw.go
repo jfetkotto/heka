@@ -24,9 +24,10 @@ type look struct {
 	scopes map[string]scopeStyle
 
 	todo                      editor.TodoWords
-	rainbow                   []term.Style // for brackets by their depth, or nil
-	absolute                  bool         // line numbers do not count from the cursor
-	text                      term.Style   // what all the others are drawn over
+	todoColours               map[string]string // the names of their colours
+	rainbow                   []term.Style      // for brackets by their depth, or nil
+	absolute                  bool              // line numbers do not count from the cursor
+	text                      term.Style        // what all the others are drawn over
 	number, currentNumber     term.Style
 	selected, primarySelected term.Style
 	cursor                    term.Style
@@ -92,7 +93,12 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 	l.text = t.Style("ui.text").Over(t.Style("ui.background"))
 	over := func(scope string) term.Style { return t.Style(scope).Over(l.text) }
 	l.number, l.currentNumber = over("ui.linenr"), over("ui.linenr.selected")
-	l.todo = cfg.TodoWords
+	words, _ := cfg.Todo() // the config was checked when it was read
+	l.todoColours = map[string]string{}
+	for _, w := range words {
+		l.todo = append(l.todo, w.Word)
+		l.todoColours[w.Word] = w.Colour
+	}
 	if cfg.RainbowBrackets {
 		l.rainbow = t.Rainbow()
 	}
@@ -423,8 +429,8 @@ func (l *look) scope(name string) (term.Style, bool) {
 				s.style, s.ok = l.theme.Find("function")
 			}
 		}
-		if name == editor.TodoScope || name == editor.FixmeScope {
-			s.style, s.ok = l.todoStyle(name), true
+		if word, ok := strings.CutPrefix(name, editor.TodoScope); ok {
+			s.style, s.ok = l.todoStyle(word), true
 		}
 		s.ok = s.ok || name == "none"
 		l.scopes[name] = s
@@ -432,18 +438,20 @@ func (l *look) scope(name string) (term.Style, bool) {
 	return s.style, s.ok
 }
 
-// todoStyle returns the style of a word such as TODO. Few themes have one for these, and then they
-// have the colour of messages.
-func (l *look) todoStyle(scope string) term.Style {
-	name, sev := "comment.info", lsp.Info
-	if scope == editor.FixmeScope {
-		name, sev = "comment.error", lsp.Error
+// todoStyle returns the style of a word such as TODO.
+func (l *look) todoStyle(word string) term.Style {
+	name := l.todoColours[word]
+	s := term.Style{Attrs: term.Bold, Fg: l.severities[lsp.Info].plain.Fg}
+	for sev, st := range l.severities {
+		if lsp.Severity(sev).String() == name {
+			s.Fg = st.plain.Fg
+			return s
+		}
 	}
-	s := l.theme.Style(name)
-	if s == l.theme.Style("comment") {
-		s = term.Style{Fg: l.severities[sev].plain.Fg}
+	// After a change of theme it can be a name that this one does not have.
+	if c, err := l.theme.Colour(name); err == nil {
+		s.Fg = c
 	}
-	s.Attrs |= term.Bold
 	return s
 }
 

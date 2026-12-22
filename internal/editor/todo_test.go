@@ -9,12 +9,15 @@ import (
 
 var todoWords = TodoWords{"TODO", "FIXME", "XXX"}
 
-// marked returns the words that stand out in a text, as word:scope.
+// marked returns the words that stand out in a text, with the whole word for a part of one.
 func marked(d *Document, from, to int) string {
 	var out []string
 	for _, s := range todoWords.Mark(d, d.Highlights(from, to), from, to) {
-		if s.Scope == TodoScope || s.Scope == FixmeScope {
-			out = append(out, d.text.Text(s.From, s.To)+":"+strings.TrimPrefix(s.Scope, "comment."))
+		if word, ok := strings.CutPrefix(s.Scope, TodoScope); ok {
+			if at := d.text.Text(s.From, s.To); at != word {
+				word = at + " of " + word
+			}
+			out = append(out, word)
 		}
 	}
 	return strings.Join(out, " ")
@@ -22,13 +25,13 @@ func marked(d *Document, from, to int) string {
 
 func TestTodoWords(t *testing.T) {
 	for _, c := range [][3]string{
-		{"go", "package a\n\n// TODO: x FIXME\nvar TODO = \"TODO\" // XXX(me)\n", "TODO:todo FIXME:fixme XXX:fixme"},
-		{"go", "package a\n\n/* a\nTODO b */\n// TODOS todo xTODO TODO_x éTODO\n", "TODO:todo"},
-		{"sv", "module m; // TODO clk\n/* FIXME */ logic TODO = 4'bXXX;\n  initial $display(\"TODO\");\nendmodule\n", "TODO:todo FIXME:fixme"},
-		{"py", "# TODO a\nx = 'TODO' # XXX\n", "TODO:todo XXX:fixme"},
-		{"c", "int x; // TODO: a\n/* FIXME: b */\n", "TODO:todo FIXME:fixme"},
-		{"tcl", "# TODO a\nset x TODO\n", "TODO:todo"},
-		{"rust", "/// TODO a\nfn f() {} // XXX\n", "TODO:todo XXX:fixme"},
+		{"go", "package a\n\n// TODO: x FIXME\nvar TODO = \"TODO\" // XXX(me)\n", "TODO FIXME XXX"},
+		{"go", "package a\n\n/* a\nTODO b */\n// TODOS todo xTODO TODO_x éTODO\n", "TODO"},
+		{"sv", "module m; // TODO clk\n/* FIXME */ logic TODO = 4'bXXX;\n  initial $display(\"TODO\");\nendmodule\n", "TODO FIXME"},
+		{"py", "# TODO a\nx = 'TODO' # XXX\n", "TODO XXX"},
+		{"c", "int x; // TODO: a\n/* FIXME: b */\n", "TODO FIXME"},
+		{"tcl", "# TODO a\nset x TODO\n", "TODO"},
+		{"rust", "/// TODO a\nfn f() {} // XXX\n", "TODO XXX"},
 	} {
 		d := newTestIn(t, c[0], "#[|]#"+c[1]).view.doc
 		d.structure()
@@ -39,7 +42,7 @@ func TestTodoWords(t *testing.T) {
 	// A word that is only partly looked at is still one.
 	d := newTestIn(t, "go", "#[|]#package a\n// TODO x\n").view.doc
 	d.structure()
-	if got := marked(d, 15, 17); got != "DO:todo" {
+	if got := marked(d, 15, 17); got != "DO of TODO" {
 		t.Errorf("a part of it has %q", got)
 	}
 	d = newTestIn(t, "go", "#[|]#package a\n// TODOS x\n").view.doc
@@ -55,7 +58,7 @@ func TestTodoWhileTyping(t *testing.T) {
 	d := e.view.doc
 	d.structure()
 	feed(t, e, "i TODO")
-	if got := marked(d, 0, d.text.Len()); got != "TODO:todo" {
+	if got := marked(d, 0, d.text.Len()); got != "TODO" {
 		t.Errorf("it has %q", got)
 	}
 }

@@ -256,10 +256,8 @@ func (e *Editor) check() error {
 			return fmt.Errorf("editor.project-markers: %q is not the name of a file or directory", m)
 		}
 	}
-	for _, w := range e.TodoWords {
-		if w == "" || strings.ContainsAny(w, " \t\r\n") {
-			return fmt.Errorf("editor.todo-words has %q, which is not one word", w)
-		}
+	if _, err := e.Todo(); err != nil {
+		return err
 	}
 	if _, err := picker.NewExclude(e.Exclude); err != nil {
 		return fmt.Errorf("editor.exclude: %w", err)

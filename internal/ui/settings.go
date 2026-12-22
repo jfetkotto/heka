@@ -24,6 +24,11 @@ type settings struct{ themes *themes }
 // options returns what the editor has to know of the settings.
 func (s settings) options(c config.Editor, l config.Languages, snippets []snippet.Entry) editor.Options {
 	exclude, _ := picker.NewExclude(c.Exclude) // the config was checked when it was read
+	words, _ := c.Todo()
+	var todo editor.TodoWords
+	for _, w := range words {
+		todo = append(todo, w.Word)
+	}
 	return editor.Options{
 		RestorePosition: c.RestorePosition,
 		PersistentUndo:  c.PersistentUndo,
@@ -33,7 +38,7 @@ func (s settings) options(c config.Editor, l config.Languages, snippets []snippe
 		SoftWrap:        c.SoftWrap,
 		NoNumbers:       c.LineNumbers == config.NumbersOff,
 		EditorConfig:    c.EditorConfig,
-		TodoWords:       c.TodoWords,
+		TodoWords:       todo,
 		KeyHints:        c.KeyHints,
 
 		SemanticHighlighting: c.SemanticHighlighting,
