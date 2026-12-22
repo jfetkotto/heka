@@ -221,9 +221,8 @@ func (e *Editor) OpenSession(s *state.Session) error {
 // enter goes to the directory that a session was in, or if that is gone to its project.
 func enter(s *state.Session) (dir string, err error) {
 	for _, dir = range []string{s.Dir, s.Root} {
-		if err = os.Chdir(dir); err == nil {
-			// Programs that are run go by it, and so does workDir.
-			return dir, os.Setenv("PWD", dir)
+		if err = goIn(dir); err == nil {
+			return dir, nil
 		}
 	}
 	return "", fmt.Errorf("the directory of %s: %w", titleOf(s), err)

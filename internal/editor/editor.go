@@ -80,6 +80,7 @@ type Editor struct {
 
 	store    *state.Store // nil keeps nothing
 	session  keptSession
+	lastDir  string // that was the working directory before this one, or ""
 	options  Options
 	storeBad bool // whether it was said that keeping state fails
 

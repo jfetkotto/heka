@@ -70,6 +70,8 @@ func init() {
 		{[]string{"sort-reverse", "rsort"}, "Sort in reverse order", false, func(e *Editor, _ string, _ bool) error { return e.sort(true) }},
 		{[]string{"replace"}, "Replace [regex] with [text] in project, after a look at it ($1: first group)", false, (*Editor).replaceTyped},
 		{[]string{"explorer"}, "Go to explorer, or hide it", false, func(e *Editor, _ string, _ bool) error { e.toggleExplorer(); return nil }},
+		{[]string{"change-directory", "cd"}, "Go to [directory], with all files open (-: back, none: home)", false, (*Editor).changeDirectory},
+		{[]string{"show-directory", "pwd"}, "Show working directory", false, (*Editor).showDirectory},
 		{[]string{"session"}, "Open session [name] (add or rm [name], list)", true, (*Editor).sessionTyped},
 		{[]string{"reload", "rl"}, "Reload file from disk (can be undone)", true, (*Editor).reload},
 		{[]string{"theme"}, "Preview theme, for this session (tab: next)", false, func(e *Editor, arg string, _ bool) error {
@@ -282,6 +284,10 @@ func (e *Editor) completeTyped(line string, paths func(string) (int, []string), 
 	case "xxd":
 		from, items = e.completeXxd(arg, paths)
 		return len(line) - len(arg) + from, items
+	case "change-directory", "cd":
+		path := strings.TrimLeft(arg, " ")
+		from, items = paths(path)
+		return len(line) - len(path) + from, onlyDirectories(items)
 	case "encoding":
 		return len(name) + 1, matching(charset.Names, strings.TrimLeft(arg, " "))
 	case "line-ending":
