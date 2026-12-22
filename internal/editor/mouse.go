@@ -105,7 +105,7 @@ func (e *Editor) HandleMouse(m term.MouseEvent) {
 
 // leaveKeys forgets a command that was typed in part.
 func (e *Editor) leaveKeys() {
-	e.status = ""
+	e.clearStatus()
 	e.onChar, e.labels, e.charHints, e.node, e.pending, e.count = nil, nil, nil, nil, nil, 0
 }
 

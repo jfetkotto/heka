@@ -71,6 +71,7 @@ type Editor struct {
 	picker    *Picker
 	// configMistakes are those in .editorconfig files that have been told.
 	configMistakes map[string]bool
+	mistake        string // those to show now, or ""
 	// lastPicker is the one closed last of those to come back to, or nil.
 	lastPicker *Picker
 	marks      map[rune]*place
@@ -383,7 +384,15 @@ func (e *Editor) Docs() []*Document { return e.docs }
 func (e *Editor) Prompt() *Prompt { return e.prompt }
 
 // Status returns the message to show, and whether it is an error.
-func (e *Editor) Status() (msg string, isErr bool) { return e.status, e.statusErr }
+func (e *Editor) Status() (msg string, isErr bool) {
+	switch {
+	case e.mistake == "":
+		return e.status, e.statusErr
+	case e.status == "":
+		return e.mistake, true
+	}
+	return e.status + "; " + e.mistake, true
+}
 
 // Pending returns the keys typed so far of a command that takes several.
 func (e *Editor) Pending() string {
@@ -420,6 +429,9 @@ func (e *Editor) TakeSuspend() bool {
 func (e *Editor) say(format string, args ...any) {
 	e.status, e.statusErr = fmt.Sprintf(format, args...), false
 }
+
+// clearStatus takes away what was said, when the user goes on.
+func (e *Editor) clearStatus() { e.status, e.statusErr, e.mistake = "", false, "" }
 
 // Fail shows an error that came from outside the editor.
 func (e *Editor) Fail(err error) { e.fail(err) }
@@ -466,7 +478,7 @@ func (e *Editor) moveTo(t text.Rope, r edit.Range, off int) edit.Range {
 }
 
 func (e *Editor) key(k term.KeyEvent) {
-	e.status, e.statusErr = "", false
+	e.clearStatus()
 	defer e.settle()
 	e.stopAsking()
 	if e.view.isExplorer() {
@@ -558,7 +570,7 @@ func (e *Editor) key(k term.KeyEvent) {
 }
 
 func (e *Editor) pasted(s string) {
-	e.status, e.statusErr = "", false
+	e.clearStatus()
 	defer e.settle()
 	e.stopAsking()
 	e.hover = nil
