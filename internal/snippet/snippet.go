@@ -39,7 +39,7 @@ type node struct {
 // Parse reads a snippet. Variables are asked of lookup, which says whether there
 // is such a one. What is not right is text, as servers get that wrong at times.
 func Parse(s string, lookup func(name string) (string, bool)) Snippet {
-	p := parser{s: s}
+	p := parser{s: s, bad: map[int]bool{}}
 	nodes := p.nodes("")
 	defaults := map[int][]node{}
 	collect(nodes, defaults)
@@ -131,6 +131,9 @@ type parser struct {
 	s     string
 	at    int
 	depth int
+	// bad are the offsets of each $ that begins nothing, as its brace is never closed. All that
+	// comes after one is read again as text, which would take twice as long for each in another.
+	bad map[int]bool
 }
 
 // nodes reads up to one of the characters in end, or all of it.
@@ -155,10 +158,13 @@ func (p *parser) nodes(end string) []node {
 			continue
 		case c == '$':
 			from := p.at
-			if n, ok := p.special(); ok {
-				flush()
-				out = append(out, n)
-				continue
+			if !p.bad[from] {
+				if n, ok := p.special(); ok {
+					flush()
+					out = append(out, n)
+					continue
+				}
+				p.bad[from] = p.at >= len(p.s)
 			}
 			p.at = from
 		}
@@ -195,9 +201,10 @@ func (p *parser) special() (node, bool) {
 	}
 	switch {
 	case p.take(':'):
-		if p.depth++; p.depth > 50 {
+		if p.depth >= 50 {
 			return n, false
 		}
+		p.depth++
 		n.inner, n.has = p.nodes("}"), true
 		p.depth--
 	case n.stop >= 0 && p.take('|'):
