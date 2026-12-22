@@ -42,6 +42,7 @@ func (s settings) options(c config.Editor, l config.Languages, snippets []snippe
 		FollowSymlinks:       c.FollowSymlinks,
 		ExplorerWidth:        c.ExplorerWidth,
 		Icons:                c.HasIcons(),
+		ExplorerKeys:         c.ExplorerKeys,
 		NoVerticalLines:      !c.SplitLines.Vertical,
 		HorizontalLines:      c.SplitLines.Horizontal,
 		Folding: editor.FoldingOptions{

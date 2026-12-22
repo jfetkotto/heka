@@ -767,7 +767,8 @@ Three settings change this. `:config-open` opens the file that they are in:
 ### The explorer
 
 `space e` shows the files of the project as a tree, at the left, with the
-cursor on the file that you are in. From there it hides the tree again.
+cursor on the file that you are in. From there it hides the tree again. The
+keys are below the tree, if the screen is high enough:
 
 - return opens a file, or opens and closes a directory
 - `l` opens a directory, and `h` closes it or goes to the one around it

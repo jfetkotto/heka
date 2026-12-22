@@ -98,7 +98,7 @@ func (e *Editor) toggleExplorer() {
 	if path != "" {
 		e.reveal(path)
 	}
-	if x := e.explorer; !x.told {
+	if x := e.explorer; !x.told && !e.options.ExplorerKeys {
 		x.told = true
 		e.say("ret: open, a: create, r: rename, d: delete, s: stage, u: unstage, .: show all")
 	}

@@ -433,6 +433,7 @@ func draw(s *term.Screen, ed *editor.Editor, l *look) {
 		} else {
 			drawText(s, ed, l, v)
 		}
+		drawGuide(s, ed, l, v)
 		if v == ed.View() {
 			for _, label := range ed.Labels() {
 				s.Text(v.X+v.Gutter+label.X, v.Y+label.Row, v.X+v.W, label.Keys, l.label)
@@ -516,7 +517,7 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 	if v.Explorer() {
 		ranges, primary = nil, edit.Point(-1) // drawFileRow shows them
 	}
-	rows := v.TextRows(v.H - 1)
+	rows := v.TextRows(min(v.Rows(), v.H-1))
 	near := foundInSight(v, rows)
 	worst, inLines := worstLast(near), byLine(t, near)
 	// The styles are those of lines that follow each other, up to a closed fold.

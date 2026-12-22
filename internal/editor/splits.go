@@ -111,6 +111,8 @@ func (e *Editor) layout() {
 		if e.side != nil {
 			w := cmp.Or(e.options.ExplorerWidth, explorerWidth)
 			e.side.place(0, tabs, min(w, e.w/3), e.h-tabs)
+			_, guide := e.guideFor(e.side.W, e.side.H)
+			e.side.height -= guide
 			x = e.side.W + across
 		}
 		e.splits.layout(x, tabs, e.w-x, e.h-tabs, across, down)

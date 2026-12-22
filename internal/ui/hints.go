@@ -58,3 +58,24 @@ func drawBorder(s *term.Screen, l *look, x, y, w, h int, title string) {
 		s.Text(x+2, y, x1, " "+title+" ", l.border)
 	}
 }
+
+// drawGuide shows the keys of the explorer below the tree. They are all as faint as the words
+// while another view has the keys, as they do something else there.
+func drawGuide(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
+	keys, rows := ed.Guide(v)
+	if rows == 0 {
+		return
+	}
+	top, end := v.Y+v.H-1-rows, v.X+v.W
+	for x := v.X; x < end; x++ {
+		s.Set(x, top, "─", l.separator)
+	}
+	key := l.number
+	if v == ed.View() {
+		key = l.match.Over(l.text)
+	}
+	for _, k := range keys {
+		s.Text(v.X+k.X, top+1+k.Y, end, k.Keys, key)
+		s.Text(v.X+k.DocX, top+1+k.Y, end, k.Doc, l.number)
+	}
+}

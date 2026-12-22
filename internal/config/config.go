@@ -52,6 +52,8 @@ type Editor struct {
 	FollowSymlinks bool `toml:"follow-symlinks"`
 	// ExplorerWidth is how many columns the tree of files has.
 	ExplorerWidth int `toml:"explorer-width"`
+	// ExplorerKeys shows below it what can be done there.
+	ExplorerKeys bool `toml:"explorer-keys"`
 	// ExplorerIcons is whether it has symbols for the kinds of files: see HasIcons.
 	ExplorerIcons ShowIcons `toml:"explorer-icons"`
 
@@ -129,6 +131,7 @@ func Default() Config {
 
 			ProjectMarkers: []string{".git"},
 			ExplorerWidth:  32,
+			ExplorerKeys:   true,
 			Exclude:        []string{},
 
 			CursorShape: CursorShape{
