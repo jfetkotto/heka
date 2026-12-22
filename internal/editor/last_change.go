@@ -2,7 +2,6 @@ package editor
 
 import (
 	"errors"
-	"slices"
 
 	"github.com/jfetkotto/heka/internal/edit"
 )
@@ -27,9 +26,9 @@ func (e *Editor) gotoLastChange() {
 	if again {
 		next += d.visited.n + 1
 	}
-	var lines []int // of all changes so far
+	lines := map[int]bool{} // of all changes so far
 	to, n := -1, -1
-	d.history.Changed(func(at int, added bool) bool {
+	all := d.history.Changed(func(at int, added bool) bool {
 		at = min(at, t.Len())
 		line := t.Line(at)
 		// To the last character of what was typed. A line without any has nothing before its end.
@@ -39,8 +38,8 @@ func (e *Editor) gotoLastChange() {
 			at = t.PrevGrapheme(at) // whole lines, which end before this one
 			line = t.Line(at)
 		}
-		beside := slices.ContainsFunc(lines, func(l int) bool { return l-1 <= line && line <= l+1 })
-		lines = append(lines, line)
+		beside := lines[line-1] || lines[line] || lines[line+1]
+		lines[line] = true
 		if beside {
 			return true
 		}
@@ -55,6 +54,10 @@ func (e *Editor) gotoLastChange() {
 		e.fail(errors.New("nothing was changed in this file yet"))
 		return
 	case n == 0 && next > 0 && t.Line(here) == t.Line(to), again && n == d.visited.n:
+		if !all {
+			e.say("the changes before this one are too long ago to look for")
+			return
+		}
 		e.say("there is no change before this one")
 		return
 	}
