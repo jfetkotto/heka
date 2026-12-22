@@ -349,7 +349,7 @@ func (e *Editor) stageRows(unstage bool) {
 		case len(done) == 0 && unstage:
 			return "", fmt.Errorf("nothing of %s is staged", what)
 		case len(done) == 0:
-			return "", fmt.Errorf("%s has nothing to stage%s", what, later)
+			return "", fmt.Errorf("there is nothing to stage in %s%s", what, later)
 		case unstage:
 			return someFiles(done) + " unstaged", nil
 		}
