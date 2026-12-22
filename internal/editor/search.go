@@ -71,19 +71,18 @@ func filtered(r edit.Range, matches bool, use matchUse) []edit.Range {
 // them, or the ranges with or without one. The result shows as it is typed.
 func (e *Editor) promptSelect(use matchUse) {
 	v := e.view
-	before := v.sel
+	before := hold(v)
 	split, filters := use == splitAtMatches, use >= keepMatching
 	size := 0
-	for _, r := range before.Ranges() {
+	for _, r := range before.sel.Ranges() {
 		size += r.Len()
 	}
 	try := func(pattern string) error {
-		e.setSelection(v, before)
-		if pattern == "" {
+		if !before.back(e) || pattern == "" {
 			return nil
 		}
 		if h := v.doc.hex; h != nil {
-			column := h.searchColumn(v.doc.text, before.Primary())
+			column := h.searchColumn(v.doc.text, before.sel.Primary())
 			f, err := h.finder(pattern, column)
 			if err != nil {
 				return err
@@ -151,7 +150,8 @@ func (e *Editor) promptSelect(use matchUse) {
 			}
 			e.fail(err)
 		},
-		cancel: func() { e.setSelection(v, before) },
+		cancel: func() { before.back(e) },
+		before: before,
 	}
 }
 
@@ -166,15 +166,14 @@ func (e *Editor) lastSearch() string {
 // is typed.
 func (e *Editor) promptSearch(back bool) {
 	v := e.view
-	before, top, skip, left, closed := v.sel, v.top, v.skip, v.left, v.doc.folded.closed
-	version, marked := v.doc.version, e.matched
+	before, top, skip, left, closed := hold(v), v.top, v.skip, v.left, v.doc.folded.closed
+	marked := e.matched
 	restore := func() {
 		e.matched = marked
-		if v.doc.version == version {
+		if before.back(e) && before.same() {
 			v.doc.folded.set(closed) // some can have been opened to show a match
+			v.top, v.skip, v.left = top, skip, left
 		}
-		e.setSelection(v, before)
-		v.top, v.skip, v.left = top, skip, left
 	}
 	label := "/"
 	if back {
@@ -206,6 +205,7 @@ func (e *Editor) promptSearch(back bool) {
 			e.jump(func() { e.fail(e.search(p, back, false, 1)) })
 		},
 		cancel: restore,
+		before: before,
 	}
 }
 
