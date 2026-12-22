@@ -65,6 +65,7 @@ func (e *Editor) HandleKey(k term.KeyEvent) { e.handle(input{key: k}) }
 func (e *Editor) HandlePaste(s string) { e.handle(input{paste: s, pasted: true}) }
 
 func (e *Editor) handle(in input) {
+	e.inputs++
 	if !in.pasted && in.accept == nil {
 		a, done := e.menuKey(in.key)
 		if a != nil {

@@ -382,7 +382,7 @@ func (e *Editor) changesKey(k term.KeyEvent) bool {
 	key := k.String()
 	if key == "A-c" {
 		e.closePicker()
-		e.draftCommit(c.dir, "", "")
+		e.draftCommit(c.dir, e.refused, true)
 		return true
 	}
 	if !slices.Contains([]string{"A-s", "A-u", "A-S", "A-U"}, key) {
