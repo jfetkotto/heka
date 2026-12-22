@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -8,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jfetkotto/heka/internal/text"
 )
 
 func writeTestFile(t *testing.T, path, s string, mode fs.FileMode) {
@@ -312,5 +315,67 @@ func TestFilesThere(t *testing.T) {
 	}
 	if got := filesThere([]string{"b"}, 0); len(got) > 1 {
 		t.Errorf("there are %q", got)
+	}
+}
+
+func TestSaveLongName(t *testing.T) {
+	t.Chdir(t.TempDir())
+	name := strings.Repeat("n", 250)
+	writeTestFile(t, name, "one\n", 0o644)
+	e := openTest(t, name)
+	feed(t, e, "ix<esc>:w<ret>")
+	wantFile(t, name, "xone\n")
+}
+
+func TestSaveLinkToNothing(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("dir", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for link, to := range map[string]string{"dir/link": "../dir/other", "other": "target", "round": "round"} {
+		if err := os.Symlink(to, link); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink("dir/link", "first"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("../target", "dir/other"); err != nil {
+		t.Fatal(err)
+	}
+	e := openTest(t, "first")
+	feed(t, e, "ix<esc>:w<ret>")
+	wantFile(t, "target", "x\n")
+	for _, link := range []string{"first", "dir/link", "dir/other"} {
+		if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
+			t.Errorf("%s is no link any more: %v", link, err)
+		}
+	}
+	if linkedTo("round") == "" { // it only has to come to an end
+		t.Error("a link to itself leads nowhere")
+	}
+}
+
+// If the new text cannot be written, for example as the disk is full, the old one is still there.
+func TestOverwriteFails(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeTestFile(t, "a", "what was there\n", 0o644)
+	full := errors.New("full")
+	err := overwriteWith("a", func(f *os.File) error {
+		if _, err := f.WriteString("par"); err != nil {
+			return err
+		}
+		return full
+	})
+	if !errors.Is(err, full) {
+		t.Errorf("the error is %v", err)
+	}
+	wantFile(t, "a", "what was there\n")
+	if err := overwrite("a", text.New("new\n")); err != nil {
+		t.Fatal(err)
+	}
+	wantFile(t, "a", "new\n")
+	if files, _ := os.ReadDir("."); len(files) != 1 {
+		t.Errorf("there are %d files left", len(files))
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/maphash"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -362,10 +363,7 @@ func (d *Document) save(force bool) error {
 		return errors.New("the document has no file name: give one, as in :w name")
 	}
 	// Write to what a link points to, and leave the link.
-	path := d.path
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		path = real
-	}
+	path := linkedTo(d.path)
 	info, err := os.Stat(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -397,6 +395,29 @@ func (d *Document) save(force bool) error {
 	return nil
 }
 
+// linkedTo returns the file that a path leads to, which need not be there yet.
+func linkedTo(path string) string {
+	const most = 40 // links to links, as they can go round
+	for range most {
+		if real, err := filepath.EvalSymlinks(path); err == nil {
+			return real
+		}
+		to, err := os.Readlink(path)
+		if err != nil {
+			break
+		}
+		if !filepath.IsAbs(to) {
+			dir := filepath.Dir(path)
+			if real, err := filepath.EvalSymlinks(dir); err == nil {
+				dir = real // or .. would be of another one
+			}
+			to = filepath.Join(dir, to)
+		}
+		path = to
+	}
+	return path
+}
+
 // writeFile replaces the file's contents, so that a crash or a full disk
 // leaves either the old or the new and never a part. old is nil if there is
 // no such file yet.
@@ -415,7 +436,7 @@ func writeFile(path string, old fs.FileInfo, t text.Rope) (err error) {
 		}
 		f.Close()
 	}
-	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".heka-*")
+	f, err := os.CreateTemp(filepath.Dir(path), ".heka-*") // with the name of the file it could be too long
 	if err != nil {
 		if old != nil && errors.Is(err, fs.ErrPermission) {
 			return overwrite(path, t) // the directory is not ours to add to
@@ -451,22 +472,82 @@ func writeFile(path string, old fs.FileInfo, t text.Rope) (err error) {
 	return os.Rename(f.Name(), path)
 }
 
+// overwrite writes to the file itself. What it had is kept in another one meanwhile, as there
+// can be too little room for the new text.
 func overwrite(path string, t text.Rope) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0)
+	return overwriteWith(path, func(f *os.File) error { return writeChunks(f, t) })
+}
+
+func overwriteWith(path string, write func(*os.File) error) error {
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
 		return err
 	}
-	return writeText(f, t)
+	defer f.Close()
+	if info, err := f.Stat(); err != nil {
+		return err
+	} else if !info.Mode().IsRegular() {
+		return write(f) // a device has nothing to keep
+	}
+	kept, err := keepCopy(f, filepath.Dir(path))
+	if err != nil {
+		return fmt.Errorf("nothing is written, as what is there cannot be kept meanwhile: %w", err)
+	}
+	defer kept.Close()
+	if err := rewrite(f, write); err != nil {
+		again := rewrite(f, func(f *os.File) error {
+			if _, err := kept.Seek(0, io.SeekStart); err != nil {
+				return err
+			}
+			_, err := io.Copy(f, kept)
+			return err
+		})
+		if again != nil {
+			return fmt.Errorf("%w: what was there is in %s", err, kept.Name())
+		}
+		os.Remove(kept.Name())
+		return err
+	}
+	os.Remove(kept.Name())
+	return nil
+}
+
+// keepCopy copies a file to one next to it, or if that cannot be to one for temporary files.
+func keepCopy(f *os.File, dir string) (kept *os.File, err error) {
+	const name = ".heka-before-*"
+	if kept, err = os.CreateTemp(dir, name); err != nil {
+		if kept, err = os.CreateTemp("", name); err != nil {
+			return nil, err
+		}
+	}
+	if _, err = io.Copy(kept, f); err == nil {
+		err = kept.Sync()
+	}
+	if err != nil {
+		kept.Close()
+		os.Remove(kept.Name())
+		return nil, err
+	}
+	return kept, nil
+}
+
+// rewrite has a function write all of a file, and makes sure that it is on the disk.
+func rewrite(f *os.File, write func(*os.File) error) error {
+	if err := f.Truncate(0); err != nil {
+		return err
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	if err := write(f); err != nil {
+		return err
+	}
+	return f.Sync()
 }
 
 // writeText writes the text, makes sure it is on the disk, and closes f.
 func writeText(f *os.File, t text.Rope) error {
-	var err error
-	for s := range t.Chunks(0, t.Len()) {
-		if _, err = f.WriteString(s); err != nil {
-			break
-		}
-	}
+	err := writeChunks(f, t)
 	if err == nil {
 		err = f.Sync()
 	}
@@ -474,6 +555,15 @@ func writeText(f *os.File, t text.Rope) error {
 		err = e
 	}
 	return err
+}
+
+func writeChunks(f *os.File, t text.Rope) error {
+	for s := range t.Chunks(0, t.Len()) {
+		if _, err := f.WriteString(s); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // newFileMode returns the permissions a new file gets. The only way to ask
