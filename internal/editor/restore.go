@@ -260,4 +260,5 @@ func (e *Editor) Close() {
 		}
 	}
 	e.keepLast(e.view.doc) // so that it is the most recent
+	e.registers.finish()
 }

@@ -156,7 +156,7 @@ func (e *Editor) promptSelect(use matchUse) {
 }
 
 func (e *Editor) lastSearch() string {
-	if v := e.registers.read(searchRegister); len(v) > 0 {
+	if v := e.registers.values[searchRegister]; len(v) > 0 {
 		return v[0]
 	}
 	return ""

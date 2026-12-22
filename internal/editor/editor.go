@@ -5,6 +5,7 @@
 package editor
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -36,6 +37,8 @@ func (m Mode) String() string { return [...]string{"NORMAL", "SELECT", "INSERT"}
 type Clipboard interface {
 	Copy(text string) error
 	Paste() (string, error)
+	// Waits reports whether the two can take long, and so are for another goroutine.
+	Waits() bool
 }
 
 // Editor is the whole state of the editor.
@@ -280,6 +283,7 @@ func New(clip Clipboard, store *state.Store, options Options) *Editor {
 		now:       time.Now,
 		openURL:   openURL,
 	}
+	e.registers.send = e.sender(context.Background())
 	d := newDocument()
 	e.docs = []*Document{d}
 	e.view = &View{doc: d}
@@ -762,6 +766,7 @@ type registers struct {
 	values map[rune][]string
 	chosen rune // by ", for the next command, or 0
 	clip   Clipboard
+	system // what clip is busy with
 }
 
 const (
@@ -787,25 +792,14 @@ func (r *registers) write(name rune, values []string) error {
 	}
 	r.values[name] = values
 	if name == clipboardRegister {
-		return r.clip.Copy(strings.Join(values, "\n"))
+		return r.copy(strings.Join(values, "\n"))
 	}
 	return nil
 }
 
-func (r *registers) read(name rune) []string {
+func (r *registers) read(name rune) ([]string, error) {
 	if name == clipboardRegister {
-		return r.pasted(r.clip.Paste())
+		return r.fromClipboard()
 	}
-	return r.values[name]
-}
-
-// pasted returns the values of the clipboard, given what reading it gave. If it still
-// holds what was last copied from here, they are known one by one. If it cannot be read,
-// that is the best there is.
-func (r *registers) pasted(s string, err error) []string {
-	values := r.values[clipboardRegister]
-	if err == nil && s != strings.Join(values, "\n") {
-		return []string{s}
-	}
-	return values
+	return r.values[name], nil
 }

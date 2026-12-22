@@ -1,8 +1,10 @@
 package term
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -26,6 +28,9 @@ type Clipboard struct {
 // clipboardTimeout is how long the commands can take. They are quick, unless
 // the display they were to talk to has gone.
 const clipboardTimeout = 2 * time.Second
+
+// clipboardLeft is how long to wait for what a command left behind to let go of its output.
+const clipboardLeft = 100 * time.Millisecond
 
 // Clipboard returns the clipboard to use from this terminal.
 func (t *Terminal) Clipboard() *Clipboard {
@@ -73,13 +78,17 @@ func newClipboard(getenv func(string) string, has func(string) bool, escape func
 	return c
 }
 
+// Waits reports whether there is a program to wait for. If not, nothing here takes long,
+// but it is only for the goroutine that writes to the terminal.
+func (c *Clipboard) Waits() bool { return c.copy != nil }
+
 // Copy puts text on the clipboard.
 func (c *Clipboard) Copy(text string) error {
 	if c.copy == nil {
 		return c.escape(text)
 	}
-	_, err := runClipboard(c.copy, text)
-	return err
+	// xclip stays behind to serve the text, and would hold a pipe for its output open.
+	return runClipboard(c.copy, strings.NewReader(text), nil)
 }
 
 // Paste returns the text on the clipboard, or ErrNoClipboard.
@@ -87,20 +96,27 @@ func (c *Clipboard) Paste() (string, error) {
 	if c.paste == nil {
 		return "", ErrNoClipboard
 	}
-	return runClipboard(c.paste, "")
+	var out bytes.Buffer
+	err := runClipboard(c.paste, nil, &out)
+	return out.String(), err
 }
 
-func runClipboard(argv []string, in string) (string, error) {
+// runClipboard runs a command. If there was no time for it to end, the error is
+// context.DeadlineExceeded.
+func runClipboard(argv []string, in io.Reader, out io.Writer) error {
 	ctx, cancel := context.WithTimeout(context.Background(), clipboardTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	// Without a UTF-8 locale, pbcopy and pbpaste mangle all but ASCII.
 	cmd.Env = append(os.Environ(), "LC_CTYPE=UTF-8")
-	cmd.Stdin = strings.NewReader(in)
-	if in != "" {
-		// xclip stays behind to serve the text, and would hold a pipe open.
-		return "", cmd.Run()
+	cmd.Stdin, cmd.Stdout = in, out
+	cmd.WaitDelay = clipboardLeft
+	err := cmd.Run()
+	switch {
+	case errors.Is(err, exec.ErrWaitDelay):
+		return nil // the command itself is done
+	case err != nil && ctx.Err() != nil:
+		return ctx.Err()
 	}
-	out, err := cmd.Output()
-	return string(out), err
+	return err
 }
