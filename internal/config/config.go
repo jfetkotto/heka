@@ -44,6 +44,8 @@ type Editor struct {
 	// TodoWords are highlighted in comments, and listed for the project. Each is a word with
 	// its colour, or only a word: see Todo.
 	TodoWords []any `toml:"todo-words"`
+	// ToggleWords are lists of words that ctrl-a goes through.
+	ToggleWords [][]string `toml:"toggle-words"`
 	// RainbowBrackets colours brackets by how deep they are.
 	RainbowBrackets bool `toml:"rainbow-brackets"`
 	// LineNumbers is what is left of each line.
@@ -162,6 +164,7 @@ func Default() Config {
 			ScrollOff:    5,
 			LineNumbers:  NumbersRelative,
 			TodoWords:    []any{[]any{"TODO", "info"}, []any{"FIXME", "error"}, []any{"XXX", "error"}},
+			ToggleWords:  [][]string{{"true", "false"}, {"yes", "no"}, {"on", "off"}, {"posedge", "negedge"}, {"input", "output"}, {"1'b0", "1'b1"}},
 			SplitLines:   SplitLines{Vertical: true},
 			IndentGuides: IndentGuides{Show: true, Symbol: "│"},
 			Rulers:       Rulers{Columns: []int{80}, Symbol: "│"},

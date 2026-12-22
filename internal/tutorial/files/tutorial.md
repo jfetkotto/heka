@@ -577,7 +577,8 @@ These need no insert mode:
 - `r` and a character replace what is selected with it
 - `~` turns small letters into capitals and back
 - `J` joins the line with the next one
-- `ctrl-a` and `ctrl-x` count the number at the cursor up and down
+- `ctrl-a` and `ctrl-x` count the number at the cursor up and down, and on
+  a word such as true they put false in its place
 - `>` and `<` move lines to the right and to the left
 - `alt-j` and `alt-k` move lines down and up
 - `] space` and `[ space` add an empty line below or above, and leave you

@@ -39,6 +39,7 @@ func (s settings) options(c config.Editor, l config.Languages, snippets []snippe
 		ScrollOff:       &editor.ScrollOff{Lines: c.ScrollOff, Columns: c.HScrollOff},
 		NoNumbers:       c.LineNumbers == config.NumbersOff,
 		EditorConfig:    c.EditorConfig,
+		ToggleWords:     c.ToggleWords,
 		TodoWords:       todo,
 		KeyHints:        c.KeyHints,
 

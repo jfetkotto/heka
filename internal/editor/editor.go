@@ -138,6 +138,8 @@ type Options struct {
 	ScrollOff *ScrollOff
 	// NoNumbers leaves out the line numbers, but not the room for signs.
 	NoNumbers bool
+	// ToggleWords are lists of words that take the place of each other.
+	ToggleWords [][]string
 	// TodoWords say in a comment that something is left to do.
 	TodoWords TodoWords
 	// EditorConfig has the .editorconfig files of a project count.

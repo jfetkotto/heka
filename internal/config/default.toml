@@ -52,6 +52,10 @@ line-numbers = "relative"
 # lists the words for the project. [] turns it off.
 todo-words = [["TODO", "info"], ["FIXME", "error"], ["XXX", "error"]]
 
+# Words that ctrl-a and ctrl-x change when the cursor is on one: the next or the previous of
+# its list takes its place. A list can have more than two. Elsewhere these keys count numbers.
+toggle-words = [["true", "false"], ["yes", "no"], ["on", "off"], ["posedge", "negedge"], ["input", "output"], ["1'b0", "1'b1"]]
+
 # Colour ( ), [ ] and { } by how deep they are, for the two of a pair to look the same. The
 # colours are those that the theme calls rainbow, or else some that it has for code.
 rainbow-brackets = false

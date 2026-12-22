@@ -94,7 +94,7 @@ func TestUpdate(t *testing.T) {
 }
 
 func TestUpdateKeepsOrder(t *testing.T) {
-	_, out := update(t, "theme = \"nord\"\n\n[editor]\nrestore-position = false\npersistent-undo = true\ntrim-whitespace = true\neditorconfig = true\nauto-reload = true\nsoft-wrap = false\nscrolloff = 5\nhscrolloff = 0\nline-numbers = \"relative\"\ntodo-words = [[\"TODO\", \"info\"], [\"FIXME\", \"error\"], [\"XXX\", \"error\"]]\nrainbow-brackets = false\nkey-hints = true\nsemantic-highlighting = true\nsearch-highlights = true\nsymbol-highlights = true\nlinked-editing = true\nproject-markers = [\".git\"]\nexclude = []\nfollow-symlinks = false\nexplorer-width = 32\nexplorer-keys = true\nexplorer-icons = \"auto\"\n\n# mine\n[editor.cursor-shape]\nnormal = \"bar\"\nselect = \"bar\"\ninsert = \"bar\"\n")
+	_, out := update(t, "theme = \"nord\"\n\n[editor]\nrestore-position = false\npersistent-undo = true\ntrim-whitespace = true\neditorconfig = true\nauto-reload = true\nsoft-wrap = false\nscrolloff = 5\nhscrolloff = 0\nline-numbers = \"relative\"\ntodo-words = [[\"TODO\", \"info\"], [\"FIXME\", \"error\"], [\"XXX\", \"error\"]]\ntoggle-words = [[\"true\", \"false\"], [\"yes\", \"no\"], [\"on\", \"off\"], [\"posedge\", \"negedge\"], [\"input\", \"output\"], [\"1'b0\", \"1'b1\"]]\nrainbow-brackets = false\nkey-hints = true\nsemantic-highlighting = true\nsearch-highlights = true\nsymbol-highlights = true\nlinked-editing = true\nproject-markers = [\".git\"]\nexclude = []\nfollow-symlinks = false\nexplorer-width = 32\nexplorer-keys = true\nexplorer-icons = \"auto\"\n\n# mine\n[editor.cursor-shape]\nnormal = \"bar\"\nselect = \"bar\"\ninsert = \"bar\"\n")
 	want := `theme = "nord"
 
 [editor]
@@ -108,6 +108,7 @@ scrolloff = 5
 hscrolloff = 0
 line-numbers = "relative"
 todo-words = [["TODO", "info"], ["FIXME", "error"], ["XXX", "error"]]
+toggle-words = [["true", "false"], ["yes", "no"], ["on", "off"], ["posedge", "negedge"], ["input", "output"], ["1'b0", "1'b1"]]
 rainbow-brackets = false
 key-hints = true
 semantic-highlighting = true

@@ -18,18 +18,22 @@ var numbers = regexp.MustCompile(`0[xX]([0-9a-fA-F_]+)|0[bB]([01_]+)|0[oO]([0-7_
 
 var numberBases = []int{16, 2, 8, 16, 2, 8, 10, 10}
 
-// increment adds to the number that each cursor is on, or to the first one
-// after it on the line.
+// increment has the word that each cursor is on give way to another of its list. If there is none
+// it adds to the number that is there, or to the first one after it on the line.
 func (e *Editor) increment(by int) {
 	t := e.view.doc.text
 	found := false
 	var changes []edit.Change
-	done := -1 // the end of the last number changed, which two cursors can share
 	for _, r := range e.view.sel.Ranges() {
 		cur := r.Cursor(t)
 		line := t.Line(cur)
 		start := t.LineStart(line)
 		s := t.Text(start, t.LineEnd(line))
+		if c, ok := otherWord(e.options.ToggleWords, s, cur-start, by); ok {
+			changes = append(changes, edit.Change{From: start + c.From, To: start + c.To, Text: c.Text})
+			found = true
+			continue
+		}
 		for _, m := range numbers.FindAllStringSubmatchIndex(s, -1) {
 			if start+m[1] <= cur {
 				continue
@@ -47,19 +51,18 @@ func (e *Editor) increment(by int) {
 				}
 			}
 			// Bases other than 10 are for bits, which have no sign.
-			if out, ok := addTo(s[from:to], base, by, base != 10); ok && start+from >= done {
+			if out, ok := addTo(s[from:to], base, by, base != 10); ok {
 				changes = append(changes, edit.Change{From: start + from, To: start + to, Text: out})
-				done = start + to
 			}
 			found = true
 			break
 		}
 	}
 	if !found {
-		e.say("there is no number here")
+		e.say("there is no number here, nor a word to toggle")
 		return
 	}
-	e.changeLines(changes)
+	e.changeLines(withoutOverlap(changes))
 	e.mode = Normal
 }
 

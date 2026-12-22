@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -258,6 +259,19 @@ func (e *Editor) check() error {
 	}
 	if e.ScrollOff < 0 || e.HScrollOff < 0 {
 		return fmt.Errorf("editor.%s: it takes 0 at least", map[bool]string{true: "scrolloff", false: "hscrolloff"}[e.ScrollOff < 0])
+	}
+	for _, list := range e.ToggleWords {
+		if len(list) < 2 {
+			return fmt.Errorf("editor.toggle-words: %q has no other word to put in its place", list)
+		}
+		for i, w := range list {
+			if w == "" || strings.ContainsAny(w, " \t\r\n") {
+				return fmt.Errorf("editor.toggle-words: %q in %q is not one word", w, list)
+			}
+			if slices.Contains(list[:i], w) {
+				return fmt.Errorf("editor.toggle-words: %q is in %q twice", w, list)
+			}
+		}
 	}
 	if _, err := e.Todo(); err != nil {
 		return err
