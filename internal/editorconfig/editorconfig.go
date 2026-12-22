@@ -29,6 +29,7 @@ type Config struct {
 	Style     string // "tab" or "space"
 	Size      int    // columns of a level, with spaces
 	TabWidth  int
+	MaxLine   int    // columns, or 0 if there is no limit
 	Trim      *bool  // spaces at the ends of lines
 	FinalLine *bool  // whether the last line has an ending
 	EndOfLine string // "\n" or "\r\n"
@@ -221,6 +222,14 @@ func combine(said map[string]property) (Config, error) {
 	}
 	if c.TabWidth == 0 {
 		c.TabWidth = c.Size
+	}
+	if v := get("max_line_length"); v != "" && v != "off" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			wrong("max_line_length", "a number from 1, or off")
+		} else {
+			c.MaxLine = n
+		}
 	}
 	c.Trim, c.FinalLine = truth("trim_trailing_whitespace"), truth("insert_final_newline")
 	switch v := get("end_of_line"); v {

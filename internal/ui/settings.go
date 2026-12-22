@@ -32,6 +32,7 @@ func (s settings) options(c config.Editor, l config.Languages, snippets []snippe
 	return editor.Options{
 		RestorePosition:  c.RestorePosition,
 		PersistentUndo:   c.PersistentUndo,
+		TextWidth:        c.TextWidth,
 		AutoPairs:        c.AutoPairs,
 		ContinueComments: c.ContinueComments,
 		TrimWhitespace:   c.TrimWhitespace,

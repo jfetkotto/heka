@@ -68,6 +68,7 @@ func init() {
 		{[]string{"organise-imports", "organize-imports"}, "Add missing imports, remove unused ones", false, func(e *Editor, _ string, _ bool) error { return e.organiseImports(e.view.doc, formatLimit) }},
 		{[]string{"sort"}, "Sort selected lines, or multiple selections", false, func(e *Editor, _ string, _ bool) error { return e.sort(false) }},
 		{[]string{"sort-reverse", "rsort"}, "Sort in reverse order", false, func(e *Editor, _ string, _ bool) error { return e.sort(true) }},
+		{[]string{"reflow"}, "Fit selected text or comment to [columns]", false, (*Editor).reflowTyped},
 		{[]string{"naming"}, "Change naming style to [snake, camel, pascal, upper or kebab]", false, func(e *Editor, arg string, _ bool) error { return e.namingCommand(arg) }},
 		{[]string{"replace"}, "Replace [regex] with [text] in project, after a look at it ($1: first group)", false, (*Editor).replaceTyped},
 		{[]string{"explorer"}, "Go to explorer, or hide it", false, func(e *Editor, _ string, _ bool) error { e.toggleExplorer(); return nil }},

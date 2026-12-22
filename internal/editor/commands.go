@@ -241,6 +241,7 @@ func init() {
 		{"switch_to_lowercase", "Make lower case", func(e *Editor) { e.mapGraphemes(strings.ToLower) }},
 		{"switch_to_uppercase", "Make upper case", func(e *Editor) { e.mapGraphemes(strings.ToUpper) }},
 		{"change_naming", "Change naming style (snake_case, camelCase ...)", (*Editor).askNaming},
+		{"reflow", "Fit text or comment to width (count: columns)", func(e *Editor) { e.fail(e.reflow(e.count)) }},
 		{"format_selections", "Format selected lines", (*Editor).formatSelections},
 		{"indent", "Indent lines", (*Editor).indentLines},
 		{"unindent", "Unindent lines", (*Editor).unindentLines},
@@ -692,7 +693,9 @@ func (e *Editor) openLine(above bool) {
 		first, last := lines(t, r)
 		first, last = v.head(first), v.foldEnd(last)
 		ws := d.indentBelow(last)
-		if c, ok := e.commentOn(last, t.LineEnd(last)); ok {
+		if !e.options.ContinueComments {
+			// Then it is a line as any other.
+		} else if c, ok := d.commentOn(last, t.LineEnd(last)); ok {
 			ws = c.lead
 		} else if after, ok := d.afterStars(last, t.LineEnd(last)); ok {
 			ws = after
@@ -700,9 +703,11 @@ func (e *Editor) openLine(above bool) {
 		at, s, cursor := t.LineEnd(last), eol+ws, len(eol)+len(ws)
 		if above {
 			ws = d.indentAbove(first)
-			if c, ok := e.commentOn(first-1, t.LineEnd(max(first-1, 0))); ok && c.block {
+			if !e.options.ContinueComments {
+				// The same.
+			} else if c, ok := d.commentOn(first-1, t.LineEnd(max(first-1, 0))); ok && c.block {
 				ws = c.lead
-			} else if c, ok := e.commentOn(first, t.LineEnd(first)); ok && !c.block {
+			} else if c, ok := d.commentOn(first, t.LineEnd(first)); ok && !c.block {
 				ws = c.lead
 			}
 			at, s, cursor = t.LineStart(first), ws+eol, len(ws)

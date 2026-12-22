@@ -39,6 +39,10 @@ auto-reload = true
 # then go by rows, but with a count by lines, as the line numbers do.
 soft-wrap = false
 
+# How many columns text and comments take after g q or :reflow. max_line_length in an
+# .editorconfig file goes before it.
+text-width = 80
+
 # How many lines to keep in sight above and below the cursor, and how many columns at its
 # left and right, by scrolling before it gets to the edge. A large number, such as 999, keeps
 # the cursor in the middle. With soft-wrap there is no scrolling sideways.

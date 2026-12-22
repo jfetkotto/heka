@@ -961,7 +961,8 @@ was.
 after selecting them with `x`.
 
 In a comment, enter and `o` start the next line with its sign. Enter on a
-line with nothing but the sign takes it away.
+line with nothing but the sign takes it away. `g q` fits a comment or a
+paragraph to 80 columns, and `:reflow 60` to 60.
 
 Come back here with `space b`.
 

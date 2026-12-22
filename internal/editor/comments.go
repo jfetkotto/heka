@@ -9,6 +9,7 @@ import (
 
 // commentLine is a line that is a comment and nothing else.
 type commentLine struct {
+	sign  string // what it starts with, or nothing if the text after it has no sign of its own
 	lead  string // what a next line of it starts with
 	empty bool   // whether it has nothing but its sign
 	// block is set for a line in a comment that goes on to an end of its own.
@@ -20,9 +21,8 @@ var directive = regexp.MustCompile(`^//[a-z0-9]+:[a-z0-9]`)
 
 // commentOn returns how the comment on a line goes on after an offset in it. ok is false if there
 // is none, or code before it.
-func (e *Editor) commentOn(line, upto int) (c commentLine, ok bool) {
-	d := e.view.doc
-	if !e.options.ContinueComments || d.syntax.lang == nil || line < 0 || line >= d.text.Lines() {
+func (d *Document) commentOn(line, upto int) (c commentLine, ok bool) {
+	if d.syntax.lang == nil || line < 0 || line >= d.text.Lines() {
 		return c, false
 	}
 	t := d.text
@@ -47,7 +47,7 @@ func (e *Editor) commentOn(line, upto int) (c commentLine, ok bool) {
 		body := strings.TrimLeft(s[len(sign):], last)
 		more := s[len(sign) : len(s)-len(body)]
 		if len(more) > 1 && strings.TrimSpace(body) == "" {
-			return commentLine{lead: ws + sign + " "}, true
+			return commentLine{sign: ws + sign, lead: ws + sign + " "}, true
 		}
 		sign += more
 		if rest, ok := strings.CutPrefix(body, "!"); ok {
@@ -66,7 +66,7 @@ func (e *Editor) commentOn(line, upto int) (c commentLine, ok bool) {
 // goesOn has the next line keep the space that there is between a sign and its text.
 func goesOn(sign, body string) commentLine {
 	gap := spaceOf(body)
-	c := commentLine{lead: sign + gap, empty: gap == body}
+	c := commentLine{sign: sign, lead: sign + gap, empty: gap == body}
 	if c.empty && gap == "" {
 		c.lead += " "
 	}
@@ -80,7 +80,10 @@ func (e *Editor) newlineInComment(r edit.Range, done, next int) (change edit.Cha
 	t := d.text
 	line := t.Line(r.Head)
 	start, end := t.LineStart(line), t.LineEnd(line)
-	c, ok := e.commentOn(line, r.Head)
+	if !e.options.ContinueComments {
+		return change, nil, false
+	}
+	c, ok := d.commentOn(line, r.Head)
 	if !ok {
 		if ws, closed := d.afterStars(line, r.Head); closed {
 			change, after = insertAt(r, r.Head, d.eol+ws)
@@ -90,7 +93,7 @@ func (e *Editor) newlineInComment(r edit.Range, done, next int) (change edit.Cha
 	}
 	if c.empty && !c.block && r.Head == end {
 		// Enter twice ends a comment, but not in the middle of one.
-		if below, ok := e.commentOn(line+1, t.LineEnd(min(line+1, t.Lines()-1))); !ok || below.block {
+		if below, ok := d.commentOn(line+1, t.LineEnd(min(line+1, t.Lines()-1))); !ok || below.block {
 			from := max(start+len(leadingSpace(t, start, end)), done)
 			change, after = insertAt(r, from, "")
 			return change, after, true

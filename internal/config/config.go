@@ -37,6 +37,8 @@ type Editor struct {
 	AutoReload bool `toml:"auto-reload"`
 	// SoftWrap has lines that are too long for the view go on in the next row.
 	SoftWrap bool `toml:"soft-wrap"`
+	// TextWidth is how many columns reflowed text takes.
+	TextWidth int `toml:"text-width"`
 	// ScrollOff is how many lines are kept in sight above and below the cursor.
 	ScrollOff int `toml:"scrolloff"`
 	// HScrollOff is how many columns are kept in sight left and right of the cursor.
@@ -164,6 +166,7 @@ func Default() Config {
 			Bufferline: defaultBufferline(),
 			Statusline: defaultStatusline(),
 
+			TextWidth:    80,
 			ScrollOff:    5,
 			LineNumbers:  NumbersRelative,
 			TodoWords:    []any{[]any{"TODO", "info"}, []any{"FIXME", "error"}, []any{"XXX", "error"}},

@@ -130,6 +130,8 @@ type Options struct {
 	PersistentUndo bool
 	// ContinueComments starts a line after a comment with its sign.
 	ContinueComments bool
+	// TextWidth is how wide text is made, or 0 for 80 columns.
+	TextWidth int
 	// AutoPairs types brackets and quotes in twos.
 	AutoPairs bool
 	// TrimWhitespace removes spaces that nobody sees when a file is written.

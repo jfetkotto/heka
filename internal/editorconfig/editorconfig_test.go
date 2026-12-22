@@ -71,15 +71,15 @@ func write(t *testing.T, path, s string) {
 func TestFor(t *testing.T) {
 	top := t.TempDir()
 	write(t, filepath.Join(top, Name), "[*]\nindent_size = 7\n")
-	write(t, filepath.Join(top, "p", Name), "\ufeff# all\nRoot = TRUE\r\n\r\n[*]\nIndent_Style = Space\nindent_size=2 ; two\ntrim_trailing_whitespace = true\nother = 1\n\n[Makefile]\nindent_style = tab\nindent_size = unset\ntab_width = 8\n[*.txt]\ninsert_final_newline = false\nend_of_line = crlf\ncharset = latin1\n")
+	write(t, filepath.Join(top, "p", Name), "\ufeff# all\nRoot = TRUE\r\n\r\n[*]\nIndent_Style = Space\nmax_line_length = 100\nindent_size=2 ; two\ntrim_trailing_whitespace = true\nother = 1\n\n[Makefile]\nindent_style = tab\nindent_size = unset\ntab_width = 8\nmax_line_length = off\n[*.txt]\ninsert_final_newline = false\nend_of_line = crlf\ncharset = latin1\n")
 	write(t, filepath.Join(top, "p", "sub", Name), "[*.c]\nindent_size = tab\ntab_width = 3\n")
 	yes, no := true, false
 	for path, want := range map[string]Config{
-		"p/a.c":        {Style: "space", Size: 2, TabWidth: 2, Trim: &yes},
+		"p/a.c":        {Style: "space", Size: 2, TabWidth: 2, MaxLine: 100, Trim: &yes},
 		"p/Makefile":   {Style: "tab", TabWidth: 8, Trim: &yes},
-		"p/a.txt":      {Style: "space", Size: 2, TabWidth: 2, Trim: &yes, FinalLine: &no, EndOfLine: "\r\n", Charset: "latin1"},
-		"p/sub/a.c":    {Style: "space", Size: 3, TabWidth: 3, Trim: &yes},
-		"p/no/such.go": {Style: "space", Size: 2, TabWidth: 2, Trim: &yes},
+		"p/a.txt":      {Style: "space", Size: 2, TabWidth: 2, MaxLine: 100, Trim: &yes, FinalLine: &no, EndOfLine: "\r\n", Charset: "latin1"},
+		"p/sub/a.c":    {Style: "space", Size: 3, TabWidth: 3, MaxLine: 100, Trim: &yes},
+		"p/no/such.go": {Style: "space", Size: 2, TabWidth: 2, MaxLine: 100, Trim: &yes},
 		"a.c":          {Size: 7, TabWidth: 7},
 	} {
 		got, err := For(filepath.Join(top, path))
@@ -105,6 +105,7 @@ func TestMistakes(t *testing.T) {
 		"root = true\n[*]\nindent_style = tab\nindent_size = many\n":                 ":4: indent_size is a number",
 		"root = true\n[*]\nindent_style = tab\ntab_width = 0\n":                      ":4: tab_width is a number",
 		"root = true\n[*]\nindent_style = tab\nend_of_line = cr\n":                   ":4: end_of_line is lf or crlf",
+		"root = true\n[*]\nindent_style = tab\nmax_line_length = long\n":             ":4: max_line_length is a number from 1, or off",
 		"root = true\n[*]\nindent_style = tab\ncharset = klingon\n":                  ":4: charset is",
 		"root = true\n[*]\nindent_style = tab\ntrim_trailing_whitespace = perhaps\n": ":4: trim_trailing_whitespace is true or false",
 	} {
