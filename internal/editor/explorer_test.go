@@ -6,6 +6,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -682,4 +683,71 @@ func TestExplorerHiddenEarly(t *testing.T) {
 	writeTestFile(t, "a", "b\n", 0o644)
 	feed(t, e, " e")
 	comes(t, e, ">top ●\n▸ d/\n  a M")
+}
+
+// The keys in the guide are those there are, and the tree keeps clear of them.
+func TestExplorerGuide(t *testing.T) {
+	var files []string
+	for i := range 40 {
+		files = append(files, fmt.Sprintf("f%02d=x\n", i))
+	}
+	project(t, files...)
+	e := explorerTest(t)
+	if keys, rows := e.Guide(e.side); keys != nil || rows != 0 {
+		t.Error("there is a guide that nobody asked for")
+	}
+	e.options.ExplorerKeys = true
+	feed(t, e, "gg")
+	keys, rows := e.Guide(e.side)
+	if len(keys) != 12 || e.side.Rows() != e.side.H-1-rows {
+		t.Fatalf("%d keys in %d rows leave %d of %d", len(keys), rows, e.side.Rows(), e.side.H)
+	}
+	for _, k := range keys {
+		if !strings.HasPrefix(k.Keys, "space ") && explorerKeys[k.Keys] == "" {
+			t.Errorf("%s does nothing", k.Keys)
+		}
+		if k.DocX+len(k.Doc) > e.side.W || k.Y >= rows-1 {
+			t.Errorf("%+v is outside of %d columns and %d rows", k, e.side.W, rows)
+		}
+	}
+	feed(t, e, "ge")
+	if row, _ := e.side.at(e.cursor(e.side)); row >= e.side.Rows() || row < 0 {
+		t.Errorf("the last file is in row %d of %d", row, e.side.Rows())
+	}
+	// A click on it gives the explorer the keys, and does not choose a file.
+	at := e.cursor(e.side)
+	feed(t, e, "<C-w>l")
+	for range 2 {
+		e.HandleMouse(term.MouseEvent{X: 3, Y: e.side.Y + e.side.H - 3, Button: term.LeftButton, Action: term.MousePress})
+	}
+	if e.view != e.side || e.cursor(e.side) != at {
+		t.Error("a click on the guide does something else")
+	}
+	// What the key would do now is what it says.
+	says := func(want string) {
+		t.Helper()
+		keys, _ := e.Guide(e.side)
+		if !slices.ContainsFunc(keys, func(k GuideKey) bool { return k.Hint == Hint{".", want} }) {
+			t.Errorf("the guide does not say %s: %v", want, keys)
+		}
+	}
+	says("show all")
+	feed(t, e, ".")
+	says("show less")
+	// It goes before the tree does, and nothing is left of it.
+	for _, size := range [][2]int{{100, 14}, {80, 24}, {60, 30}, {61, 30}, {100, 1}} {
+		e.Resize(size[0], size[1])
+		keys, rows := e.Guide(e.side)
+		if size[1] < 16 && rows != 0 || e.side.Rows() != max(e.side.H-1-rows, 1) {
+			t.Errorf("at %v there are %d rows for the guide and %d for the tree", size, rows, e.side.Rows())
+		}
+		if size[0] == 80 && rows == 0 {
+			t.Error("a usual terminal has no guide")
+		}
+		for _, k := range keys {
+			if k.DocX+len(k.Doc) > e.side.W {
+				t.Errorf("at %v %+v does not fit", size, k)
+			}
+		}
+	}
 }

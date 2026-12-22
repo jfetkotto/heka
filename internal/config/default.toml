@@ -68,6 +68,9 @@ follow-symlinks = false
 # third of the screen.
 explorer-width = 32
 
+# Show the keys of the explorer below the tree, if there is room for them.
+explorer-keys = true
+
 # Symbols for the kinds of files in the explorer, which need a Nerd Font (version 3):
 # "always", "never" or "auto". No terminal says which font it has, so auto goes by the
 # other settings here: it shows them if a separator, the branch-symbol or a symbol for

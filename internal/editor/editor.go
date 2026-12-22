@@ -152,6 +152,8 @@ type Options struct {
 	// NoVerticalLines leaves no column for a line between views side by side, and
 	// HorizontalLines leaves a row for one between those above each other.
 	NoVerticalLines, HorizontalLines bool
+	// ExplorerKeys shows below the tree of files what can be done there.
+	ExplorerKeys bool
 	// ExplorerWidth is how many columns the explorer has, or 0 for the usual.
 	ExplorerWidth int
 	// FollowSymlinks has what links lead to among them.

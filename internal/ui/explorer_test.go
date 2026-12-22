@@ -3,6 +3,7 @@ package ui
 import (
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -84,5 +85,44 @@ ret: open, a: create, r: rename, d: delete, s: stage, u: unstage,`)
 		for h := range 8 {
 			draw(term.NewScreen(w, h), ed, plainLook)
 		}
+	}
+}
+
+func TestDrawGuide(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, name := range []string{".top", "a"} {
+		if err := os.WriteFile(name, []byte("x\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ed := editor.New(noClipboard{}, nil, editor.Options{ProjectMarkers: []string{".top"}, ExplorerWidth: 32, ExplorerKeys: true})
+	ed.Resize(100, 18)
+	if err := ed.Open("a"); err != nil {
+		t.Fatal(err)
+	}
+	keys(t, ed, "space", "e")
+	s := term.NewScreen(100, 19)
+	draw(s, ed, plainLook)
+	var got []string
+	for _, line := range strings.Split(s.String(), "\n")[10:17] {
+		got = append(got, strings.TrimRight(strings.Split(line, "│")[0], " "))
+	}
+	want := []string{
+		strings.Repeat("─", 32),
+		" ret open       a create",
+		" C-s split      r rename",
+		" C-v vsplit     d delete",
+		" .   show all   s stage",
+		" l   expand     u unstage",
+		" h   collapse   space e hide",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("the guide is\n%s", strings.Join(got, "\n"))
+	}
+	lit := s.Cell(1, 11).Style
+	keys(t, ed, "C-w", "l")
+	draw(s, ed, plainLook)
+	if s.Cell(1, 11).Style == lit {
+		t.Error("the keys look the same while they are for another view")
 	}
 }

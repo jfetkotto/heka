@@ -52,10 +52,10 @@ func (e *Editor) HandleMouse(m term.MouseEvent) {
 		e.wheel(v, lines)
 	case term.MousePress:
 		e.dragging = false
-		if v == nil || m.Button != term.LeftButton || m.Y == v.Y+v.H-1 {
+		if v == nil || m.Button != term.LeftButton || m.Y >= v.Y+v.height {
 			if v != nil && m.Button == term.LeftButton {
 				e.leaveKeys()
-				e.focus(v) // by its status line
+				e.focus(v) // by its status line, or the keys below the tree
 			}
 			break
 		}
