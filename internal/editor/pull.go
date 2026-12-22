@@ -251,7 +251,7 @@ func (e *Editor) gotoRelated() {
 	}
 	switch len(places) {
 	case 0:
-		e.say("nothing here has to do with another place")
+		e.nothing("goto_related", "diagnostics", "nothing here has to do with another place")
 	case 1:
 		e.fail(e.followPlace(from, places[0]))
 	default:

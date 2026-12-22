@@ -201,7 +201,7 @@ func (e *Editor) diagnosticsAt() (out []Diagnostic) {
 func (e *Editor) gotoDiagnostic(back bool) {
 	list := e.view.doc.diagnostics
 	if len(list) == 0 {
-		e.say("nothing was found here")
+		e.nothing("goto_next_diagnostic", "diagnostics", "nothing was found here")
 		return
 	}
 	at, n := e.cursor(e.view), e.times()
@@ -230,7 +230,7 @@ func (e *Editor) gotoDiagnostic(back bool) {
 func (e *Editor) gotoEndDiagnostic(last bool) {
 	list := e.view.doc.diagnostics
 	if len(list) == 0 {
-		e.say("nothing was found here")
+		e.nothing("goto_first_diagnostic", "diagnostics", "nothing was found here")
 		return
 	}
 	i := 0
@@ -250,7 +250,7 @@ func (e *Editor) pickDiagnostic() {
 	d := e.view.doc
 	list := slices.Clone(d.diagnostics)
 	if len(list) == 0 {
-		e.say("nothing was found here")
+		e.nothing("diagnostics_picker", "diagnostics", "nothing was found here")
 		return
 	}
 	p := &Picker{Title: "Errors and warnings in " + d.Name(), again: e.pickDiagnostic}
@@ -309,7 +309,7 @@ func (e *Editor) pickWorkspaceDiagnostic() {
 		}
 	}
 	if len(list) == 0 {
-		e.say("nothing was found in the workspace")
+		e.nothing("workspace_diagnostics_picker", "diagnostics", "nothing was found in the workspace")
 		return
 	}
 	slices.SortStableFunc(list, func(a, b item) int {
