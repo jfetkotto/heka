@@ -41,8 +41,10 @@ func (s *split) parent(v *View) (*split, int) {
 	return nil, 0
 }
 
-// layout gives every view in the node its place.
-func (s *split) layout(x, y, w, h int) {
+// layout gives every view in the node its place. There are across columns between two
+// that are side by side and down rows between two that are one above the other, for a line.
+// The rows are left out if they would leave a view without text.
+func (s *split) layout(x, y, w, h, across, down int) {
 	if s.view != nil {
 		s.view.place(x, y, w, h)
 		return
@@ -51,19 +53,25 @@ func (s *split) layout(x, y, w, h int) {
 	if last := s.nodes[n-1].view; !s.beside && n > 1 && last != nil && last.isQuicklist() {
 		// It has only as many rows as it needs, for the files to have the others.
 		rows := min(max(last.doc.text.Lines(), 2)+1, maxQuickRows, h/3)
-		(&split{nodes: s.nodes[:n-1]}).layout(x, y, w, h-rows)
+		if h-rows-down < 2 {
+			down = 0
+		}
+		(&split{nodes: s.nodes[:n-1]}).layout(x, y, w, h-rows-down, across, down)
 		last.place(x, y+h-rows, w, rows)
 		return
 	}
+	if !s.beside && h-(n-1)*down < 2*n {
+		down = 0
+	}
 	for i, c := range s.nodes {
 		if s.beside {
-			// One column between two is for the line that separates them.
-			space := max(w-(n-1), 0)
+			space := max(w-(n-1)*across, 0)
 			from, to := space*i/n, space*(i+1)/n
-			c.layout(x+from+i, y, to-from, h)
+			c.layout(x+from+i*across, y, to-from, h, across, down)
 		} else {
-			from, to := h*i/n, h*(i+1)/n
-			c.layout(x, y+from, w, to-from)
+			space := h - (n-1)*down
+			from, to := space*i/n, space*(i+1)/n
+			c.layout(x, y+from+i*down, w, to-from, across, down)
 		}
 	}
 }
@@ -93,13 +101,19 @@ func (e *Editor) layout() {
 		v.wrap = e.options.SoftWrap && v.doc.hex == nil && !v.isExplorer() // where columns are to stay
 	}
 	if e.w > 0 {
-		tabs, x := e.tabRows(), 0
+		tabs, x, across, down := e.tabRows(), 0, 1, 0
+		if e.options.NoVerticalLines {
+			across = 0
+		}
+		if e.options.HorizontalLines {
+			down = 1
+		}
 		if e.side != nil {
 			w := cmp.Or(e.options.ExplorerWidth, explorerWidth)
 			e.side.place(0, tabs, min(w, e.w/3), e.h-tabs)
-			x = e.side.W + 1 // with the line that separates it from the others
+			x = e.side.W + across
 		}
-		e.splits.layout(x, tabs, e.w-x, e.h-tabs)
+		e.splits.layout(x, tabs, e.w-x, e.h-tabs, across, down)
 	}
 }
 
@@ -254,15 +268,19 @@ func (e *Editor) focusTowards(dx, dy int) {
 	x, y := v.X+min(v.Gutter+col, max(v.W-1, 0)), v.Y+row
 	switch {
 	case dx < 0:
-		x = v.X - 2 // past the line between them
+		x = v.X - 1
 	case dx > 0:
-		x = v.X + v.W + 1
+		x = v.X + v.W
 	case dy < 0:
 		y = v.Y - 1
 	case dy > 0:
 		y = v.Y + v.H
 	}
-	if to := e.viewAt(x, y); to != nil {
+	to := e.viewAt(x, y)
+	if to == nil {
+		to = e.viewAt(x+dx, y+dy) // there is a line between them
+	}
+	if to != nil {
 		e.focus(to)
 	}
 }

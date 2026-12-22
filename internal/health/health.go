@@ -110,8 +110,10 @@ func (r *report) settings(dir string, err error, cfg config.Config) {
 		if err := editor.CheckAliases(cfg.Editor.Git.Aliases); err != nil {
 			r.say(bad, "aliases", err.Error())
 		}
-		if _, err := config.LoadTheme(dir, cfg.Theme); err != nil {
+		if t, err := config.LoadTheme(dir, cfg.Theme); err != nil {
 			r.say(bad, "theme", err.Error(), ":theme shows those that there are")
+		} else if err := cfg.Editor.CheckTheme(t); err != nil {
+			r.say(bad, "theme", err.Error())
 		} else {
 			r.say(good, "theme", cfg.Theme)
 		}

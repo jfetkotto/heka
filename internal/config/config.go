@@ -59,6 +59,7 @@ type Editor struct {
 	Bufferline  Bufferline  `toml:"bufferline"`
 	Statusline  Statusline  `toml:"statusline"`
 
+	SplitLines   SplitLines   `toml:"split-lines"`
 	IndentGuides IndentGuides `toml:"indent-guides"`
 	Rulers       Rulers       `toml:"rulers"`
 	VisibleTabs  VisibleTabs  `toml:"visible-tabs"`
@@ -138,6 +139,7 @@ func Default() Config {
 			Bufferline: defaultBufferline(),
 			Statusline: defaultStatusline(),
 
+			SplitLines:   SplitLines{Vertical: true},
 			IndentGuides: IndentGuides{Show: true, Symbol: "│"},
 			Rulers:       Rulers{Columns: []int{80}, Symbol: "│"},
 			VisibleTabs:  VisibleTabs{Symbol: "→"},
