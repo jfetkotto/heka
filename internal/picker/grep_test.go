@@ -47,7 +47,7 @@ func run(t *testing.T, s Search) ([]string, error) {
 func TestSearch(t *testing.T) {
 	both(t, func(t *testing.T) {
 		dir := t.TempDir()
-		git(t, dir, "init", "-q")
+		runGit(t, dir, "init", "-q")
 		write(t, dir, ".gitignore=*.o\n", "a.go=one\n\tTwo one\r\nthree", "sub/b=\xff one", "c.o=one", ".dot=one",
 			"bin=one\x00one", "long="+strings.Repeat("x", 1000)+"one"+strings.Repeat("y", 100_000)+"\none", "-e=two", "changed=one")
 		for _, c := range []struct {

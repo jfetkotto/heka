@@ -58,7 +58,7 @@ func TestExcludeInProject(t *testing.T) {
 		top := t.TempDir()
 		write(t, top, "gen/a=it", "gen.go=it", "b.log=it", "one/docs/c=it", "one/d=it", "one/gen/e=it", "two/docs/f=it", "two/g.log=it", "two/gen/h=it", "xy/i=it")
 		for _, r := range repositories {
-			git(t, filepath.Join(top, r), "init", "-q")
+			runGit(t, filepath.Join(top, r), "init", "-q")
 		}
 		want := []string{"gen.go", "one/d", "two/docs/f"}
 		check := func(how string, got []string) {

@@ -24,7 +24,7 @@ func write(t *testing.T, dir string, files ...string) {
 	}
 }
 
-func git(t *testing.T, dir string, args ...string) {
+func runGit(t *testing.T, dir string, args ...string) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("there is no git")
@@ -68,13 +68,13 @@ func TestFilesOutsideGit(t *testing.T) {
 
 func TestFilesInGit(t *testing.T) {
 	dir := t.TempDir()
-	git(t, dir, "init", "-q")
+	runGit(t, dir, "init", "-q")
 	write(t, dir, ".gitignore=*.o\nout/\n", "src/a.go", "src/a.o", "out/x", "new ü\n.txt", "gone", "inner/y", "inner/z.o")
-	git(t, dir, "add", ".gitignore", "src", "gone")
+	runGit(t, dir, "add", ".gitignore", "src", "gone")
 	if err := os.Remove(filepath.Join(dir, "gone")); err != nil {
 		t.Fatal(err)
 	}
-	git(t, filepath.Join(dir, "inner"), "init", "-q")
+	runGit(t, filepath.Join(dir, "inner"), "init", "-q")
 	files(t, dir, ".gitignore", "inner/y", "inner/z.o", "new ü\n.txt", "src/a.go")
 	files(t, filepath.Join(dir, "src"), "a.go")
 	files(t, filepath.Join(dir, "out"), "x")
@@ -90,7 +90,7 @@ func TestProjectOfRepositories(t *testing.T) {
 	top := t.TempDir()
 	write(t, top, ".top", "readme", "one/.gitignore=*.o\n", "one/a.go=find me\n", "one/a.o=find me\n", "deep/two/.gitignore=out/\n", "deep/two/b=find me\n", "deep/two/out/x=find me\n", "deep/plain=find me\n")
 	for _, r := range []string{"one", "deep/two"} {
-		git(t, filepath.Join(top, r), "init", "-q")
+		runGit(t, filepath.Join(top, r), "init", "-q")
 	}
 	in := filepath.Join(top, "deep", "two")
 	for _, c := range []struct {
@@ -143,4 +143,24 @@ func TestProjectOfRepositories(t *testing.T) {
 	}
 	t.Setenv("PATH", dir)
 	search()
+}
+
+func TestFilesDoNotRunMonitor(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	for _, args := range [][]string{{"init", "-q"}, {"config", "core.fsmonitor", "touch ran; false"}} {
+		if err := exec.Command("git", args...).Run(); err != nil {
+			t.Skip("there is no git")
+		}
+	}
+	write(t, dir, "a=x")
+	if err := Files(t.Context(), dir, Exclude{}, "", false, func([]string) {}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := List(t.Context(), dir, Exclude{}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat("ran"); err == nil {
+		t.Error("it was run")
+	}
 }
