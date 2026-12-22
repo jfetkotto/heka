@@ -207,6 +207,8 @@ func TestServerMissing(t *testing.T) {
 	if msg, _ := e.Status(); strings.Contains(msg, "installed") {
 		t.Errorf("of one that nobody asked for it says %q", msg)
 	}
+	feed(t, e, "<space>h") // but of what needs it
+	wantError(t, e, "no-such-program is not installed, so there is no language server for go")
 	e = withServers(t, lsp.Server{Name: "shim", Command: []string{"false"}, Languages: []string{"go"}, Optional: true})
 	feed(t, e, ":open a.go<ret>")
 	until(t, e, "ended", func() bool { msg, _ := e.Status(); return strings.Contains(msg, "shim does not start") })
