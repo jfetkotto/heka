@@ -218,3 +218,40 @@ func TestCommitMerge(t *testing.T) {
 	committing(t, e)
 	wantStatus(t, e, "Merge branch 'other'")
 }
+
+// A hook can take long, and to open the message then would take the keys of what is being done.
+func TestCommitRefusedLater(t *testing.T) {
+	repository(t, "a=1\n", "b=1\n")
+	if err := os.MkdirAll(".git/hooks", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, ".git/hooks/pre-commit", "#!/bin/sh\necho not like this\nexit 1\n", 0o755)
+	writeTestFile(t, "a", "2\n", 0o644)
+	runGit(t, "add", "a")
+	e := gitTest(t, "b")
+	e.Resize(100, 40)
+	feed(t, e, " gc")
+	writing(t, e)
+	feed(t, e, "message<esc>:wq<ret>iab")
+	committing(t, e)
+	feed(t, e, "c")
+	if d := e.view.doc; d.Name() != "b" || e.mode != Insert || d.text.String() != "abc1\n" {
+		t.Errorf("typing goes on in %s with %q", d.Name(), d.text.String())
+	}
+	wantError(t, e, "git did not commit: not like this: space g c opens the message")
+	feed(t, e, "<esc>u:q<ret>")
+	wantError(t, e, "git did not commit")
+	feed(t, e, " gc")
+	writing(t, e)
+	if s := e.view.doc.text.String(); !strings.HasPrefix(s, "message\n"+scissors+"\n# git: not like this\n") {
+		t.Errorf("it goes on with\n%s", s)
+	}
+	feed(t, e, ":q!<ret>")
+	if m, _ := e.Status(); m != "nothing was committed" {
+		t.Errorf("it says %q", m)
+	}
+	feed(t, e, "l")
+	if m, _ := e.Status(); m != "" {
+		t.Errorf("it still says %q", m)
+	}
+}

@@ -108,6 +108,8 @@ type Editor struct {
 	gitWatcher   *gitWatcher  // or nil
 	fileWatcher  *fileWatcher // or nil
 	committing   bool
+	refused      *refusal // a commit that git did not make, whose message is still to be opened, or nil
+	inputs       int      // counts the keys and the like, to know whether the user has gone on
 	terminalRun  *TerminalRun
 	shellRun     *shellRun              // whose output is waited for, or nil
 	noMerges     bool                   // whether histories leave out merges that change nothing themselves
@@ -386,6 +388,8 @@ func (e *Editor) Prompt() *Prompt { return e.prompt }
 // Status returns the message to show, and whether it is an error.
 func (e *Editor) Status() (msg string, isErr bool) {
 	switch {
+	case e.mistake == "" && e.status == "" && e.refused != nil:
+		return e.refused.String() + ": space g c opens the message", true
 	case e.mistake == "":
 		return e.status, e.statusErr
 	case e.status == "":
