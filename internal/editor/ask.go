@@ -110,6 +110,13 @@ func (e *Editor) serverFor(method, what string) (*server, error) {
 	return nil, err
 }
 
+// served reports whether a server that is running can do something for the document.
+func (d *Document) served(method string) bool {
+	return slices.ContainsFunc(d.servers, func(s *server) bool {
+		return s.client != nil && s.ready && s.client.Provides(method+"Provider")
+	})
+}
+
 // ask asks a server about what is at the cursor.
 func (e *Editor) ask(q question) {
 	s, err := e.serverFor(cmp.Or(q.provider, q.method), q.what)
