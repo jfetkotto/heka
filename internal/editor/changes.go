@@ -83,6 +83,8 @@ func (e *Editor) pickChange() {
 	p := &Picker{Title: "Changes (alt-s: stage, alt-u: unstage, alt-c: commit)", loading: true, changes: c, again: e.pickChange}
 	c.picker = p
 	p.diff = func(item int) []DiffLine { return c.rows[item].lines }
+	width := e.tabWidths()
+	p.tabs = func(item int) int { return width(c.rows[item].path) }
 	p.accept = func(item int, as openAs) error {
 		r := c.rows[item]
 		if r.choose {

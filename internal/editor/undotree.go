@@ -64,6 +64,7 @@ func (e *Editor) pickUndo() {
 		parents = append(parents, parent)
 	}
 	p.graph = graph(parents, h.Len()-h.At())
+	p.tabs = func(int) int { return d.TabWidth() }
 	diffs := map[int][]DiffLine{}
 	p.diff = func(item int) []DiffLine {
 		lines, ok := diffs[item]

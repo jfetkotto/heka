@@ -75,6 +75,8 @@ type Picker struct {
 	reveal func(d *Document, item int) edit.Range
 	// diff returns a difference to show for an item, in place of a document.
 	diff func(item int) []DiffLine
+	// tabs returns how wide tabs are in that, or is nil if they are as usual.
+	tabs func(item int) int
 	// wants is told which item is chosen, to find out what to show of it, or nil.
 	wants     func(item int)
 	tree      *tree               // set if the items have others below them
@@ -252,6 +254,35 @@ func (p *Picker) Diff() (lines []DiffLine, ok bool) {
 		return nil, false
 	}
 	return p.diff(item), true
+}
+
+// DiffTabWidth returns how wide tabs are in what Diff returns.
+func (p *Picker) DiffTabWidth() int {
+	if item, ok := p.item(); ok && p.tabs != nil {
+		return p.tabs(item)
+	}
+	return tabWidth
+}
+
+// tabWidths returns a function for how wide tabs are in a file, open or not. It is for as long
+// as a list is open: it reads the .editorconfig files only once for each file.
+func (e *Editor) tabWidths() func(path string) int {
+	known := map[string]int{}
+	return func(path string) int {
+		if d, _ := e.docOrPath(path); d != nil {
+			return d.TabWidth()
+		}
+		n, ok := known[path]
+		if !ok {
+			if e.options.EditorConfig {
+				conf, _ := editorconfig.For(path) // mistakes are told when it is opened
+				n = conf.TabWidth
+			}
+			n = cmp.Or(n, tabWidth)
+			known[path] = n
+		}
+		return n
+	}
 }
 
 // PreviewAt returns the first column and row of the preview, if there is one. It
