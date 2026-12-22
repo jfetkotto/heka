@@ -172,6 +172,9 @@ func (e *Editor) lists() (out []*Picker) {
 
 // movePlaces keeps the places in a document on what they are on.
 func (e *Editor) movePlaces(d *Document, c edit.ChangeSet) {
+	if e.prompt != nil {
+		e.prompt.before.change(d, func(s edit.Selection) edit.Selection { return s.Map(c) })
+	}
 	e.places(func(p *place) {
 		if p.doc == d {
 			p.at = edit.Select(0, p.at).Map(c).Primary()

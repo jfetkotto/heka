@@ -17,6 +17,7 @@ type Prompt struct {
 	changed func(line string) // called at every change, or nil
 	done    func(line string) // called with enter
 	cancel  func()            // called when it is left without, or nil
+	before  *beforePrompt     // what those go back to, or nil
 
 	// back is how far up its history this is, and typed what was there
 	// before going up.

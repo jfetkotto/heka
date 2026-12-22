@@ -210,6 +210,9 @@ func (e *Editor) positions(d *Document, f func(edit.Range) edit.Range) {
 		d.sel = d.sel.Transform(f)
 	}
 	d.last = d.last.Transform(f)
+	if e.prompt != nil {
+		e.prompt.before.change(d, func(s edit.Selection) edit.Selection { return s.Transform(f) })
+	}
 	e.places(func(p *place) {
 		if p.doc == d {
 			p.at = f(p.at)
