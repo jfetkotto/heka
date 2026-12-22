@@ -168,6 +168,11 @@ func init() {
 		{"rotate_contents_backward", "Rotate text between selections backwards", func(e *Editor) { e.rotateContents(-e.times()) }},
 		{"rotate_selections_backward", "Make previous selection primary", func(e *Editor) { e.setSelection(e.view, e.view.sel.Rotate(-e.times())) }},
 		{"trim_selections", "Trim spaces from ends of selection", (*Editor).trim},
+		{"align_selections", "Align selections in columns", func(e *Editor) {
+			if err := e.alignSelections(); err != nil {
+				e.fail(err)
+			}
+		}},
 
 		{"expand_selection", "Expand selection to enclosing syntax", (*Editor).expand},
 		{"shrink_selection", "Shrink selection to inner syntax", (*Editor).shrink},

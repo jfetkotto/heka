@@ -79,17 +79,7 @@ func CellWidth(grapheme string, col, tab int) int {
 
 // Column returns the display column of off in its line, with tabs so wide.
 func Column(t text.Rope, off, tab int) int {
-	col := 0
-	for at := t.LineStart(t.Line(off)); at < off; {
-		if n := plainRun(t, at, off); n > 0 {
-			at, col = at+n, col+n
-			continue
-		}
-		next := t.NextGrapheme(at)
-		col += CellWidth(t.Text(at, next), col, tab)
-		at = next
-	}
-	return col
+	return columnFrom(t, t.LineStart(t.Line(off)), off, 0, tab)
 }
 
 // plainRun returns how many of the next bytes, up to end, are characters that surely take

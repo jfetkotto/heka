@@ -579,6 +579,8 @@ These need no insert mode:
 - `ctrl-a` and `ctrl-x` count the number at the cursor up and down
 - `>` and `<` move lines to the right and to the left
 - `alt-j` and `alt-k` move lines down and up
+- `&` puts spaces before the selections for them to line up: select some
+  lines, then `s`, `=` and enter to select each =, and `&`
 
 Try it, line by line:
 
@@ -606,7 +608,7 @@ These two spirits share one sheet.
 Room 666
 ```
 
-**Recap:** `r` `~` `J` `ctrl-a` `ctrl-x` `>` `<` `alt-j` `alt-k`.
+**Recap:** `r` `~` `J` `ctrl-a` `ctrl-x` `>` `<` `alt-j` `alt-k` `&`.
 
 
 ## Lesson 13: Doing it again
