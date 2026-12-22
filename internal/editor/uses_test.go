@@ -3,6 +3,8 @@ package editor
 import (
 	"fmt"
 	"os/exec"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jfetkotto/heka/internal/edit"
@@ -93,4 +95,38 @@ func TestRealUses(t *testing.T) {
 	until(t, e, "ready", allReady(e))
 	feed(t, e, "jjfn;fn;") // in func, and the parameter
 	until(t, e, "found", func() bool { return len(e.Uses(e.view.doc)) == 4 })
+}
+
+// Selecting the uses is only offered while there is a server that knows them.
+func TestUsesOffered(t *testing.T) {
+	const doc = "Select all uses of symbol in this file"
+	check := func(when string, e *Editor, want bool) {
+		t.Helper()
+		feed(t, e, "<space>")
+		_, hints := e.Hints()
+		if got := slices.ContainsFunc(hints, func(h Hint) bool { return h.Keys == "h" && h.Doc == doc }); got != want {
+			t.Errorf("%s: among the keys: %v", when, got)
+		}
+		feed(t, e, "?")
+		if got := slices.ContainsFunc(e.picker.items, func(s string) bool { return strings.HasPrefix(s, "select_uses ") }); got != want {
+			t.Errorf("%s: in the palette: %v", when, got)
+		}
+		feed(t, e, "<esc><esc>")
+	}
+	e, _ := upkeepTest(t, "ab := 1\n")
+	e.options.KeyHints = true
+	until(t, e, "ready", allReady(e))
+	check("with a server", e, true)
+	feed(t, e, ":lsp-stop<ret>")
+	check("after it was stopped", e, false)
+
+	e = newTest(t, "#[a|]#b\n")
+	e.options.KeyHints = true
+	check("without a file", e, false)
+
+	project(t, "a.go=one\n")
+	e = withServers(t, lsp.Server{Name: "none", Command: []string{"no-such-program"}, Languages: []string{"go"}, Optional: true})
+	e.options.KeyHints = true
+	feed(t, e, ":open a.go<ret>")
+	check("with one that is not installed", e, false)
 }

@@ -81,6 +81,9 @@ func (e *Editor) pickCommand() {
 		if c.Name == "command_palette" || len(keys) == 0 && len(insert[c.Name]) > 0 {
 			continue // it is open, or the command is for typing text
 		}
+		if c.Name == "select_uses" && !e.view.offers(c.Name) {
+			continue // there is no server to ask
+		}
 		slices.SortFunc(keys, func(a, b string) int {
 			return cmp.Or(cmp.Compare(len(a), len(b)), cmp.Compare(a, b))
 		})

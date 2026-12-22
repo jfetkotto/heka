@@ -29,7 +29,8 @@ var objectOf = map[string]string{}
 
 // offers reports whether a command is worth a line among the hints for keys. One that goes
 // to a kind of object is not if the languages of the document have none, and nor is one
-// for conflicts if there are none, or for a comparison if there is no such thing.
+// for conflicts if there are none, for a comparison if there is no such thing, or for the uses
+// of a name if no server that runs knows them.
 func (v *View) offers(command string) bool {
 	d := v.doc
 	switch main := v.merged(); {
@@ -37,6 +38,8 @@ func (v *View) offers(command string) bool {
 		return len(main.doc.Conflicts()) > 0
 	case command == "merge_view":
 		return len(main.doc.Conflicts()) > 0 || main != v || v.compared != nil && v.compared.merge || d.git.file != nil && d.git.file.Conflict
+	case command == "select_uses":
+		return d.served("documentHighlight")
 	case command == "goto_other_column":
 		return d.hex != nil
 	case command == "diff_put":
