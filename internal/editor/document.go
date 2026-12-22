@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"hash/maphash"
@@ -35,6 +36,7 @@ type Document struct {
 	// encoding is what the file is to be written in, and encoded what it was read in.
 	encoding, encoded charset.Encoding
 	indent            string // one level of it
+	tab               int    // how wide tabs are, or 0 if nothing says so
 	indented          bool   // whether the text itself shows what indent is
 	disk              diskState
 	diskSum           uint64 // of what is in the file, for when only its time is another
@@ -313,10 +315,13 @@ func (d *Document) Indentation() string {
 // IndentWidth returns how many columns a level of indentation has.
 func (d *Document) IndentWidth() int {
 	if d.indent[0] == '\t' {
-		return tabWidth
+		return d.TabWidth()
 	}
 	return len(d.indent)
 }
+
+// TabWidth returns how many columns there are from one tab stop to the next.
+func (d *Document) TabWidth() int { return cmp.Or(d.tab, tabWidth) }
 
 // Text returns the text as it is now.
 func (d *Document) Text() text.Rope { return d.text }

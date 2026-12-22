@@ -388,7 +388,7 @@ func TestHexEncodings(t *testing.T) {
 		if d.Encoding() != enc || d.Modified() {
 			t.Errorf("%q is in %s now, and was in %s", c.data, d.Encoding(), enc)
 		}
-		if at := e.view.sel.Primary().Cursor(d.text); d.text.Line(at) != 0 || Column(d.text, at) != 2 {
+		if at := e.view.sel.Primary().Cursor(d.text); d.text.Line(at) != 0 || Column(d.text, at, tabWidth) != 2 {
 			t.Errorf("%q: the cursor is at %d", c.data, at)
 		}
 	}

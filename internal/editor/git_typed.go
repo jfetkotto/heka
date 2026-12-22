@@ -351,7 +351,7 @@ func (e *Editor) replaceText(d, fresh *Document) error {
 			from := v.sel.Primary().Cursor(old)
 			for change := range c.Changes() {
 				if from >= change.From && from < change.To {
-					at[v] = placeIn(old, fresh.text, from, change.From, c.MapPos(change.From, edit.Before), len(change.Text))
+					at[v] = placeIn(old, fresh.text, from, change.From, c.MapPos(change.From, edit.Before), len(change.Text), d.TabWidth())
 				}
 			}
 		}
@@ -369,13 +369,13 @@ func (e *Editor) replaceText(d, fresh *Document) error {
 
 // placeIn returns what is as many lines below the start of a change, and as far along the
 // line, as a place was before. The change has n bytes now.
-func placeIn(old, now text.Rope, place, start, startNow, n int) int {
+func placeIn(old, now text.Rope, place, start, startNow, n, tab int) int {
 	last := now.Line(startNow)
 	if n > 0 {
 		last = now.Line(startNow + n - 1)
 	}
 	line := min(now.Line(startNow)+old.Line(place)-old.Line(start), last)
-	return atColumn(now, line, Column(old, place))
+	return atColumn(now, line, Column(old, place, tab), tab)
 }
 
 // lineChanges returns the changes from one text to another by whole lines, so that what

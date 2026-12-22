@@ -612,7 +612,7 @@ func (e *Editor) splitEach(f func(edit.Range) []edit.Range) bool {
 // that is long enough for it.
 func (e *Editor) copySelection(step int) {
 	v := e.view
-	t := v.doc.text
+	t, tab := v.doc.text, v.doc.TabWidth()
 	for range e.times() {
 		ranges := slices.Clone(v.sel.Ranges())
 		primary := v.sel.PrimaryIndex()
@@ -621,16 +621,17 @@ func (e *Editor) copySelection(step int) {
 			if first != last {
 				continue // a selection of several lines has no copy to make
 			}
-			from, to := Column(t, r.From()), Column(t, r.From())
+			from := Column(t, r.From(), tab)
+			to := from
 			if !r.Empty() {
-				to = Column(t, t.PrevGrapheme(r.To()))
+				to = Column(t, t.PrevGrapheme(r.To()), tab)
 			}
 			for line := first + step; line >= 0 && line <= lastLine(t); line += step {
-				a, b := atColumn(t, line, from), atColumn(t, line, to)
-				if Column(t, a) != from && t.LineEnd(line) == a {
+				a, b := atColumn(t, line, from, tab), atColumn(t, line, to, tab)
+				if Column(t, a, tab) != from && t.LineEnd(line) == a {
 					continue
 				}
-				if t.LineEnd(line) == b && Column(t, b) != to {
+				if t.LineEnd(line) == b && Column(t, b, tab) != to {
 					continue
 				}
 				c := directed(edit.Range{Anchor: a, Head: t.NextGrapheme(b)}, r)
@@ -867,16 +868,13 @@ func (e *Editor) indentLines() {
 
 func (e *Editor) unindentLines() {
 	t := e.view.doc.text
-	width := tabWidth
-	if ind := e.view.doc.indent; ind[0] == ' ' {
-		width = len(ind)
-	}
+	width, tab := e.view.doc.IndentWidth(), e.view.doc.TabWidth()
 	var changes []edit.Change
 	for _, line := range e.selectedLines() {
 		at := t.LineStart(line)
 		ws, n, col := leadingSpace(t, at, t.LineEnd(line)), 0, 0
 		for n < len(ws) && col < width*e.times() {
-			col += CellWidth(ws[n:n+1], col)
+			col += CellWidth(ws[n:n+1], col, tab)
 			n++
 		}
 		if n > 0 {

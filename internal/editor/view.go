@@ -49,7 +49,7 @@ type View struct {
 }
 
 const (
-	tabWidth  = 4
+	tabWidth  = 4 // unless something says otherwise
 	scrollOff = 5 // the lines kept in sight above and below the cursor
 )
 
@@ -66,19 +66,19 @@ func (v *View) Top() int { return v.top }
 func (v *View) Left() int { return v.left }
 
 // CellWidth returns how many cells the grapheme takes when it starts at a
-// display column.
-func CellWidth(grapheme string, col int) int {
+// display column. A tab goes on to the next multiple of tab.
+func CellWidth(grapheme string, col, tab int) int {
 	switch grapheme {
 	case "\t":
-		return tabWidth - col%tabWidth
+		return tab - col%tab
 	case "\n", "\r\n":
 		return 1 // only seen when the cursor is on it
 	}
 	return term.Width(grapheme)
 }
 
-// Column returns the display column of off in its line.
-func Column(t text.Rope, off int) int {
+// Column returns the display column of off in its line, with tabs so wide.
+func Column(t text.Rope, off, tab int) int {
 	col := 0
 	for at := t.LineStart(t.Line(off)); at < off; {
 		if n := plainRun(t, at, off); n > 0 {
@@ -86,7 +86,7 @@ func Column(t text.Rope, off int) int {
 			continue
 		}
 		next := t.NextGrapheme(at)
-		col += CellWidth(t.Text(at, next), col)
+		col += CellWidth(t.Text(at, next), col, tab)
 		at = next
 	}
 	return col
@@ -114,13 +114,13 @@ func plainRun(t text.Rope, at, end int) int {
 
 // atColumn returns the start of the grapheme that a display column of a line
 // is in, or the end of the line if it is shorter.
-func atColumn(t text.Rope, line, want int) int {
-	at, _ := AtColumn(t, line, want)
+func atColumn(t text.Rope, line, want, tab int) int {
+	at, _ := AtColumn(t, line, want, tab)
 	return at
 }
 
 // AtColumn is atColumn, and returns the column that the grapheme starts in as well.
-func AtColumn(t text.Rope, line, want int) (at, col int) {
+func AtColumn(t text.Rope, line, want, tab int) (at, col int) {
 	at, end := t.LineStart(line), t.LineEnd(line)
 	for at < end {
 		if n := min(plainRun(t, at, end), want-col); n > 0 {
@@ -128,7 +128,7 @@ func AtColumn(t text.Rope, line, want int) (at, col int) {
 			continue
 		}
 		next := t.NextGrapheme(at)
-		w := CellWidth(t.Text(at, next), col)
+		w := CellWidth(t.Text(at, next), col, tab)
 		if col+w > want {
 			break
 		}
@@ -222,13 +222,13 @@ func (e *Editor) moveLines(v *View, lines int) {
 	if len(goals) != len(ranges) || v.goalsInRows {
 		goals = make([]int, len(ranges))
 		for i, r := range ranges {
-			goals[i] = Column(t, e.headOf(t, r))
+			goals[i] = Column(t, e.headOf(t, r), v.doc.TabWidth())
 		}
 	}
 	i := 0
 	sel := v.sel.Transform(func(r edit.Range) edit.Range {
 		line := v.step(t.Line(e.headOf(t, r)), lines)
-		to := atColumn(t, line, goals[i])
+		to := atColumn(t, line, goals[i], v.doc.TabWidth())
 		i++
 		return e.moveTo(t, r, to)
 	})

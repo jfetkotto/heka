@@ -469,7 +469,7 @@ func TestScrolling(t *testing.T) {
 func TestHorizontalScroll(t *testing.T) {
 	e := newTest(t, "#[0|]#"+strings.Repeat("0123456789", 30))
 	feed(t, e, "gl")
-	col := Column(e.view.doc.text, e.cursor(e.view))
+	col := Column(e.view.doc.text, e.cursor(e.view), tabWidth)
 	if e.view.left > col || col >= e.view.left+80 {
 		t.Errorf("column %d is not in sight from %d", col, e.view.left)
 	}

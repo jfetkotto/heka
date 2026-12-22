@@ -130,7 +130,7 @@ func TestReloadKeepsPlace(t *testing.T) {
 		changeFile(t, "a", c.now)
 		lookAtFiles(e)
 		d, at := e.view.doc, e.cursor(e.view)
-		if line, col := d.text.Line(at), Column(d.text, at); d.text.String() != c.now || line != c.line || col != c.col {
+		if line, col := d.text.Line(at), Column(d.text, at, tabWidth); d.text.String() != c.now || line != c.line || col != c.col {
 			t.Errorf("%q to %q: it is at %d:%d, want %d:%d", c.was, c.now, line, col, c.line, c.col)
 		}
 	}
