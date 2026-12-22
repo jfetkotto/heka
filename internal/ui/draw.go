@@ -18,7 +18,8 @@ import (
 
 // look is how things look: the styles of a theme, and the cursor's shapes.
 type look struct {
-	theme *config.Theme
+	searched term.Style // what matches a search
+	theme    *config.Theme
 	// scopes has the styles that were asked for so far, as finding one means
 	// trying several names.
 	scopes map[string]scopeStyle
@@ -208,6 +209,7 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 		}
 		return otherwise
 	}
+	l.searched = l.searchedStyle()
 	l.border = own("ui.picker.border", l.text)
 	// Labels are read amid text of every colour, so they need one that hardly
 	// any of it has.
@@ -599,6 +601,11 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 			}
 			for i := max(u.From-from, 0); i < min(u.To-from, len(styles)); i++ {
 				styles[i] = st.Over(styles[i])
+			}
+		}
+		for _, m := range ed.Matches(v.Doc(), from, to) {
+			for i := m.From() - from; i < m.To()-from; i++ {
+				styles[i] = l.searched.Over(styles[i])
 			}
 		}
 	}
@@ -1015,6 +1022,10 @@ func usesOf(t *config.Theme, text term.Style) (out [2]term.Style) {
 	}
 	for i, part := range []int{50, 75} {
 		out[i].Underline = term.LineUnderline
+		// The selection itself can hardly be seen in some themes, and then it takes more.
+		for part < 400 && apart(text.Bg, mixed(text.Bg, sel, part)) < []int{24, 36}[i] {
+			part += 5
+		}
 		if c, ok := mix(text.Bg, sel, part); ok {
 			out[i] = term.Style{Bg: c}
 		}
@@ -1036,8 +1047,39 @@ func mix(a, b term.Color, percent int) (term.Color, bool) {
 	if !ok || !ok2 || a == b {
 		return 0, false
 	}
-	m := func(x, y uint8) uint8 { return uint8(int(x) + (int(y)-int(x))*percent/100) }
+	m := func(x, y uint8) uint8 { return uint8(min(max(int(x)+(int(y)-int(x))*percent/100, 0), 255)) }
 	return term.RGB(m(r1, r2), m(g1, g2), m(b1, b2)), true
+}
+
+// mixed is mix for where it does not matter if there is no such colour.
+func mixed(a, b term.Color, percent int) term.Color {
+	c, _ := mix(a, b, percent)
+	return c
+}
+
+// searchedStyle returns how to mark what matches a search. It has a colour behind it that is
+// neither to be missed nor to be taken for a selection.
+func (l *look) searchedStyle() term.Style {
+	best, most := term.Style{Fg: term.Palette(0), Bg: term.Palette(3)}, 0
+	for _, sev := range []lsp.Severity{lsp.Warning, lsp.Info, lsp.Hint, lsp.Error} {
+		c, ok := mix(l.text.Bg, l.severities[sev].plain.Fg, 45)
+		if !ok {
+			continue
+		}
+		least := apart(c, l.text.Bg)
+		for _, s := range []term.Style{l.selected, l.primarySelected} {
+			if s.Bg != 0 {
+				least = min(least, apart(c, s.Bg))
+			}
+		}
+		if least > most {
+			best, most = term.Style{Bg: c}, least
+		}
+		if least >= 40 {
+			break
+		}
+	}
+	return best
 }
 
 // apart returns how much two colours differ in what they differ most in, red, green

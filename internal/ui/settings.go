@@ -44,6 +44,7 @@ func (s settings) options(c config.Editor, l config.Languages, snippets []snippe
 
 		SemanticHighlighting: c.SemanticHighlighting,
 		InlayHints:           editor.InlayOptions(c.InlayHints),
+		SearchHighlights:     c.SearchHighlights,
 		SymbolHighlights:     c.SymbolHighlights,
 		LinkedEditing:        c.LinkedEditing,
 		ProjectMarkers:       c.ProjectMarkers,

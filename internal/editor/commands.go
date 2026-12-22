@@ -133,6 +133,8 @@ func init() {
 			if e.mode == Insert {
 				e.endWord()
 				e.endFill()
+			} else {
+				e.markMatches("")
 			}
 			e.mode = Normal
 		}},

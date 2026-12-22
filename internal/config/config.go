@@ -52,6 +52,8 @@ type Editor struct {
 	KeyHints bool `toml:"key-hints"`
 	// SemanticHighlighting has colours from what language servers know of names.
 	SemanticHighlighting bool `toml:"semantic-highlighting"`
+	// SearchHighlights marks all matches of a search until esc.
+	SearchHighlights bool `toml:"search-highlights"`
 	// SymbolHighlights shows where else the name at the cursor is used.
 	SymbolHighlights bool `toml:"symbol-highlights"`
 	// LinkedEditing changes the other tag of an element with the one at the cursor.
@@ -140,6 +142,7 @@ func Default() Config {
 			KeyHints:        true,
 
 			SemanticHighlighting: true,
+			SearchHighlights:     true,
 			SymbolHighlights:     true,
 			LinkedEditing:        true,
 

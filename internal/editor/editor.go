@@ -40,6 +40,7 @@ type Clipboard interface {
 
 // Editor is the whole state of the editor.
 type Editor struct {
+	matched  matched
 	docs     []*Document
 	view     *View // the one that keys go to
 	splits   *split
@@ -149,6 +150,8 @@ type Options struct {
 	// SemanticHighlighting has colours from what language servers know of names.
 	SemanticHighlighting bool
 	InlayHints           InlayOptions
+	// SearchHighlights marks all matches of a search.
+	SearchHighlights bool
 	// SymbolHighlights shows where else the name at the cursor is used, and
 	// ColourPreviews what a colour in the text looks like.
 	SymbolHighlights, ColourPreviews bool

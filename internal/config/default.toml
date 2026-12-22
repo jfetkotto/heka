@@ -63,6 +63,9 @@ key-hints = true
 # parameter and a type can look the same to the syntax alone.
 semantic-highlighting = true
 
+# Mark everything in view that matches a search, until esc.
+search-highlights = true
+
 # Show where else in view the name at the cursor is used, when it rests there.
 # space h selects all of them.
 symbol-highlights = true

@@ -392,6 +392,7 @@ found is selected, so you can act on it at once.
 - `n` goes to the next place
 - `N` goes back to the one before
 - `*` searches for what is selected: press `n` after it
+- `esc` takes away the marks on all that was found
 
 Try it: go to the first line below, and search for "teh" with `/`. Press
 `c`, type "the", and press `esc`. Then `n` for the next one, and the same
