@@ -240,3 +240,28 @@ func TestDrawDiffTabs(t *testing.T) {
 		}
 	}
 }
+
+func TestInSight(t *testing.T) {
+	for _, c := range []struct {
+		line  string
+		at, w int
+		want  string
+	}{
+		{"", 0, 5, ""}, {"abc", 3, 5, "abc"}, {"abcde", 5, 5, "bcde"}, {"abcdefgh", 5, 5, "bcdefgh"}, {"abcdefgh", 2, 5, "abcdefgh"},
+		{"🙂🙂🙂", 12, 5, "🙂🙂"}, {"a🙂🙂", 9, 5, "🙂🙂"}, {"abc", 3, 0, ""}, {"abc", 2, -3, "c"}, {"e\u0301e\u0301e\u0301", 9, 3, "e\u0301e\u0301"},
+	} {
+		got, at := inSight(c.line, c.at, c.w)
+		if got != c.want || at != c.at-(len(c.line)-len(c.want)) {
+			t.Errorf("%q at %d in %d columns is %q at %d, want %q", c.line, c.at, c.w, got, at, c.want)
+		}
+	}
+	// As much as can be pasted by mistake must not take seconds.
+	long := strings.Repeat("some text ", 100_000)
+	began := time.Now()
+	for range 20 {
+		inSight(long, len(long), 80)
+	}
+	if took := time.Since(began); took > 2*time.Second {
+		t.Errorf("20 frames take %v", took)
+	}
+}
