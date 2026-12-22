@@ -753,6 +753,11 @@ directory that you started in.
 So start heka somewhere in what you work on. This tutorial is a project
 too, as it has a `.git` of its own.
 
+To go to another project without leaving heka, use `:cd` and the directory,
+as in a shell. Your files stay open, and `space f`, `space /` and the
+explorer are then about the project there. `:cd -` goes back, `:cd` alone
+goes home, and `:pwd` says where you are.
+
 Three settings change this. `:config-open` opens the file that they are in:
 
 - `project-markers` says what the top of a project has in it, if that is
