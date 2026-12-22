@@ -210,8 +210,10 @@ func TestServerMissing(t *testing.T) {
 	e = withServers(t, lsp.Server{Name: "shim", Command: []string{"false"}, Languages: []string{"go"}, Optional: true})
 	feed(t, e, ":open a.go<ret>")
 	until(t, e, "ended", func() bool { msg, _ := e.Status(); return strings.Contains(msg, "shim does not start") })
-	if len(e.messages) > 0 {
-		t.Error("it was started again")
+	for _, s := range e.servers.running {
+		if s.client != nil {
+			t.Error("it was started again")
+		}
 	}
 
 	e = withServers(t, testServer("crash"))
