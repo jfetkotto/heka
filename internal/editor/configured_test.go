@@ -120,3 +120,21 @@ func TestConfiguredAgain(t *testing.T) {
 		t.Errorf("it is read though it is off: %s", m)
 	}
 }
+
+func TestConfiguredFailedWrite(t *testing.T) {
+	e := configTest(t, "[*]\nend_of_line=crlf\ncharset=utf-16le\n")
+	feed(t, e, "cé<ret>b<esc>")
+	was := e.view.doc.text.String()
+	feed(t, e, ":w missing/typed.txt<ret>")
+	if _, isErr := e.Status(); !isErr {
+		t.Fatal("it is written")
+	}
+	if got := e.view.doc.text.String(); got != was {
+		t.Errorf("the text is %q, and was %q", got, was)
+	}
+	if err := os.Remove(".editorconfig"); err != nil {
+		t.Fatal(err)
+	}
+	feed(t, e, ":w typed.txt<ret>")
+	wantFile(t, "typed.txt", "é\nb\n")
+}
