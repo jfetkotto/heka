@@ -510,6 +510,9 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		}
 	}
 	ranges := sel.Ranges()
+	if v.Explorer() {
+		ranges, primary = nil, edit.Point(-1) // drawFileRow shows them
+	}
 	rows := v.TextRows(v.H - 1)
 	near := foundInSight(v, rows)
 	worst, inLines := worstLast(near), byLine(t, near)
@@ -646,7 +649,7 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 			l.conflicts[part].behind(s, l, v, v.Y+row)
 		}
 		if v.Explorer() {
-			drawFileRow(s, l, v, v.Y+row, line, line == current)
+			drawFileRow(s, l, v, v.Y+row, line)
 		} else if l.guides.Show && r.First {
 			drawGuides(s, l, v, row, indentOf(t, line))
 		}
@@ -668,10 +671,22 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 	}
 }
 
-// drawFileRow puts a colour behind the row of the explorer that the cursor is on, and what
-// git has to say at the right of each, also over a name that is too long.
-func drawFileRow(s *term.Screen, l *look, v *editor.View, y, line int, current bool) {
-	end := v.X + v.W
+// drawFileRow shows what git has to say at the right of a row of the explorer, also over a
+// name that is too long. Rows that something would be done with have their names underlined,
+// and no colour behind them: icons can be wider than their column, and it would cut them.
+func drawFileRow(s *term.Screen, l *look, v *editor.View, y, line int) {
+	end, t := v.X+v.W, v.Doc().Text()
+	if at, chosen := v.FileName(line); chosen {
+		from := editor.Column(t, at) - v.Left()
+		to := editor.Column(t, t.LineEnd(line)) - v.Left()
+		for x := max(v.X+from, v.X); x < min(v.X+to, end); x++ {
+			s.Restyle(x, y, func(st term.Style) term.Style {
+				st.Underline = term.LineUnderline
+				st.Attrs |= term.Bold
+				return st
+			})
+		}
+	}
 	signs := v.FileSigns(line)
 	if x := end - len(signs) - 2; len(signs) > 0 && x > v.X {
 		s.Fill(x, y, end-x, 1, l.text)
@@ -682,14 +697,6 @@ func drawFileRow(s *term.Screen, l *look, v *editor.View, y, line int, current b
 			}
 			s.Set(x+1+i, y, sign.Text, st)
 		}
-	}
-	for x := v.X; x < end && current; x++ {
-		s.Restyle(x, y, func(st term.Style) term.Style {
-			if st.Bg == l.text.Bg {
-				st.Bg = l.revealed
-			}
-			return st
-		})
 	}
 }
 

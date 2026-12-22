@@ -55,6 +55,31 @@ func TestDrawExplorer(t *testing.T) {
                       │
  NORMAL  [top]    75% │         main  a                  1:1  50%
 ret: open, a: create, r: rename, d: delete, s: stage, u: unstage,`)
+	// The names of what is selected are underlined, and nothing has a colour behind it.
+	underlined := func() (out string) {
+		for y := range 7 {
+			for x := range 22 {
+				c := s.Cell(x, y)
+				if c.Style.Underline != 0 {
+					out += c.Text
+				}
+				if c.Style.Bg != plainLook.text.Bg {
+					t.Errorf("there is a colour behind %d,%d", x, y)
+				}
+			}
+		}
+		return out
+	}
+	if got := underlined(); got != "a" {
+		t.Errorf("underlined is %q", got)
+	}
+	for _, k := range "ggxx" {
+		ed.HandleKey(term.KeyEvent{Key: term.Key{Code: k}, Text: string(k)})
+	}
+	draw(s, ed, plainLook)
+	if got := underlined(); got != "top/src/" {
+		t.Errorf("of two rows underlined is %q", got)
+	}
 	for w := range 90 {
 		for h := range 8 {
 			draw(term.NewScreen(w, h), ed, plainLook)

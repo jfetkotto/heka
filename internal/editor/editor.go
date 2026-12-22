@@ -566,6 +566,9 @@ func (e *Editor) settle() {
 		v.sel = v.sel.Transform(func(r edit.Range) edit.Range { return r.Block(v.doc.text) })
 		v.doc.history.Checkpoint()
 	}
+	if v.isExplorer() && e.mode == Normal {
+		e.toNames(v, false)
+	}
 	if !e.starting() {
 		e.start = nil // it does not come back
 	}

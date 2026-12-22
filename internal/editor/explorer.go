@@ -619,3 +619,35 @@ func (e *Editor) clickRow(row int, focused bool) {
 	}
 	e.putInExplorer(row)
 }
+
+// toNames moves cursors in the explorer to where the name of their row begins, or only those
+// that are before it. An icon is often wider than its column, and would have a cursor on a
+// part of it. Ranges of more than a character stay as they are.
+func (e *Editor) toNames(v *View, all bool) {
+	x, t := v.doc.explorer, v.doc.text
+	v.sel = v.sel.Transform(func(r edit.Range) edit.Range {
+		line := t.Line(r.From())
+		if line >= len(x.rows) || r.To() > t.NextGrapheme(r.From()) {
+			return r
+		}
+		at := t.LineStart(line) + x.rows[line].at
+		if all || r.From() < at {
+			return edit.Point(at).Block(t)
+		}
+		return r
+	})
+}
+
+// FileName returns where the name in a row of the explorer begins, and whether the row is one
+// that something would be done with.
+func (v *View) FileName(line int) (at int, chosen bool) {
+	x, t := v.doc.explorer, v.doc.text
+	if x == nil || line >= len(x.rows) {
+		return 0, false
+	}
+	for _, r := range v.sel.Ranges() {
+		a, b := lines(t, r)
+		chosen = chosen || a <= line && line <= b
+	}
+	return t.LineStart(line) + x.rows[line].at, chosen
+}

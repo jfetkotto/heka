@@ -51,7 +51,17 @@ func TestExplorerIcons(t *testing.T) {
 	if got := e.view.doc.text.Text(e.cursor(e.view), e.view.doc.text.Len())[:2]; got != "d/" {
 		t.Errorf("the cursor is at %q", got)
 	}
-	feed(t, e, "j<ret>")
+	// Wherever it goes it is never on an icon, as that can be wider than its column.
+	for _, keys := range []string{"gg", "j", "j", "j", "k", "ge", "k", "2k", "ggj", "gh", "<home>", "h", "l"} {
+		feed(t, e, keys)
+		calm(t, e)
+		x := e.explorer
+		at := e.cursor(e.view)
+		if r := x.rows[x.doc.text.Line(at)]; at != x.doc.text.LineStart(x.doc.text.Line(at))+r.at {
+			t.Errorf("after %s the cursor is at %d in the row of %s", keys, at-x.doc.text.LineStart(x.doc.text.Line(at)), r.Name)
+		}
+	}
+	feed(t, e, "gg/b.sv<ret><ret>")
 	if got := shownNames(e); got != "tree | >d/b.sv" {
 		t.Errorf("shown are %s", got)
 	}
