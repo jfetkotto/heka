@@ -167,8 +167,9 @@ func (e *Editor) lastSearch() string {
 func (e *Editor) promptSearch(back bool) {
 	v := e.view
 	before, top, skip, left, closed := v.sel, v.top, v.skip, v.left, v.doc.folded.closed
-	version := v.doc.version
+	version, marked := v.doc.version, e.matched
 	restore := func() {
+		e.matched = marked
 		if v.doc.version == version {
 			v.doc.folded.set(closed) // some can have been opened to show a match
 		}
@@ -189,6 +190,7 @@ func (e *Editor) promptSearch(back bool) {
 			restore()
 			if p != "" {
 				_ = e.search(p, back, true, 1)
+				e.markMatches(p)
 			}
 		},
 		done: func(p string) {
@@ -200,6 +202,7 @@ func (e *Editor) promptSearch(back bool) {
 				return
 			}
 			e.fail(e.registers.write(searchRegister, []string{p}))
+			e.markMatches(p)
 			e.jump(func() { e.fail(e.search(p, back, false, 1)) })
 		},
 		cancel: restore,
@@ -228,6 +231,7 @@ func (e *Editor) searchAgain(back bool) {
 		e.fail(errors.New("there is nothing to search for yet"))
 		return
 	}
+	e.markMatches(p)
 	e.fail(e.search(p, back, false, e.times()))
 }
 
@@ -314,5 +318,6 @@ func (e *Editor) searchSelection() {
 		return
 	}
 	e.say("searching for %s", p)
+	e.markMatches(p)
 	e.fail(e.registers.write(searchRegister, []string{p}))
 }
