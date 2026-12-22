@@ -77,11 +77,20 @@ func (s *split) layout(x, y, w, h, across, down int) {
 }
 
 // place puts the view on the screen. Its last row is the status line.
+// signs is how many columns there are for marks and for changes without line numbers.
+const signs = 2
+
+// Numbered reports whether the lines have numbers.
+func (v *View) Numbered() bool { return v.Gutter > signs }
+
 func (v *View) place(x, y, w, h int) {
 	v.X, v.Y, v.W, v.H = x, y, w, h
 	lines := v.doc.text.Lines()
 	// Line numbers have a space on either side.
 	v.Gutter = max(len(strconv.Itoa(lines)), 3) + 2
+	if v.unnumbered {
+		v.Gutter = signs
+	}
 	if v.Gutter > w/2 || v.isExplorer() {
 		v.Gutter = 0
 	}
@@ -98,6 +107,7 @@ func (v *View) place(x, y, w, h int) {
 func (e *Editor) layout() {
 	e.settleCompared()
 	for _, v := range e.views {
+		v.unnumbered = e.options.NoNumbers
 		v.wrap = e.options.SoftWrap && v.doc.hex == nil && !v.isExplorer() // where columns are to stay
 	}
 	if e.w > 0 {

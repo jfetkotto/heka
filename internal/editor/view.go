@@ -36,9 +36,10 @@ type View struct {
 
 	// wrap is set if lines that are too long go on in the next row, skip is how many rows
 	// of the line in the corner are out of sight then.
-	wrap      bool
-	skip      int
-	wrappings wrappings
+	unnumbered bool // there is only room for signs at the left
+	wrap       bool
+	skip       int
+	wrappings  wrappings
 
 	// goals are the display columns that moving up and down aims for, one for
 	// each range. They outlive lines too short to have them, and are dropped

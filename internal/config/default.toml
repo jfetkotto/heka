@@ -30,6 +30,11 @@ auto-reload = true
 # then go by rows, but with a count by lines, as the line numbers do.
 soft-wrap = false
 
+# How the lines are numbered: relative, for how far from the cursor each is, as in 5j,
+# with the number of the line itself at the cursor, absolute, or off. Marks, what was
+# found and changes since the last commit show beside the text also without numbers.
+line-numbers = "relative"
+
 # Show what can follow the keys typed so far of a command, such as space or g.
 key-hints = true
 

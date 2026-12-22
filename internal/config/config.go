@@ -35,6 +35,8 @@ type Editor struct {
 	AutoReload bool `toml:"auto-reload"`
 	// SoftWrap has lines that are too long for the view go on in the next row.
 	SoftWrap bool `toml:"soft-wrap"`
+	// LineNumbers is what is left of each line.
+	LineNumbers LineNumbers `toml:"line-numbers"`
 	// KeyHints shows what can follow the keys typed so far of a command.
 	KeyHints bool `toml:"key-hints"`
 	// SemanticHighlighting has colours from what language servers know of names.
@@ -142,6 +144,7 @@ func Default() Config {
 			Bufferline: defaultBufferline(),
 			Statusline: defaultStatusline(),
 
+			LineNumbers:  NumbersRelative,
 			SplitLines:   SplitLines{Vertical: true},
 			IndentGuides: IndentGuides{Show: true, Symbol: "│"},
 			Rulers:       Rulers{Columns: []int{80}, Symbol: "│"},

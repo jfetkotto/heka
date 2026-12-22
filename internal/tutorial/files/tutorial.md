@@ -1086,6 +1086,9 @@ And in a shell:
 - `heka setup update` adds settings that are new since then
 - `heka health` says whether something is missing or not right
 
+The numbers at the left say how far away each line is, for `5j` and such.
+The setting `line-numbers` has them count from the top, or turns them off.
+
 **Recap:** `:set-theme` and `:config-open`.
 
 

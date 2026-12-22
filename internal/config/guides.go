@@ -103,6 +103,29 @@ func (c *StartClosed) UnmarshalText(b []byte) error {
 	return nil
 }
 
+// LineNumbers is how the lines are numbered.
+type LineNumbers int
+
+const (
+	NumbersRelative LineNumbers = iota // how far from the cursor each is
+	NumbersAbsolute
+	NumbersOff
+)
+
+func (n *LineNumbers) UnmarshalText(b []byte) error {
+	switch string(b) {
+	case "relative":
+		*n = NumbersRelative
+	case "absolute":
+		*n = NumbersAbsolute
+	case "off":
+		*n = NumbersOff
+	default:
+		return fmt.Errorf("%q does not say how to number lines: there are relative, absolute and off", b)
+	}
+	return nil
+}
+
 // Git is how changes since the last commit look.
 type Git struct {
 	Gutter       bool   `toml:"gutter"`

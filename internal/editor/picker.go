@@ -47,6 +47,8 @@ type Picker struct {
 	X, Y, W, H, ListW, ListH int
 	// Below is set if the preview goes below the list.
 	Below bool
+	// unnumbered is set if previews have no line numbers.
+	unnumbered bool
 
 	accept func(item int, as openAs) error
 	// at returns where an item is, for a quicklist, and what was found there if that is not
@@ -225,7 +227,7 @@ func (p *Picker) Preview() (v *View, note string) {
 	}
 	v = p.view
 	if v == nil || v.doc != d {
-		v = &View{doc: d, top: d.top, sel: edit.Select(0, edit.Point(0)), Preview: true}
+		v = &View{doc: d, top: d.top, sel: edit.Select(0, edit.Point(0)), Preview: true, unnumbered: p.unnumbered}
 		p.view = v
 	}
 	// Its last row would be a status line, which is where the border is.
@@ -508,7 +510,7 @@ func (e *Editor) settlePicker() {
 	if p == nil || e.w == 0 {
 		return
 	}
-	p.Below = e.options.PreviewBelow
+	p.Below, p.unnumbered = e.options.PreviewBelow, e.options.NoNumbers
 	p.place(e.w, e.h)
 	item, ok := p.item()
 	if ok && p.wants != nil && p.hasPreview() {

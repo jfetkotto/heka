@@ -94,7 +94,7 @@ func TestUpdate(t *testing.T) {
 }
 
 func TestUpdateKeepsOrder(t *testing.T) {
-	_, out := update(t, "theme = \"nord\"\n\n[editor]\nrestore-position = false\npersistent-undo = true\ntrim-whitespace = true\nauto-reload = true\nsoft-wrap = false\nkey-hints = true\nsemantic-highlighting = true\nsymbol-highlights = true\nlinked-editing = true\nproject-markers = [\".git\"]\nexclude = []\nfollow-symlinks = false\nexplorer-width = 32\nexplorer-keys = true\nexplorer-icons = \"auto\"\n\n# mine\n[editor.cursor-shape]\nnormal = \"bar\"\nselect = \"bar\"\ninsert = \"bar\"\n")
+	_, out := update(t, "theme = \"nord\"\n\n[editor]\nrestore-position = false\npersistent-undo = true\ntrim-whitespace = true\nauto-reload = true\nsoft-wrap = false\nline-numbers = \"relative\"\nkey-hints = true\nsemantic-highlighting = true\nsymbol-highlights = true\nlinked-editing = true\nproject-markers = [\".git\"]\nexclude = []\nfollow-symlinks = false\nexplorer-width = 32\nexplorer-keys = true\nexplorer-icons = \"auto\"\n\n# mine\n[editor.cursor-shape]\nnormal = \"bar\"\nselect = \"bar\"\ninsert = \"bar\"\n")
 	want := `theme = "nord"
 
 [editor]
@@ -103,6 +103,7 @@ persistent-undo = true
 trim-whitespace = true
 auto-reload = true
 soft-wrap = false
+line-numbers = "relative"
 key-hints = true
 semantic-highlighting = true
 symbol-highlights = true

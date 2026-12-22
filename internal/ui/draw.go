@@ -23,6 +23,7 @@ type look struct {
 	// trying several names.
 	scopes map[string]scopeStyle
 
+	absolute                  bool       // line numbers do not count from the cursor
 	text                      term.Style // what all the others are drawn over
 	number, currentNumber     term.Style
 	selected, primarySelected term.Style
@@ -89,6 +90,7 @@ func newLook(t *config.Theme, cfg config.Editor) *look {
 	l.text = t.Style("ui.text").Over(t.Style("ui.background"))
 	over := func(scope string) term.Style { return t.Style(scope).Over(l.text) }
 	l.number, l.currentNumber = over("ui.linenr"), over("ui.linenr.selected")
+	l.absolute = cfg.LineNumbers == config.NumbersAbsolute
 	l.guides, l.rulers = cfg.IndentGuides, cfg.Rulers
 	if cfg.VisibleTabs.Show {
 		l.tabSymbol = cfg.VisibleTabs.Symbol
@@ -608,7 +610,9 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 			if !v.Preview { // or there is nothing to count from
 				away = v.Away(line, current)
 			}
-			drawNumber(s, l, v.X+v.Gutter, v.Y+row, line, away)
+			if v.Numbered() {
+				drawNumber(s, l, v.X+v.Gutter, v.Y+row, line, away)
+			}
 			c, changed := v.Doc().GitChange(line, line+v.Hidden(line))
 			if differs {
 				st := l.differs[d.Kind].sign
@@ -784,14 +788,17 @@ func drawInline(s *term.Screen, l *look, v *editor.View, found map[int]foundInLi
 const minInline = 8
 
 // drawNumber shows how many rows away the cursor is, or the number of the line if it
-// is there.
+// is there or if that is to show for all.
 func drawNumber(s *term.Screen, l *look, x0, y, line, away int) {
 	n, style := away, l.number
 	if n < 0 {
 		n = -n
 	}
 	if n == 0 {
-		n, style = line+1, l.currentNumber
+		style = l.currentNumber
+	}
+	if n == 0 || l.absolute {
+		n = line + 1
 	}
 	num := strconv.Itoa(n)
 	s.Text(x0-1-len(num), y, x0, num, style)

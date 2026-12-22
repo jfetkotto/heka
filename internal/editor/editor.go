@@ -131,6 +131,8 @@ type Options struct {
 	TrimWhitespace bool
 	// SoftWrap has lines that are too long go on in the next row.
 	SoftWrap bool
+	// NoNumbers leaves out the line numbers, but not the room for signs.
+	NoNumbers bool
 	// AutoReload reads files again that something else has changed, unless there are
 	// changes to them that are not written.
 	AutoReload bool
