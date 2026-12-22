@@ -391,7 +391,7 @@ func (s *Store) write(name string, f *File, must bool) bool {
 		if err != nil {
 			return err
 		}
-		return replaceFile(path, data)
+		return replaceFile(path, data, must)
 	}()
 	if err != nil {
 		s.fail(err)
@@ -400,8 +400,8 @@ func (s *Store) write(name string, f *File, must bool) bool {
 }
 
 // replaceFile writes a file so that there is always either the old one or the
-// new one.
-func replaceFile(path string, data []byte) error {
+// new one. With sync that also goes for when the computer stops, which takes longer.
+func replaceFile(path string, data []byte, sync bool) error {
 	// For no one else to read: it has text that was in the files.
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
@@ -411,6 +411,9 @@ func replaceFile(path string, data []byte) error {
 		return err
 	}
 	_, err = tmp.Write(data)
+	if err == nil && sync {
+		err = tmp.Sync() // or the name can be on the disk before what is in it
+	}
 	if e := tmp.Close(); err == nil {
 		err = e
 	}
