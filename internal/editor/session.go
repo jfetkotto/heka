@@ -85,7 +85,7 @@ func (e *Editor) sessionNow() *state.Session {
 			if !e.inSession(v.doc) {
 				return nil
 			}
-			if v == e.view || e.view.isQuicklist() && v == e.quick.from {
+			if v == e.view || e.view.isPanel() && v == e.from {
 				s.Focus = n
 			}
 			n++
@@ -265,7 +265,8 @@ func (e *Editor) onlyView(d *Document) {
 }
 
 func (e *Editor) setSplits(s *split, focus int) {
-	e.splits, e.views = s, s.views()
+	e.splits, e.side = s, nil // the explorer was about another project
+	e.listViews()
 	e.view = e.views[max(min(focus, len(e.views)-1), 0)]
 }
 

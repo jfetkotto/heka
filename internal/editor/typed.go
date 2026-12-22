@@ -387,7 +387,7 @@ func (e *Editor) save(d *Document, force bool) error {
 	}
 	fresh := !d.disk.exists && d.path != ""
 	if fresh {
-		if err := e.willChangeFiles("create", "", d.path); err != nil && e.notFormatted == nil {
+		if err := e.willChangeFiles("create", "", d.path, false); err != nil && e.notFormatted == nil {
 			e.notFormatted = err
 		}
 	}
@@ -412,7 +412,7 @@ func (e *Editor) save(d *Document, force bool) error {
 		e.outdate(s, pulls) // some only look at files that are written
 	}
 	if fresh {
-		e.didChangeFiles("create", "", d.path)
+		e.didChangeFiles("create", "", d.path, false)
 	}
 	e.keep(d)
 	if d.hex != nil {
@@ -468,7 +468,7 @@ func (e *Editor) closeOrLeave(_ string, force bool) error {
 	if c := e.view.compared; c != nil && c.alone {
 		return e.leave(force)
 	}
-	if len(e.fileViews()) > 1 || e.view.isQuicklist() { // or this ends a comparison
+	if len(e.fileViews()) > 1 || e.view.isPanel() { // or this ends a comparison
 		return e.closeView() // the document stays, so there is nothing to lose
 	}
 	return e.leave(force)
@@ -499,7 +499,7 @@ func (e *Editor) leave(force bool) error {
 }
 
 func (e *Editor) closeBuffer(force bool) error {
-	if e.view.isQuicklist() {
+	if e.view.isPanel() {
 		return e.closeView()
 	}
 	d := e.view.doc

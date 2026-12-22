@@ -43,7 +43,9 @@ type Editor struct {
 	docs   []*Document
 	view   *View // the one that keys go to
 	splits *split
-	views  []*View    // all that are in splits
+	side   *View      // the explorer at the left of them all, or nil
+	views  []*View    // the explorer, and all that are in splits
+	from   *View      // that had the keys before a panel got them
 	quick  *quicklist // or nil
 	w, h   int        // the space there is for them and the tabs
 	last   *Document  // the one shown before this one
@@ -310,14 +312,14 @@ func (e *Editor) sayOpened(d *Document) {
 
 // show puts a document in the view, where it was when last seen.
 func (e *Editor) show(d *Document) {
-	e.leaveQuicklist()
+	e.leavePanels()
 	if e.view.doc == d {
 		return
 	}
 	if !e.going && slices.Contains(e.docs, e.view.doc) {
 		e.view.jumps.push(e.here())
 	}
-	if !e.view.isQuicklist() {
+	if !e.view.isPanel() {
 		e.last = e.view.doc
 	}
 	e.showIn(e.view, d)
