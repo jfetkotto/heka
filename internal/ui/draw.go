@@ -396,6 +396,12 @@ func (l *look) scope(name string) (term.Style, bool) {
 	s, ok := l.scopes[name]
 	if !ok {
 		s.style, s.ok = l.theme.Find(name)
+		if name == "directory" {
+			// Not each theme has something for these, and then they are to stand out still.
+			if s.style, s.ok = l.theme.Find("ui.text.directory"); s.style == l.theme.Style("ui.text") {
+				s.style, s.ok = l.theme.Find("function")
+			}
+		}
 		s.ok = s.ok || name == "none"
 		l.scopes[name] = s
 	}
@@ -639,7 +645,9 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		} else if part > editor.ConflictMark {
 			l.conflicts[part].behind(s, l, v, v.Y+row)
 		}
-		if l.guides.Show && r.First {
+		if v.Explorer() {
+			drawFileRow(s, l, v, v.Y+row, line, line == current)
+		} else if l.guides.Show && r.First {
 			drawGuides(s, l, v, row, indentOf(t, line))
 		}
 		if n := v.Hidden(line); n > 0 && r.Last {
@@ -652,12 +660,44 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 			drawRevealed(s, l, v, v.Y+row)
 		}
 	}
-	if l.rulers.Show && !v.Preview {
+	if l.rulers.Show && !v.Preview && !v.Explorer() {
 		drawRulers(s, l, v)
 	}
 	if l.found.Inline != config.InlineNever && !v.Preview {
 		drawInline(s, l, v, inLines, ends, t.Line(max(cursorOf(t, v.Selection().Primary(), mode == editor.Insert), 0)), mode == editor.Insert)
 	}
+}
+
+// drawFileRow puts a colour behind the row of the explorer that the cursor is on, and what
+// git has to say at the right of each, also over a name that is too long.
+func drawFileRow(s *term.Screen, l *look, v *editor.View, y, line int, current bool) {
+	end := v.X + v.W
+	signs := v.FileSigns(line)
+	if x := end - len(signs) - 2; len(signs) > 0 && x > v.X {
+		s.Fill(x, y, end-x, 1, l.text)
+		for i, sign := range signs {
+			st := l.severities[lsp.Error].plain
+			if sign.Kind != 0 {
+				st = l.changes[sign.Kind][btoi(sign.Staged)]
+			}
+			s.Set(x+1+i, y, sign.Text, st)
+		}
+	}
+	for x := v.X; x < end && current; x++ {
+		s.Restyle(x, y, func(st term.Style) term.Style {
+			if st.Bg == l.text.Bg {
+				st.Bg = l.revealed
+			}
+			return st
+		})
+	}
+}
+
+func btoi(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // drawFolded says after a line how many it stands for, and returns the column that

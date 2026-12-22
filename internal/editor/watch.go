@@ -180,6 +180,9 @@ func (m filesChanged) apply(e *Editor) {
 			read = append(read, d.Name())
 		}
 	}
+	if len(read)+len(gone) > 0 {
+		e.outdateExplorer()
+	}
 	if len(read) > 0 {
 		e.settle()
 	}

@@ -178,6 +178,7 @@ func (e *Editor) createPath(path string, dir bool) error {
 	if err != nil {
 		return err
 	}
+	e.outdateExplorer()
 	e.didChangeFiles("create", "", path, dir)
 	if askErr != nil {
 		return fmt.Errorf("made, but the language server failed: %w", askErr)
@@ -187,6 +188,8 @@ func (e *Editor) createPath(path string, dir bool) error {
 
 // movedFile is called when a file, or a directory, has got another path.
 func (e *Editor) movedFile(from, to string) {
+	e.explorer.moved(from, to)
+	e.outdateExplorer()
 	for _, d := range e.docs {
 		if d.path != from && !below(from, d.path) {
 			continue
@@ -244,6 +247,7 @@ func (e *Editor) deletePath(path string) error {
 
 // closeDeleted closes what was open of a file or a directory that is gone.
 func (e *Editor) closeDeleted(path string) {
+	e.outdateExplorer()
 	for _, d := range slices.Clone(e.docs) {
 		if d.path == path || below(path, d.path) {
 			e.close(d)

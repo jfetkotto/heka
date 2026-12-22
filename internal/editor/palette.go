@@ -18,7 +18,7 @@ func (e *Editor) run(c *Command) {
 		e.dropQuick()
 		return
 	}
-	e.repeats.skip = e.repeats.skip || notRepeated[c.Name]
+	e.repeats.skip = e.repeats.skip || notRepeated[c.Name] || strings.HasPrefix(c.Name, "explorer")
 	if isJump(c.Name) {
 		e.jump(func() { c.run(e) })
 	} else {
@@ -84,6 +84,11 @@ func (e *Editor) pickCommand() {
 		slices.SortFunc(keys, func(a, b string) int {
 			return cmp.Or(cmp.Compare(len(a), len(b)), cmp.Compare(a, b))
 		})
+		for k, name := range explorerKeys {
+			if name == c.Name && len(k) == 1 || name == c.Name && strings.HasPrefix(k, "C-") {
+				keys = append(keys, k)
+			}
+		}
 		const enough = 2 // there are more for some, but only as variations
 		add(c.Name, c.Doc, strings.Join(keys[:min(len(keys), enough)], ", "), func() error {
 			e.run(commands[c.Name])

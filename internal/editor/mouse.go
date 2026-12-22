@@ -60,8 +60,13 @@ func (e *Editor) HandleMouse(m term.MouseEvent) {
 			break
 		}
 		e.leaveKeys()
+		here := e.view == v
 		e.focus(v)
 		at := v.offsetAt(m.X, m.Y)
+		if v.isExplorer() {
+			e.clickRow(v.doc.text.Line(at), here)
+			break
+		}
 		v.doc.history.Checkpoint()
 		line := v.doc.text.Line(at)
 		if row, x := v.at(v.doc.text.LineEnd(line)); v.Hidden(line) > 0 && m.Y-v.Y == row && m.X-v.X-v.Gutter > x {

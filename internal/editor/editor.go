@@ -40,16 +40,17 @@ type Clipboard interface {
 
 // Editor is the whole state of the editor.
 type Editor struct {
-	docs   []*Document
-	view   *View // the one that keys go to
-	splits *split
-	side   *View      // the explorer at the left of them all, or nil
-	views  []*View    // the explorer, and all that are in splits
-	from   *View      // that had the keys before a panel got them
-	quick  *quicklist // or nil
-	w, h   int        // the space there is for them and the tabs
-	last   *Document  // the one shown before this one
-	seen   int        // counts up whenever another one is shown
+	docs     []*Document
+	view     *View // the one that keys go to
+	splits   *split
+	side     *View      // the explorer at the left of them all, or nil
+	views    []*View    // the explorer, and all that are in splits
+	from     *View      // that had the keys before a panel got them
+	quick    *quicklist // or nil
+	explorer *explorer  // or nil, also kept while it is hidden
+	w, h     int        // the space there is for them and the tabs
+	last     *Document  // the one shown before this one
+	seen     int        // counts up whenever another one is shown
 
 	mode    Mode
 	keymap  map[Mode]*keyNode
@@ -146,6 +147,8 @@ type Options struct {
 	ProjectMarkers []string
 	// Exclude is what is left out when files are listed and searched.
 	Exclude picker.Exclude
+	// ExplorerWidth is how many columns the explorer has, or 0 for the usual.
+	ExplorerWidth int
 	// FollowSymlinks has what links lead to among them.
 	FollowSymlinks bool
 	// PreviewBelow has the preview of a picker below its list, and not beside it.
@@ -431,6 +434,9 @@ func (e *Editor) key(k term.KeyEvent) {
 	e.status, e.statusErr = "", false
 	defer e.settle()
 	e.stopAsking()
+	if e.view.isExplorer() {
+		e.explorer.want = "" // the cursor is to stay where this puts it
+	}
 	if h := e.hover; h != nil {
 		switch k.String() {
 		case "C-d", "C-f", "pagedown":
@@ -480,6 +486,11 @@ func (e *Editor) key(k term.KeyEvent) {
 		e.count = 0
 		e.repeats.skip = true
 		e.jump(e.openQuick)
+		return
+	}
+	if c := explorerKeys[k.String()]; c != "" && e.view.isExplorer() && e.node == nil && e.mode != Insert {
+		e.count, e.registers.chosen = 0, 0
+		e.run(commands[c])
 		return
 	}
 	node := e.node
@@ -600,6 +611,10 @@ func (e *Editor) times() int { return max(e.count, 1) }
 func (e *Editor) apply(c edit.ChangeSet, after edit.Selection) {
 	v := e.view
 	if v.doc.fixed && !c.Empty() {
+		if v.isExplorer() {
+			e.fail(errOnlyTree)
+			return
+		}
 		e.fail(errFixed)
 		return
 	}

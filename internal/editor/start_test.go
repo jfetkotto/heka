@@ -29,15 +29,15 @@ func TestStart(t *testing.T) {
 	}
 
 	s := begin()
-	if got := menu(s.Editor); got != ">f / n t ? q" {
+	if got := menu(s.Editor); got != ">f / e n t ? q" {
 		t.Errorf("at first there is %q", got)
 	}
 	for _, c := range [][2]string{
-		{"j", "f >/ n t ? q"},
-		{"kk", "f / n t ? >q"},
-		{"f<esc>", ">f / n t ? q"}, // it is still there after a picker
-		{":<esc>", ">f / n t ? q"}, // and all commands work
-		{"<space>b<esc>", ">f / n t ? q"},
+		{"j", "f >/ e n t ? q"},
+		{"kk", "f / e n t ? >q"},
+		{"f<esc>", ">f / e n t ? q"}, // it is still there after a picker
+		{":<esc>", ">f / e n t ? q"}, // and all commands work
+		{"<space>b<esc>", ">f / e n t ? q"},
 		{"i<esc>", ""}, // but not when one has begun to type
 	} {
 		feed(t, s.Editor, c[0])
@@ -53,7 +53,7 @@ func TestStart(t *testing.T) {
 
 	s = begin()
 	items, _ := s.Start()
-	if got := menu(s.Editor); got != ">f l r / m n t ? q" || items[1].Detail != "a" {
+	if got := menu(s.Editor); got != ">f l r / m e n t ? q" || items[1].Detail != "a" {
 		t.Errorf("then there is %q with %v", got, items)
 	}
 	feed(t, s.Editor, "r")

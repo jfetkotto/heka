@@ -69,6 +69,7 @@ func init() {
 		{[]string{"sort"}, "Sort selected lines, or multiple selections", false, func(e *Editor, _ string, _ bool) error { return e.sort(false) }},
 		{[]string{"sort-reverse", "rsort"}, "Sort in reverse order", false, func(e *Editor, _ string, _ bool) error { return e.sort(true) }},
 		{[]string{"replace"}, "Replace [regex] with [text] in project, after a look at it ($1: first group)", false, (*Editor).replaceTyped},
+		{[]string{"explorer"}, "Go to explorer, or hide it", false, func(e *Editor, _ string, _ bool) error { e.toggleExplorer(); return nil }},
 		{[]string{"session"}, "Open session [name] (add or rm [name], list)", true, (*Editor).sessionTyped},
 		{[]string{"reload", "rl"}, "Reload file from disk (can be undone)", true, (*Editor).reload},
 		{[]string{"theme"}, "Preview theme, for this session (tab: next)", false, func(e *Editor, arg string, _ bool) error {
@@ -186,6 +187,7 @@ func (e *Editor) reloadConfig() error {
 		_ = e.restartServers() // that there is none for what is open is no error here
 	}
 	e.newUpkeep()
+	e.outdateExplorer()
 	e.say("settings read again")
 	return nil
 }
@@ -405,6 +407,7 @@ func (e *Editor) save(d *Document, force bool) error {
 		d.hex.side.history.MarkSaved()
 	}
 	d.git.stale = true
+	e.outdateExplorer()
 	if f := d.git.file; f != nil && e.gitWatcher != nil {
 		e.gitWatcher.ask(f.Repo.Root)
 	}

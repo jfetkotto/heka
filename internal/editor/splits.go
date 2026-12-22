@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"cmp"
 	"errors"
 	"slices"
 	"strconv"
@@ -73,7 +74,7 @@ func (v *View) place(x, y, w, h int) {
 	lines := v.doc.text.Lines()
 	// Line numbers have a space on either side.
 	v.Gutter = max(len(strconv.Itoa(lines)), 3) + 2
-	if v.Gutter > w/2 {
+	if v.Gutter > w/2 || v.isExplorer() {
 		v.Gutter = 0
 	}
 	v.width, v.height = max(w-v.Gutter, 1), max(h-1, 1)
@@ -89,11 +90,16 @@ func (v *View) place(x, y, w, h int) {
 func (e *Editor) layout() {
 	e.settleCompared()
 	for _, v := range e.views {
-		v.wrap = e.options.SoftWrap && v.doc.hex == nil // where columns are to stay
+		v.wrap = e.options.SoftWrap && v.doc.hex == nil && !v.isExplorer() // where columns are to stay
 	}
 	if e.w > 0 {
-		tabs := e.tabRows()
-		e.splits.layout(0, tabs, e.w, e.h-tabs)
+		tabs, x := e.tabRows(), 0
+		if e.side != nil {
+			w := cmp.Or(e.options.ExplorerWidth, explorerWidth)
+			e.side.place(0, tabs, min(w, e.w/3), e.h-tabs)
+			x = e.side.W + 1 // with the line that separates it from the others
+		}
+		e.splits.layout(x, tabs, e.w-x, e.h-tabs)
 	}
 }
 
@@ -107,7 +113,7 @@ func (e *Editor) listViews() {
 
 // isPanel reports whether a view shows something about files, and none of them. What is
 // opened does not take its place, and it does not count as a view that is left.
-func (v *View) isPanel() bool { return v.isQuicklist() }
+func (v *View) isPanel() bool { return v.isQuicklist() || v.isExplorer() }
 
 // fileViews returns the views that are no panels.
 func (e *Editor) fileViews() []*View {
@@ -169,6 +175,10 @@ func (e *Editor) closeView() error {
 		e.closeSaid()
 		return nil
 	}
+	if e.view.isExplorer() {
+		e.hideExplorer()
+		return nil
+	}
 	if v := e.view; v.isQuicklist() && len(e.views) > 1 {
 		e.hideQuicklist(v)
 		return nil
@@ -211,7 +221,10 @@ func (e *Editor) closeOthers() {
 			v.doc.sel, v.doc.top = v.sel, v.top
 		}
 	}
-	e.splits, e.side = &split{view: e.view}, nil
+	if e.side != nil {
+		e.hideExplorer()
+	}
+	e.splits = &split{view: e.view}
 	e.listViews()
 }
 

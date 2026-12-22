@@ -251,6 +251,7 @@ func (e *Editor) closeAll() {
 		e.detach(d)
 	}
 	e.docs = nil
+	e.dropExplorer()
 	e.quick, e.last, e.start, e.toSolve, e.diffed = nil, nil, nil, nil, nil
 	e.hover, e.completion, e.blamed, e.fill = nil, nil, nil, nil
 	e.linked.forget()
@@ -265,7 +266,7 @@ func (e *Editor) onlyView(d *Document) {
 }
 
 func (e *Editor) setSplits(s *split, focus int) {
-	e.splits, e.side = s, nil // the explorer was about another project
+	e.splits = s
 	e.listViews()
 	e.view = e.views[max(min(focus, len(e.views)-1), 0)]
 }

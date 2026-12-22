@@ -236,6 +236,9 @@ func (e *Editor) check() error {
 	if _, err := picker.NewExclude(e.Exclude); err != nil {
 		return fmt.Errorf("editor.exclude: %w", err)
 	}
+	if e.ExplorerWidth < 10 {
+		return fmt.Errorf("editor.explorer-width: %d is too little, it takes 10 at least", e.ExplorerWidth)
+	}
 	if e.Completion.Length < 1 {
 		return fmt.Errorf("editor.completion.length: %d is too little, it takes 1 at least", e.Completion.Length)
 	}
