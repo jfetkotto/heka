@@ -860,6 +860,7 @@ sessions.
 heka remembers where you were before you jumped somewhere:
 
 - `ctrl-o` goes back to there
+- `g .` goes to your last change in this file, and again to the one before
 - `ctrl-i` goes forward again
 - `space j` lists all of these places
 

@@ -80,6 +80,7 @@ func init() {
 			}
 		}},
 		{"goto_last_line", "Go to last line", func(e *Editor) { e.gotoLine(lastLine(e.view.doc.text) + 1) }},
+		{"goto_last_change", "Go to last change (again: the one before)", (*Editor).gotoLastChange},
 		{"goto_last_position", "Go to position when last closed", func(e *Editor) {
 			if d := e.view.doc; d.hasLast {
 				e.setSelection(e.view, edit.Select(0, e.moveTo(d.text, e.view.sel.Primary(), d.last.Primary().Head)))

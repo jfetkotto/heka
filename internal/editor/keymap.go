@@ -57,7 +57,7 @@ var normalKeys = [][2]string{
 	{"g h", "goto_line_start"}, {"g l", "goto_line_end"}, {"g s", "goto_first_nonblank"},
 	{"g t", "goto_window_top"}, {"g c", "goto_window_centre"}, {"g b", "goto_window_bottom"},
 	{"g n", "next_buffer"}, {"g p", "previous_buffer"}, {"g a", "last_accessed_buffer"}, {"g w", "goto_word"}, {"g x", "goto_other_column"},
-	{"g '", "goto_last_position"},
+	{"g '", "goto_last_position"}, {"g .", "goto_last_change"},
 	{"g d", "goto_definition"}, {"g D", "goto_declaration"}, {"g y", "goto_type_definition"}, {"g i", "goto_implementation"}, {"g r", "goto_references"}, {"g R", "goto_related"},
 	{"g f", "goto_file"}, {"g H", "goto_hint"},
 	{"g C", "callers"}, {"g O", "calls"}, {"g S", "supertypes"}, {"g B", "subtypes"},

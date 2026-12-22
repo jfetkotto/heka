@@ -76,6 +76,7 @@ type Document struct {
 
 	last    edit.Selection // where the cursor was when the file was last closed
 	hasLast bool
+	visited *visited    // the change that was gone to last, or nil
 	found   state.Found // what is yet to be dealt with of what was found
 	unsaved int         // the revision that :recover goes to, or 0
 	kept    int         // the version that the recovery file has, or 0
