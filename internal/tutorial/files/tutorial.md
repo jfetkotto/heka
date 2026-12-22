@@ -579,6 +579,8 @@ These need no insert mode:
 - `J` joins the line with the next one
 - `ctrl-a` and `ctrl-x` count the number at the cursor up and down, and on
   a word such as true they put false in its place
+- `g u` and a letter write the name at the cursor in another style: `s` for
+  snake_case, `c` for camelCase, `p` for PascalCase, `u` for UPPER_CASE
 - `>` and `<` move lines to the right and to the left
 - `alt-j` and `alt-k` move lines down and up
 - `] space` and `[ space` add an empty line below or above, and leave you

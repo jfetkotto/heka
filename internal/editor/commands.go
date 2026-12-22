@@ -240,6 +240,7 @@ func init() {
 		{"switch_case", "Switch case", func(e *Editor) { e.mapGraphemes(switchCase) }},
 		{"switch_to_lowercase", "Make lower case", func(e *Editor) { e.mapGraphemes(strings.ToLower) }},
 		{"switch_to_uppercase", "Make upper case", func(e *Editor) { e.mapGraphemes(strings.ToUpper) }},
+		{"change_naming", "Change naming style (snake_case, camelCase ...)", (*Editor).askNaming},
 		{"format_selections", "Format selected lines", (*Editor).formatSelections},
 		{"indent", "Indent lines", (*Editor).indentLines},
 		{"unindent", "Unindent lines", (*Editor).unindentLines},
