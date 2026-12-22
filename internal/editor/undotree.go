@@ -45,8 +45,8 @@ func (e *Editor) pickUndo() {
 		return
 	}
 	p := &Picker{Title: "Undo tree", again: e.pickUndo}
-	now := e.now()
-	var parents [][]int // as items
+	now, last := e.now(), h.Len() // there can be more of them while the list is open
+	var parents [][]int           // as items
 	for n := h.Len(); n >= 0; n-- {
 		what, parent, details := "(the beginning)", []int(nil), []string(nil)
 		if n == h.At() {
@@ -69,7 +69,7 @@ func (e *Editor) pickUndo() {
 	p.diff = func(item int) []DiffLine {
 		lines, ok := diffs[item]
 		if !ok {
-			if t, moves := h.To(h.Len() - item); moves {
+			if t, moves := h.To(last - item); moves {
 				lines = diffLines(d.text, t.Changes)
 			}
 			diffs[item] = lines
@@ -77,7 +77,7 @@ func (e *Editor) pickUndo() {
 		return lines
 	}
 	p.accept = func(item int, _ openAs) error {
-		e.travelTo(h.Len() - item)
+		e.travelTo(last - item)
 		if e.mode == Select {
 			e.mode = Normal
 		}
