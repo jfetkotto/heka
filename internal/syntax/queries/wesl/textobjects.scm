@@ -25,6 +25,6 @@
   (block_comment)
 ] @comment.inside
 
-(line_comment)+ @comment.around
+(line_comment) @comment.around
 
 (block_comment) @comment.around

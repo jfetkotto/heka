@@ -5,5 +5,5 @@
   body: (_) @function.inside)
 (parameter) @parameter.around
 (comment) @comment.inside
-(comment)+ @comment.around
+(comment) @comment.around
 (type_declaration) @class.around

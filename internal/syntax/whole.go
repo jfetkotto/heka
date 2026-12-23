@@ -12,7 +12,7 @@ import (
 // wholeRoots are the languages with patterns for highlights that begin at the root of a tree,
 // and what that is called. Such a pattern goes through all that is in the root, however little
 // of the text is asked for, so what they find is only looked for once for a tree.
-var wholeRoots = map[string]string{"go": "source_file", "templ": "source_file", "elm": "file", "gren": "file"}
+var wholeRoots = map[string]string{"elm": "file", "gren": "file"}
 
 // part is some of the patterns of a query, with the index that each has in all of it.
 type part struct {
@@ -56,12 +56,16 @@ type capture struct {
 // captures returns what some patterns find in a part of the text.
 func (t *Tree) captures(p part, from, to int) []capture {
 	var all []capture
+	about := documented{t: t}
 	cur := t.exec(p.query, spansDepth)
 	cur.SetByteRange(uint32(from), uint32(to))
 	for {
 		m, ok := cur.NextMatch()
 		if !ok {
 			return all
+		}
+		if !about.fits(p.query, m) {
+			continue
 		}
 		pattern := m.PatternIndex
 		if p.indexes != nil {

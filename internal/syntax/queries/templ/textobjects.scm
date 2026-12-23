@@ -34,7 +34,7 @@
     .
     ","? @parameter.around) @parameter.around)
 (comment) @comment.inside
-(comment)+ @comment.around
+(comment) @comment.around
 ((function_declaration
   name: (identifier) @_name
   body: (block)? @test.inside) @test.around

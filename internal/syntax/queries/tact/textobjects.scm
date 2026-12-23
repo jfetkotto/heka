@@ -57,4 +57,4 @@
 
 ; comment.around
 ; --------------
-(comment)+ @comment.around
+(comment) @comment.around

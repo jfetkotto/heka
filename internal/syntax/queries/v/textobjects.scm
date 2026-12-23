@@ -31,6 +31,6 @@
 ] @comment.inside
 
 [
-  (line_comment)+
-  (block_comment)+
+  (line_comment)
+  (block_comment)
 ] @comment.around

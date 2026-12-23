@@ -28,6 +28,8 @@ type Tree struct {
 
 	wholeOnce sync.Once
 	whole     *wholeSpans
+
+	last list // that siblings has made
 }
 
 type layer struct {
@@ -159,11 +161,15 @@ func (t *Tree) parseInner(old *Tree, depth int) {
 			known[key{l.tree.lang, string(l.tree.src)}] = l.tree
 		}
 	}
+	about := documented{t: t}
 	cur := t.exec(q, spansDepth)
 	for {
 		m, ok := cur.NextMatch()
 		if !ok {
 			break
+		}
+		if !about.fits(q, m) {
+			continue
 		}
 		name := ""
 		if set := m.SetValues(q, "injection.language"); len(set) > 0 {

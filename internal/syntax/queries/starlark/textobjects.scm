@@ -16,16 +16,11 @@
     .
     ","? @parameter.around) @parameter.around)
 (comment) @comment.inside
-(comment)+ @comment.around
+(comment) @comment.around
 ((function_definition
   name: (identifier) @_name
   body: (block)? @test.inside) @test.around
   (#match? @_name "^test_"))
-(list
-  (_) @entry.around)
-(tuple
-  (_) @entry.around)
-(set
-  (_) @entry.around)
+((_) @entry.around (#has-parent? @entry.around list tuple set))
 (pair
   (_) @entry.inside) @entry.around

@@ -397,9 +397,8 @@ key: (identifier) @variable.other.member
   (shebang)
 ] @comment
 
-((comment)+ @comment.line.documentation
-  .
-  (decl_def))
+((comment) @comment.line.documentation
+  (#set! before "decl_def"))
 
 (parameter
   (comment) @comment.line.documentation)

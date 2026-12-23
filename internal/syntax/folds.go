@@ -80,14 +80,10 @@ func (t *Tree) Folds(single func(comment string) bool) (out []Fold) {
 }
 
 // nextLine reports whether there is nothing but a line end and spaces between two
-// comments. Those that end with their line have that in them already.
+// comments.
 func (t *Tree) nextLine(from, to int) bool {
-	gap := string(t.src[from:to])
-	n := strings.Count(gap, "\n")
-	if from > 0 && t.src[from-1] == '\n' {
-		n++
-	}
-	return strings.TrimSpace(gap) == "" && n == 1
+	ends, blank := t.between(from, to)
+	return blank && ends == 1
 }
 
 // bracketed calls f with what is between brackets, with those. It goes through the nodes as walk

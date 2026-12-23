@@ -210,26 +210,6 @@
 (comment) @comment
 
 ; Doc Comments
-(source_file
-  .
-  (comment)+ @comment.block.documentation)
-
-(source_file
-  (comment)+ @comment.block.documentation
-  .
-  (const_declaration))
-
-(source_file
-  (comment)+ @comment.block.documentation
-  .
-  (function_declaration))
-
-(source_file
-  (comment)+ @comment.block.documentation
-  .
-  (type_declaration))
-
-(source_file
-  (comment)+ @comment.block.documentation
-  .
-  (var_declaration))
+((comment) @comment.block.documentation
+  (#has-parent? @comment.block.documentation source_file)
+  (#set! before "package_clause const_declaration function_declaration type_declaration var_declaration"))

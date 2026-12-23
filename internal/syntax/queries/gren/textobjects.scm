@@ -1,11 +1,11 @@
 ; From Mitos, under the Mozilla Public License 2.0.
 (line_comment) @comment.inside
 
-(line_comment)+ @comment.around
+(line_comment) @comment.around
 
 (block_comment) @comment.inside
 
-(block_comment)+ @comment.around
+(block_comment) @comment.around
 
 ((type_annotation)?
   (value_declaration

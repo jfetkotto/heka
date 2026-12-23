@@ -16,7 +16,7 @@
 (type_parameter_list (_) @parameter.around)
 (argument_list (_) @parameter.around)
 
-(literal_value (_) @entry.around)
+((_) @entry.around (#has-parent? @entry.around literal_value))
 (field_declaration) @entry.around
 (expression_case) @entry.around
 (type_case) @entry.around

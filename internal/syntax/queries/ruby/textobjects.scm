@@ -49,16 +49,10 @@
 ; Comments
 (comment) @comment.inside
 
-(comment)+ @comment.around
+(comment) @comment.around
 
 (pair
   (_) @entry.inside) @entry.around
 
-(array
-  (_) @entry.around)
+((_) @entry.around (#has-parent? @entry.around array string_array symbol_array))
 
-(string_array
-  (_) @entry.around)
-
-(symbol_array
-  (_) @entry.around)

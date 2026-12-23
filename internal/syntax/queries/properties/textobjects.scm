@@ -1,7 +1,7 @@
 ; From Mitos, under the Mozilla Public License 2.0.
 (comment) @comment.inside
 
-(comment)+ @comment.around
+(comment) @comment.around
 
 (property
   (key) @parameter.inside) @parameter.around

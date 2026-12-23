@@ -50,7 +50,7 @@
 
 (comment) @comment.inside
 
-(comment)+ @comment.around
+(comment) @comment.around
 
 (array_creation_expression
   (array_element_initializer

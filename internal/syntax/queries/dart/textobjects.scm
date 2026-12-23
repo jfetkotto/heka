@@ -50,9 +50,9 @@
   (documentation_comment)
 ] @comment.inside
 
-(comment)+ @comment.around
+(comment) @comment.around
 
-(documentation_comment)+ @comment.around
+(documentation_comment) @comment.around
 
 (formal_parameter_list
   ((formal_parameter) @parameter.inside

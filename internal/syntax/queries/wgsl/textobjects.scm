@@ -18,4 +18,4 @@
 [
   (line_comment)
   (block_comment)
-]+ @comment.around
+] @comment.around

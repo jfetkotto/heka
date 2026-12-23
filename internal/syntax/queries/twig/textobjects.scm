@@ -1,4 +1,4 @@
 ; From Mitos, under the Mozilla Public License 2.0.
-(comment)+ @comment.around
+(comment) @comment.around
 
 (comment) @comment.inside

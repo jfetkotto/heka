@@ -60,7 +60,7 @@
 ; Comments
 (comment) @comment.inside
 
-(comment)+ @comment.around
+(comment) @comment.around
 
 ; Discard expressions (also treated as comments)
 (dis_expr) @comment.inside

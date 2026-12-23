@@ -21,7 +21,7 @@
 ; Comments
 (comment) @comment.inside
 
-(comment)+ @comment.around
+(comment) @comment.around
 
 ; Entries
 (local_binding) @entry.inside @entry.around

@@ -8,8 +8,10 @@
   (stab_clause
     body: (_) @function.inside)) @function.around
 
-(comment
-  (comment_content) @comment.inside) @comment.around
+[
+  (line_comment)
+  (comment)
+] @comment.inside @comment.around
 
 ; EUnit test names.
 ; (CommonTest cases are not recognizable by syntax alone.)

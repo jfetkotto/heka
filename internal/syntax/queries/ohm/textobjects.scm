@@ -34,12 +34,12 @@
 
 ; comment.inside
 ; --------------
-(multiline_comment)+ @comment.inside
+(multiline_comment) @comment.inside
 
-(singleline_comment)+ @comment.inside
+(singleline_comment) @comment.inside
 
 ; comment.around
 ; --------------
-(multiline_comment)+ @comment.around
+(multiline_comment) @comment.around
 
-(singleline_comment)+ @comment.around
+(singleline_comment) @comment.around

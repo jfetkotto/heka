@@ -21,6 +21,16 @@ they have no other source, and those that come with a grammar often use other na
 for things. They are heka's to maintain now. Each file says where it is from, which
 has to stay, as does the licence in `queries/LICENSE`.
 
+Long comments and long lists have to be quick too, so these are written in another way
+than elsewhere:
+
+- `(comment)`, and never `(comment)+`, which compares each comment with all those
+  before it. heka finds the others in the same run.
+- `(#set! before "function class")` in place of `(comment)+ . (function)`, for comments
+  that are the documentation of what comes after the run.
+- `((_) @entry.around (#has-parent? @entry.around array))` in place of
+  `(array (_) @entry.around)`, which goes through all of the list for one entry.
+
 ## Commands
 
 Run these in `internal/syntax`. `DIR` is any directory to keep the sources of

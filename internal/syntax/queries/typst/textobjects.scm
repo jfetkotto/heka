@@ -25,4 +25,4 @@
 
 (comment) @comment.inside
 
-(comment)+ @comment.around
+(comment) @comment.around

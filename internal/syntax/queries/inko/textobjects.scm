@@ -32,16 +32,9 @@
 
 (line_comment) @comment.inside
 
-(line_comment)+ @comment.around
+(line_comment) @comment.around
 
-(array
-  (_) @entry.around)
-
-(tuple
-  (_) @entry.around)
-
-(tuple_pattern
-  (_) @entry.around)
+((_) @entry.around (#has-parent? @entry.around array tuple tuple_pattern))
 
 (define_field
   (_) @entry.inside) @entry.around

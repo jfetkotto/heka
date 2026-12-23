@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"slices"
 	"sort"
-	"strings"
 	"unicode"
 
 	ts "github.com/odvcencio/gotreesitter"
@@ -57,8 +56,14 @@ func (t *Tree) Objects(kind string, from, to int) (out []Object) {
 	}
 	var all []*found
 	known, filled := map[key]*found{}, map[extent]bool{}
+	runs := commentRuns{t: t, last: nothing}
+	first, last := from, to
+	if kind == "comment" { // which can be on the lines around, if there is only space here
+		first = max(len(bytes.TrimRightFunc(t.src[:from], unicode.IsSpace))-1, 0)
+		last = len(t.src) - len(bytes.TrimLeftFunc(t.src[to:], unicode.IsSpace))
+	}
 	cur := t.exec(q, objectsDepth)
-	cur.SetByteRange(uint32(from), uint32(min(to+1, len(t.src))))
+	cur.SetByteRange(uint32(first), uint32(min(last+1, len(t.src))))
 	for {
 		m, ok := cur.NextMatch()
 		if !ok {
@@ -66,11 +71,12 @@ func (t *Tree) Objects(kind string, from, to int) (out []Object) {
 		}
 		// With several captures of one name it is all of them together.
 		around, inside, open, closes := nothing, nothing, -1, -1
+		var node *ts.Node
 		for _, c := range m.Captures {
 			a, b := c.ByteRange()
 			switch c.Name {
 			case kind + ".around":
-				around = around.with(extent{int(a), int(b)})
+				around, node = around.with(extent{int(a), int(b)}), c.Node
 			case kind + ".inside":
 				inside = inside.with(extent{int(a), int(b)})
 			case kind + ".open":
@@ -79,12 +85,19 @@ func (t *Tree) Objects(kind string, from, to int) (out []Object) {
 				closes = int(a)
 			}
 		}
-		if around == nothing {
+		// A list is found with all that is in it, however little of that is asked for.
+		if around == nothing || around.from > last || around.to <= first && around.from < first {
 			continue
 		}
 		if kind == "comment" {
-			all = append(all, &found{t.commentRun(m, around), around})
+			if inside == nothing || inside == around { // or it is a form with more in it, as in Clojure
+				around, inside = runs.around(node), around
+			}
+			all = append(all, &found{around, inside})
 			continue
+		}
+		if open >= 0 && closes < 0 {
+			closes = around.to // nothing says where it ends, as in Ink
 		}
 		if inside != nothing && inside.from <= around.from && inside.to < around.to {
 			// Many queries take the comma after an item for a part of it. The commands that need
@@ -119,6 +132,9 @@ func (t *Tree) Objects(kind string, from, to int) (out []Object) {
 		}
 		// Some nodes have the line end after them.
 		a, b := t.trim(f.around.from, f.around.to)
+		if a > to || b <= from && a < from {
+			continue
+		}
 		o := Object{a, b, a, b}
 		if f.inside != nothing {
 			o.InsideFrom, o.InsideTo = t.trim(f.inside.from, f.inside.to)
@@ -148,35 +164,6 @@ func (x extent) with(y extent) extent {
 		return y
 	}
 	return extent{min(x.from, y.from), max(x.to, y.to)}
-}
-
-// commentRun returns where the comments on neighbouring lines are that make
-// up one text with the comment of a match.
-func (t *Tree) commentRun(m ts.QueryMatch, at extent) extent {
-	if len(m.Captures) == 0 {
-		return at
-	}
-	first := m.Captures[0].Node
-	joined := func(from, to uint32) bool {
-		gap := string(t.src[from:to])
-		return strings.TrimSpace(gap) == "" && strings.Count(gap, "\n") <= 1
-	}
-	kind := first.Type(t.gram.lang)
-	for n := first; ; at.from = int(n.StartByte()) {
-		p := n.PrevSibling()
-		if p == nil || p.Type(t.gram.lang) != kind || !joined(p.EndByte(), n.StartByte()) {
-			break
-		}
-		n = p
-	}
-	for n := first; ; at.to = int(n.EndByte()) {
-		p := n.NextSibling()
-		if p == nil || p.Type(t.gram.lang) != kind || !joined(n.EndByte(), p.StartByte()) {
-			break
-		}
-		n = p
-	}
-	return at
 }
 
 // trim returns a part of the text without the spaces at its ends.
@@ -309,18 +296,23 @@ func (t *Tree) Match(at int) (to int, ok bool) {
 			return false
 		}
 		// Anything else, such as a comma, can have very many beside it.
-		if want := partners[kind]; want != "" {
-			for i := n.NextSibling(); i != nil; i = i.NextSibling() {
-				if i.Type(t.gram.lang) == want && !i.IsMissing() {
-					to, ok = int(i.StartByte())+base, true
+		want := partners[kind]
+		if want == "" && !closes[kind] {
+			return false
+		}
+		all, i := t.siblings(n)
+		if want != "" {
+			for _, c := range all[i+1:] {
+				if c.Type(t.gram.lang) == want && !c.IsMissing() {
+					to, ok = int(c.StartByte())+base, true
 					return false
 				}
 			}
 		}
 		if closes[kind] {
-			for i := n.PrevSibling(); i != nil; i = i.PrevSibling() {
-				if partners[i.Type(t.gram.lang)] == kind && !i.IsMissing() {
-					to, ok = int(i.StartByte())+base, true
+			for _, c := range slices.Backward(all[:i]) {
+				if partners[c.Type(t.gram.lang)] == kind && !c.IsMissing() {
+					to, ok = int(c.StartByte())+base, true
 					return false
 				}
 			}

@@ -2,7 +2,7 @@
 ; Comments
 (comment) @comment.inside
 
-(comment)+ @comment.around
+(comment) @comment.around
 
 ; Functions
 (function_definition

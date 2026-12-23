@@ -1,21 +1,9 @@
 ; From Mitos, under the Mozilla Public License 2.0.
 ((comment) @injection.content
   (#set! injection.language "comment"))
-(source_file
-  (comment) @injection.content
-  .
-  (comment)*
-  .
-  [
-    (package_clause)
-    (type_declaration)
-    (function_declaration)
-    (method_declaration)
-    (var_declaration)
-    (const_declaration)
-    (var_spec)
-    (const_spec)
-  ]
+((comment) @injection.content
+  (#has-parent? @injection.content source_file)
+  (#set! before "package_clause type_declaration function_declaration method_declaration var_declaration const_declaration var_spec const_spec")
   (#set! injection.language "markdown"))
 ((comment) @injection.content
   (#match? @injection.content "^//go:generate")

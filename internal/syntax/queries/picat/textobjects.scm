@@ -32,10 +32,7 @@
 
 (comment) @comment.inside
 
-(comment)+ @comment.around
+(comment) @comment.around
 
-(array_expression
-  (_) @entry.around)
+((_) @entry.around (#has-parent? @entry.around array_expression list_expression))
 
-(list_expression
-  (_) @entry.around)
