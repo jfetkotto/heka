@@ -694,6 +694,7 @@ func (e *Editor) apply(c edit.ChangeSet, after edit.Selection) {
 	}
 	if !c.Empty() {
 		v.doc.history.Record(e.now(), v.doc.text, c, v.sel, after)
+		e.repeats.added += c.Added()
 	}
 	e.linked.typing = true
 	e.put(edit.Transaction{Changes: c, Selection: after})

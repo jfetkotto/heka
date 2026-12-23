@@ -1,6 +1,10 @@
 package editor
 
-import "testing"
+import (
+	"strings"
+	"testing"
+	"time"
+)
 
 func TestRepeat(t *testing.T) {
 	for _, c := range []struct{ name, in, keys, want string }{
@@ -57,7 +61,36 @@ func TestMacroEnds(t *testing.T) {
 	e := newTest(t, "#[a|]#b")
 	feed(t, e, "\"aQlQ\"bQ999999\"aqQ\"cQ999999\"bqQ")
 	feed(t, e, "999999\"cq")
-	if _, isErr := e.Status(); !isErr {
-		t.Error("it did not say that it stopped")
+	wantError(t, e, "stopped after 200000 keys")
+
+	// What a repeat plays counts too: nine times the two keys of the macro, and nine times the
+	// five of the change for each.
+	e = newTest(t, "#[a|]#b\n")
+	feed(t, e, "ixyz<esc>Q9.Q9q")
+	if got, want := maxPlayed-e.repeats.left, 9*(2+9*5); got != want {
+		t.Errorf("%d keys were counted, want %d", got, want)
+	}
+
+	// Each time there is twice as much.
+	e = newTest(t, "#[a|]#bc\n")
+	feed(t, e, "Q%ypQ99999q")
+	wantError(t, e, "stopped after more than 64 MB")
+	if n := e.view.doc.text.Len(); n > 3*maxAdded {
+		t.Errorf("there are %d MB", n>>20)
+	}
+}
+
+// What is played takes as long for the last key as for the first.
+func TestPlayedInTime(t *testing.T) {
+	for _, c := range []struct{ name, lang, in, keys string }{
+		{"empty lines", "go", "package a\n#[f|]#unc f() {}\n", "o<esc>4000."},
+		{"a long line", "", strings.Repeat("a", 16<<20) + "#[\n|]#", "ix<esc>1000."},
+	} {
+		e := newTestIn(t, c.lang, c.in)
+		began := time.Now()
+		feed(t, e, c.keys)
+		if took := time.Since(began); took > 5*time.Second {
+			t.Errorf("%s: %s takes %v", c.name, c.keys, took)
+		}
 	}
 }

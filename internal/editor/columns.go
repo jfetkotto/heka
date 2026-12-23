@@ -3,6 +3,7 @@ package editor
 import (
 	"sort"
 
+	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/text"
 )
 
@@ -19,6 +20,23 @@ type columns struct {
 	text  text.Rope
 	tab   int
 	lines map[int][]mark
+}
+
+// change keeps the marks that are before a change and in its line, for typing at the end of a long
+// line not to go through all of it for each key.
+func (m *columns) change(old, now text.Rope, c edit.ChangeSet) {
+	if m.lines == nil || m.text != old {
+		return // they are of another text, and will be made again
+	}
+	kept := map[int][]mark{}
+	for first := range c.Changes() {
+		line := old.Line(first.From)
+		marks := m.lines[line]
+		n := sort.Search(len(marks), func(i int) bool { return marks[i].at >= first.From })
+		kept[line] = marks[:n:n]
+		break
+	}
+	m.text, m.lines = now, kept
 }
 
 // markBefore returns the last mark of a line that is not past what is looked for.
