@@ -53,6 +53,8 @@ type grammar struct {
 	injections *ts.Query // or nil
 	objects    *ts.Query // or nil
 	folds      *ts.Query // or nil
+	// near and whole are the highlights in two parts, for languages in wholeRoots.
+	near, whole part
 }
 
 //go:embed queries
@@ -278,6 +280,11 @@ func (l *Language) open() (*grammar, error) {
 		}
 		if *to, err = ts.NewQuery(string(src), lang); err != nil {
 			return nil, fmt.Errorf("%s: %w", file, err)
+		}
+		if root := wholeRoots[l.Name]; root != "" && name == "highlights" {
+			if g.near, g.whole, err = divide(string(src), root, *to, lang); err != nil {
+				return nil, fmt.Errorf("%s: %w", file, err)
+			}
 		}
 	}
 	return g, nil
