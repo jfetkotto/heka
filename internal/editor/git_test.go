@@ -1,8 +1,10 @@
 package editor
 
 import (
+	"maps"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -217,5 +219,35 @@ func TestGitAtOnce(t *testing.T) {
 	until(t, e, "compared", func() bool { return e.view.compared != nil || e.statusErr })
 	if e.view.compared == nil {
 		t.Error(e.status)
+	}
+}
+
+// A repository is only looked at while something of it is open.
+func TestForgetGit(t *testing.T) {
+	repository(t, "a=1\n")
+	e := gitTest(t, "a")
+	compared(t, e)
+	first := e.view.doc.git.file.Repo.Root
+	repository(t, "b=1\n")
+	if err := e.Open("b"); err != nil {
+		t.Fatal(err)
+	}
+	compared(t, e)
+	until(t, e, "summed up", func() bool { return len(e.branches) == 2 })
+	watched := func() []string {
+		e.gitWatcher.mu.Lock()
+		defer e.gitWatcher.mu.Unlock()
+		return slices.Collect(maps.Keys(e.gitWatcher.repos))
+	}
+	if got := watched(); len(got) != 2 {
+		t.Fatalf("it looks at %q", got)
+	}
+	second := e.view.doc.git.file.Repo.Root
+	feed(t, e, ":bn<ret>:bc<ret>")
+	if e.view.doc.path == "" || first == second {
+		t.Fatal("nothing is left to look at")
+	}
+	if got := watched(); !slices.Equal(got, []string{second}) || len(e.branches) != 1 {
+		t.Errorf("it looks at %q, and knows of %d", got, len(e.branches))
 	}
 }

@@ -152,3 +152,24 @@ func TestDiffVersions(t *testing.T) {
 		t.Error("closing it did not just close it")
 	}
 }
+
+// Going through the list reads one file at a time, and at the end the one that is chosen.
+func TestDiffsOneAtATime(t *testing.T) {
+	repository(t, "a=1\n", "b=1\n", "c=1\n", "d=1\n")
+	runGit(t, "tag", "v1")
+	for _, f := range []string{"a", "b", "c", "d"} {
+		writeTestFile(t, f, "2\n", 0o644)
+	}
+	e := diffTest(t, "v1")
+	p := e.picker
+	if p == nil || len(p.items) != 4 {
+		t.Fatalf("the list is %v", p)
+	}
+	feed(t, e, "<down><down><down>")
+	until(t, e, "shown", func() bool { return len(p.diff(3)) == 2 })
+	if got := p.diff(1); len(got) != 1 || got[0].Text != "" {
+		t.Errorf("one that was gone past is read too: %v", got)
+	}
+	feed(t, e, "<up><up>")
+	until(t, e, "shown", func() bool { return len(p.diff(1)) == 2 })
+}

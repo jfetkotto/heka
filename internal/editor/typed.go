@@ -596,6 +596,7 @@ func (e *Editor) close(d *Document) {
 	e.detach(d)
 	e.docs = slices.Delete(e.docs, i, i+1)
 	e.last = nil
+	e.forgetGit()
 }
 
 // reload takes the text from the file. It is a change like any other, so

@@ -216,14 +216,15 @@ func (e *Editor) gotoFirst() {
 type diffRead struct {
 	p     *Picker
 	lines map[int][]DiffLine
+	busy  *bool
 	item  int
 	found []DiffLine
 }
 
 func (m diffRead) apply(e *Editor) {
-	m.lines[m.item] = m.found
+	m.lines[m.item], *m.busy = m.found, false
 	if e.picker == m.p {
-		e.settlePicker()
+		e.settlePicker() // which asks for the one that is chosen by now
 	}
 }
 
@@ -247,7 +248,7 @@ func (e *Editor) listDiff(d *Diff) {
 	}
 	l := e.lastHexLayout(&Document{})
 	lines := map[int][]DiffLine{}
-	asked := map[int]bool{}
+	busy := false // with one, as going through a long list must not start git for each
 	note := func(s string) []DiffLine { return []DiffLine{{Kind: DiffNote, Text: s}} }
 	p.diff = func(item int) []DiffLine {
 		if l, ok := lines[item]; ok {
@@ -259,13 +260,18 @@ func (e *Editor) listDiff(d *Diff) {
 	p.tabs = func(item int) int { return width(v.Name(v.Files[item])) }
 	send := e.sender(ctx)
 	p.wants = func(item int) {
-		if asked[item] {
+		if _, ok := lines[item]; ok || busy {
 			return
 		}
-		asked[item] = true
+		busy = true
 		c := v.Files[item]
 		worker.Go(func() {
-			from, to, err := v.Data(ctx, c)
+			limited, cancel := context.WithTimeout(ctx, gitLimit)
+			defer cancel()
+			from, to, err := v.Data(limited, c)
+			if limited.Err() != nil {
+				err = errors.New("git takes too long")
+			}
 			if err == nil && v.To.Now() && c.To.Mode != "" {
 				var data []byte
 				data, err = os.ReadFile(v.Name(c))
@@ -275,7 +281,7 @@ func (e *Editor) listDiff(d *Diff) {
 			if err == nil {
 				found = diffOf(from, to, l)
 			}
-			send(diffRead{p, lines, item, found})
+			send(diffRead{p, lines, &busy, item, found})
 		})
 	}
 	p.accept = func(item int, _ openAs) error { return e.compareVersions(d, v.Files[item]) }

@@ -521,6 +521,25 @@ func (e *Editor) watchGit(r *git.Repo) {
 	}
 }
 
+// forgetGit stops looking at repositories that no open document is in.
+func (e *Editor) forgetGit() {
+	if e.gitWatcher == nil {
+		return
+	}
+	used := map[string]bool{}
+	for _, d := range e.docs {
+		if f := d.git.file; f != nil {
+			used[f.Repo.Root] = true
+		}
+	}
+	unused := func(root string) bool { return !used[root] }
+	w := e.gitWatcher
+	w.mu.Lock()
+	maps.DeleteFunc(w.repos, func(root string, _ *watchedRepo) bool { return unused(root) })
+	w.mu.Unlock()
+	maps.DeleteFunc(e.branches, func(root string, _ git.Summary) bool { return unused(root) })
+}
+
 // ask has the summary of a repository found out anew, or that of all if root is "".
 func (w *gitWatcher) ask(root string) {
 	w.mu.Lock()
@@ -608,4 +627,5 @@ func (m gitSummed) apply(e *Editor) {
 		e.branches = map[string]git.Summary{}
 	}
 	e.branches[m.root] = m.summary
+	e.forgetGit() // it can be of one that was left while git was at it
 }
