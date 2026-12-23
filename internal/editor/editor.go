@@ -111,17 +111,19 @@ type Editor struct {
 	gitWatcher   *gitWatcher  // or nil
 	fileWatcher  *fileWatcher // or nil
 	committing   bool
-	refused      *refusal // a commit that git did not make, whose message is still to be opened, or nil
-	inputs       int      // counts the keys and the like, to know whether the user has gone on
-	terminalRun  *TerminalRun
-	shellRun     *shellRun              // whose output is waited for, or nil
-	noMerges     bool                   // whether histories leave out merges that change nothing themselves
-	gitRuns      []*gitRun              // the first is what git is busy with
-	toSolve      *Document              // what git waits for, or nil
-	diffed       []string               // what :diff listed last, to list it again
-	branches     map[string]git.Summary // of repositories, by their root
-	blamed       *blaming               // or nil
-	gitLast      chan struct{}          // closed when git has done what it was last given, or nil
+	// refused has the commits that git did not make and whose message is still to be opened,
+	// by the root of the repository.
+	refused     map[string]*refusal
+	inputs      int // counts the keys and the like, to know whether the user has gone on
+	terminalRun *TerminalRun
+	shellRun    *shellRun              // whose output is waited for, or nil
+	noMerges    bool                   // whether histories leave out merges that change nothing themselves
+	gitRuns     []*gitRun              // the first is what git is busy with
+	toSolve     *Document              // what git waits for, or nil
+	diffed      []string               // what :diff listed last, to list it again
+	branches    map[string]git.Summary // of repositories, by their root
+	blamed      *blaming               // or nil
+	gitLast     chan struct{}          // closed when git has done what it was last given, or nil
 
 	now     func() time.Time
 	quit    bool
@@ -392,8 +394,8 @@ func (e *Editor) Prompt() *Prompt { return e.prompt }
 // Status returns the message to show, and whether it is an error.
 func (e *Editor) Status() (msg string, isErr bool) {
 	switch {
-	case e.mistake == "" && e.status == "" && e.refused != nil:
-		return e.refused.String() + ": space g c opens the message", true
+	case e.mistake == "" && e.status == "" && len(e.refused) > 0:
+		return e.refusal(), true
 	case e.mistake == "":
 		return e.status, e.statusErr
 	case e.status == "":

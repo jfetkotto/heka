@@ -255,3 +255,95 @@ func TestCommitRefusedLater(t *testing.T) {
 		t.Errorf("it still says %q", m)
 	}
 }
+
+// To ask for the message again must not lose what is in it.
+func TestCommitAskedAgain(t *testing.T) {
+	repository(t, "a=1\n", "b=1\n")
+	writeTestFile(t, "a", "2\n", 0o644)
+	runGit(t, "add", "a")
+	e := gitTest(t, "a")
+	e.Resize(100, 40)
+	again := func() {
+		t.Helper()
+		e.status = ""
+		feed(t, e, " gc")
+		until(t, e, "answered", func() bool { return e.status != "" })
+	}
+	feed(t, e, " gc")
+	writing(t, e)
+	d := e.view.doc
+	feed(t, e, "mine<esc>")
+	again()
+	feed(t, e, "<C-w>w")
+	if e.view.doc == d {
+		t.Fatal("there is no other view")
+	}
+	again()
+	wantStatus(t, e, "the message that was begun")
+	if e.view.doc != d || !strings.HasPrefix(d.text.String(), "mine\n") || len(e.views) != 2 {
+		t.Errorf("in view is %s with %q", e.view.doc.Name(), e.view.doc.text.String())
+	}
+	feed(t, e, ":wq<ret>")
+	committing(t, e)
+	wantStatus(t, e, "mine")
+
+	// The file is looked at, and changed, without being a message.
+	writeTestFile(t, "a", "3\n", 0o644)
+	runGit(t, "add", "a")
+	feed(t, e, ":open .git/COMMIT_EDITMSG<ret>ggOby hand<esc>:open a<ret>")
+	again()
+	wantError(t, e, "where the message goes")
+	if s := e.view.doc.text.String(); !strings.HasPrefix(s, "by hand\n") {
+		t.Errorf("there is %q now", s)
+	}
+}
+
+// Two repositories do not share what git refused.
+func TestCommitRefusedInTwo(t *testing.T) {
+	repository(t, "one/a=1\n", "two/a=1\n")
+	for _, dir := range []string{"one", "two"} {
+		runGit(t, "-C", dir, "init", "-q")
+		writeTestFile(t, dir+"/.git/hooks/pre-commit", "#!/bin/sh\necho not in "+dir+"\nexit 1\n", 0o755)
+		runGit(t, "-C", dir, "add", "a")
+	}
+	e := gitTest(t, "one/a")
+	e.Resize(100, 40)
+	for _, dir := range []string{"one", "two"} {
+		feed(t, e, ":open "+dir+"/a<ret> gc")
+		writing(t, e)
+		feed(t, e, "of "+dir+"<esc>:wq<ret>l") // so that the message is not opened by itself
+		committing(t, e)
+	}
+	feed(t, e, "l")
+	wantError(t, e, "not in one: space g c in one opens the message")
+	for _, dir := range []string{"one", "two"} {
+		feed(t, e, ":open "+dir+"/a<ret> gc")
+		writing(t, e)
+		if s := e.view.doc.text.String(); !strings.HasPrefix(s, "of "+dir+"\n"+scissors+"\n# git: not in "+dir+"\n") {
+			t.Errorf("in %s it goes on with\n%s", dir, s)
+		}
+		feed(t, e, ":q!<ret>")
+	}
+	feed(t, e, "l")
+	wantStatus(t, e, "")
+}
+
+// What is staged can be in any encoding, and the message still is in UTF-8.
+func TestCommitOtherEncoding(t *testing.T) {
+	repository(t, "a=caf\xe9\n", "b=1\n")
+	writeTestFile(t, "a", "th\xe9\n", 0o644)
+	writeTestFile(t, "b", "漢\n", 0o644)
+	runGit(t, "add", "a", "b")
+	e := gitTest(t, "b")
+	e.Resize(100, 40)
+	feed(t, e, " gc")
+	writing(t, e)
+	if s := e.view.doc.text.String(); !strings.Contains(s, "\n-café\n+thé\n") || !strings.Contains(s, "\n+漢\n") {
+		t.Errorf("it shows\n%s", s)
+	}
+	feed(t, e, "résumé<esc>:wq<ret>")
+	committing(t, e)
+	if got := runGit(t, "log", "-1", "--format=%B"); got != "résumé\n\n" {
+		t.Errorf("the message is %q", got)
+	}
+}

@@ -4,11 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
+	"github.com/jfetkotto/heka/internal/charset"
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/git"
 	"github.com/jfetkotto/heka/internal/worker"
@@ -30,11 +34,27 @@ type commitDraft struct {
 }
 
 // refusal is why git did not make a commit, and the message for the next try.
-type refusal struct{ root, message, said string }
+type refusal struct{ message, said string }
 
 func (r *refusal) String() string {
 	first, _, _ := strings.Cut(r.said, "\n")
 	return "git did not commit: " + first
+}
+
+// refusal returns what is to be said of a commit that git did not make, or "".
+func (e *Editor) refusal() string {
+	if len(e.refused) == 0 {
+		return ""
+	}
+	root := slices.Min(slices.Collect(maps.Keys(e.refused)))
+	where, dir := "", e.commitDir()
+	if to, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = to // as git has it
+	}
+	if rel, err := filepath.Rel(root, dir); err != nil || rel == ".." || strings.HasPrefix(rel, "../") {
+		where = "in " + filepath.Base(root) + " " // where the user has to go first
+	}
+	return e.refused[root].String() + ": space g c " + where + "opens the message"
 }
 
 // gitDir returns the directory of the file in view, or where the editor was started.
@@ -45,18 +65,24 @@ func (e *Editor) gitDir() string {
 	return "."
 }
 
-// startCommit opens a message to write for what is staged.
-func (e *Editor) startCommit() {
-	dir := e.gitDir()
+// commitDir returns the directory whose repository a commit is for.
+func (e *Editor) commitDir() string {
 	if c := e.view.doc.commit; c != nil {
-		dir = c.repo.Root
+		return c.repo.Root
 	}
-	e.draftCommit(dir, e.refused, true)
+	dir, err := filepath.Abs(e.gitDir())
+	if err != nil {
+		return e.gitDir()
+	}
+	return dir
 }
+
+// startCommit opens a message to write for what is staged.
+func (e *Editor) startCommit() { e.draftCommit(e.commitDir(), true) }
 
 // draftCommit does that. If git refused one in the same repository it goes on with the message
 // of that, and says why. asked is set if the user wants it now.
-func (e *Editor) draftCommit(dir string, refused *refusal, asked bool) {
+func (e *Editor) draftCommit(dir string, asked bool) {
 	if e.committing {
 		e.fail(errCommitting)
 		return
@@ -70,24 +96,16 @@ func (e *Editor) draftCommit(dir string, refused *refusal, asked bool) {
 		if m.err == nil {
 			m.Draft, m.err = m.repo.Draft(ctx)
 		}
-		if m.err == nil {
-			said := ""
-			if refused != nil && refused.root == m.repo.Root {
-				m.Message, m.Template, m.refused, said = refused.message, false, refused, refused.said
-			}
-			m.err = os.WriteFile(m.Path, []byte(draftText(m.Draft, said)), 0o644)
-		}
 		messages <- m
 	})
 }
 
 type drafted struct {
 	git.Draft
-	repo    *git.Repo
-	refused *refusal // what it goes on with, or nil
-	inputs  int      // so many there were when it was begun
-	asked   bool
-	err     error
+	repo   *git.Repo
+	inputs int // so many there were when it was begun
+	asked  bool
+	err    error
 }
 
 func draftText(d git.Draft, refused string) string {
@@ -102,6 +120,24 @@ func draftText(d git.Draft, refused string) string {
 		diff = diff[:strings.LastIndexByte(diff[:maxStaged], '\n')+1] + "# and more\n"
 	}
 	sb.WriteString(diff)
+	return readable(sb.String())
+}
+
+// readable returns text as UTF-8, whatever is in the files that it is about. One line in
+// something else would have all of the draft taken for that, with the message.
+func readable(s string) string {
+	s = strings.ReplaceAll(s, "\x00", string(utf8.RuneError))
+	if utf8.ValidString(s) {
+		return s
+	}
+	var sb strings.Builder
+	for line := range strings.Lines(s) {
+		if !utf8.ValidString(line) {
+			line, _ = charset.Decode(line)
+			line = strings.ToValidUTF8(line, string(utf8.RuneError))
+		}
+		sb.WriteString(line)
+	}
 	return sb.String()
 }
 
@@ -115,11 +151,31 @@ func (m drafted) apply(e *Editor) {
 	}
 	e.closePicker()
 	e.prompt = nil
-	for _, d := range e.docs {
-		if d.path == m.Path {
-			e.close(d) // from a commit that was never made
-			break
+	if d, _ := e.docOrPath(e.asOpened(m.Path)); d != nil {
+		switch v := e.viewOf(d); {
+		case d.commit == nil && !d.Modified():
+			e.close(d) // it was only looked at
+		case v != nil:
+			e.focus(v)
+		default:
+			e.show(d)
 		}
+		if d.commit != nil {
+			e.say("this is the message that was begun: :wq commits, and :q! gives up")
+			return
+		} else if d.Modified() {
+			e.fail(errors.New("this file is where the message goes: write or undo what was changed"))
+			return
+		}
+	}
+	// Only now, as what is there can be what the user is writing.
+	refused, said := e.refused[m.repo.Root], ""
+	if refused != nil {
+		m.Message, m.Template, said = refused.message, false, refused.said
+	}
+	if err := os.WriteFile(m.Path, []byte(draftText(m.Draft, said)), 0o644); err != nil {
+		e.fail(err)
+		return
 	}
 	if err := e.openSplit(m.Path, false); err != nil {
 		if err := e.Open(m.Path); err != nil { // there can be no room for two views
@@ -138,9 +194,9 @@ func (m drafted) apply(e *Editor) {
 		e.mode = Insert
 	}
 	e.settle()
-	if m.refused != nil {
-		e.refused = nil
-		e.fail(errors.New(m.refused.String()))
+	if refused != nil {
+		delete(e.refused, m.repo.Root)
+		e.fail(errors.New(refused.String()))
 	} else {
 		e.say("write the message: :wq commits, and :q! gives up")
 	}
@@ -204,13 +260,16 @@ func (m committed) apply(e *Editor) {
 	e.committing = false
 	e.outdateGit("")
 	if m.err != nil {
-		e.refused = &refusal{m.repo.Root, m.message, m.err.Error()}
+		if e.refused == nil {
+			e.refused = map[string]*refusal{}
+		}
+		e.refused[m.repo.Root] = &refusal{m.message, m.err.Error()}
 		if e.inputs == m.inputs { // or it would take the keys of something else
-			e.draftCommit(m.repo.Root, e.refused, false)
+			e.draftCommit(m.repo.Root, false)
 		}
 		return
 	}
-	e.refused = nil
+	delete(e.refused, m.repo.Root)
 	e.say("committed %s", m.short)
 }
 
@@ -222,8 +281,8 @@ func (e *Editor) leaveCommit() error {
 	if len(e.gitRuns) > 0 {
 		return fmt.Errorf("%s is still running: :git-stop stops it", e.gitRuns[0].what)
 	}
-	if e.refused != nil {
-		return fmt.Errorf("%s: space g c opens the message", e.refused)
+	if s := e.refusal(); s != "" {
+		return errors.New(s)
 	}
 	for _, d := range e.docs {
 		if d.commit != nil {
