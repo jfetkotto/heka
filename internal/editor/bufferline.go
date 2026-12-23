@@ -85,6 +85,8 @@ func shortNames(docs []*Document) []string {
 
 // PressTab goes to the document of a tab that was clicked on.
 func (e *Editor) PressTab(d *Document) {
+	e.inputs++
+	e.pressed()
 	if e.picker != nil || e.prompt != nil {
 		return // as anywhere else, see HandleMouse
 	}
