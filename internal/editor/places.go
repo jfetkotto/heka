@@ -3,6 +3,7 @@ package editor
 import (
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"os"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/state"
+	"github.com/jfetkotto/heka/internal/text"
 )
 
 // place is somewhere to go back to. While its document is open it moves with
@@ -104,17 +106,46 @@ func (p *place) in(d *Document) edit.Range {
 // is none, the number is all there is to go by.
 func (p *place) findLine(d *Document) int {
 	last := lastLine(d.text)
-	if strings.TrimSpace(p.text) != "" {
-		const far = 2000 // lines, as each has to be looked at
-		for by := range far {
-			for _, line := range []int{p.line - by, p.line + by} {
-				if line >= 0 && line <= last && lineText(d, line) == p.text {
-					return line
-				}
+	if strings.TrimSpace(p.text) == "" || 0 <= p.line && p.line <= last && lineText(d, p.line) == p.text {
+		return min(p.line, last)
+	}
+	const far = 2000 // lines, as each has to be looked at
+	sum := maphash.String(lineSeed, p.text)
+	for by := 1; by < far; by++ {
+		for _, line := range []int{p.line - by, p.line + by} {
+			if line >= 0 && line <= last && d.lineSum(line) == sum && lineText(d, line) == p.text {
+				return line
 			}
 		}
 	}
 	return min(p.line, last)
+}
+
+// lineSums has a number for what is on each line of a text, in parts of so many lines. A file can
+// have thousands of places in it, and each is looked for in many lines if it has changed.
+type lineSums struct {
+	text  text.Rope
+	parts [][]uint64 // or nil for one that was not needed yet
+}
+
+const linesInPart = 500
+
+var lineSeed = maphash.MakeSeed()
+
+// lineSum returns the number for a line, which is the same for all with the same text.
+func (d *Document) lineSum(line int) uint64 {
+	s := &d.lineSums
+	if s.parts == nil || s.text != d.text {
+		*s = lineSums{d.text, make([][]uint64, d.text.Lines()/linesInPart+1)}
+	}
+	part := &s.parts[line/linesInPart]
+	if *part == nil {
+		first := line / linesInPart * linesInPart
+		for i := first; i < min(first+linesInPart, d.text.Lines()); i++ {
+			*part = append(*part, maphash.String(lineSeed, lineText(d, i)))
+		}
+	}
+	return (*part)[line%linesInPart]
 }
 
 // lineText returns a line, or as much of it as tells it from others.

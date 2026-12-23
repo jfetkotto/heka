@@ -1,11 +1,16 @@
 package editor
 
 import (
+	"fmt"
+	"math/rand/v2"
 	"os"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/text"
 )
 
 // at returns where the cursor is, as file:line:column.
@@ -53,6 +58,58 @@ func TestJumps(t *testing.T) {
 			t.Errorf("after %s it is at %s, want %s", c.keys, got, c.at)
 		}
 	}
+}
+
+// The text of a line is looked for from where it was, in either direction and only so far.
+func TestFindLine(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 3))
+	for range 2 {
+		lines := make([]string, 9000)
+		for i := range lines {
+			lines[i] = []string{"", "  ", "}", fmt.Sprint("some ", r.IntN(3000)), fmt.Sprint("other ", r.IntN(20)), strings.Repeat("long ", 100) + fmt.Sprint(r.IntN(5))}[r.IntN(6)]
+		}
+		d := &Document{}
+		for range 3 {
+			lines = slices.Delete(lines, 20, 20+r.IntN(900)) // for what it knows of the last text to be wrong
+			d.text = text.New(strings.Join(lines, "\n"))
+			for range 60 {
+				p := &place{line: r.IntN(9500), text: lineText(d, r.IntN(len(lines)))}
+				if r.IntN(3) == 0 {
+					p.line = max(d.text.Lines()/2+r.IntN(5000)-2500, 0)
+				}
+				want := min(p.line, lastLine(d.text))
+				if strings.TrimSpace(p.text) != "" {
+					near := 2000
+					for i := range lines {
+						if by := max(i-p.line, p.line-i); by < near && lineText(d, i) == p.text {
+							want, near = i, by
+						}
+					}
+				}
+				if got := p.findLine(d); got != want {
+					t.Fatalf("%q is looked for from line %d and found at %d, want %d", p.text, p.line, got, want)
+				}
+			}
+		}
+	}
+}
+
+// Each of them is looked for in many lines when the file is opened, if it is another by then.
+func TestManyPlacesInChangedFile(t *testing.T) {
+	const n = 3000
+	some := strings.Repeat("\tsome bar here\n", 8000)
+	project(t, "a="+some+strings.Repeat("\tsome foo here\n", n)+some, "b=x\n")
+	e := quickTest(t, "foo", "b")
+	if got := len(e.quick.entries); got != n {
+		t.Fatalf("there are %d places", got)
+	}
+	writeTestFile(t, "a", strings.ReplaceAll(some+strings.Repeat("\tsome foo here\n", n)+some, "\t", "  "), 0o644)
+	began := time.Now()
+	feed(t, e, "]q")
+	if took := time.Since(began); took > 5*time.Second {
+		t.Errorf("it took %v", took)
+	}
+	wantAt(t, e, "a:8001:7")
 }
 
 // A panel is no place to come back to: it would be shown in place of the file.
