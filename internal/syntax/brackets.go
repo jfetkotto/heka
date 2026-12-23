@@ -78,30 +78,42 @@ func (t *Tree) opened(n *ts.Node, children int) (open int) {
 	return open
 }
 
-func (t *Tree) walk(n *ts.Node, from, to, depth int, f func(Bracket)) {
-	first := childAt(n, from)
-	outside := depth
-	depth += t.opened(n, first)
-	for i := first; i < n.ChildCount(); i++ {
-		c := n.Child(i)
-		a, b := int(c.StartByte()), int(c.EndByte())
-		if a >= to {
-			return
+// walk calls f with the brackets in a part of the text. It does not call itself for what is in a
+// node: a text can have a million of those in each other, and heka ends if the stack is full.
+func (t *Tree) walk(root *ts.Node, from, to, depth int, f func(Bracket)) {
+	type level struct {
+		n              *ts.Node
+		next           int // the child to go on with
+		outside, depth int // how many are open around the node, and before that child
+	}
+	enter := func(n *ts.Node, depth int) level {
+		first := childAt(n, from)
+		return level{n, first, depth, depth + t.opened(n, first)}
+	}
+	levels := []level{enter(root, depth)}
+	for len(levels) > 0 {
+		l := &levels[len(levels)-1]
+		if l.next >= l.n.ChildCount() || int(l.n.Child(l.next).StartByte()) >= to {
+			levels = levels[:len(levels)-1]
+			continue
 		}
+		c := l.n.Child(l.next)
+		l.next++
+		a, b := int(c.StartByte()), int(c.EndByte())
 		switch t.bracket(c) {
 		case 1:
 			if a < b && b-1 >= from && b-1 < to {
-				f(Bracket{b - 1, depth}) // some have a sign before them, as '{ in SystemVerilog
+				f(Bracket{b - 1, l.depth}) // some have a sign before them, as '{ in SystemVerilog
 			}
-			depth++
+			l.depth++
 		case -1:
-			depth = max(depth-1, outside)
+			l.depth = max(l.depth-1, l.outside)
 			if a < b && a >= from { // or it is missing
-				f(Bracket{a, depth})
+				f(Bracket{a, l.depth})
 			}
 		default:
 			if c.ChildCount() > 0 {
-				t.walk(c, from, to, depth, f)
+				levels = append(levels, enter(c, l.depth))
 			}
 		}
 	}

@@ -144,7 +144,7 @@ func (t *Tree) parseInner(old *Tree) {
 			known[key{l.tree.lang, string(l.tree.src)}] = l.tree
 		}
 	}
-	cur := q.Exec(t.tree.RootNode(), t.gram.lang, t.src)
+	cur := t.exec(q, spansDepth)
 	for {
 		m, ok := cur.NextMatch()
 		if !ok {
@@ -182,6 +182,22 @@ func (t *Tree) parseInner(old *Tree) {
 		t.inner = append(t.inner, layer{from, to, in})
 	}
 	slices.SortStableFunc(t.inner, func(a, b layer) int { return cmp.Compare(a.from, b.from) })
+}
+
+// A query goes no further down than this into nodes that are in each other. For each that a match
+// can begin in it keeps something until the end of that, so the time goes with the square of how
+// many there are, and these are asked for at each key. Only a text that is made for it has as many
+// objects in each other. A long sum or a row of else if is nested too, and is to keep its colours.
+const (
+	spansDepth   = 4000
+	objectsDepth = 1000
+)
+
+// exec looks for what a query is for in all of the tree, down to a depth.
+func (t *Tree) exec(q *ts.Query, depth uint32) *ts.QueryCursor {
+	cur := q.Exec(t.tree.RootNode(), t.gram.lang, t.src)
+	cur.SetMaxStartDepth(depth)
+	return cur
 }
 
 // Span is a part of a text and what it is, as a scope that themes have a style
