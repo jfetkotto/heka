@@ -263,3 +263,15 @@ func TestCompareHistory(t *testing.T) {
 		}
 	}
 }
+
+// Without room for another view there is a message, and all is as before.
+func TestCompareWithoutRoom(t *testing.T) {
+	repository(t, "a=1\n2\n3\n")
+	e := gitTest(t, "a")
+	e.Resize(18, 20)
+	feed(t, e, "2Grx gd")
+	comparing(t, e)
+	if len(e.views) != 1 || e.view.compared != nil || e.view.doc.Name() != "a" || !e.statusErr {
+		t.Errorf("there are %d views, and it says %q", len(e.views), e.status)
+	}
+}

@@ -104,7 +104,7 @@ func (e *Editor) compareAll(docs []*Document, main int, merge bool) error {
 					e.removeView(x.view)
 				}
 				for i, d := range docs {
-					e.hexBefore(d, was[i])
+					e.hexBefore(d, beforeOf(was, i))
 				}
 				return err
 			}
