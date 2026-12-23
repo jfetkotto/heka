@@ -510,3 +510,47 @@ func TestHistoryByFar(t *testing.T) {
 		t.Errorf("the last state has %q", d.txt.String())
 	}
 }
+
+// Many insertions at one place are one, with all their texts in order.
+func TestManyInsertionsAtOnePlace(t *testing.T) {
+	var changes []Change
+	var want strings.Builder
+	want.WriteByte('a')
+	for i := range 2000 {
+		s := string(rune('a' + i%26))
+		changes = append(changes, Change{From: 1, To: 1, Text: s})
+		want.WriteString(s)
+	}
+	changes = append(changes, Change{From: 1, To: 2}, Change{From: 3, To: 3, Text: "x"}, Change{From: 3, To: 3, Text: "y"})
+	want.WriteString("cxyd")
+	old := text.New("abcd")
+	c, err := NewChangeSet(old.Len(), changes...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Apply(old).String(); got != want.String() || c.NewLen() != want.Len() {
+		t.Errorf("it gives %q of %d", got, c.NewLen())
+	}
+	if back := c.Invert(old).Apply(c.Apply(old)).String(); back != "abcd" {
+		t.Errorf("it goes back to %q", back)
+	}
+	n := 0
+	for range c.Changes() {
+		n++
+	}
+	if n != 2 {
+		t.Errorf("there are %d changes", n)
+	}
+}
+
+func BenchmarkMergedInserts(b *testing.B) {
+	changes := make([]Change, 20_000)
+	for i := range changes {
+		changes[i] = Change{From: 1, To: 1, Text: "0123456789"}
+	}
+	for b.Loop() {
+		if _, err := NewChangeSet(2, changes...); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
