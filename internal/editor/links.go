@@ -52,6 +52,9 @@ func (e *Editor) gotoFile() {
 				if err == nil {
 					l, err = lsp.ParseLink(answer)
 				}
+				if err == nil && (e.view != v || v.doc != d) {
+					err = errMeanwhile
+				}
 				if err != nil {
 					e.fail(err)
 					return
