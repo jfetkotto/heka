@@ -274,15 +274,22 @@ func (e *Editor) selectObject(around bool) {
 		if f == nil {
 			return
 		}
-		found := false
+		found, empty := false, false
 		e.transform(func(t text.Rope, r edit.Range) edit.Range {
-			if o, ok := f(t, r); ok {
-				found = true
-				return o
+			o, ok := f(t, r)
+			switch {
+			case !ok:
+				return r
+			case o.Anchor >= o.Head:
+				empty = true // and what comes after it is not what was asked for
+				return r
 			}
-			return r
+			found = true
+			return o
 		})
-		if !found {
+		if !found && empty {
+			e.say("there is nothing inside")
+		} else if !found {
 			e.say("there is no such object here")
 		}
 	}
