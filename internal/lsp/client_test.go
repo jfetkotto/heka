@@ -219,6 +219,9 @@ func TestURI(t *testing.T) {
 			t.Errorf("%s is %s, want %s", want, got, path)
 		}
 	}
+	if got, _ := lsp.Path("file:///a/b/"); got != "/a/b" {
+		t.Errorf("the path of a directory is %s", got)
+	}
 	if _, ok := lsp.Path("untitled:a"); ok {
 		t.Error("untitled:a is a file")
 	}

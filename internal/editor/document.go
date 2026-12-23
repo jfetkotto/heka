@@ -185,6 +185,14 @@ func openDocument(path string) (*Document, error) {
 	return d, nil
 }
 
+// emptyDocument is for a file that is not there yet, whatever there is by that path now.
+func emptyDocument(path string) *Document {
+	d := newDocument()
+	d.path = path
+	d.detectLanguage()
+	return d
+}
+
 // read sets the text to what is in the file.
 func (d *Document) read() error {
 	info, err := os.Stat(d.path)
@@ -321,6 +329,9 @@ func workDir() (string, error) {
 	}
 	return k.dir, nil
 }
+
+// nameOf returns the path to show for a file that need not be open.
+func nameOf(path string) string { return (&Document{path: path}).Name() }
 
 // Name returns the path to show: relative if it is below the working
 // directory.

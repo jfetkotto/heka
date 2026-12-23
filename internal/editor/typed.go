@@ -430,7 +430,7 @@ func (e *Editor) save(d *Document, force bool) error {
 	}
 	fresh := !d.disk.exists && d.path != ""
 	if fresh {
-		if err := e.willChangeFiles("create", "", d.path, false); err != nil && e.notFormatted == nil {
+		if _, _, err := e.willChangeFiles(saveLimit, fileChange{to: d.path}); err != nil && e.notFormatted == nil {
 			e.notFormatted = err
 		}
 	}
@@ -456,7 +456,7 @@ func (e *Editor) save(d *Document, force bool) error {
 		e.outdate(s, pulls) // some only look at files that are written
 	}
 	if fresh {
-		e.didChangeFiles("create", "", d.path, false)
+		e.didChangeFiles(fileChange{to: d.path})
 	}
 	e.keep(d)
 	if d.hex != nil {
