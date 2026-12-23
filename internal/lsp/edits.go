@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
+	"strings"
 )
 
 // FileEdit is what is to be changed in one file.
@@ -61,9 +63,12 @@ func ParseWorkspaceEdit(data json.RawMessage) ([]FileEdit, error) {
 		}
 		f.Path = path
 		// All of the edits of a file are to be made at once, if they are for the
-		// same text.
-		for i, o := range out {
-			if f.Op == "" && o.Op == "" && o.Path == path {
+		// same text. They are not if the file was moved or replaced in between.
+		for i, o := range slices.Backward(out) {
+			if f.Op != "" || o.Op != "" && (touches(o.Path, path) || touches(o.To, path)) {
+				break
+			}
+			if o.Op == "" && o.Path == path {
 				if f.Version != nil && o.Version != nil && *f.Version != *o.Version {
 					return fmt.Errorf("there are changes to two versions of %s", path)
 				}
@@ -106,6 +111,11 @@ func ParseWorkspaceEdit(data json.RawMessage) ([]FileEdit, error) {
 		}
 	}
 	return out, nil
+}
+
+// touches reports whether something done to a file or directory is done to path too.
+func touches(what, path string) bool {
+	return what != "" && (path == what || strings.HasPrefix(path, strings.TrimSuffix(what, string(filepath.Separator))+string(filepath.Separator)))
 }
 
 // ParseTextEdits reads the reply to formatting.

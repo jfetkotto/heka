@@ -172,7 +172,7 @@ func (m linkedFound) apply(e *Editor) {
 	}
 	here, t := -1, l.doc.text
 	for i, p := range m.places {
-		if t.Text(p.from, p.to) != t.Text(m.places[0].from, m.places[0].to) || i > 0 && p.from < m.places[i-1].to {
+		if p.from > p.to || t.Text(p.from, p.to) != t.Text(m.places[0].from, m.places[0].to) || i > 0 && p.from < m.places[i-1].to {
 			return // it would be a change that nobody made
 		}
 		if p.from <= l.at && l.at <= p.to {

@@ -53,6 +53,9 @@ func (d *Document) changeOf(enc lsp.Encoding, version *int, edits []lsp.TextEdit
 	var changes []edit.Change
 	for _, x := range edits {
 		a, b := enc.Offset(old, x.Range.Start), enc.Offset(old, x.Range.End)
+		if a > b {
+			return edit.ChangeSet{}, errors.New("a change of the server ends before it starts")
+		}
 		was := old.Text(a, b)
 		from, to := move(a, edit.Before), move(b, edit.After)
 		if a == b {
@@ -101,9 +104,10 @@ func (e *Editor) applyEdits(s *server, asked map[string]int, files []lsp.FileEdi
 		return
 	}
 	type todo struct {
-		d     *Document
-		fresh bool
-		c     edit.ChangeSet
+		d       *Document
+		fresh   bool
+		version int // that c is for
+		c       edit.ChangeSet
 	}
 	var all []*todo
 	var steps []fileChange
@@ -153,6 +157,7 @@ func (e *Editor) applyEdits(s *server, asked map[string]int, files []lsp.FileEdi
 			}
 			t.d, t.fresh = d, true
 		}
+		t.version = t.d.version
 		byPath[path] = t
 		return t, nil
 	}
@@ -227,6 +232,10 @@ func (e *Editor) applyEdits(s *server, asked map[string]int, files []lsp.FileEdi
 			if t.fresh {
 				version = nil
 			}
+			if t.d.hex != nil || t.fresh && notText(t.d.text) {
+				fail(fmt.Errorf("%s is shown in hex, and cannot be changed as a text", t.d.Name()))
+				return
+			}
 			c, err := t.d.changeOf(enc, version, x.Edits)
 			if err == nil && !t.c.Empty() {
 				err = errors.New("there are changes to it by two names")
@@ -240,13 +249,27 @@ func (e *Editor) applyEdits(s *server, asked map[string]int, files []lsp.FileEdi
 			}
 		}
 	}
-	for _, path := range gone {
-		for _, d := range e.docs {
-			if (d.path == path || below(path, d.path)) && d.Modified() {
-				fail(fmt.Errorf("%s has changes that are not written, and would be deleted", d.Name()))
-				return
+	// check returns an error if it can no longer be done: the user goes on editing until
+	// there is a good time for the question.
+	check := func() error {
+		for _, t := range all {
+			now, _ := e.docOrPath(t.d.path)
+			if t.fresh && now != nil || !t.fresh && now != t.d || t.d.version != t.version || t.d.hex != nil {
+				return fmt.Errorf("%s: %w", t.d.Name(), errMeanwhile)
 			}
 		}
+		for _, path := range gone {
+			for _, d := range e.docs {
+				if (d.path == path || below(path, d.path)) && d.Modified() {
+					return fmt.Errorf("%s has changes that are not written, and would be deleted", d.Name())
+				}
+			}
+		}
+		return nil
+	}
+	if err := check(); err != nil {
+		fail(err)
+		return
 	}
 	finish := func() {
 		changes := 0
@@ -298,6 +321,10 @@ func (e *Editor) applyEdits(s *server, asked map[string]int, files []lsp.FileEdi
 			fail(errors.New("nothing was changed"))
 			return
 		}
+		if err := check(); err != nil {
+			fail(err)
+			return
+		}
 		finish()
 	}})
 }
@@ -319,8 +346,9 @@ func (e *Editor) sayEdits(what string, changes, files int) {
 	}
 }
 
-// editAnswer reads a workspace edit, and makes it.
-func (e *Editor) editAnswer(what string, data json.RawMessage, asked map[string]int) func(s *server) (func(*Editor), error) {
+// editAnswer reads a workspace edit, and makes it. then is what to do after that, or nil. It
+// is not done if the user is asked and does not want the edit.
+func (e *Editor) editAnswer(what string, data json.RawMessage, asked map[string]int, then func()) func(s *server) (func(*Editor), error) {
 	return func(s *server) (func(*Editor), error) {
 		files, err := lsp.ParseWorkspaceEdit(data)
 		if err != nil {
@@ -333,6 +361,9 @@ func (e *Editor) editAnswer(what string, data json.RawMessage, asked map[string]
 					return
 				}
 				e.sayEdits(what, changes, changed)
+				if then != nil {
+					then()
+				}
 			})
 		}, nil
 	}
@@ -388,7 +419,7 @@ func (e *Editor) promptRename(name string) {
 		}
 		asked := e.versions()
 		e.ask(question{method: "rename", what: "renaming", params: map[string]any{"newName": to}, read: func(s *server, answer json.RawMessage) (func(*Editor), error) {
-			return e.editAnswer(fmt.Sprintf("%s is now %s", name, to), answer, asked)(s)
+			return e.editAnswer(fmt.Sprintf("%s is now %s", name, to), answer, asked, nil)(s)
 		}})
 	}}
 }
@@ -528,21 +559,24 @@ func (e *Editor) act(s *server, a lsp.Action, asked map[string]int) {
 }
 
 func (e *Editor) doAction(s *server, a lsp.Action, asked map[string]int) {
-	if a.Edit != nil || a.Command == nil {
-		do, err := e.editAnswer(a.Title, a.Edit, asked)(s)
-		if err != nil {
-			e.fail(err)
-			return
-		}
-		do(e)
-		if e.statusErr {
-			return
-		}
-	}
-	if a.Command == nil {
+	if a.Edit == nil && a.Command != nil {
+		e.runCommand(s, a.Title, a.Command)
 		return
 	}
-	e.runCommand(s, a.Title, a.Command)
+	var then func()
+	if a.Command != nil {
+		then = func() {
+			if s.client != nil { // it can have ended while the user was asked
+				e.runCommand(s, a.Title, a.Command)
+			}
+		}
+	}
+	do, err := e.editAnswer(a.Title, a.Edit, asked, then)(s)
+	if err != nil {
+		e.fail(err)
+		return
+	}
+	do(e)
 }
 
 // runCommand has a server do something that it offered. what is for the message

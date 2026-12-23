@@ -188,7 +188,9 @@ type found struct {
 func (e *Editor) finder(s *server) *finder {
 	f := &finder{s.client.Encoding(), map[string]text.Rope{}, map[string]found{}}
 	for _, d := range e.docs {
-		if d.path != "" {
+		if d.path != "" && d.hex != nil {
+			f.open[d.path] = d.hex.side.text // servers know nothing of the dump
+		} else if d.path != "" {
 			f.open[d.path] = d.text
 		}
 	}
