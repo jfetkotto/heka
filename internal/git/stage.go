@@ -3,6 +3,7 @@ package git
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,11 +37,9 @@ func (f *File) take(ctx context.Context, text string) error {
 		}
 	}
 	if id == "" {
-		out, err := run(ctx, f.Repo.Root, data, "hash-object", "-w", "--stdin", "--path="+f.Path)
-		if err != nil {
+		if id, err = f.write(ctx, text, data); err != nil {
 			return err
 		}
-		id = strings.TrimSpace(out)
 	}
 	mode := f.Index.Mode
 	if mode == "" {
@@ -54,6 +53,57 @@ func (f *File) take(ctx context.Context, text string) error {
 	}
 	_, err = run(ctx, f.Repo.Root, "", "update-index", "--add", "--cacheinfo", mode+","+id+","+f.Path)
 	return err
+}
+
+// write puts a text in the repository as git add would, and returns the id that it has there.
+// data is the text as the file has it on disk.
+func (f *File) write(ctx context.Context, text, data string) (string, error) {
+	hash := func(data string, args ...string) (string, error) {
+		out, err := run(ctx, f.Repo.Root, data, args...)
+		return strings.TrimSpace(out), err
+	}
+	path := "--path=" + f.Path
+	keeps, err := f.keepsEnds(ctx, data)
+	if err != nil {
+		return "", err
+	}
+	if !keeps {
+		return hash(data, "hash-object", "-w", "--stdin", path)
+	}
+	// Only all of the filters can be left out, so there must be none that does anything else.
+	lf, err := f.encoded(ctx, strings.ReplaceAll(text, "\r\n", "\n"))
+	if err != nil {
+		return "", err
+	}
+	with, err := hash(lf, "-c", "core.safecrlf=false", "hash-object", "--stdin", path)
+	if err != nil {
+		return "", err
+	}
+	without, err := hash(lf, "hash-object", "--stdin", "--no-filters")
+	if err != nil {
+		return "", err
+	}
+	if with != without {
+		return "", fmt.Errorf("%s has CR LF in the repository, and goes through a filter as well: git add stages all of it", f.Path)
+	}
+	return hash(data, "hash-object", "-w", "--stdin", "--no-filters")
+}
+
+// keepsEnds reports whether git add would leave line ends of CR LF as they are. It does if the
+// index has some already, unless the file is marked as text: one that was there before the
+// setting would be another in each line. hash-object does not know that, as it leaves the index
+// alone.
+func (f *File) keepsEnds(ctx context.Context, data string) (bool, error) {
+	if !strings.Contains(data, "\r") {
+		return false, nil
+	}
+	out, err := run(ctx, f.Repo.Root, "", "ls-files", "--eol", "-z", "--", f.Path)
+	// It is i/crlf w/crlf attr/text=auto, with spaces after each, a tab and the path.
+	about, _, _ := strings.Cut(out, "\t")
+	index, about, _ := strings.Cut(about, " ")
+	_, attr, _ := strings.Cut(about, "attr/")
+	attr = strings.TrimSpace(attr)
+	return (index == "i/crlf" || index == "i/mixed") && (attr == "" || strings.HasPrefix(attr, "text=auto")), err
 }
 
 // encoded returns a text as the file has it on disk. If that has nothing left to tell its
