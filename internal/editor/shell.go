@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/jfetkotto/heka/internal/charset"
@@ -27,6 +28,7 @@ const (
 type shellRun struct {
 	what string
 	stop context.CancelFunc
+	done chan struct{} // closed when it has ended
 }
 
 // shell returns the program that runs a command line, as vim has it.
@@ -95,7 +97,7 @@ func (e *Editor) shellTyped(line string) error {
 // wrote to done, if all went well.
 func (e *Editor) runShell(line string, inputs []string, done func(outs []string)) error {
 	if r := e.shellRun; r != nil {
-		return fmt.Errorf("%s is still running", r.what)
+		return fmt.Errorf("%s is still running: :shell-stop stops it", r.what)
 	}
 	line = strings.TrimSpace(line)
 	if line == "" {
@@ -106,19 +108,20 @@ func (e *Editor) runShell(line string, inputs []string, done func(outs []string)
 		return err
 	}
 	ctx, stop := context.WithTimeout(context.Background(), shellLimit)
-	r := &shellRun{what: line, stop: stop}
+	r := &shellRun{what: line, stop: stop, done: make(chan struct{})}
 	e.shellRun = r
 	e.say("%s…", line)
 	messages, sh := e.messages, shell()
 	worker.Go(func() {
 		defer stop()
+		defer close(r.done)
 		m := shellDone{run: r, done: done}
 		for _, in := range inputs {
 			var out, said bytes.Buffer
 			cmd := exec.CommandContext(ctx, sh, "-c", line)
 			cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(in), &limited{&out, maxShellOut}, &limited{&said, 64 << 10}
 			cmd.WaitDelay = time.Second
-			if err := cmd.Run(); err != nil {
+			if err := runWhole(ctx, cmd); err != nil {
 				m.err = shellError(ctx, line, err, said.String())
 				break
 			}
@@ -130,10 +133,52 @@ func (e *Editor) runShell(line string, inputs []string, done func(outs []string)
 	return nil
 }
 
+// runWhole runs a command that ends, with all that it has started, once the context does. It
+// has no terminal: what it would ask or draw there would be in the middle of the editor.
+func runWhole(ctx context.Context, cmd *exec.Cmd) error {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	cmd.Cancel = func() error {
+		if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM); !errors.Is(err, syscall.ESRCH) {
+			return err
+		}
+		return os.ErrProcessDone
+	}
+	err := cmd.Run()
+	if ctx.Err() != nil && cmd.Process != nil {
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) // for what did not listen, if anything
+	}
+	return err
+}
+
+// stopShell stops the command whose output is waited for.
+func (e *Editor) stopShell() error {
+	if e.shellRun == nil {
+		return errors.New("no command is running")
+	}
+	e.shellRun.stop()
+	return nil
+}
+
+// StopShell does that when heka ends, which nothing it has started is to outlive.
+func (e *Editor) StopShell() {
+	r := e.shellRun
+	if r == nil {
+		return
+	}
+	r.stop()
+	select {
+	case <-r.done:
+	case <-time.After(3 * time.Second):
+	}
+}
+
 // shellError says why a command did not give anything, with the first thing it said.
 func shellError(ctx context.Context, line string, err error, said string) error {
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return fmt.Errorf("%s took more than %v: :!%s gives it the terminal", line, shellLimit, line)
+	}
+	if ctx.Err() != nil {
+		return fmt.Errorf("%s: stopped", line)
 	}
 	first, _, _ := strings.Cut(strings.TrimSpace(said), "\n")
 	if first != "" {

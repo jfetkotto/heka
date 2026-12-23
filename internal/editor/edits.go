@@ -907,7 +907,7 @@ func runFormatter(program []string, d *Document, limit time.Duration) (string, e
 	}
 	var out, said bytes.Buffer
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(d.text.String()), &out, &said
-	err := cmd.Run()
+	err := runWhole(ctx, cmd)
 	if ctx.Err() != nil {
 		return "", errNoAnswer
 	}

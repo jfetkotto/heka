@@ -2,8 +2,11 @@ package editor
 
 import (
 	"os"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // shellTest has a file open, and commands run by sh.
@@ -137,6 +140,46 @@ func TestShellQuote(t *testing.T) {
 		got, err := shellQuote(in)
 		if got != want || (err != nil) != (want == "") {
 			t.Errorf("%s gives %q, %v", in, got, err)
+		}
+	}
+}
+
+// What a command has started ends with it, when it is stopped or heka is left.
+func TestStopShell(t *testing.T) {
+	alive := func(pid int) bool { return syscall.Kill(pid, 0) == nil }
+	for _, c := range []struct {
+		name string
+		stop func(e *Editor)
+	}{
+		{"typed", func(e *Editor) { feed(t, e, ":shell-stop<ret>") }},
+		{"left", func(e *Editor) { e.StopShell() }},
+	} {
+		e := shellTest(t, "f", "one\n")
+		feed(t, e, ":shell-stop<ret>")
+		wantError(t, e, "no command is running")
+		feed(t, e, "x|(trap '' TERM; sleep 60 & echo $! >pid.new; mv pid.new pid; wait; sleep 60); true<ret>")
+		var pid int
+		for enough := time.Now().Add(10 * time.Second); pid == 0 && time.Now().Before(enough); time.Sleep(10 * time.Millisecond) {
+			data, _ := os.ReadFile("pid") // it is there once it is written
+			pid, _ = strconv.Atoi(strings.TrimSpace(string(data)))
+		}
+		if pid == 0 {
+			t.Fatal("it never started")
+		}
+		feed(t, e, "x|cat<ret>")
+		wantError(t, e, ":shell-stop stops it")
+		c.stop(e)
+		shellRan(t, e)
+		wantError(t, e, "stopped")
+		for enough := time.Now().Add(5 * time.Second); alive(pid) && time.Now().Before(enough); {
+			time.Sleep(10 * time.Millisecond)
+		}
+		if alive(pid) {
+			t.Errorf("%s: what it started still runs", c.name)
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+		}
+		if got := e.view.doc.text.String(); got != "one\n" {
+			t.Errorf("%s: the text is %q", c.name, got)
 		}
 	}
 }
