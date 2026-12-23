@@ -177,4 +177,5 @@ func TestChangeDirectoryAndSessions(t *testing.T) {
 	if k := s.session; k.name != "bug" || k.root != two || k.dir != filepath.Join(one, "sub") {
 		t.Errorf("the session is %+v", k)
 	}
+	s.close() // or the store could still be writing when the directory is removed
 }
