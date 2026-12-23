@@ -16,8 +16,9 @@ const (
 type glimmerScanner struct{ stateless }
 
 func (glimmerScanner) scan(l *lexer, valid []bool) (int, bool) {
-	// Space is a part of raw text, but not of comments.
-	if valid[glimmerRawText] {
+	// Space is a part of raw text, but not of comments. Both are only valid while the parser looks
+	// for a way out of a mistake, and raw text would then take all up to the next end tag.
+	if valid[glimmerRawText] && !valid[glimmerComment] {
 		glimmerScanRawText(l)
 		return glimmerRawText, true
 	}

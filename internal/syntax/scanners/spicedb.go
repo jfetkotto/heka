@@ -89,11 +89,17 @@ func (s *spicedbScanner) scan(l *lexer, valid []bool) (int, bool) {
 		l.skip()
 	}
 	if valid[spicedbErrorSentinel] {
-		if !s.expiration {
-			return 0, false
+		// With these the parser finds its way again.
+		word, _ := spicedbWord(l, 16)
+		switch word {
+		case "definition":
+			s.defined = true
+			return spicedbDefinition, true
+		case "caveat":
+			s.defined = true
+			return spicedbCaveat, true
 		}
-		word, _ := spicedbWord(l, 4)
-		return spicedbAnd, word == "and"
+		return spicedbAnd, s.expiration && word == "and"
 	}
 
 	if c := l.next(); c == '\r' || c == '\n' {
