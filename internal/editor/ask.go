@@ -53,6 +53,7 @@ type question struct {
 }
 
 type answered struct {
+	s   *server
 	run int
 	do  func(*Editor)
 	err error
@@ -64,9 +65,12 @@ func (a answered) apply(e *Editor) {
 	}
 	e.stopAsking()
 	e.status, e.statusErr = "", false
-	if a.err != nil {
+	switch {
+	case a.err != nil:
 		e.fail(a.err)
-	} else {
+	case a.s.client == nil: // since it has answered, and most of what there is to do needs it
+		e.fail(a.s.ended())
+	default:
 		a.do(e)
 	}
 	e.settle()
@@ -140,7 +144,7 @@ func (e *Editor) request(s *server, method string, params any, read func(*server
 		if err == nil {
 			do, err = read(s, answer)
 		}
-		send(answered{run, do, serverError(s, err)})
+		send(answered{s, run, do, serverError(s, err)})
 	})
 	// The keys that follow in a macro are for where the answer leads to.
 	if len(e.repeats.playing) > 0 || e.repeats.repeating {
@@ -157,6 +161,8 @@ func (e *Editor) request(s *server, method string, params any, read func(*server
 	}
 }
 
+func (s *server) ended() error { return fmt.Errorf("%s has ended", s.key.name) }
+
 // serverError returns an error as it is to be shown.
 func serverError(s *server, err error) error {
 	var reply *jsonrpc2.Error
@@ -164,7 +170,7 @@ func serverError(s *server, err error) error {
 	case err == nil:
 		return nil
 	case errors.Is(err, jsonrpc2.ErrClosed):
-		return fmt.Errorf("%s has ended", s.key.name)
+		return s.ended()
 	case errors.As(err, &reply):
 		return fmt.Errorf("%s: %s", s.key.name, strings.ReplaceAll(reply.Message, "\n", " "))
 	}
@@ -392,7 +398,7 @@ func (e *Editor) pickWorkspaceSymbol() {
 				return e.followPlace(s, at.start())
 			}
 			if s.client == nil {
-				return fmt.Errorf("%s has ended", s.key.name)
+				return s.ended()
 			}
 			return e.followPlace(s, e.finder(s).place(lsp.Location{Path: sym.Path, Range: sym.Range}))
 		})
@@ -410,7 +416,7 @@ func (e *Editor) pickWorkspaceSymbol() {
 		p.note, p.loading, p.search.stale = "", true, true
 		p.search.run++
 		if s.client == nil { // it can end while the list is open
-			symbolsFound{p, p.search.run, line, nil, fmt.Errorf("%s has ended", s.key.name)}.apply(e)
+			symbolsFound{p, p.search.run, line, nil, s.ended()}.apply(e)
 			return
 		}
 		ctx, cancel := context.WithCancel(context.Background())

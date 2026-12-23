@@ -203,7 +203,7 @@ func (e *Editor) showDocument(s *server, show lsp.Show, done func(error)) {
 			at.Range = *show.Selection
 		}
 		if s.client == nil {
-			return fmt.Errorf("%s has ended", s.key.name)
+			return s.ended()
 		}
 		return e.followPlace(s, e.finder(s).place(at))
 	}

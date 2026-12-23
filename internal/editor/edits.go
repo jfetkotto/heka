@@ -100,7 +100,7 @@ type fileChange struct {
 func (e *Editor) applyEdits(s *server, asked map[string]int, files []lsp.FileEdit, done func(changes, changed int, err error)) {
 	fail := func(err error) { done(0, 0, err) }
 	if s.client == nil {
-		fail(fmt.Errorf("%s has ended", s.key.name))
+		fail(s.ended())
 		return
 	}
 	type todo struct {
@@ -542,7 +542,7 @@ func (d Diagnostic) now(enc lsp.Encoding, t text.Rope) json.RawMessage {
 // act does what was chosen. The server can have left out the changes until now.
 func (e *Editor) act(s *server, a lsp.Action, asked map[string]int) {
 	if s.client == nil {
-		e.fail(fmt.Errorf("%s has ended", s.key.name))
+		e.fail(s.ended())
 		return
 	}
 	if a.Edit == nil && a.Command == nil && s.client.Resolves("codeActionProvider") {
@@ -757,7 +757,7 @@ func (e *Editor) askFormat(s *server, d *Document, method string, parts []map[st
 	var all []lsp.TextEdit
 	for _, params := range parts {
 		if s.client == nil {
-			return edit.ChangeSet{}, fmt.Errorf("%s has ended", s.key.name)
+			return edit.ChangeSet{}, s.ended()
 		}
 		params["textDocument"], params["options"] = map[string]any{"uri": d.uri}, d.formatOptions()
 		answer, err := e.waitFor(s, "textDocument/"+method, params, limit)

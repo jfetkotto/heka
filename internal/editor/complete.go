@@ -565,7 +565,7 @@ func (e *Editor) acceptable(it *CompletionItem, otherWay bool) *accepted {
 	}
 	d := e.view.doc
 	move, old, ok := d.since(it.list.version)
-	if !ok {
+	if !ok || it.s.client == nil {
 		return a
 	}
 	enc := it.s.client.Encoding()
