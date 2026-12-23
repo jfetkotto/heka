@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	ts "github.com/odvcencio/gotreesitter"
+
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/text"
 )
@@ -204,6 +206,66 @@ func testIncremental(t *testing.T, samples map[string]string) {
 				t.Errorf("%s: %d of %d edits give something else than a fresh parse", lang, bad, edits)
 			}
 		})
+	}
+}
+
+const awkwardYAML = "%YAML 1.2\n---\n? a\n: b\n? - x\n  - y\n: {k: v, \"q\": [1, 2]}\na: &x !!map\n  b: |\n    text\n     more\n\n    end\n" +
+	"  c: >-\n    folded\n  \"quoted key\": 'over\n    lines'\n  - - 1\n    - k: 2\n      l: *x\nplain over\n  lines\nkey with spaces : v # note\n\n# note\n" +
+	"\tt: 1\n[a, b]: c\n- d: e\n  f:\n  - g\n...\n---\nh: \"i\\\n  j\"\n"
+
+// The grammar for long texts finds the same as the other, and also after the line where that one stops.
+func TestLongYAML(t *testing.T) {
+	l := Lookup("yaml")
+	g := l.get()
+	parse := func(lang *ts.Language, src string) string {
+		tree, err := ts.NewParser(lang).Parse([]byte(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tree.RootNode().SExpr(lang)
+	}
+	const signs = "\n -:#?|'\"[{,}]a&*!"
+	r := rand.New(rand.NewPCG(5, 9))
+	before := strings.Repeat("a: 1\n", 2030) // for its own way to count rows to begin in what follows
+	for i := range 40 {
+		src := []byte(awkwardYAML + samples["yaml"])
+		for range i % 7 {
+			at := r.IntN(len(src))
+			if r.IntN(2) == 0 {
+				src = slices.Delete(src, at, min(at+1+r.IntN(4), len(src)))
+			} else {
+				src = slices.Insert(src, at, signs[r.IntN(len(signs))])
+			}
+		}
+		if got, want := parse(g.long(), before+string(src)), parse(g.lang, before+string(src)); got != want {
+			t.Fatalf("%q gives\n%s, want\n%s", src, got[len(got)*9/10:], want[len(want)*9/10:])
+		}
+	}
+
+	const unit = "a:\n  - 1\n  - 2\n" // it depends on what is in line 32,768 whether the other one stops
+	short := text.New(strings.Repeat(unit, 10))
+	tree := l.Parse(short, nil, edit.ChangeSet{})
+	spans := tree.Spans(0, len(unit))
+	if len(spans) == 0 {
+		t.Fatal("the sample has no colours")
+	}
+	// As if all of it was put in, and then taken out again.
+	more := strings.Repeat(unit, 70000/3)
+	put, _ := edit.NewChangeSet(short.Len(), edit.Change{From: short.Len(), To: short.Len(), Text: more})
+	long := put.Apply(short)
+	tree = l.Parse(long, tree, put)
+	at := long.Len() - len(unit)
+	last := tree.Spans(at, long.Len())
+	for i := range last {
+		last[i].From, last[i].To = last[i].From-at, last[i].To-at
+	}
+	if !slices.Equal(last, spans) {
+		t.Errorf("at the end there are %v, want %v", last, spans)
+	}
+	out, _ := edit.NewChangeSet(long.Len(), edit.Change{From: short.Len(), To: long.Len()})
+	tree = l.Parse(out.Apply(long), tree, out)
+	if got := tree.Spans(0, len(unit)); !slices.Equal(got, spans) || tree.long {
+		t.Errorf("short again it gives %v, want %v", got, spans)
 	}
 }
 

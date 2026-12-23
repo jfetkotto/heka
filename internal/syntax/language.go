@@ -15,6 +15,7 @@ import (
 	ts "github.com/odvcencio/gotreesitter"
 	"github.com/odvcencio/gotreesitter/grammars/bash"
 	golang "github.com/odvcencio/gotreesitter/grammars/go"
+	blobs "github.com/odvcencio/gotreesitter/grammars/grammar_blobs"
 	"github.com/odvcencio/gotreesitter/grammars/json"
 	"github.com/odvcencio/gotreesitter/grammars/markdown"
 	"github.com/odvcencio/gotreesitter/grammars/markdown_inline"
@@ -37,6 +38,8 @@ type Language struct {
 	layout  *layout  // or nil if there is nothing to know
 	shebang string   // what starts the names of its interpreters
 	load    func() (*ts.Language, error)
+	// long is for texts of more than manyLines lines, if load is of no use for those.
+	long func() (*ts.Language, error)
 	// reuses is set if an edit is parsed quickly because what did not change
 	// is taken from the old tree. gotreesitter only does so with grammars it
 	// has been tested with.
@@ -49,6 +52,7 @@ type Language struct {
 // grammar is the part of a language that takes time to load.
 type grammar struct {
 	lang       *ts.Language
+	long       func() *ts.Language // the same for texts of many lines, or nil
 	highlights *ts.Query
 	injections *ts.Query // or nil
 	objects    *ts.Query // or nil
@@ -95,13 +99,26 @@ func converted(name string, like func() *ts.Language, silent ...int) func() (*ts
 	}
 }
 
+// manyLines is what the grammar of YAML in gotreesitter can read, and a few less.
+const manyLines = 32000
+
+// longYAML is that grammar with a scanner that can read more. An edit is not parsed quickly with it,
+// as gotreesitter only does that with its own scanners.
+func longYAML() (*ts.Language, error) {
+	lang, err := ts.LoadLanguage(blobs.Yaml())
+	if err == nil {
+		lang.ExternalScanner = scanners.AnyRows(yaml.Language().ExternalScanner)
+	}
+	return lang, err
+}
+
 // byHand are the languages that are more than imported.
 var byHand = []*Language{
 	{Name: "go", level: "\t", names: []string{"golang"}, files: []string{"*.go"}, load: packaged(golang.Language), reuses: true},
 	{Name: "systemverilog", names: []string{"sv", "verilog"}, files: []string{"*.sv", "*.svh", "*.v", "*.vh", "*.svi", "*.sva", "*.vp", "*.svp"},
 		load: convertedByHand["systemverilog"]},
 	{Name: "toml", files: []string{"*.toml", "Cargo.lock"}, load: packaged(toml.Language), reuses: true},
-	{Name: "yaml", names: []string{"yml"}, files: []string{"*.yaml", "*.yml", "*.core", ".clang-format"}, load: packaged(yaml.Language), reuses: true},
+	{Name: "yaml", names: []string{"yml"}, files: []string{"*.yaml", "*.yml", "*.core", ".clang-format"}, load: packaged(yaml.Language), long: longYAML, reuses: true},
 	{Name: "markdown", names: []string{"md"}, files: []string{"*.md", "*.markdown"}, load: packaged(markdown.Language), reuses: true},
 	{Name: "markdown.inline", load: packaged(markdown_inline.Language), reuses: true},
 	{Name: "json", names: []string{"jsonc"}, files: []string{"*.json", "*.jsonc", "*.hjson", "flake.lock"}, load: packaged(json.Language), reuses: true},
@@ -272,6 +289,12 @@ func (l *Language) open() (*grammar, error) {
 		return nil, err
 	}
 	g := &grammar{lang: lang}
+	if l.long != nil {
+		g.long = sync.OnceValue(func() *ts.Language {
+			lang, _ := l.long()
+			return lang
+		})
+	}
 	for name, to := range map[string]**ts.Query{"highlights": &g.highlights, "injections": &g.injections, "textobjects": &g.objects, "folds": &g.folds} {
 		file := "queries/" + l.Name + "/" + name + ".scm"
 		src, err := queries.ReadFile(file)
