@@ -192,7 +192,7 @@ func (e *Editor) reloadConfig() error {
 		_ = e.restartServers() // that there is none for what is open is no error here
 	}
 	e.newUpkeep()
-	e.outdateExplorer()
+	e.outdateGit("") // which can be trusted now
 	e.refreshColours()
 	if !e.configureAll() {
 		return nil // the settings of heka are fine, but not those of the project

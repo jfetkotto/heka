@@ -139,6 +139,9 @@ func stageSome(ctx context.Context, f *git.File, t text.Rope, which func(h diff.
 	if !f.Index.Exists() && !f.Conflict {
 		return "all of " + f.Path + " staged", f.Stage(ctx, t.String())
 	}
+	if f.Refused != nil {
+		return "", f.Refused
+	}
 	x, ok := gitTextsOf(f, t)
 	if !ok {
 		return "", errBinary
@@ -161,6 +164,9 @@ func stageSome(ctx context.Context, f *git.File, t text.Rope, which func(h diff.
 }
 
 func unstageSome(ctx context.Context, f *git.File, t text.Rope, which func(h diff.Hunk, first, last int) bool) (string, error) {
+	if f.Refused != nil {
+		return "", f.Refused
+	}
 	x, ok := gitTextsOf(f, t)
 	if !ok {
 		return "", errors.New("nothing of this file is staged")

@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -17,7 +18,7 @@ type Summary struct {
 // Summary returns that of the files on disk.
 func (r *Repo) Summary(ctx context.Context) (Summary, error) {
 	var s Summary
-	out, err := run(ctx, r.Root, "", "status", "--porcelain", "--untracked-files=normal")
+	out, err := run(ctx, r.Root, "", append([]string{"status", "--porcelain", "--untracked-files=normal"}, submodules(ctx, r.Root)...)...)
 	if err != nil || out == "" {
 		return s, err
 	}
@@ -30,7 +31,7 @@ func (r *Repo) Summary(ctx context.Context) (Summary, error) {
 		}
 		base = strings.TrimSpace(base)
 	}
-	out, err = run(ctx, r.Root, "", "diff", "--no-ext-diff", "--numstat", base)
+	out, err = run(ctx, r.Root, "", slices.Concat([]string{"diff", "--no-ext-diff", "--no-textconv", "--numstat"}, submodules(ctx, r.Root), []string{base})...)
 	if err != nil {
 		return s, err
 	}

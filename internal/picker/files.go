@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -78,8 +77,7 @@ func Files(ctx context.Context, dir string, exclude Exclude, base string, links 
 
 func gitFiles(ctx context.Context, dir string) ([]string, error) {
 	list := func(args ...string) ([]string, error) {
-		args = slices.Concat([]string{"-C", dir}, git.Monitor(ctx, dir), []string{"ls-files", "-z"}, args)
-		out, err := exec.CommandContext(ctx, "git", args...).Output()
+		out, err := git.Looking(ctx, dir, append([]string{"ls-files", "-z"}, args...)...).Output()
 		if err != nil {
 			return nil, err
 		}

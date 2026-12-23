@@ -47,7 +47,7 @@ var errBlame = errors.New("git blame says something unexpected")
 
 func (r *Repo) blame(ctx context.Context, line int, in string, args ...string) (*Blame, error) {
 	lines := fmt.Sprintf("%d,%d", line+1, line+1)
-	out, err := run(ctx, r.Root, in, append([]string{"blame", "--porcelain", "-L", lines}, args...)...)
+	out, err := run(ctx, r.Root, in, append([]string{"blame", "--porcelain", "--no-textconv", "-L", lines}, args...)...)
 	if err != nil {
 		return nil, err
 	}

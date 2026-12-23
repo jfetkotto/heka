@@ -11,6 +11,7 @@ import (
 
 	"github.com/jfetkotto/heka/internal/config"
 	"github.com/jfetkotto/heka/internal/editor"
+	"github.com/jfetkotto/heka/internal/git"
 	"github.com/jfetkotto/heka/internal/lsp"
 	"github.com/jfetkotto/heka/internal/picker"
 	"github.com/jfetkotto/heka/internal/snippet"
@@ -171,6 +172,9 @@ func (s settings) Reload() (editor.Options, error) {
 	}
 	if next.wrong != nil {
 		return editor.Options{}, fmt.Errorf("config.toml: %w", next.wrong)
+	}
+	if err := git.Trust(cfg.Editor.Git.TrustedRepositories); err != nil {
+		return editor.Options{}, fmt.Errorf("config.toml: %w", err)
 	}
 	*s.themes = *next
 	return s.options(cfg.Editor, langs, snippets), nil

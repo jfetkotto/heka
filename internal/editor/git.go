@@ -202,6 +202,9 @@ func gitTextsOf(f *git.File, t text.Rope) (gitTexts, bool) {
 	if !f.Index.Exists() && !f.Conflict {
 		return gitTexts{}, false // it is not tracked
 	}
+	if f.Refused != nil {
+		return gitTexts{}, false // every line would be another one
+	}
 	now := t.String()
 	index := f.Index.Text
 	if f.Conflict {
@@ -358,6 +361,9 @@ func (e *Editor) resetHunks() error {
 	f, err := e.gitFile()
 	if err != nil {
 		return err
+	}
+	if f.Refused != nil {
+		return f.Refused
 	}
 	d := e.view.doc
 	x, ok := gitTextsOf(f, d.text)

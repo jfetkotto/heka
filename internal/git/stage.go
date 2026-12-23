@@ -20,6 +20,9 @@ func (f *File) Stage(ctx context.Context, text string) error {
 }
 
 func (f *File) take(ctx context.Context, text string) error {
+	if err := f.Repo.filtered(ctx, f.Path); err != nil {
+		return err
+	}
 	data, err := f.encoded(ctx, text)
 	if err != nil {
 		return err

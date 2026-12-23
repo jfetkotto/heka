@@ -180,3 +180,23 @@ func TestGitHint(t *testing.T) {
 		t.Errorf("there is no git in %v", hints)
 	}
 }
+
+// A file whose filter does not run is not compared, and it is said why.
+func TestStageWithoutFilter(t *testing.T) {
+	repository(t, "a=1\n", "b=1\n", ".gitattributes=a filter=up\n")
+	runGit(t, "config", "filter.up.clean", "touch ran; cat")
+	writeTestFile(t, "a", "2\n", 0o644)
+	e := gitTest(t, "a")
+	if got := e.view.doc.git.changes; len(got) > 0 {
+		t.Errorf("there are changes %v", got)
+	}
+	for _, keys := range []string{" gs", " gu", " gr"} {
+		e.status = ""
+		feed(t, e, keys)
+		until(t, e, "answered", func() bool { return e.status != "" })
+		wantError(t, e, `a needs the filter "up" that the repository names: add it to trusted-repositories`)
+	}
+	if _, err := os.Stat("ran"); err == nil {
+		t.Error("it was run")
+	}
+}

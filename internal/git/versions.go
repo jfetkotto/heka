@@ -181,7 +181,8 @@ func (r *Repo) versions(ctx context.Context, name string) ([]Version, error) {
 
 // changed asks git which files differ.
 func (v *Versions) changed(ctx context.Context, paths []string) ([]Changed, error) {
-	args := []string{"-c", "diff.relative=false", "-c", "core.quotePath=false", "diff", "--raw", "--numstat", "-z", "--no-abbrev", "--no-renames", "--no-ext-diff", "--no-textconv", v.From.ID}
+	args := []string{"-c", "diff.relative=false", "-c", "core.quotePath=false", "diff", "--raw", "--numstat", "-z", "--no-abbrev", "--no-renames", "--no-ext-diff", "--no-textconv"}
+	args = append(append(args, submodules(ctx, v.Repo.Root)...), v.From.ID)
 	if !v.To.Now() {
 		args = append(args, v.To.ID)
 	}
