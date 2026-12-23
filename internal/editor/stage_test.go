@@ -200,3 +200,31 @@ func TestStageWithoutFilter(t *testing.T) {
 		t.Error("it was run")
 	}
 }
+
+// To discard goes back to what the index has once git is done with what it was given.
+func TestResetAfterStage(t *testing.T) {
+	repository(t, "a=1\n2\n3\n")
+	e := gitTest(t, "a")
+	feed(t, e, "2Grx gs") // while x is being staged
+	feed(t, e, " gr")
+	until(t, e, "answered", func() bool { return e.statusErr })
+	wantError(t, e, "no change here")
+	if got := e.view.doc.text.String(); got != "1\nx\n3\n" {
+		t.Errorf("there is %q", got)
+	}
+	wantIndex(t, "a", "1\nx\n3\n")
+
+	compared(t, e)
+	feed(t, e, "ry gsrz gr") // it is y that comes back
+	until(t, e, "reset", func() bool { return e.view.doc.text.String() == "1\ny\n3\n" })
+	compared(t, e)
+
+	feed(t, e, "rz") // with a text that goes on changing it is not done
+	e.view.doc.git.stale = true
+	feed(t, e, " grix")
+	until(t, e, "answered", func() bool { return e.statusErr })
+	wantError(t, e, errMeanwhile.Error())
+	if got := e.view.doc.text.String(); got != "1\nxz\n3\n" {
+		t.Errorf("there is %q", got)
+	}
+}

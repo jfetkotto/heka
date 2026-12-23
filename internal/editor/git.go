@@ -60,6 +60,7 @@ type gitState struct {
 	version int // of the text that they are of
 	stale   bool
 	busy    bool
+	reading bool           // whether git is asked too, and not only compared with again
 	since   edit.ChangeSet // what has changed since it got busy
 	waits   bool           // until nothing has changed for a while
 	due     bool           // it has waited
@@ -147,6 +148,7 @@ func (e *Editor) compareGit(d *Document, read bool) {
 		*g = gitState{path: d.path}
 	}
 	g.busy, g.stale, g.due, g.since = true, false, false, unchanged(d.text.Len())
+	g.reading = read
 	m := gitCompared{d: d, path: d.path, version: d.version, file: g.file, branch: g.branch}
 	t, messages := d.text, e.messages
 	worker.Go(func() {
@@ -184,7 +186,7 @@ func (m gitCompared) apply(e *Editor) {
 	if g.path != m.path || !g.busy {
 		return
 	}
-	g.busy = false
+	g.busy, g.reading = false, false
 	g.file, g.branch, g.err, g.version = m.file, m.branch, m.err, m.version
 	g.changes = movedChanges(m.changes, g.since)
 	if m.file != nil {
@@ -356,12 +358,68 @@ func (e *Editor) gotoStart(starts []int, back bool, what string) {
 }
 
 // resetHunks puts the selected hunks back to what they are in the index, as a change
-// that can be undone.
+// that can be undone. If git is changing that, it is for when it has.
 func (e *Editor) resetHunks() error {
+	d, spans := e.view.doc, e.selectedSpans()
+	g := &d.git
+	if d.path != "" && g.path == d.path && (g.stale || g.reading || e.gitChanging()) {
+		before, version, path, messages := e.gitLast, d.version, d.path, e.messages
+		worker.Go(func() {
+			if before != nil {
+				<-before
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
+			defer cancel()
+			f, err := git.Read(ctx, path, nil)
+			messages <- toReset{d, version, f, spans, err}
+		})
+		return nil
+	}
 	f, err := e.gitFile()
 	if err != nil {
 		return err
 	}
+	return e.resetTo(f, spans)
+}
+
+// gitChanging reports whether git is busy with what gitDo was given.
+func (e *Editor) gitChanging() bool {
+	if e.gitGiven > 0 {
+		return true // or what it did is not known here yet
+	}
+	if e.gitLast == nil {
+		return false
+	}
+	select {
+	case <-e.gitLast:
+		return false
+	default:
+		return true
+	}
+}
+
+// toReset is what the index has by the time that hunks can be put back to it.
+type toReset struct {
+	doc     *Document
+	version int
+	file    *git.File
+	spans   lineSpans
+	err     error
+}
+
+func (m toReset) apply(e *Editor) {
+	switch {
+	case m.err != nil:
+		e.fail(m.err)
+	case e.view.doc != m.doc || m.doc.version != m.version:
+		e.fail(errMeanwhile)
+	default:
+		e.fail(e.resetTo(m.file, m.spans))
+		e.settle()
+	}
+}
+
+func (e *Editor) resetTo(f *git.File, spans lineSpans) error {
 	if f.Refused != nil {
 		return f.Refused
 	}
@@ -370,7 +428,6 @@ func (e *Editor) resetHunks() error {
 	if !ok {
 		return errors.New("git has nothing to compare this file with")
 	}
-	spans := e.selectedSpans()
 	var changes []edit.Change
 	for _, h := range diff.Hunks(x.index, x.now) {
 		if spans.touch(hunkLines(h.B, h.BEnd)) {
