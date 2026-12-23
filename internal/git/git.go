@@ -50,6 +50,9 @@ type File struct {
 	// that for how the file differs from Index: '.' if it does not, '?' for a file that is
 	// new to git and 'U' for a conflict. Only Status sets them.
 	Staged, OnDisk byte
+	// Loose is as Repo.Loose has it. Only Read sets it.
+	Loose bool
+	ends  lineEnds
 	// Refused is why there are no texts, if a filter is needed that does not run: what git has
 	// is not what the file has then. Only Read sets it.
 	Refused error
@@ -126,15 +129,16 @@ func At(ctx context.Context, path string) (*File, error) {
 // readIndex finds out what the index has of the file, without the texts. With conflicts that is
 // its sides, and Index is the last of them.
 func (f *File) readIndex(ctx context.Context) error {
-	out, err := run(ctx, f.Repo.Root, "", "ls-files", "-s", "-z", "--", f.Path)
+	out, err := run(ctx, f.Repo.Root, "", "ls-files", "-s", "--eol", "-z", "--", f.Path)
 	if err != nil {
 		return err
 	}
-	f.Index, f.Conflict, f.sides = Entry{}, false, Sides{}
+	f.Index, f.Conflict, f.sides, f.ends = Entry{}, false, Sides{}, lineEnds{}
 	for _, line := range strings.Split(out, "\x00") {
-		about, name, _ := strings.Cut(line, "\t")
+		about, line, _ := strings.Cut(line, "\t")
+		ends, name, _ := strings.Cut(line, "\t")
 		if p := strings.Fields(about); name == f.Path && len(p) == 3 {
-			f.Index = Entry{Mode: p[0], ID: p[1]}
+			f.Index, f.ends = Entry{Mode: p[0], ID: p[1]}, lineEndsOf(ends)
 			switch p[2] {
 			case "1":
 				f.sides.Base = f.Index
@@ -155,7 +159,7 @@ func (f *File) read(ctx context.Context, was *File) error {
 		return err
 	}
 	f.Refused = f.Repo.filtered(ctx, f.Path)
-	f.Head = Entry{}
+	f.Head, f.Loose = Entry{}, f.loose(ctx)
 	// This fails if there is no commit yet, and then there is no such file either.
 	out, _ := run(ctx, f.Repo.Root, "", "ls-tree", "-z", "--full-tree", "HEAD", "--", f.Path)
 	about, name, _ := strings.Cut(strings.TrimSuffix(out, "\x00"), "\t")

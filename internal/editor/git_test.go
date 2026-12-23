@@ -188,6 +188,54 @@ func TestGotoAndResetHunk(t *testing.T) {
 }
 
 // Text that is typed while git is asked counts too.
+// git add would give a file the line ends that git has, so it is no change to have others.
+func TestGitOtherLineEnds(t *testing.T) {
+	for _, x := range []struct{ autocrlf, disk, other string }{{"input", "\r\n", "\n"}, {"true", "\n", "\r\n"}} {
+		t.Run(x.autocrlf, func(t *testing.T) {
+			repository(t, "x=1\n")
+			runGit(t, "config", "core.autocrlf", x.autocrlf)
+			as := func(s string) string { return strings.ReplaceAll(s, "\n", x.disk) }
+			writeTestFile(t, "a", as("1\n2\n3\n4\n5\n"), 0o644)
+			runGit(t, "add", ".")
+			runGit(t, "commit", "-qm", "y")
+			e := gitTest(t, "a")
+			e.Resize(100, 40)
+			wantBars(t, e, ".....")
+			feed(t, e, " gd")
+			until(t, e, "compared", func() bool { return e.status != "" })
+			wantStatus(t, e, "nothing has changed since the last commit")
+
+			writeTestFile(t, "a", as("1\nx\n3\ny\n")+"5"+x.other, 0o644)
+			e = gitTest(t, "a")
+			e.Resize(100, 40)
+			wantBars(t, e, ".~.~.")
+			feed(t, e, " gg")
+			wantListed(t, e, ">a:2 +1 -1", "a:4 +1 -1")
+			feed(t, e, "<esc>4ggv gs")
+			until(t, e, "staged", func() bool { return e.status != "" })
+			wantBars(t, e, ".~.c.")
+			if got := runGit(t, "show", ":a"); got != "1\n2\n3\ny\n5\n" {
+				t.Errorf("git has %q", got)
+			}
+			feed(t, e, "gg gd")
+			until(t, e, "compared", func() bool { return e.view.compared != nil })
+			if got := e.view.compared.cols[0].hunks; len(got) != 2 {
+				t.Errorf("there are %v", got)
+			}
+			feed(t, e, "2gg gf")
+			wantDoc(t, e, as("1\n2\n3\ny\n")+"5"+x.other)
+			feed(t, e, "u gd2gg gr")
+			wantDoc(t, e, as("1\n2\n3\ny\n")+"5"+x.other)
+			wantBars(t, e, "...c.")
+			feed(t, e, ":diff HEAD<ret>")
+			until(t, e, "compared", func() bool { return e.view.compared != nil })
+			if got := e.view.compared.cols[0].hunks; len(got) != 1 {
+				t.Errorf("since HEAD there are %v", got)
+			}
+		})
+	}
+}
+
 func TestGitWhileTyping(t *testing.T) {
 	repository(t, "a=1\n2\n3\n")
 	e := gitTest(t, "a")

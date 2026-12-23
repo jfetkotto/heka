@@ -77,7 +77,7 @@ func (e *Editor) blame() error {
 		case !f.Head.Exists():
 			m.err = errors.New("no commit has this file yet")
 		case was == nil:
-			m.found, m.err = f.Repo.BlameText(ctx, f.Path, line, t.String())
+			m.found, m.err = f.Repo.BlameText(ctx, f.Path, line, textFor(f, t))
 		default:
 			m.found, m.err = f.Repo.BlameCommit(ctx, was.Before, was.BeforePath, before)
 		}

@@ -209,6 +209,16 @@ func (m gitCompared) apply(e *Editor) {
 // as it is.
 type gitTexts struct{ head, index, now []string }
 
+// textFor returns a text as git compares it with what it has of the file: with the line ends of
+// that if others are no change to it, or else every line would be one.
+func textFor(f *git.File, t text.Rope) string {
+	if s := t.String(); !f.Loose {
+		return s
+	} else {
+		return withEndsOf(s, f.Index.Text)
+	}
+}
+
 // gitTextsOf returns them, or false if git has nothing to compare with.
 func gitTextsOf(f *git.File, t text.Rope) (gitTexts, bool) {
 	if !f.Index.Exists() && !f.Conflict {
@@ -217,7 +227,7 @@ func gitTextsOf(f *git.File, t text.Rope) (gitTexts, bool) {
 	if f.Refused != nil {
 		return gitTexts{}, false // every line would be another one
 	}
-	now := t.String()
+	now := textFor(f, t)
 	index := f.Index.Text
 	if f.Conflict {
 		index = f.Head.Text // the index has several
@@ -441,7 +451,11 @@ func (e *Editor) resetTo(f *git.File, spans lineSpans) error {
 	var changes []edit.Change
 	for _, h := range diff.Hunks(x.index, x.now) {
 		if spans.touch(hunkLines(h.B, h.BEnd)) {
-			changes = append(changes, edit.Change{From: lineOffset(d.text, h.B), To: lineOffset(d.text, h.BEnd), Text: strings.Join(x.index[h.A:h.AEnd], "")})
+			was := strings.Join(x.index[h.A:h.AEnd], "")
+			if f.Loose {
+				was = d.withEnds(was)
+			}
+			changes = append(changes, edit.Change{From: lineOffset(d.text, h.B), To: lineOffset(d.text, h.BEnd), Text: was})
 		}
 	}
 	if len(changes) == 0 {

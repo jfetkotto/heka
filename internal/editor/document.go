@@ -59,6 +59,7 @@ type Document struct {
 	explorer *explorer     // the same
 	swatches []syntax.Span // if it lists the colours of the theme, where each is shown
 	fixed    bool          // whether it is what git has, and not to change
+	loose    bool          // whether what it is compared to can have other line ends, as git sees none
 	bare     bool          // whether to show nothing between the text, as it is compared
 
 	title   string    // what to show for a name, if it is not for a file
