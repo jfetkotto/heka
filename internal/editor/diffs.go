@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/jfetkotto/heka/internal/charset"
 	"github.com/jfetkotto/heka/internal/diff"
@@ -175,14 +176,21 @@ func (e *Editor) opened() func(path string) string {
 			return path
 		}
 		for _, f := range open {
-			// Two names that are no links have a file each, for all that anyone can tell.
-			if os.SameFile(info, f.info) && (filepath.Base(f.path) == filepath.Base(path) || linkedTo(f.path) == linkedTo(path)) {
+			// Two names that are no links have a file each, for all that anyone can tell, unless
+			// it can have only one: then it is in another case, or é in another way.
+			if os.SameFile(info, f.info) && (filepath.Base(f.path) == filepath.Base(path) || linkedTo(f.path) == linkedTo(path) || onlyName(info)) {
 				known[path] = f.path
 				break
 			}
 		}
 		return known[path]
 	}
+}
+
+// onlyName reports whether a file has just one name, with no hard links to it.
+func onlyName(info os.FileInfo) bool {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && st.Nlink == 1
 }
 
 func versionTitle(path string, v git.Version, there bool) string {
