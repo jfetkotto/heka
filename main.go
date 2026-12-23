@@ -131,16 +131,34 @@ func command(args []string) (run func() error, err error) {
 // for that to stay in the terminal.
 func compare(args []string) error {
 	git.Started()
+	settings := trust()
 	d, err := editor.FindDiff(context.Background(), ".", args)
 	if err != nil {
 		return err
 	}
 	if d.Empty() {
 		fmt.Println("nothing differs")
-		return nil
+		return settings // which nothing else would tell, and which can be why
 	}
 	d.Alone = true
 	return ui.RunWith(func(ed *editor.Editor) error { return ed.ShowDiff(d) })
+}
+
+// trust reads which repositories the settings trust, for what asks git before the editor runs. In
+// others git leaves out what could run a program of theirs, such as changes in a submodule.
+func trust() error {
+	dir, err := config.Dir()
+	if err != nil {
+		return err
+	}
+	cfg, err := config.Load(dir)
+	if err != nil {
+		return err
+	}
+	if err := git.Trust(cfg.Editor.Git.TrustedRepositories); err != nil {
+		return fmt.Errorf("config.toml: %w", err)
+	}
+	return nil
 }
 
 // conflicts lists what there is to merge.

@@ -101,6 +101,56 @@ func TestPiped(t *testing.T) {
 	}
 }
 
+// What differs in a repository that the settings trust is found before the editor runs.
+func TestDiffTrusted(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("there is no git")
+	}
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(in, name string, args ...string) string {
+		cmd := exec.Command(name, args...)
+		cmd.Dir = filepath.Join(dir, in)
+		cmd.Env = append(os.Environ(), "RUN_AS_HEKA=1", "HOME="+dir, "XDG_CONFIG_HOME="+dir+"/config", "XDG_STATE_HOME="+dir+"/state",
+			"GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1", "GIT_AUTHOR_NAME=Ann", "GIT_AUTHOR_EMAIL=ann@example.com",
+			"GIT_COMMITTER_NAME=Ann", "GIT_COMMITTER_EMAIL=ann@example.com")
+		out, err := cmd.CombinedOutput()
+		if name == "git" && err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return string(out)
+	}
+	put := func(name, s string) {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("sub/a", "one\n")
+	put("top/b", "one\n")
+	run("sub", "git", "init", "-q")
+	run("sub", "git", "add", ".")
+	run("sub", "git", "commit", "-qm", "first")
+	run("top", "git", "init", "-q")
+	run("top", "git", "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", "../sub", "sub")
+	run("top", "git", "add", ".")
+	run("top", "git", "commit", "-qm", "first")
+	put("top/sub/a", "two\n")
+	for settings, want := range map[string]string{
+		`trusted-repositories = ["` + dir + `"]`: "heka: there is no terminal to draw on", // or it would show it
+		`trusted-repositories = 1`:               "config.toml:2:",
+	} {
+		put("config/heka/config.toml", "[editor.git]\n"+settings+"\n")
+		if got := run("top", os.Args[0], "diff", "HEAD"); !strings.Contains(got, want) {
+			t.Errorf("with %s it says %q, want %q", settings, got, want)
+		}
+	}
+}
+
 // inTerminal runs a command of the shell in a terminal, types something once it shows a
 // text, and returns all that it wrote. $HEKA is heka.
 func inTerminal(t *testing.T, dir, command, shows, typed string) string {
