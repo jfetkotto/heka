@@ -325,13 +325,13 @@ func (e *Editor) typedDiff(line string) error {
 	if err != nil {
 		return err
 	}
-	if len(args) == 0 {
-		args = e.diffed
-	}
 	for i, a := range args {
 		if args[i], err = expandPath(a); err != nil {
 			return err
 		}
+	}
+	if len(args) == 0 {
+		args = e.diffed // which is as it was expanded then
 	}
 	dir, messages, v := e.gitDir(), e.messages, e.view
 	worker.Go(func() {
