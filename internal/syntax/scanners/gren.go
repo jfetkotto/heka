@@ -55,27 +55,35 @@ func grenIn(l *lexer, valid []bool) bool {
 // last of them to start.
 func grenBlockComment(l *lexer) bool {
 	l.markEnd()
-	if l.next() != '{' {
-		return false
-	}
-	l.advance()
-	if l.next() != '-' {
-		return false
-	}
-	l.advance()
+	depth := 0
 	for {
 		switch l.next() {
 		case '{':
-			grenBlockComment(l)
+			l.markEnd()
+			l.advance()
+			if l.next() == '-' {
+				l.advance()
+				depth++
+			} else if depth == 0 {
+				return false
+			}
 		case '-':
+			if depth == 0 {
+				return false
+			}
 			l.advance()
 			if l.next() == '}' {
 				l.advance()
-				return true
+				if depth--; depth == 0 {
+					return true
+				}
 			}
 		case 0:
-			return true
+			return depth > 0
 		default:
+			if depth == 0 {
+				return false
+			}
 			l.advance()
 		}
 	}

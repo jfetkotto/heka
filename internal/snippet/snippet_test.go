@@ -134,3 +134,18 @@ func TestParseUnclosed(t *testing.T) {
 		t.Errorf("with one that is not closed it is %q", got)
 	}
 }
+
+// Stops in stops can multiply without any text.
+func TestParseEmptyStops(t *testing.T) {
+	var s strings.Builder
+	for i := range 40 {
+		fmt.Fprintf(&s, "${%d:$%[2]d$%[2]d}", i+1, i+2)
+	}
+	parts := 0
+	for _, stop := range Parse(s.String(), lookup).Stops {
+		parts += len(stop.Parts)
+	}
+	if parts < 1000 || parts > 100_000 {
+		t.Errorf("there are %d parts", parts)
+	}
+}

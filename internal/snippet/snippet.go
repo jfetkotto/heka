@@ -83,11 +83,14 @@ type builder struct {
 }
 
 // maxText is more than anyone puts in a snippet. Stops in stops can multiply.
-const maxText = 1 << 20
+const (
+	maxText  = 1 << 20
+	maxParts = 10_000 // which can all be empty
+)
 
 func (b *builder) build(nodes []node, depth int) {
 	for _, n := range nodes {
-		if b.text.Len() > maxText || depth > 50 {
+		if b.text.Len() > maxText || b.order > maxParts || depth > 50 {
 			return
 		}
 		switch {

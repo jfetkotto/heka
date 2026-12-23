@@ -3,6 +3,7 @@ package syntax
 import (
 	_ "embed"
 	"os"
+	"runtime/debug"
 	"strings"
 	"testing"
 	"time"
@@ -93,6 +94,30 @@ func TestID(t *testing.T) {
 	for name, want := range map[string]string{"bash": "shellscript", "tsx": "typescriptreact", "c-sharp": "csharp", "go": "go", "python": "python"} {
 		if got := Lookup(name).ID(); got != want || Lookup(want) != Lookup(name) {
 			t.Errorf("%s is %q to a server, want %q", name, got, want)
+		}
+	}
+}
+
+// Brackets, strings and comments in each other must not take a call each, as Go ends the
+// process when its stack is full. What takes too long to parse has no structure, however
+// much of it there is.
+func TestDeepNesting(t *testing.T) {
+	was := parseLimit
+	stack := debug.SetMaxStack(2 << 20) // for less text to be enough
+	t.Cleanup(func() { parseLimit = was; debug.SetMaxStack(stack) })
+	for _, c := range []struct{ lang, start, part string }{
+		{"vento", "{{ ", "(["},
+		{"svelte", "{a+", "`${"},
+		{"gren", "module A exposing (..)\n", "{-"},
+	} {
+		l := Lookup(c.lang)
+		parseLimit = was
+		l.Parse(text.New(c.start), nil, edit.ChangeSet{}) // so that it is loaded
+		parseLimit = 100 * time.Millisecond
+		began := time.Now()
+		l.Parse(text.New(c.start+strings.Repeat(c.part, 40_000)), nil, edit.ChangeSet{})
+		if took := time.Since(began); took > 15*time.Second {
+			t.Errorf("%s takes %v", c.lang, took)
 		}
 	}
 }

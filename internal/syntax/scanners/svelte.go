@@ -973,7 +973,13 @@ func (s *svelteScanner) slash(l *lexer, valid []bool) (int, bool) {
 
 // svelteReadString reads a string, if there is one here, with the expressions
 // in it if it is a template.
-func svelteReadString(l *lexer) bool {
+func svelteReadString(l *lexer) bool { return svelteReadNested(l, 0) }
+
+// svelteMaxNesting is how many templates can be in each other. The rest is then only the text
+// of the innermost, or each would be looked through again for all that it is in.
+const svelteMaxNesting = 64
+
+func svelteReadNested(l *lexer, nesting int) bool {
 	quote := l.next()
 	if quote != '"' && quote != '\'' && quote != '`' {
 		return false
@@ -985,12 +991,12 @@ func svelteReadString(l *lexer) bool {
 		if c == '\\' && l.next() != 0 {
 			l.advance()
 		}
-		if quote != '`' || c != '$' || l.next() != '{' {
+		if quote != '`' || c != '$' || l.next() != '{' || nesting == svelteMaxNesting {
 			continue
 		}
 		l.advance()
 		for depth := 1; l.next() != 0 && depth > 0; {
-			if svelteReadString(l) {
+			if svelteReadNested(l, nesting+1) {
 				continue
 			}
 			switch l.next() {
