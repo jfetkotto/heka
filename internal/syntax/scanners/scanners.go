@@ -2,7 +2,8 @@
 // finds the tokens that the tables of its grammar cannot describe, such as
 // indentation or the end of a nested string. Every file is a port of the
 // scanner.c of one grammar, under the licence of that grammar, and keeps to how
-// it goes about things, so that the two can be compared.
+// it goes about things, so that the two can be compared. Only python.go is what
+// two of them share.
 package scanners
 
 import (
