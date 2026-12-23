@@ -196,6 +196,21 @@ func TestStageWithoutFilter(t *testing.T) {
 		until(t, e, "answered", func() bool { return e.status != "" })
 		wantError(t, e, `a needs the filter "up", which the repository has a say in: add it to trusted-repositories`)
 	}
+	// Nor is what git has put beside it, from where it could be taken into the file.
+	for _, keys := range []string{" gd", " gb"} {
+		e.status = ""
+		feed(t, e, keys)
+		until(t, e, "answered", func() bool { return e.status != "" })
+		if wantError(t, e, `a needs the filter "up"`); len(e.views) != 1 {
+			t.Errorf("after%s there are %d views", keys, len(e.views))
+		}
+	}
+	e.Resize(100, 30) // or there is no room for a preview
+	feed(t, e, " gg")
+	changesShown(t, e)
+	if lines, _ := e.Picker().Diff(); len(lines) != 1 || !strings.Contains(lines[0].Text, `a needs the filter "up"`) {
+		t.Errorf("the list of changes shows %+v", lines)
+	}
 	if _, err := os.Stat("ran"); err == nil {
 		t.Error("it was run")
 	}

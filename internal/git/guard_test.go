@@ -163,6 +163,73 @@ func TestLookingDoesNotRun(t *testing.T) {
 	}
 }
 
+// What git has of a file with a filter that does not run is not what the file has, and is not
+// to be taken for that anywhere.
+func TestNoTextWithoutFilter(t *testing.T) {
+	merging(t, map[string][3]string{"secret": {"1\n", "2\n", "3\n"}})
+	put(t, ".gitattributes", "secret filter=enc\n")
+	sh(t, "config", "filter.enc.smudge", "tr 123 abc")
+	ctx := t.Context()
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := read(t, "secret")
+	if f.Refused == nil || f.Head.Text != "" {
+		t.Errorf("the last commit has %q (%v)", f.Head.Text, f.Refused)
+	}
+	for name, get := range map[string]func(f *File) (string, error){
+		"the last commit": func(f *File) (string, error) { return f.HeadData(ctx) },
+		"a side": func(f *File) (string, error) {
+			s, err := f.Sides(ctx)
+			return s.Ours.Text, err
+		},
+		"a version": func(f *File) (string, error) {
+			v, err := Compare(ctx, dir, []string{"HEAD~1", "HEAD"})
+			if err != nil || len(v.Files) != 1 {
+				t.Fatal(v, err)
+			}
+			_, to, err := v.Data(ctx, v.Files[0])
+			return to, err
+		},
+		"the history": func(f *File) (string, error) {
+			h, err := f.History(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			text, _, err := h.Text(ctx, "HEAD")
+			return text, err
+		},
+		"blame": func(f *File) (string, error) {
+			b, err := f.Repo.BlameText(ctx, "secret", 0, "b\n")
+			if err != nil {
+				return "", err
+			}
+			return b.Text, nil
+		},
+		"blame of a commit": func(f *File) (string, error) {
+			b, err := f.Repo.BlameCommit(ctx, "HEAD", "secret", 0)
+			if err != nil {
+				return "", err
+			}
+			return b.Text, nil
+		},
+	} {
+		if got, err := get(f); err == nil || !strings.Contains(err.Error(), "trusted-repositories") || got != "" {
+			t.Errorf("%s gives %q, %v", name, got, err)
+		}
+		trust(t, dir)
+		if got, err := get(f); err != nil || got != "b\n" {
+			t.Errorf("%s gives %q, %v once it is trusted", name, got, err)
+		}
+		trust(t)
+	}
+	trust(t, dir)
+	if f, err = Read(ctx, "secret", f); err != nil || f.Head.Text != "b\n" {
+		t.Errorf("once it is trusted the last commit has %q (%v)", f.Head.Text, err)
+	}
+}
+
 func TestTrusted(t *testing.T) {
 	ran := planted(t)
 	dir, err := os.Getwd()
