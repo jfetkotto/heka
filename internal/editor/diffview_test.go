@@ -3,6 +3,7 @@ package editor
 import (
 	"fmt"
 	"math/rand/v2"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -74,44 +75,56 @@ func TestCompare(t *testing.T) {
 	}
 }
 
+// differing returns two texts, each with some lines that the other does not have.
+func differing(r *rand.Rand) (was, now string) {
+	var a, b strings.Builder
+	for i := range 60 {
+		switch r.IntN(12) {
+		case 0:
+			for n := range r.IntN(40) {
+				fmt.Fprintf(&b, "new %d %d\n", i, n)
+			}
+		case 1:
+			for n := range r.IntN(40) {
+				fmt.Fprintf(&a, "old %d %d\n", i, n)
+			}
+		default:
+			fmt.Fprintf(&a, "%d\n", i)
+			fmt.Fprintf(&b, "%d\n", i)
+		}
+	}
+	return a.String(), strings.TrimSuffix(b.String(), "\n")
+}
+
+// wantBeside checks that what is the same in both is side by side, and the cursor in sight.
+func wantBeside(t *testing.T, e *Editor, when string) {
+	t.Helper()
+	c := e.view.compared
+	left, right := side(c.cols[0].view), side(c.cols[1].view)
+	for i := range left {
+		l, r := left[i], right[i]
+		same := l == r || l == "/" || r == "/" || strings.HasPrefix(l, "old") || strings.HasPrefix(r, "new")
+		if !same || l == "/" && r == "/" {
+			t.Fatalf("%s row %d has %q beside %q\n%q\n%q", when, i, l, r, left, right)
+		}
+	}
+	v := e.view
+	if row := v.RowOf(v.doc.text.Line(e.cursor(v))); row < 0 || row >= v.height {
+		t.Fatalf("%s the cursor is on row %d of %d", when, row, v.height)
+	}
+}
+
 func TestCompareAtRandom(t *testing.T) {
 	r := rand.New(rand.NewPCG(5, 6))
 	keys := []string{"j", "k", "8j", "9k", "<C-d>", "<C-u>", "<C-f>", "<C-b>", "gg", "ge", "]g", "[g", "zz", "zt", "zb", "<C-w>w", "zj", "zk", "gt", "gb"}
 	for round := range 60 {
-		var was, now strings.Builder
-		for i := range 60 {
-			switch r.IntN(12) {
-			case 0:
-				for n := range r.IntN(40) {
-					fmt.Fprintf(&now, "new %d %d\n", i, n)
-				}
-			case 1:
-				for n := range r.IntN(40) {
-					fmt.Fprintf(&was, "old %d %d\n", i, n)
-				}
-			default:
-				fmt.Fprintf(&was, "%d\n", i)
-				fmt.Fprintf(&now, "%d\n", i)
-			}
-		}
-		e := compareTest(t, was.String(), strings.TrimSuffix(now.String(), "\n"), 80, 6+r.IntN(30))
-		c := e.view.compared
+		was, now := differing(r)
+		e := compareTest(t, was, now, 80, 6+r.IntN(30))
 		for range 40 {
 			key := keys[r.IntN(len(keys))]
 			before := e.view.firstRow()
 			feed(t, e, key)
-			left, right := side(c.cols[0].view), side(c.cols[1].view)
-			for i := range left {
-				l, r := left[i], right[i]
-				same := l == r || l == "/" || r == "/" || strings.HasPrefix(l, "old") || strings.HasPrefix(r, "new")
-				if !same || l == "/" && r == "/" {
-					t.Fatalf("round %d, after %s from %d row %d has %q beside %q\n%q\n%q", round, key, before, i, l, r, left, right)
-				}
-			}
-			v := e.view
-			if row := v.RowOf(v.doc.text.Line(e.cursor(v))); row < 0 || row >= v.height {
-				t.Fatalf("round %d, after %s the cursor is on row %d of %d", round, key, row, v.height)
-			}
+			wantBeside(t, e, fmt.Sprintf("round %d, after %s from %d", round, key, before))
 		}
 		// Scrolling gets through all of it, however much is left empty.
 		for _, key := range []string{"<C-d>", "zj", "<C-f>", "j"} {
@@ -137,6 +150,69 @@ func TestCompareAtRandom(t *testing.T) {
 				feed(t, e, key)
 			}
 		}
+	}
+}
+
+// One side can be changed all the while, and a search that is left changes nothing.
+func TestCompareChangedAtRandom(t *testing.T) {
+	r := rand.New(rand.NewPCG(7, 8))
+	moves := []string{"j", "8j", "9k", "<C-d>", "<C-b>", "gg", "ge", "]g", "[g", "zt", "zb", "<C-w>w", "5zj", "5zk"}
+	changes := []string{"xd", "5xd", "ggxxxd", "ge3xd", "u", "3u", "U", " gf", "ggxx gf", "Inew<ret><esc>", "ggInew<ret>new<ret><esc>", "geInew<ret><esc>", "%d", "% gf"}
+	for round := range 60 {
+		was, now := differing(r)
+		e := compareTest(t, was, now+"\n", 80, 6+r.IntN(30))
+		file := e.view
+		file.doc.fixed = false
+		did := ""
+		for range 60 {
+			key := moves[r.IntN(len(moves))]
+			switch n := r.IntN(6); {
+			case n < 2 && e.view == file:
+				key = changes[r.IntN(len(changes))]
+			case n == 2:
+				key = "/" + strconv.Itoa(r.IntN(60)) + "<esc>"
+			}
+			did += " " + key
+			row, line := e.view.firstRow(), e.view.doc.text.Line(e.cursor(e.view))
+			feed(t, e, key)
+			wantBeside(t, e, fmt.Sprintf("round %d, after%s", round, did))
+			if now := e.view.firstRow(); key[0] == '/' && (now != row || e.view.doc.text.Line(e.cursor(e.view)) != line) {
+				t.Fatalf("round %d, after%s it is scrolled to %d, not %d", round, did, now, row)
+			}
+		}
+	}
+}
+
+// What is left empty above the first line can go while it is in sight, or while the view is
+// elsewhere to show a match.
+func TestCompareLosesRows(t *testing.T) {
+	ten := "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n"
+	var long, short strings.Builder
+	for i := range 100 {
+		fmt.Fprintf(&long, "%d\n", i)
+		if i < 60 || i >= 70 {
+			fmt.Fprintf(&short, "%d\n", i)
+		}
+	}
+	for _, c := range []struct{ name, was, now, keys, left, right string }{
+		{"deleted, and back again", ten, ten + "11\n", "ggxxxdu", "1 2 3 4 5 6 7 8 9 10 /", "1 2 3 4 5 6 7 8 9 10 11"},
+		{"taken from the other side", ten, "7\n8\n9\n10\n", "gg gf", "1 2 3 4 5 6 7 8 9 10", "1 2 3 4 5 6 7 8 9 10"},
+		{"typed in an empty file", "", ten, "<C-w>hia<esc>", "a / / / / / / / / /", "1 2 3 4 5 6 7 8 9 10"},
+		{"a match below them", long.String(), short.String(), "gg8j/79<esc>", "0 1 2 3 4 5 6 7 8 9 10", "0 1 2 3 4 5 6 7 8 9 10"},
+		{"a match elsewhere", long.String(), short.String(), "gg65jzt5zk/3<esc>", "65 66 67 68 69 70 71 72", "/ / / / / 70 71 72"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			project(t)
+			writeTestFile(t, "a", c.was, 0o644)
+			writeTestFile(t, "b", c.now, 0o644)
+			e := diffTest(t, "a b")
+			feed(t, e, c.keys)
+			for i, want := range []string{c.left, c.right} {
+				if got := strings.Join(side(e.view.compared.cols[i].view), " "); !strings.HasPrefix(got, want+" ") {
+					t.Errorf("column %d is\n%s\nwant\n%s", i, got, want)
+				}
+			}
+		})
 	}
 }
 
