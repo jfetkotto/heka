@@ -85,6 +85,29 @@ func TestSides(t *testing.T) {
 	if got := sh(t, "show", ":new"); got != "23\n" {
 		t.Errorf("git has %q", got)
 	}
+
+	// By now git has something else than was looked at.
+	put(t, "gone", "solved\n")
+	sh(t, "add", "gone")
+	if err := status["gone"].SolveWith(t.Context(), true); err == nil || err.Error() != "the conflict in gone was solved meanwhile" {
+		t.Errorf("for one that is solved it says %v", err)
+	}
+	sh(t, "rm", "-q", "--cached", "lost")
+	put(t, "lost", "4\n")
+	id := strings.TrimSpace(sh(t, "hash-object", "-w", "lost"))
+	cmd := exec.Command("git", "update-index", "--index-info")
+	cmd.Stdin = strings.NewReader("100644 " + id + " 3\tlost\n")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if err := status["lost"].SolveWith(t.Context(), false); err == nil || err.Error() != "there is another conflict in lost by now" {
+		t.Errorf("for one with another side it says %v", err)
+	}
+	for name, want := range map[string]string{"gone": "solved\n", "lost": "4\n"} {
+		if got, _ := os.ReadFile(name); string(got) != want {
+			t.Errorf("%s has %q", name, got)
+		}
+	}
 }
 
 // If one side makes a file one to run, the solved one is as well.

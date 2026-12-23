@@ -68,10 +68,20 @@ func (s Sides) mode() string {
 }
 
 // SolveWith takes a side as a whole, both on disk and for the next commit. If that side
-// does not have the file, it is deleted.
+// does not have the file, it is deleted. It is an error if the file has not those sides any more.
 func (f *File) SolveWith(ctx context.Context, theirs bool) error {
 	if !f.Conflict {
 		return errors.New("there are no conflicts in " + f.Path)
+	}
+	// It can have been solved since the user was asked, which is not to be thrown away.
+	now := &File{Repo: f.Repo, Path: f.Path}
+	switch err := now.readIndex(ctx); {
+	case err != nil:
+		return err
+	case !now.Conflict:
+		return errors.New("the conflict in " + f.Path + " was solved meanwhile")
+	case now.sides != f.sides:
+		return errors.New("there is another conflict in " + f.Path + " by now")
 	}
 	side, name := f.sides.Ours, "--ours"
 	if theirs {
