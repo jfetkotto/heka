@@ -228,8 +228,13 @@ func (e *Editor) forget(d *Document) {
 // editor stopped now.
 func (e *Editor) NeedsRecovery() bool {
 	return e.store != nil && slices.ContainsFunc(e.docs, func(d *Document) bool {
-		return d.Modified() && (d.kept != d.version || e.store.Failed(d.id)) || !d.Modified() && d.kept > 0
+		return d.Modified() && !e.isKept(d) || !d.Modified() && d.kept > 0
 	})
+}
+
+// isKept reports whether a document can be recovered as it is now, by the name it has now.
+func (e *Editor) isKept(d *Document) bool {
+	return d.kept == d.version && d.keptAs == d.path && !e.store.Failed(d.id)
 }
 
 // KeepRecovery writes such changes to where they can be recovered from. It reports whether
@@ -242,11 +247,11 @@ func (e *Editor) KeepRecovery() (asked bool) {
 		switch {
 		case !d.Modified():
 			e.forget(d)
-		case (d.kept != d.version || e.store.Failed(d.id)) && d.history.Fits(d.text.Len()):
+		case !e.isKept(d) && d.history.Fits(d.text.Len()):
 			// It may not fit if this is the last thing done in a panic. Then
 			// what was written before is better.
 			e.store.Recovery(d.id, e.file(d, true), d.recovered)
-			d.kept, asked = d.version, true
+			d.kept, d.keptAs, asked = d.version, d.path, true
 		}
 	}
 	if err := e.store.Err(); err != nil && !e.storeBad {
