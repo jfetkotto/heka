@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"os"
 	"os/exec"
@@ -19,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/jfetkotto/heka/internal/charset"
@@ -86,20 +88,9 @@ func (s Search) Run(ctx context.Context, found func([]Hit)) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	c := &collector{found: found, keep: s.Keep, stop: stop, last: time.Now()}
-	out := s.Exclude.matcher("")
-	for path, t := range s.Instead {
-		if !out(path, false) {
-			c.add(searchText(re, path, t.String(), s.most())...)
-		}
-	}
 	if rg, err := exec.LookPath("rg"); err == nil {
-		before := c.n
-		if s.Links {
-			err = s.ripgrepLinks(ctx, rg, forRg, re, c)
-		} else {
-			err = s.ripgrep(ctx, rg, forRg, re, c, []linked{{real: s.Dir}})
-		}
-		if !errors.As(err, new(refused)) || c.n > before {
+		err = s.ripgrep(ctx, rg, forRg, re, c)
+		if !errors.As(err, new(refused)) || c.n > 0 {
 			return c.end(err)
 		}
 	}
@@ -192,95 +183,122 @@ func (c *collector) end(err error) error {
 	return err
 }
 
-// ripgrepLinks has rg search the project, and at the same time each file and directory that
-// a link in it leads to. rg could follow them by itself, but would go by what is ignored
-// where the link is, and not where the files are, and also follow one to all of the disk.
-// Files share a process, as there can be thousands of links to them.
-func (s Search) ripgrepLinks(ctx context.Context, rg, pattern string, re *regexp.Regexp, c *collector) error {
-	var (
-		wg    sync.WaitGroup
-		once  sync.Mutex
-		first error
-	)
-	fail := func(err error) {
-		once.Lock()
-		defer once.Unlock()
-		if first == nil {
-			first = err
-		}
-	}
-	places := make(chan []linked, maxRepositories)
-	for range maxRepositories {
-		wg.Go(func() {
-			defer worker.Catch()
-			for l := range places {
-				if err := s.ripgrep(ctx, rg, pattern, re, c, l); err != nil {
-					fail(err)
-				}
-			}
-		})
-	}
-	places <- []linked{{real: s.Dir}}
-	search := func(l []linked) {
-		select {
-		case places <- l:
-		case <-ctx.Done():
-		}
-	}
-	var files []linked
-	size := 0
-	err := follow(ctx, s.Dir, s.Exclude, "", func([]string) {}, func(l linked) {
-		if l.isDir {
-			search([]linked{l})
-			return
-		}
-		if size += len(l.real); size > maxArgs {
-			search(files)
-			files, size = nil, len(l.real)
-		}
-		files = append(files, l)
-	})
-	if len(files) > 0 {
-		search(files)
-	}
-	close(places)
-	wg.Wait()
-	if first == nil {
-		first = err
-	}
-	return first
-}
-
-// ripgrep has rg search the project, or what a link in it leads to: a directory, or some files.
-// pattern is re in the dialect of rg.
-func (s Search) ripgrep(ctx context.Context, rg, pattern string, re *regexp.Regexp, c *collector, places []linked) error {
-	at := places[0]
-	dir, what := at.real, []string{"./"}
-	var links map[string][]string // to each file
-	if at.path != "" && !at.isDir {
-		dir, what, links = s.Dir, nil, map[string][]string{}
-		for _, l := range places {
-			if links[l.real] == nil {
-				what = append(what, l.real)
-			}
-			links[l.real] = append(links[l.real], l.path)
-		}
-	}
-	args := []string{"--no-config", "--no-messages", "--color=never", "--no-heading", "--with-filename", "--line-number", "--null", "--case-sensitive"}
+// ripgrep has rg search the project, and at the same time each directory that a link in it leads
+// to. rg could follow them by itself, but would go by what is ignored where the link is, and not
+// where the files are, and also follow one to all of the disk.
+//
+// rg has rules of its own for what to look at. What it passes by, though git lists it, it gets by
+// name afterwards: files that are ignored and tracked all the same, hidden ones in the repositories
+// of a project that is in none itself, and those that links lead to. It would take about three
+// times as long to give it all files so.
+func (s Search) ripgrep(ctx context.Context, rg, pattern string, re *regexp.Regexp, c *collector) error {
+	all := jobs{turns: make(chan struct{}, maxRepositories)}
+	args := []string{"--color=never", "--no-heading", "--with-filename", "--line-number", "--case-sensitive", "--regexp=" + pattern}
 	if !strings.Contains(s.Pattern, `\r`) && !strings.Contains(s.Pattern, "\r") {
 		args = append(args, "--crlf") // so that $ is at the end of such a line too
 	}
-	if _, ok := repository(dir); ok {
-		// There git knows which hidden files matter.
-		args = append(args, "--hidden", "--glob=!.git")
+	search := func(at linked, files []string) {
+		all.start(func() error {
+			excluded := s.Exclude.matcher("")
+			return s.runRipgrep(ctx, rg, at, args, files, func(r *bufio.Reader) error {
+				line, err := readLine(r)
+				if err != nil {
+					return err
+				}
+				path, rest, ok := strings.Cut(line, "\x00")
+				number, text, ok2 := strings.Cut(rest, ":")
+				n, err := strconv.Atoi(number)
+				if !ok || !ok2 || err != nil {
+					return nil // it says something about a binary file
+				}
+				path = filepath.Join(at.path, path)
+				if _, changed := s.Instead[path]; !changed && !excluded(path, false) {
+					c.add(hit(re, path, n-1, text))
+				}
+				return nil
+			})
+		})
 	}
-	if at.path == "" { // elsewhere paths from the top mean nothing
-		args = append(args, s.Exclude.ripgrep()...)
+	top := linked{real: s.Dir}
+	places := []linked{top}
+	search(top, nil)
+
+	open := s.open()
+	rest := map[string]bool{} // what is listed, and then what is left of it
+	found := func(files []string) {
+		for _, f := range files {
+			rest[f] = true
+			open.look(f)
+		}
 	}
-	args = append(args, "--regexp="+pattern, "--")
-	// Without a path it could wait for something on its input.
-	cmd := exec.CommandContext(ctx, rg, append(args, what...)...)
-	cmd.Dir = dir
+	l := lister{exclude: s.Exclude, onlyGit: true}
+	var listed error
+	if s.Links {
+		listed = l.follow(ctx, s.Dir, "", found, func(at linked) {
+			places = append(places, at)
+			search(at, nil)
+		})
+	} else {
+		_ = l.files(ctx, s.Dir, "", found) // without it there is still what rg looks at
+	}
+	var others []string // what rg looks at, but is not listed
+	if len(rest)+len(open) > 0 {
+		var mu sync.Mutex
+		for _, at := range places {
+			all.start(func() error {
+				return s.runRipgrep(ctx, rg, at, []string{"--files"}, nil, func(r *bufio.Reader) error {
+					path, err := r.ReadString(0)
+					if err != nil {
+						return err
+					}
+					path = filepath.Join(at.path, strings.TrimSuffix(path, "\x00"))
+					mu.Lock()
+					defer mu.Unlock()
+					open.look(path)
+					if rest[path] {
+						delete(rest, path)
+					} else {
+						others = append(others, path)
+					}
+					return nil
+				})
+			})
+		}
+	}
+	if err := all.wait(); err != nil {
+		return err
+	}
+
+	s.searchOpen(re, c, open)
+	files := s.passedBy(rest, others)
+	for size, from, i := 0, 0, 0; i < len(files); i++ {
+		if size += len(files[i]) + 1; size > maxArgs || i == len(files)-1 {
+			search(top, files[from:i+1])
+			size, from = 0, i+1
+		}
+	}
+	return cmp.Or(all.wait(), listed)
+}
+
+// runRipgrep runs rg in the project, or in a directory that a link in it leads to, on some files or
+// else on all that it looks at there. read is called for what it says until that is an error.
+func (s Search) runRipgrep(ctx context.Context, rg string, at linked, args, files []string, read func(*bufio.Reader) error) error {
+	args = append([]string{"--no-config", "--no-messages", "--null"}, args...)
+	if len(files) == 0 {
+		// Without a path it could wait for something on its input.
+		files = []string{"./"}
+		// What .ignore has is for rg only, and Files knows nothing of it.
+		args = append(args, "--no-ignore-dot")
+		if _, ok := repository(at.real); ok {
+			// There git knows which hidden files matter.
+			args = append(args, "--hidden", "--glob=!.git")
+		}
+		if at.path == "" { // elsewhere paths from the top mean nothing
+			args = append(args, s.Exclude.ripgrep()...)
+		}
+	}
+	cmd := exec.CommandContext(ctx, rg, slices.Concat(args, []string{"--"}, files)...)
+	cmd.Dir = at.real
 	var complaint bytes.Buffer
 	cmd.Stderr = &complaint
 	out, err := cmd.StdoutPipe()
@@ -290,27 +308,8 @@ func (s Search) ripgrep(ctx context.Context, rg, pattern string, re *regexp.Rege
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	r, excluded := bufio.NewReaderSize(out, 64<<10), s.Exclude.matcher("")
-	for {
-		line, err := readLine(r)
-		if err != nil {
-			break
-		}
-		path, rest, ok := strings.Cut(line, "\x00")
-		number, text, ok2 := strings.Cut(rest, ":")
-		n, err := strconv.Atoi(number)
-		if !ok || !ok2 || err != nil {
-			continue // it says something about a binary file
-		}
-		paths := links[path]
-		if links == nil {
-			paths = []string{filepath.Join(at.path, path)}
-		}
-		for _, path := range paths {
-			if _, changed := s.Instead[path]; !changed && !excluded(path, false) {
-				c.add(hit(re, path, n-1, text))
-			}
-		}
+	for r := bufio.NewReaderSize(out, 64<<10); err == nil; {
+		err = read(r)
 	}
 	err = cmd.Wait()
 	var exit *exec.ExitError
@@ -327,6 +326,114 @@ func (s Search) ripgrep(ctx context.Context, rg, pattern string, re *regexp.Rege
 		return refused(first)
 	}
 	return err
+}
+
+// passedBy returns those of the files that rg has not looked at which it is to be given. For others
+// it is known that it has looked at them. One of them can be the same file by another name, as git
+// can have readme for README, and has its own way to say é on macOS.
+func (s Search) passedBy(rest map[string]bool, others []string) []string {
+	type id struct{ dev, ino uint64 }
+	ids := func(paths []string) []id {
+		look := os.Lstat
+		if s.Links {
+			look = os.Stat
+		}
+		out := make([]id, len(paths))
+		inParts(len(paths), func(from, to int) {
+			for i := from; i < to; i++ {
+				if info, err := look(filepath.Join(s.Dir, paths[i])); err == nil && info.Mode().IsRegular() {
+					if st, ok := info.Sys().(*syscall.Stat_t); ok {
+						out[i] = id{uint64(st.Dev), st.Ino}
+					}
+				}
+			}
+		})
+		return out
+	}
+	var files []string
+	for _, f := range slices.Sorted(maps.Keys(rest)) {
+		if _, changed := s.Instead[f]; !changed {
+			files = append(files, f)
+		}
+	}
+	seen := map[id]bool{{}: true} // which is for what is no file, or not there
+	is := ids(files)
+	if slices.ContainsFunc(is, func(x id) bool { return x != id{} }) {
+		for _, x := range ids(others) {
+			seen[x] = true
+		}
+	}
+	var out []string
+	for i, f := range files {
+		if !seen[is[i]] {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// jobs does things at the same time, as many as there are turns.
+type jobs struct {
+	turns chan struct{}
+	wg    sync.WaitGroup
+	mu    sync.Mutex
+	err   error // the first
+}
+
+func (j *jobs) start(f func() error) {
+	j.wg.Go(func() {
+		defer worker.Catch()
+		j.turns <- struct{}{}
+		defer func() { <-j.turns }()
+		if err := f(); err != nil {
+			j.mu.Lock()
+			defer j.mu.Unlock()
+			j.err = cmp.Or(j.err, err)
+		}
+	})
+}
+
+// wait returns once all is done that was started.
+func (j *jobs) wait() error {
+	j.wg.Wait()
+	return j.err
+}
+
+// openFiles says for each file that is open with changes whether the files that are searched have
+// it among them. Letters count as small ones, as a disk can take README for readme.
+type openFiles map[string]bool
+
+func (s Search) open() openFiles {
+	o := openFiles{}
+	for path := range s.Instead {
+		o[strings.ToLower(path)] = false
+	}
+	return o
+}
+
+func (o openFiles) look(path string) {
+	if len(o) == 0 {
+		return
+	}
+	if _, ok := o[strings.ToLower(path)]; ok {
+		o[strings.ToLower(path)] = true
+	}
+}
+
+// searchOpen searches the texts of the files that are open with changes. One that is there and not
+// among the files that are searched, such as one that git ignores, is not searched for being open.
+func (s Search) searchOpen(re *regexp.Regexp, c *collector, open openFiles) {
+	out := s.Exclude.matcher("")
+	for path, t := range s.Instead {
+		if !open[strings.ToLower(path)] {
+			if _, err := os.Lstat(filepath.Join(s.Dir, path)); err == nil {
+				continue
+			}
+		}
+		if !out(path, false) {
+			c.add(searchText(re, path, t.String(), s.most())...)
+		}
+	}
 }
 
 // readLine reads a line, of which it drops what is beyond the buffer: some
@@ -411,8 +518,10 @@ func (s Search) search(ctx context.Context, re *regexp.Regexp, c *collector) err
 			}
 		})
 	}
+	open := s.open()
 	err := Files(ctx, s.Dir, s.Exclude, "", s.Links, func(files []string) {
 		for _, path := range files {
+			open.look(path)
 			if _, changed := s.Instead[path]; changed {
 				continue
 			}
@@ -425,5 +534,6 @@ func (s Search) search(ctx context.Context, re *regexp.Regexp, c *collector) err
 	})
 	close(paths)
 	wg.Wait()
+	s.searchOpen(re, c, open)
 	return err
 }
