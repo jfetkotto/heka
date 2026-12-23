@@ -93,6 +93,11 @@ func readLanguages() (*languages, error) {
 			return nil, fmt.Errorf("%s: a block comment has a start and an end", l.Name)
 		}
 	}
+	for name := range all.Files { // here, as nothing that there was is to be deleted because of it
+		if !slices.ContainsFunc(byHand, func(l language) bool { return l.Name == name }) {
+			return nil, fmt.Errorf("languages.toml: %s is not a language in language.go", name)
+		}
+	}
 	return all, nil
 }
 
@@ -315,9 +320,6 @@ func write(all *languages, from *sources, done map[string]*grammar) error {
 		fmt.Fprintf(&samples, "=== %s ===\n%s\n", l.Name, strings.TrimRight(sample, "\n"))
 	}
 	for _, name := range slices.Sorted(maps.Keys(all.Files)) {
-		if !slices.ContainsFunc(byHand, func(l language) bool { return l.Name == name }) {
-			return fmt.Errorf("%s is not a language in language.go", name)
-		}
 		fmt.Fprintf(&more, "\t%q: %#v,\n", name, all.Files[name])
 	}
 
