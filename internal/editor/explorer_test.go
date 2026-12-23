@@ -199,7 +199,7 @@ top
 	if got := shownNames(e); got != "tree | x.go | >docs/n.md" && got != "tree | src/deep/x.go | >docs/n.md" {
 		t.Errorf("shown are %s", got)
 	}
-	feed(t, e, "<C-w>h<C-w>hix")
+	feed(t, e, "<C-w>h<C-w>hi")
 	wantError(t, e, "a creates a file")
 	feed(t, e, "<esc> e")
 	if e.side != nil || e.view.isExplorer() {

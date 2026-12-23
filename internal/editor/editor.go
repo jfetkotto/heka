@@ -686,11 +686,7 @@ func (e *Editor) times() int { return max(e.count, 1) }
 func (e *Editor) apply(c edit.ChangeSet, after edit.Selection) {
 	v := e.view
 	if v.doc.fixed && !c.Empty() {
-		if v.isExplorer() {
-			e.fail(errOnlyTree)
-			return
-		}
-		e.fail(errFixed)
+		e.fail(v.whyFixed())
 		return
 	}
 	if !c.Empty() {

@@ -54,6 +54,17 @@ type filler struct{ line, rows int }
 // errFixed is returned for a change to what a commit has.
 var errFixed = errors.New("this is what git has, and not a file to change")
 
+// whyFixed says why the text of the view cannot be changed.
+func (v *View) whyFixed() error {
+	switch {
+	case v.isExplorer():
+		return errOnlyTree
+	case v.isQuicklist():
+		return errOnlyList
+	}
+	return errFixed
+}
+
 // fixedDocument returns a document with a text that git has.
 func fixedDocument(title, name, s string) *Document {
 	d := newDocument()

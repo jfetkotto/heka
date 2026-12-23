@@ -24,6 +24,11 @@ func (e *Editor) run(c *Command) {
 	} else {
 		c.run(e)
 	}
+	if e.mode == Insert && e.view.doc.fixed {
+		// Whatever is typed would be refused, letter by letter.
+		e.mode = Normal
+		e.fail(e.view.whyFixed())
+	}
 	e.typedWord = false
 }
 
