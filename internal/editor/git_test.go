@@ -236,6 +236,29 @@ func TestGitOtherLineEnds(t *testing.T) {
 	}
 }
 
+// A file can be open by a name in another case than git has it.
+func TestGitOtherCase(t *testing.T) {
+	repository(t, "README=1\n2\n3\n")
+	if _, err := os.Stat("readme"); err != nil {
+		t.Skip("names differ by case here")
+	}
+	writeTestFile(t, "README", "1\nx\n3\n", 0o644)
+	e := gitTest(t, "readme")
+	e.Resize(100, 40)
+	wantBars(t, e, ".~.")
+	feed(t, e, "rz gg") // which is not written yet
+	wantListed(t, e, ">README:1 +2 -2")
+	feed(t, e, "<ret>")
+	if len(e.docs) != 1 || e.view.doc.Name() != "readme" {
+		t.Errorf("there are %d open, and %s is in view", len(e.docs), e.view.doc.Name())
+	}
+	feed(t, e, "u gg<A-s>")
+	wantListed(t, e, ">README:2 staged  +1 -1")
+	if got := runGit(t, "status", "--porcelain"); got != "M  README\n" {
+		t.Errorf("git has %q", got)
+	}
+}
+
 func TestGitWhileTyping(t *testing.T) {
 	repository(t, "a=1\n2\n3\n")
 	e := gitTest(t, "a")

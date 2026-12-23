@@ -127,18 +127,27 @@ func At(ctx context.Context, path string) (*File, error) {
 }
 
 // readIndex finds out what the index has of the file, without the texts. With conflicts that is
-// its sides, and Index is the last of them.
+// its sides, and Index is the last of them. The file gets the name that it has there, or what is
+// staged would be another one.
 func (f *File) readIndex(ctx context.Context) error {
-	out, err := run(ctx, f.Repo.Root, "", "ls-files", "-s", "--eol", "-z", "--", f.Path)
+	list := func() (string, error) {
+		return run(ctx, f.Repo.Root, "", "ls-files", "-s", "--eol", "-z", "--", f.Path)
+	}
+	out, err := list()
+	if err == nil && out == "" && f.otherCase(ctx) {
+		out, err = list()
+	}
 	if err != nil {
 		return err
 	}
 	f.Index, f.Conflict, f.sides, f.ends = Entry{}, false, Sides{}, lineEnds{}
+	depth := strings.Count(f.Path, "/")
 	for _, line := range strings.Split(out, "\x00") {
 		about, line, _ := strings.Cut(line, "\t")
 		ends, name, _ := strings.Cut(line, "\t")
-		if p := strings.Fields(about); name == f.Path && len(p) == 3 {
-			f.Index, f.ends = Entry{Mode: p[0], ID: p[1]}, lineEndsOf(ends)
+		// Others are in a directory of that name. On macOS git says é in its own way.
+		if p := strings.Fields(about); strings.Count(name, "/") == depth && len(p) == 3 {
+			f.Path, f.Index, f.ends = name, Entry{Mode: p[0], ID: p[1]}, lineEndsOf(ends)
 			switch p[2] {
 			case "1":
 				f.sides.Base = f.Index
@@ -153,6 +162,31 @@ func (f *File) readIndex(ctx context.Context) error {
 	return nil
 }
 
+// otherCase gives the file the name that the index has for it in another case, and reports whether
+// there is one: most disks of macOS take readme for README.
+func (f *File) otherCase(ctx context.Context) bool {
+	same := func(path string) bool {
+		x, err := os.Lstat(f.Name())
+		y, err2 := os.Lstat(filepath.Join(f.Repo.Root, filepath.FromSlash(path)))
+		return err == nil && err2 == nil && os.SameFile(x, y)
+	}
+	other := strings.ToUpper(f.Path)
+	if other == f.Path {
+		other = strings.ToLower(f.Path)
+	}
+	if other == f.Path || !same(other) {
+		return false // this disk tells them apart, and git need not be asked
+	}
+	out, err := run(ctx, f.Repo.Root, "", "--no-literal-pathspecs", "ls-files", "-z", "--", ":(icase,literal)"+f.Path)
+	for _, name := range strings.Split(out, "\x00") {
+		if err == nil && name != "" && same(name) {
+			f.Path = name
+			return true
+		}
+	}
+	return false
+}
+
 func (f *File) read(ctx context.Context, was *File) error {
 	err := f.readIndex(ctx)
 	if err != nil {
@@ -162,8 +196,8 @@ func (f *File) read(ctx context.Context, was *File) error {
 	f.Head, f.Loose = Entry{}, f.loose(ctx)
 	// This fails if there is no commit yet, and then there is no such file either.
 	out, _ := run(ctx, f.Repo.Root, "", "ls-tree", "-z", "--full-tree", "HEAD", "--", f.Path)
-	about, name, _ := strings.Cut(strings.TrimSuffix(out, "\x00"), "\t")
-	if p := strings.Fields(about); name == f.Path && len(p) == 3 && p[1] == "blob" {
+	about, _, _ := strings.Cut(out, "\t")
+	if p := strings.Fields(about); len(p) == 3 && p[1] == "blob" {
 		f.Head = Entry{Mode: p[0], ID: p[2]}
 	}
 	known := map[string]string{}

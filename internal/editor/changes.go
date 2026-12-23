@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -150,13 +151,19 @@ func changesIn(ctx context.Context, dir string, open map[string]text.Rope) ([]*g
 	if err != nil {
 		return nil, err
 	}
+	listed := func(path string) bool {
+		return slices.ContainsFunc(files, func(f *git.File) bool { return f.Name() == path })
+	}
 	// One that is not written is the same on disk, so git says nothing of it.
-	for path := range open {
-		if slices.ContainsFunc(files, func(f *git.File) bool { return f.Name() == path }) || !strings.HasPrefix(path, repo.Root+string(os.PathSeparator)) {
+	for _, path := range slices.Collect(maps.Keys(open)) {
+		if listed(path) || !strings.HasPrefix(path, repo.Root+string(os.PathSeparator)) {
 			continue
 		}
 		if f, err := git.Read(ctx, path, nil); err == nil && f.Repo.Root == repo.Root && f.Index.Exists() {
-			files = append(files, f)
+			open[f.Name()] = open[path] // which can be another name of it
+			if !listed(f.Name()) {
+				files = append(files, f)
+			}
 		}
 	}
 	slices.SortFunc(files, func(a, b *git.File) int { return strings.Compare(a.Path, b.Path) })

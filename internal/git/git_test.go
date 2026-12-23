@@ -109,6 +109,42 @@ func TestRead(t *testing.T) {
 }
 
 // What git has is compared with the file as it is on disk.
+// Most disks of macOS take readme for README, and é in two parts for é in one. It is the file that
+// the index has then, and not another one.
+func TestOtherNames(t *testing.T) {
+	repository(t)
+	if err := os.MkdirAll("Dir/readme.d", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Dir/README", "Dir/readme.d/x", "Dir/e\u0301", "[a]"} {
+		put(t, name, "1\n")
+	}
+	sh(t, "add", ".")
+	sh(t, "commit", "-qm", "x")
+	put(t, "[A] new", "1\n")
+	before := sh(t, "ls-files")
+	for name, want := range map[string]string{"dir/readme": "Dir/README", "DIR/README": "Dir/README", "dir/README.D/X": "Dir/readme.d/x",
+		"Dir/\u00e9": "Dir/\u00e9", "Dir/e\u0301": "Dir/\u00e9", "[A]": "[a]", "[a] NEW": "[a] NEW"} {
+		if _, err := os.Stat(name); err != nil {
+			t.Logf("%q is another file here", name)
+			continue
+		}
+		f := read(t, name)
+		if f.Path != want && !strings.HasSuffix(want, "NEW") || f.Index.Exists() != !strings.HasSuffix(want, "NEW") || f.Head.Exists() != f.Index.Exists() {
+			t.Errorf("%q is %q in the index, want %q: %+v", name, f.Path, want, f.Index)
+		}
+		if !f.Index.Exists() {
+			continue
+		}
+		if err := f.Stage(t.Context(), "2\n"); err != nil {
+			t.Error(err)
+		}
+		if got := sh(t, "ls-files"); got != before {
+			t.Errorf("with %q staged the index has\n%s", name, got)
+		}
+	}
+}
+
 func TestReadLineEndings(t *testing.T) {
 	repository(t)
 	sh(t, "config", "core.autocrlf", "true")
