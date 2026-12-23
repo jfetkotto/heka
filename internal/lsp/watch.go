@@ -135,15 +135,15 @@ func (c *Client) Look() {
 }
 
 func (c *Client) poll() {
-	var all []watcher
+	var all, before []watcher
 	var known map[string]stamp
 	next := time.NewTimer(pollEvery)
 	defer next.Stop()
 	for {
 		fresh := false
 		select {
-		case all = <-c.watching:
-			fresh = true
+		case next := <-c.watching:
+			all, before, fresh = next, all, true
 		case <-c.look:
 		case <-next.C:
 		case <-c.done:
@@ -152,21 +152,24 @@ func (c *Client) poll() {
 			return
 		}
 		began := time.Now()
-		now := scan(all)
-		if fresh && known == nil {
-			known = now
+		now, ok := c.scan(all)
+		if !ok {
+			return
 		}
+		// What was watched already has events also when servers want to hear of more, as they
+		// can do that each time that something has changed.
+		news := func(path string) bool { return !fresh || watched(before, path) }
 		var events []fileEvent
 		for path, s := range now {
 			was, ok := known[path]
-			if !ok && !fresh {
+			if !ok && news(path) {
 				events = append(events, fileEvent{path, fileCreated})
 			} else if ok && was != s {
 				events = append(events, fileEvent{path, fileChanged})
 			}
 		}
 		for path := range known {
-			if _, ok := now[path]; !ok && !fresh {
+			if _, ok := now[path]; !ok {
 				events = append(events, fileEvent{path, fileDeleted})
 			}
 		}
@@ -185,6 +188,10 @@ func (c *Client) poll() {
 	}
 }
 
+func watched(all []watcher, path string) bool {
+	return slices.ContainsFunc(all, func(w watcher) bool { return w.matches(path) })
+}
+
 func (w watcher) matches(path string) bool {
 	if w.whole {
 		return w.glob.MatchString(path)
@@ -193,8 +200,18 @@ func (w watcher) matches(path string) bool {
 	return err == nil && filepath.IsLocal(rel) && w.glob.MatchString(filepath.ToSlash(rel))
 }
 
-// scan returns the files that are watched, as they are now.
-func scan(all []watcher) map[string]stamp {
+// scan returns the files that are watched, as they are now, or false if the client ends
+// before it has looked at all.
+func (c *Client) scan(all []watcher) (map[string]stamp, bool) {
+	ends := func() bool {
+		select {
+		case <-c.done:
+		case <-c.stopping:
+		default:
+			return false
+		}
+		return true
+	}
 	out := map[string]stamp{}
 	var bases []string
 	for _, w := range all {
@@ -208,6 +225,9 @@ func scan(all []watcher) map[string]stamp {
 		}
 		done = base
 		_ = filepath.WalkDir(base, func(path string, d fs.DirEntry, err error) error {
+			if ends() {
+				return filepath.SkipAll
+			}
 			if err != nil {
 				return nil // it went away, or is not for us to see
 			}
@@ -216,7 +236,7 @@ func scan(all []watcher) map[string]stamp {
 					return filepath.SkipDir
 				}
 			}
-			if !slices.ContainsFunc(all, func(w watcher) bool { return w.matches(path) }) {
+			if !watched(all, path) {
 				return nil
 			}
 			if info, err := d.Info(); err == nil {
@@ -229,5 +249,5 @@ func scan(all []watcher) map[string]stamp {
 			return nil
 		})
 	}
-	return out
+	return out, !ends()
 }

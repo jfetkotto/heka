@@ -20,6 +20,7 @@ func TestParseLocations(t *testing.T) {
 		`{"uri":"file:///a%20b","range":` + rng + `}`:                                                           one,
 		`[{"uri":"file:///a%20b","range":` + rng + `}]`:                                                         one,
 		`[{"targetUri":"file:///a%20b","targetRange":{"start":{"line":0}},"targetSelectionRange":` + rng + `}]`: one,
+		`[{"uri":"jar:x"},{"uri":"file:///a%20b","range":` + rng + `},{"uri":"jdt://y"}]`:                       one,
 	} {
 		got, err := lsp.ParseLocations(json.RawMessage(in))
 		if err != nil || len(got) != len(want) || len(want) > 0 && !reflect.DeepEqual(got, want) {

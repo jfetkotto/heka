@@ -14,7 +14,8 @@ type Location struct {
 }
 
 // ParseLocations reads where a name is defined or used, in any of the forms that
-// servers have for it.
+// servers have for it. Places that are not in files, as some are in an archive, are left
+// out: it is an error only if there are no others.
 func ParseLocations(data json.RawMessage) ([]Location, error) {
 	type location struct {
 		URI    string `json:"uri"`
@@ -28,15 +29,20 @@ func ParseLocations(data json.RawMessage) ([]Location, error) {
 		return nil, err
 	}
 	var out []Location
+	elsewhere := ""
 	for _, l := range list {
 		if l.Target != "" {
 			l.URI, l.Range = l.Target, l.Selection
 		}
 		path, ok := Path(l.URI)
 		if !ok {
-			return nil, fmt.Errorf("it is not in a file but in %s", l.URI)
+			elsewhere = l.URI
+			continue
 		}
 		out = append(out, Location{path, l.Range})
+	}
+	if len(out) == 0 && elsewhere != "" {
+		return nil, fmt.Errorf("it is not in a file but in %s", elsewhere)
 	}
 	return out, nil
 }

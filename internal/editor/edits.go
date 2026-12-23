@@ -2,6 +2,7 @@ package editor
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -707,18 +708,17 @@ func (e *Editor) butNotFormatted() string {
 
 // provider returns a server of a document that can do something.
 func (d *Document) provider(name string) (*server, error) {
+	var starting error // which is only of interest if no other can do it
 	for _, s := range d.servers {
-		if s.client == nil {
-			continue
-		}
-		if !s.ready {
-			return nil, fmt.Errorf("%s is still starting", s.key.name)
-		}
-		if s.client.Provides(name) {
+		switch {
+		case s.client == nil:
+		case !s.ready:
+			starting = cmp.Or(starting, fmt.Errorf("%s is still starting", s.key.name))
+		case s.client.Provides(name):
 			return s, nil
 		}
 	}
-	return nil, nil
+	return nil, starting
 }
 
 // format lays out a document, with a program if there is one in the settings, or

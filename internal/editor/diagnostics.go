@@ -76,13 +76,15 @@ func samePull(a, b *string) bool { return a == b || a != nil && b != nil && *a =
 // diagnose takes in what a server found in a version of the document, by itself or
 // when asked for it.
 func (d *Document) diagnose(s *server, pull *string, version *int, list []lsp.Diagnostic) {
-	d.diagnostics = slices.DeleteFunc(d.diagnostics, func(o Diagnostic) bool { return o.server == s && samePull(o.pull, pull) })
 	t, since := d.text, []past(nil)
 	if version != nil {
 		if i := slices.IndexFunc(d.past, func(p past) bool { return p.version == *version }); i >= 0 {
 			t, since = d.past[i].text, d.past[i:]
+		} else if len(d.past) > 0 && *version < d.past[0].version && len(list) > 0 {
+			return // nobody knows any more where that is, and the server is not done with what came after
 		}
 	}
+	d.diagnostics = slices.DeleteFunc(d.diagnostics, func(o Diagnostic) bool { return o.server == s && samePull(o.pull, pull) })
 	enc := s.client.Encoding()
 	var fresh []Diagnostic
 	for _, l := range list {
