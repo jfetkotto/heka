@@ -65,6 +65,30 @@ func TestTabs(t *testing.T) {
 	}
 }
 
+// A click on a tab ends what was asked about the file that was in view: the prompt for a new name
+// would be over another one.
+func TestPressTabWhileAsking(t *testing.T) {
+	project(t, "go.mod=", "a.go=one two\n", "b.go=x\n")
+	e := withServers(t, testServer())
+	e.options.Tabs = TabsMultiple
+	e.Resize(100, 30)
+	feed(t, e, ":open b.go<ret>")
+	b := e.view.doc
+	feed(t, e, ":open a.go<ret>")
+	until(t, e, "ready", allReady(e))
+	answer(e.view.doc.servers[0], "textDocument/prepareRename", rng(0, 0, 3))
+	feed(t, e, " r")
+	if e.asking.cancel == nil {
+		t.Fatal("nothing is asked")
+	}
+	inputs := e.inputs
+	e.hover = &Hover{}
+	e.PressTab(b)
+	if e.asking.cancel != nil || e.hover != nil || e.inputs == inputs || e.view.doc != b {
+		t.Errorf("asking: %v, box: %v, %s in view", e.asking.cancel != nil, e.hover != nil, e.view.doc.Name())
+	}
+}
+
 func TestShortNames(t *testing.T) {
 	for _, c := range [][2]string{
 		{"/a/b.go /c/d.go", "b.go d.go"},

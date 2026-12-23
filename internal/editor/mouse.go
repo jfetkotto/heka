@@ -7,6 +7,13 @@ import (
 
 const wheelLines = 3
 
+// pressed ends what goes with the place that the cursor was at, as a click leads to another: the
+// box there, and what a server was asked about it.
+func (e *Editor) pressed() {
+	e.hover = nil
+	e.stopAsking()
+}
+
 // HandleMouse does what something done with the mouse does. The place is on
 // the same screen that Resize is about.
 func (e *Editor) HandleMouse(m term.MouseEvent) {
@@ -19,12 +26,10 @@ func (e *Editor) HandleMouse(m term.MouseEvent) {
 		case term.WheelDown:
 			h.scroll(1)
 			return
-		case term.MousePress:
-			e.hover = nil
 		}
 	}
 	if m.Action == term.MousePress {
-		e.stopAsking()
+		e.pressed()
 	}
 	if e.picker != nil {
 		switch m.Action {
