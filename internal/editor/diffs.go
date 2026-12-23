@@ -144,21 +144,43 @@ func (e *Editor) compareVersions(d *Diff, c git.Changed) error {
 	return nil
 }
 
-// asOpened returns the path that a file is open by, which git can know by another one.
-func (e *Editor) asOpened(path string) string {
-	info, err := os.Stat(path)
-	if err != nil {
-		return path
+// asOpened returns the path that a file is open by, which others can know by another one.
+func (e *Editor) asOpened(path string) string { return e.opened()(path) }
+
+// opened returns asOpened for many files, which looks at those that are open only once.
+func (e *Editor) opened() func(path string) string {
+	type file struct {
+		path string
+		info os.FileInfo
 	}
+	var open []file
+	known := map[string]string{}
 	for _, d := range e.docs {
-		if d.path == "" || filepath.Base(d.path) != filepath.Base(path) {
-			continue
-		}
-		if other, err := os.Stat(d.path); err == nil && os.SameFile(info, other) {
-			return d.path
+		if d.path != "" {
+			known[d.path] = d.path
+			if info, err := os.Stat(d.path); err == nil {
+				open = append(open, file{d.path, info})
+			}
 		}
 	}
-	return path
+	return func(path string) string {
+		if name, ok := known[path]; ok {
+			return name
+		}
+		known[path] = path
+		info, err := os.Stat(path)
+		if err != nil {
+			return path
+		}
+		for _, f := range open {
+			// Two names that are no links have a file each, for all that anyone can tell.
+			if os.SameFile(info, f.info) && (filepath.Base(f.path) == filepath.Base(path) || linkedTo(f.path) == linkedTo(path)) {
+				known[path] = f.path
+				break
+			}
+		}
+		return known[path]
+	}
 }
 
 func versionTitle(path string, v git.Version, there bool) string {

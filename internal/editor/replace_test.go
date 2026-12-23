@@ -203,3 +203,23 @@ func TestReplaceLinked(t *testing.T) {
 		t.Error("the link is gone")
 	}
 }
+
+// A file is open once, whatever the name it is found by.
+func TestReplaceOpenByLink(t *testing.T) {
+	project(t, "a=foo\n", "other=x\n")
+	if err := os.Symlink("a", "link"); err != nil {
+		t.Fatal(err)
+	}
+	e := openTest(t, "link")
+	e.Resize(120, 30)
+	e.options.FollowSymlinks = true
+	feed(t, e, "ifoo <esc>:replace foo bar<ret>")
+	until(t, e, "listed", func() bool { return !e.picker.loading })
+	if want := []string{"link:1  foo foo"}; !slices.Equal(e.picker.items, want) {
+		t.Errorf("the list has %q", e.picker.items)
+	}
+	feed(t, e, "<ret>:wa<ret>")
+	if got := onDisk(t, "a"); got != "bar bar\n" || len(e.docs) != 1 {
+		t.Errorf("a has %q, and %d files are open", got, len(e.docs))
+	}
+}

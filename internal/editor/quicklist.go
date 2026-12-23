@@ -77,10 +77,12 @@ func (e *Editor) keepPicked() {
 
 // setQuicklist replaces the quicklist, and shows it.
 func (e *Editor) setQuicklist(title string, list []*quickEntry) {
+	opened := e.opened()
 	for _, x := range list {
 		if x.doc != nil {
 			continue
 		}
+		x.path = opened(x.path)
 		if d, _ := e.docOrPath(x.path); d != nil && d.hex == nil {
 			x.place.at, x.doc = x.in(d), d
 		}
