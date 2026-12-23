@@ -31,7 +31,10 @@ func (r *Repo) Summary(ctx context.Context) (Summary, error) {
 		}
 		base = strings.TrimSpace(base)
 	}
-	out, err = run(ctx, r.Root, "", slices.Concat([]string{"diff", "--no-ext-diff", "--no-textconv", "--numstat"}, submodules(ctx, r.Root), []string{base})...)
+	// Files that were written again with the same in them make diff lock the index and write it
+	// anew, whatever it is told of locks. Someone could be adding a file in a terminal just then.
+	args := []string{"-c", "diff.autoRefreshIndex=false", "diff", "--no-ext-diff", "--no-textconv", "--numstat"}
+	out, err = run(ctx, r.Root, "", slices.Concat(args, submodules(ctx, r.Root), []string{base, "--"})...)
 	if err != nil {
 		return s, err
 	}
