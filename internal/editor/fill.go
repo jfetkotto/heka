@@ -150,7 +150,8 @@ type accepted struct {
 	snippet       bool
 	asIs          bool // whether it stays as it is indented
 	path          bool
-	before, after int // how much around the cursor it takes the place of
+	before, after string // what is around the cursor that it takes the place of
+	again         bool   // it was put in once, and there can be something else there now
 	// edits are made elsewhere, the first time only.
 	edits func(d *Document) []edit.Change
 	// rest is done after that, also once. It can be nil.
@@ -161,21 +162,23 @@ type accepted struct {
 func (e *Editor) accept(a *accepted) {
 	v := e.view
 	d := v.doc
-	t, head := d.text, v.sel.Primary().Head
+	t := d.text
 	if e.fill != nil {
 		e.fill.fresh = false
 	}
-	typed := t.Text(max(head-a.before, 0), head)
-	after := t.Text(head, min(head+a.after, t.Len()))
 	var stops [][]stopAt
 	done, primary := 0, v.sel.PrimaryIndex()
 	e.change(func(i int, r edit.Range) (edit.Change, func(int) edit.Range) {
-		from, to := r.Head-len(typed), r.Head+len(after)
+		from, to := r.Head-len(a.before), r.Head+len(a.after)
 		start := t.LineStart(t.Line(r.Head))
-		if from < start || t.Text(from, r.Head) != typed {
+		switch {
+		case from >= 0 && t.Text(from, r.Head) == a.before:
+		case a.again:
+			from = sameBefore(t, r.Head, a.before)
+		default: // another cursor
 			from = start + wordBefore(t.Text(start, r.Head))
 		}
-		if to > t.Len() || t.Text(r.Head, to) != after {
+		if to > t.Len() || t.Text(r.Head, to) != a.after {
 			to = r.Head
 		}
 		from, to = max(from, done), max(to, done)
@@ -221,9 +224,24 @@ func (e *Editor) accept(a *accepted) {
 	if stops != nil {
 		e.goToStop(0)
 	}
+	a.again = true
 	// For the next character to line up what has just been put in, such as end.
 	c := []rune(a.text)
 	e.typedWord = !a.snippet && len(c) > 0 && classify(c[len(c)-1]) == wordChar
+}
+
+// sameBefore returns from where on the text before an offset is the same as the end of another.
+// When a completion is repeated that has what was typed for it, and not what was there before.
+func sameBefore(t text.Rope, at int, s string) int {
+	for at > 0 {
+		before := t.PrevGrapheme(at)
+		rest, ok := strings.CutSuffix(s, t.Text(before, at))
+		if !ok {
+			break
+		}
+		at, s = before, rest
+	}
+	return at
 }
 
 // wordBefore returns where the word begins that a text ends in.

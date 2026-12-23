@@ -440,7 +440,10 @@ type Message interface{ apply(*Editor) }
 func (e *Editor) Messages() <-chan Message { return e.messages }
 
 // Handle takes in a message.
-func (e *Editor) Handle(m Message) { m.apply(e) }
+func (e *Editor) Handle(m Message) {
+	m.apply(e)
+	e.followCompletion()
+}
 
 // TakeSuspend reports, once, that the process is to be suspended.
 func (e *Editor) TakeSuspend() bool {
