@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/term"
@@ -118,6 +119,20 @@ func TestMarkerFolds(t *testing.T) {
 		}
 		if got := fmt.Sprint(d.markerFolds(allFolds.Marker)); got != c.want {
 			t.Errorf("%q has %s, want %s", c.in, got, c.want)
+		}
+	}
+}
+
+// A generated file can have many of what looks like markers in one line.
+func TestMarkersInLongLine(t *testing.T) {
+	for name, hidden := range map[string]int{"a.txt": 1, "a.js": 2} {
+		began := time.Now()
+		e := foldTest(t, name, "// {{{\n"+strings.Repeat("{a:{b:{c:1}}} ", 100_000)+"\n// }}}\n")
+		if took := time.Since(began); took > 5*time.Second {
+			t.Errorf("%s was opened in %v", name, took)
+		}
+		if got := e.view.Hidden(0); got != hidden {
+			t.Errorf("%s has %d lines hidden, want %d", name, got, hidden)
 		}
 	}
 }
