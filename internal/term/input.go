@@ -2,6 +2,8 @@ package term
 
 import (
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 
 	"golang.org/x/sys/unix"
@@ -17,6 +19,26 @@ var errInterrupted = errors.New("reading was interrupted")
 type input struct {
 	*os.File
 	wake, waker *os.File // the ends of a pipe
+}
+
+// openKeys returns what keys are read from: the terminal itself if standard input is not
+// one, as after a pipe or with xargs. Nobody typed what is there, and as keys it could run
+// any command.
+func openKeys() (*os.File, error) {
+	if IsTerminal(os.Stdin) {
+		return os.Stdin, nil
+	}
+	f, err := os.Open("/dev/tty")
+	if err != nil {
+		return nil, fmt.Errorf("there is no terminal to read keys from: %w", err)
+	}
+	return f, nil
+}
+
+// Piped reports whether there is text for heka in standard input, which it does not read.
+func Piped() bool {
+	info, err := os.Stdin.Stat()
+	return err == nil && (info.Mode().IsRegular() || info.Mode()&(fs.ModeNamedPipe|fs.ModeSocket) != 0)
 }
 
 func newInput(f *os.File) (input, error) {
@@ -51,8 +73,11 @@ func (in input) interrupt() { _, _ = in.waker.Write([]byte{0}) }
 // rearm makes reading work again after one interrupt.
 func (in input) rearm() { _, _ = in.wake.Read(make([]byte, 1)) }
 
-// release closes the pipe, and not the terminal.
+// release closes the pipe, and the terminal if it was opened for this.
 func (in input) release() {
 	in.wake.Close()
 	in.waker.Close()
+	if in.File != os.Stdin {
+		in.File.Close()
+	}
 }

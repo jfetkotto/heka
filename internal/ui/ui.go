@@ -29,6 +29,9 @@ const (
 
 // Run edits the files until the user quits.
 func Run(paths []string) error {
+	if len(paths) == 0 && term.Piped() {
+		return errors.New("text from a pipe cannot be shown: write it to a file, and open that")
+	}
 	return RunWith(func(ed *editor.Editor) error { return openAll(ed, paths) })
 }
 
