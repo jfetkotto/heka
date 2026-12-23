@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -454,16 +455,16 @@ func (f symbolsFound) apply(e *Editor) {
 	}
 	p.search.symbols, p.search.at, p.places = f.symbols, make([]*place, len(f.symbols)), nil
 	pinAll(e, p)
+	query := regexp.MustCompile("(?i)" + regexp.QuoteMeta(f.query)) // one letter can be longer than its other case
 	for _, s := range f.symbols {
 		name := (&Document{path: s.Path}).Name()
 		p.items = append(p.items, s.Name)
 		p.details = append(p.details, fmt.Sprintf("%s  %s:%d", s.Kind, name, s.Range.Start.Line+1))
-		from := max(strings.Index(strings.ToLower(s.Name), strings.ToLower(f.query)), 0)
-		to := from
-		if strings.EqualFold(s.Name[from:min(from+len(f.query), len(s.Name))], f.query) {
-			to += len(f.query)
+		var mark [2]int
+		if at := query.FindStringIndex(s.Name); at != nil {
+			mark = [2]int(at)
 		}
-		p.search.marks = append(p.search.marks, [2]int{from, to})
+		p.search.marks = append(p.search.marks, mark)
 	}
 	p.filter(false)
 	e.settlePicker()
