@@ -72,7 +72,7 @@ func Write(dir string, restart bool) (string, error) {
 		}
 	}
 	if _, err := os.Lstat(filepath.Join(dir, ".git")); errors.Is(err, fs.ErrNotExist) {
-		if err := repository(dir); err != nil && !errors.Is(err, exec.ErrNotFound) {
+		if err := repository(dir); err != nil && !errors.Is(err, errNoGit) {
 			return "", fmt.Errorf("the repository of the tutorial: %w", err)
 		}
 	}
@@ -92,11 +92,18 @@ func writeNew(path string, data []byte) error {
 	return errors.Join(err, f.Close())
 }
 
+var errNoGit = errors.New("there is no git")
+
 // repository makes dir a git repository with everything in one commit. The settings of the
-// user are for real work: they can ask for a signature, or have hooks that take offence.
+// user are for real work: they can ask for a signature, ignore all text files, or have hooks that
+// take offence.
 func repository(dir string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
+	// That of a Mac can be there only to say what to install.
+	if err := exec.CommandContext(ctx, "git", "version").Run(); err != nil {
+		return errNoGit
+	}
 	for _, args := range [][]string{
 		{"init", "-q", "--template="},
 		{"symbolic-ref", "HEAD", "refs/heads/main"},
@@ -105,6 +112,8 @@ func repository(dir string) error {
 		{"config", "commit.gpgsign", "false"},
 		{"config", "core.hooksPath", ".git/hooks"},
 		{"config", "core.autocrlf", "false"},
+		{"config", "core.excludesFile", os.DevNull},
+		{"config", "core.attributesFile", os.DevNull},
 		{"add", "tutorial.md", "shopping.txt", "shapes.go", "omens.txt"},
 		{"commit", "-q", "-m", "Begin the tutorial"},
 	} {
@@ -114,9 +123,6 @@ func repository(dir string) error {
 			return strings.HasPrefix(s, "GIT_") && !strings.HasPrefix(s, "GIT_CONFIG")
 		})
 		if out, err := cmd.CombinedOutput(); err != nil {
-			if errors.Is(err, exec.ErrNotFound) {
-				return err
-			}
 			_ = os.RemoveAll(filepath.Join(dir, ".git")) // half of one is worse than none
 			return fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(string(out)))
 		}
