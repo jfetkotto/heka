@@ -259,3 +259,21 @@ func TestRealServers(t *testing.T) {
 		})
 	}
 }
+
+// One that is still starting does not keep another from doing what it can.
+func TestProviderReady(t *testing.T) {
+	project(t, "go.mod=", "a.go=one\n")
+	e := withServers(t, testServer())
+	feed(t, e, ":open a.go<ret>")
+	until(t, e, "ready", allReady(e))
+	d := e.view.doc
+	s := d.servers[0]
+	d.servers = []*server{{key: serverKey{"slow", ""}, client: &lsp.Client{}}, s}
+	if got, err := d.provider("documentFormattingProvider"); got != s || err != nil {
+		t.Errorf("it is %+v, %v", got, err)
+	}
+	if got, err := d.provider("noSuchProvider"); got != nil || err == nil || !strings.Contains(err.Error(), "slow is still starting") {
+		t.Errorf("of what no other has it is %+v, %v", got, err)
+	}
+	d.servers = d.servers[1:]
+}

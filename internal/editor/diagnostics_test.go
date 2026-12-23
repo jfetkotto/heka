@@ -137,6 +137,17 @@ func TestDiagnostics(t *testing.T) {
 		t.Errorf("hovering shows %+v", h)
 	}
 
+	// What is about a text that nobody remembers can be anywhere by now.
+	feed(t, e, "<esc>:open a.go<ret>")
+	publish(t, e, s, "a.go", -1, diag(1, 0, 0, 1, "A"))
+	old = d.version
+	for range maxPast + 1 {
+		feed(t, e, "ix<esc>")
+	}
+	was := foundIn(d)
+	publish(t, e, s, "a.go", old, diag(1, 0, 1, 2, "late"))
+	want(was)
+
 	// All of it goes with the server.
 	feed(t, e, "<esc>")
 	s.client.Notify("test/crash", nil)

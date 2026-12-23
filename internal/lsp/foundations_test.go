@@ -114,6 +114,24 @@ func TestWatch(t *testing.T) {
 	if got != want {
 		t.Errorf("it hears of %s\nwant %s", got, want)
 	}
+
+	// What happens right before it wants to hear of more is not lost.
+	write("sub/newer.x", "")
+	if err := os.Remove(filepath.Join(dir, "a.go")); err != nil {
+		t.Fatal(err)
+	}
+	c.asks(t, "client/registerCapability", `{"registrations":[{"id":"2","method":"workspace/didChangeWatchedFiles","registerOptions":{"watchers":[
+		{"globPattern":{"baseUri":"`+lsp.URI(dir)+`","pattern":"**/*.txt"}}]}}]}`)
+	want = `{"changes":[{"type":3,"uri":"` + lsp.URI(filepath.Join(dir, "a.go")) + `"},{"type":1,"uri":"` + lsp.URI(filepath.Join(dir, "sub/newer.x")) + `"}]}`
+	for range 100 {
+		if got = c.asked(t, "workspace/didChangeWatchedFiles"); got == want {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if got != want {
+		t.Errorf("after another registration it hears of %s\nwant %s", got, want)
+	}
 }
 
 // A server can register something before it has answered, or right behind that, which is
