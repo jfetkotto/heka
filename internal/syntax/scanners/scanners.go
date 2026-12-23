@@ -60,7 +60,10 @@ var known = map[string]func() scanner{}
 func Attach(name string, lang *ts.Language) bool {
 	create := known[name]
 	if create != nil {
-		lang.ExternalScanner = port{create, lang.ExternalSymbols}
+		// gotreesitter makes the tables of a grammar again if its scanner is not the one that
+		// they were made with. That can only be seen of a pointer: two ports are never equal,
+		// as each has a func.
+		lang.ExternalScanner = &port{create, lang.ExternalSymbols}
 	}
 	return create != nil
 }
