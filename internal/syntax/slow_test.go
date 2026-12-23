@@ -1,6 +1,7 @@
 package syntax
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -32,6 +33,22 @@ func TestBlanksOfWesl(t *testing.T) {
 	}
 	if d := time.Since(began); d > 10*time.Second {
 		t.Errorf("it takes %v", d)
+	}
+}
+
+// The tables of a grammar are made for the first text in it, and not again for each after that,
+// of which there can be many: each block in a Markdown file is one.
+func TestTablesMadeOnce(t *testing.T) {
+	for _, name := range []string{"sql", "slang", "cython", "vim", "lean"} {
+		l, in := Lookup(name), text.New("x\n")
+		l.Parse(in, nil, edit.ChangeSet{})
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		l.Parse(in, nil, edit.ChangeSet{})
+		runtime.ReadMemStats(&after)
+		if n := after.TotalAlloc - before.TotalAlloc; n > 2<<20 {
+			t.Errorf("another parse of 2 bytes of %s takes %d KB", name, n>>10)
+		}
 	}
 }
 
