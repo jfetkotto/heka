@@ -18,8 +18,9 @@ var foldedObjects = []string{"function", "class", "block", "instance", "entry", 
 
 // Folds returns what belongs together in the text: what is between brackets, the text
 // objects, the comments on lines that follow each other, and what else the folds.scm of
-// the language has. They are in no order, and can be there twice.
-func (t *Tree) Folds() (out []Fold) {
+// the language has. They are in no order, and can be there twice. single says of a comment that
+// it does not belong with those on the lines around it, and can be nil.
+func (t *Tree) Folds(single func(comment string) bool) (out []Fold) {
 	defer func() {
 		if recover() != nil {
 			out = nil // as for parse
@@ -60,17 +61,18 @@ func (t *Tree) Folds() (out []Fold) {
 		}
 	}
 	slices.SortFunc(comments, func(a, b Fold) int { return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(b.To, a.To)) })
+	isSingle := func(c Fold) bool { return single != nil && single(string(t.src[c.From:c.To])) }
 	for i := 0; i < len(comments); {
 		run := comments[i]
 		// One after code is about that, and so not the start of more.
-		alone := strings.TrimSpace(string(t.src[bytes.LastIndexByte(t.src[:run.From], '\n')+1:run.From])) == ""
-		for i++; i < len(comments) && (comments[i].From < run.To || alone && t.nextLine(run.To, comments[i].From)); i++ {
+		alone := strings.TrimSpace(string(t.src[bytes.LastIndexByte(t.src[:run.From], '\n')+1:run.From])) == "" && !isSingle(run)
+		for i++; i < len(comments) && (comments[i].From < run.To || alone && t.nextLine(run.To, comments[i].From) && !isSingle(comments[i])); i++ {
 			run.To = max(run.To, comments[i].To)
 		}
 		add(run.From, run.To)
 	}
 	for _, l := range t.inner {
-		for _, f := range l.tree.Folds() {
+		for _, f := range l.tree.Folds(single) {
 			out = append(out, Fold{f.From + l.from, f.To + l.from})
 		}
 	}

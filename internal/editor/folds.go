@@ -301,16 +301,36 @@ func (e *Editor) foldable(d *Document) []fold {
 	var out []fold
 	o := e.options.Folding
 	if tree := d.foldTree(o); tree != nil {
-		for _, f := range tree.Folds() {
+		var single func(comment string) bool
+		if o.Markers { // what one begins or ends is not the comments next to it
+			single = func(s string) bool { return strings.Contains(s, o.Marker[0]) || strings.Contains(s, o.Marker[1]) }
+		}
+		for _, f := range tree.Folds(single) {
 			if f, ok := d.foldLines(f.From, f.To); ok {
 				out = append(out, f)
 			}
 		}
 	}
-	if o.Markers {
-		out = append(out, d.markerFolds(o.Marker)...)
+	return d.withMarked(out, o)
+}
+
+// withMarked adds the folds between markers to others. Of those it leaves out the ones that
+// have only one end of a pair of markers in them, which the user has put there on purpose.
+func (d *Document) withMarked(folds []fold, o FoldingOptions) []fold {
+	if !o.Markers {
+		return sortFolds(folds)
 	}
-	return sortFolds(out)
+	marked := d.markerFolds(o.Marker)
+	return sortFolds(append(notAcross(folds, marked), marked...))
+}
+
+// notAcross returns the folds that neither begin in one of others and end after it, nor the
+// other way around.
+func notAcross(folds, others []fold) []fold {
+	across := func(a, b fold) bool { return a.first < b.first && b.first <= a.last && a.last < b.last }
+	return slices.DeleteFunc(folds, func(f fold) bool {
+		return slices.ContainsFunc(others, func(o fold) bool { return across(f, o) || across(o, f) })
+	})
 }
 
 func sortFolds(all []fold) []fold {
@@ -324,7 +344,7 @@ func (e *Editor) folds() []fold {
 	d := e.view.doc
 	out := e.foldable(d)
 	if e.options.Folding.Syntax && d.structure() == nil {
-		out = sortFolds(append(out, e.servedFolds()...))
+		out = d.withMarked(append(out, e.servedFolds()...), e.options.Folding)
 	}
 	return out
 }
@@ -488,7 +508,11 @@ func (e *Editor) startFolds(d *Document) {
 		if last != nil && last.Folded {
 			line := d.text.Line(d.sel.Primary().Cursor(d.text))
 			row := line - d.top
-			e.closes(d, d.keptFolds(last.Folds))
+			kept := d.keptFolds(last.Folds)
+			if o.Markers {
+				kept = notAcross(kept, d.markerFolds(o.Marker))
+			}
+			e.closes(d, kept)
 			d.top = (&View{doc: d}).step(line, -row) // as many rows above it as there were
 			return
 		}
