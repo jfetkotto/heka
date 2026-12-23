@@ -36,6 +36,20 @@ func TestObjects(t *testing.T) {
 		{"bash", "f() { echo a b; }\n", "function", []string{"f() { echo a b; }"}, []string{"echo a b;"}},
 		{"tcl", "proc f {a} { puts $a }\n", "function", []string{"proc f {a} { puts $a }"}, []string{"puts $a"}},
 		{"markdown", "# a\n\nx\n\n## b\n\ny\n", "class", []string{"# a\n\nx\n\n## b\n\ny", "## b\n\ny"}, nil},
+		// Several in one node.
+		{"go", "package a\ntype (\n\ta struct{ x int }\n\tb interface{ F() }\n\tc int\n)\n", "class",
+			[]string{"type (\n\ta struct{ x int }\n\tb interface{ F() }\n\tc int\n)", "type (\n\ta struct{ x int }\n\tb interface{ F() }\n\tc int\n)"}, []string{"x int", "F()"}},
+		{"sv", "module a;\n  b u (.c(d)), v (.e), w ();\nendmodule\n", "instance",
+			[]string{"b u (.c(d)), v (.e), w ();", "b u (.c(d)), v (.e), w ();", "b u (.c(d)), v (.e), w ();"}, []string{".c(d)", ".e", ""}},
+		{"ruby", "def f(a, b)\nend\n", "parameter", []string{"(a, b)", "(a, b)"}, []string{"a", "b"}},
+		// All of what is in one, which can be several nodes.
+		{"ruby", "class << a\n  b\n  c\nend\n", "class", []string{"class << a\n  b\n  c\nend"}, []string{"b\n  c"}},
+		{"elixir", "defmodule M do\n  def f(a) do\n    x = a\n    x\n  end\n\n  def g(b), do: 1\nend\n", "function",
+			[]string{"def f(a) do\n    x = a\n    x\n  end", "def g(b), do: 1"}, []string{"x = a\n    x", "1"}},
+		{"clojure", "(defn f [a]\n  (g a)\n  (h a))\n", "function", []string{"(defn f [a]\n  (g a)\n  (h a))"}, []string{"[a]\n  (g a)\n  (h a)"}},
+		// The last of the parts that a query has each on its own is what it is about.
+		{"julia", "function f(a)\n  a\nend\n", "function", []string{"function f(a)\n  a\nend"}, []string{"a"}},
+		{"python", "{'a': 1}\n", "entry", []string{"'a': 1"}, []string{"1"}},
 	} {
 		tree := Lookup(c.lang).Parse(text.New(c.src), nil, edit.ChangeSet{})
 		var around, inside []string
