@@ -928,20 +928,30 @@ func (e *Editor) unindentLines() {
 // joinLines joins the lines of each range, or its line and the next.
 func (e *Editor) joinLines() {
 	t := e.view.doc.text
-	var changes []edit.Change
+	var joins []int // the lines that the next one is to be joined to
 	done := -1
 	for _, r := range e.view.sel.Ranges() {
 		first, last := lines(t, r)
 		for line := max(first, done+1); line < max(last, first+1) && line < lastLine(t); line++ {
-			done = line
-			end, next := t.LineEnd(line), t.LineStart(line+1)
-			to := next + len(leadingSpace(t, next, t.LineEnd(line+1)))
-			s := " "
-			if to == t.LineEnd(line+1) || end == t.LineStart(line) {
-				s = "" // nothing to keep apart
-			}
-			changes = append(changes, edit.Change{From: end, To: to, Text: s})
+			joins, done = append(joins, line), line
 		}
+	}
+	var changes []edit.Change
+	for i := 0; i < len(joins); {
+		line := joins[i]
+		end, to := t.LineEnd(line), 0
+		blank := true
+		// Blank lines go with the one after them, or it would be joined to nothing.
+		for ; blank && i < len(joins) && joins[i] == line; i, line = i+1, line+1 {
+			next := t.LineStart(line + 1)
+			to = next + len(leadingSpace(t, next, t.LineEnd(line+1)))
+			blank = to == t.LineEnd(line+1)
+		}
+		s := " "
+		if blank || end == t.LineStart(t.Line(end)) {
+			s = "" // nothing to keep apart
+		}
+		changes = append(changes, edit.Change{From: end, To: to, Text: s})
 	}
 	e.changeLines(changes)
 	e.mode = Normal
