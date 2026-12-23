@@ -235,7 +235,7 @@ func (e *Editor) deletePath(path, said string) error { return e.deletePaths([]st
 // deletePaths does that for several, and then says so. A directory can have so much in it that
 // this is done on a worker, and later than when this returns.
 func (e *Editor) deletePaths(paths []string, said string) error {
-	m := deleted{said: said}
+	m := &deleted{said: said}
 	for _, path := range paths {
 		info, err := os.Lstat(path)
 		if err != nil {
@@ -254,17 +254,26 @@ func (e *Editor) deletePaths(paths []string, said string) error {
 		m.apply(e)
 		return m.err
 	}
+	e.deleteLater(m.remove, func() { m.apply(e) })
+	return nil
+}
+
+// deleteLater has a worker delete something, and does the rest once that is done.
+func (e *Editor) deleteLater(remove, then func()) {
 	e.say("deleting…")
-	e.deleting.Add(1)
+	e.deleting++
 	messages := e.messages
 	worker.Go(func() {
-		func() {
-			defer e.deleting.Done()
-			m.remove()
-		}()
-		messages <- m
+		defer func() { messages <- removed{then} }()
+		remove()
 	})
-	return nil
+}
+
+type removed struct{ then func() }
+
+func (m removed) apply(e *Editor) {
+	e.deleting--
+	m.then()
 }
 
 type goneFile struct {
@@ -296,7 +305,7 @@ func (m *deleted) remove() {
 	}
 }
 
-func (m deleted) apply(e *Editor) {
+func (m *deleted) apply(e *Editor) {
 	var kept []string
 	for _, f := range m.all[:m.n] {
 		// While a directory is deleted, what is open of it can be changed.

@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/jfetkotto/heka/internal/edit"
@@ -126,7 +125,7 @@ type Editor struct {
 	branches    map[string]git.Summary // of repositories, by their root
 	blamed      *blaming               // or nil
 	toTerminal  bool                   // whether a command for the terminal is being prepared
-	deleting    sync.WaitGroup         // for the directories that are being deleted
+	deleting    int                    // how many times something is being deleted on a worker
 	gitGiven    int                    // how many things gitDo was given that are not done
 	gitLast     chan struct{}          // closed when git has done what it was last given, or nil
 
