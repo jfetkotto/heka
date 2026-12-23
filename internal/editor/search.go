@@ -249,7 +249,19 @@ func (e *Editor) search(pattern string, back, typing bool, n int) error {
 	v := e.view
 	t := v.doc.text
 	s := t.String()
-	for range n {
+	// Where it has been before it only goes round from there. was is looked for longer
+	// each time, to find rounds of any length.
+	was, since, limit := v.sel, 0, 1
+	for ; n > 0; n-- {
+		if since > 0 && v.sel.Equal(was) {
+			if n %= since; n == 0 {
+				break
+			}
+		}
+		if since == limit {
+			was, since, limit = v.sel, 0, 2*limit
+		}
+		since++
 		r := v.sel.Primary()
 		m, wrapped := re.find(s, r, back, typing)
 		if m == nil {

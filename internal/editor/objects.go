@@ -153,12 +153,16 @@ func (e *Editor) shrink() {
 		if tree == nil {
 			return
 		}
+		was := v.sel
 		e.transform(func(_ text.Rope, r edit.Range) edit.Range {
 			if a, b, ok := tree.Shrink(r.From(), r.To()); ok {
 				return directed(edit.Range{Anchor: a, Head: b}, r)
 			}
 			return r
 		})
+		if v.sel.Equal(was) {
+			break
+		}
 	}
 }
 
@@ -168,12 +172,16 @@ func (e *Editor) sibling(back bool) {
 		return
 	}
 	for range e.times() {
+		was := e.view.sel
 		e.transform(func(_ text.Rope, r edit.Range) edit.Range {
 			if a, b, ok := tree.Sibling(r.From(), r.To(), back); ok {
 				return directed(edit.Range{Anchor: a, Head: b}, r)
 			}
 			return r
 		})
+		if e.view.sel.Equal(was) {
+			break
+		}
 	}
 }
 

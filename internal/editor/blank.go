@@ -25,6 +25,9 @@ func (e *Editor) addBlankLines(above bool) {
 		}
 		blocks = append(blocks, [2]int{first, last})
 	}
+	if e.tooMuch(e.times(), len(blocks)*len(d.eol)) {
+		return
+	}
 	s := strings.Repeat(d.eol, e.times())
 	var changes []edit.Change
 	for _, b := range blocks {
