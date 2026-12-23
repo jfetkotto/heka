@@ -62,7 +62,7 @@ func TestParseSymbols(t *testing.T) {
 func TestParseDiagnostics(t *testing.T) {
 	three := 3
 	got, err := lsp.ParseDiagnostics(json.RawMessage(`{"uri":"file:///a","version":3,"diagnostics":[
-		{"message":" a\n","severity":2,"code":"x","tags":[1,2]},{"message":"b","code":7},{"message":"c","severity":9,"code":null}]}`))
+		{"message":" a\n","severity":2,"code":"x","tags":[1,2]},null,{"message":"b","code":7},{"message":"c","severity":9,"code":null}]}`))
 	for i := range got.List {
 		if got.List[i].Raw == nil {
 			t.Error("what it said is gone")
@@ -88,7 +88,7 @@ func TestParseCompletions(t *testing.T) {
 	if b := got[1]; b.Text != "e" || b.Filter != "d" || b.Doc != (lsp.Hover{Text: "y", Plain: true}) || b.Range == nil || b.Range.Start.Line != 1 {
 		t.Errorf("the second is %+v", b)
 	}
-	for _, none := range []string{"null", "[]", `{"items":[]}`} {
+	for _, none := range []string{"null", "[]", `{"items":[]}`, `{"itemDefaults":{"data":1},"items":[null]}`} {
 		if got, _, err := lsp.ParseCompletions(json.RawMessage(none)); len(got) > 0 || err != nil {
 			t.Errorf("%s gives %v, %v", none, got, err)
 		}

@@ -72,6 +72,9 @@ func ParseDiagnostics(data json.RawMessage) (Diagnostics, error) {
 func parseDiagnostics(all []json.RawMessage) ([]Diagnostic, error) {
 	var out []Diagnostic
 	for _, raw := range all {
+		if string(raw) == "null" {
+			continue // it says nothing, and cannot be given back with a place
+		}
 		var d struct {
 			Range    Range           `json:"range"`
 			Severity Severity        `json:"severity"`
