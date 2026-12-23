@@ -730,8 +730,8 @@ type restFound struct {
 
 func (m restFound) apply(e *Editor) {
 	d := m.d
-	// It can have been undone by now.
-	if m.s.client == nil || !slices.Contains(e.docs, d) || d.history.At() < m.revision {
+	// It can have been undone by now, with something else in its place.
+	if m.s.client == nil || !slices.Contains(e.docs, d) || !d.history.Within(d.history.At(), m.revision) {
 		return
 	}
 	if len(m.item.Edits) == 0 && len(m.more.Edits) > 0 {

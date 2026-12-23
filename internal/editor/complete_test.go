@@ -419,10 +419,10 @@ func TestCompletionRest(t *testing.T) {
 	feed(t, e, "<esc>u")
 	wantDoc(t, e, "")
 
-	// Once it is undone it is too late.
+	// Once it is undone it is too late, also if there is something else by then.
 	fresh(plain)
 	busy()
-	feed(t, e, "<C-y><esc>u")
+	feed(t, e, "<C-y><esc>uiother<esc>")
 	for enough := time.After(500 * time.Millisecond); enough != nil; {
 		select {
 		case m := <-e.Messages():
