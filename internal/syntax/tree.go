@@ -53,7 +53,7 @@ func (l *Language) Parse(t text.Rope, old *Tree, since edit.ChangeSet) *Tree {
 	if old != nil && old.lang == l && l.reuses {
 		prior = old.edited(t, since)
 	}
-	tree := l.parse([]byte(t.String()), prior, old)
+	tree := l.parse([]byte(t.String()), prior, old, 0)
 	if tree != nil {
 		// The first use of a query takes a while for the larger grammars. That
 		// is better done here than where the result is drawn, as is what has to be
@@ -63,9 +63,10 @@ func (l *Language) Parse(t text.Rope, old *Tree, since edit.ChangeSet) *Tree {
 	return tree
 }
 
-// parse parses src. A mistake in a parser must not take the editor down with
-// it, so a panic counts as a text that has no structure.
-func (l *Language) parse(src []byte, prior *ts.Tree, old *Tree) (out *Tree) {
+// parse parses src, which is in as many other languages as depth says. A mistake in a
+// parser must not take the editor down with it, so a panic counts as a text that has no
+// structure.
+func (l *Language) parse(src []byte, prior *ts.Tree, old *Tree, depth int) (out *Tree) {
 	defer func() {
 		if recover() != nil {
 			out = nil
@@ -88,7 +89,9 @@ func (l *Language) parse(src []byte, prior *ts.Tree, old *Tree) (out *Tree) {
 		return nil
 	}
 	t := &Tree{lang: l, gram: g, src: src, tree: tree}
-	t.parseInner(old)
+	if depth < maxLayers {
+		t.parseInner(old, depth+1)
+	}
 	return t
 }
 
@@ -127,9 +130,13 @@ func (t *Tree) edited(now text.Rope, since edit.ChangeSet) *ts.Tree {
 	return out
 }
 
+// maxLayers is how many languages can be inside each other. Each has a tree and a text of its
+// own, so without a limit a short text that alternates between two of them takes all memory.
+const maxLayers = 10
+
 // parseInner parses the parts in other languages, such as the code blocks of
 // Markdown. Those that are in old too are taken from there.
-func (t *Tree) parseInner(old *Tree) {
+func (t *Tree) parseInner(old *Tree, depth int) {
 	q := t.gram.injections
 	if q == nil {
 		return
@@ -174,7 +181,7 @@ func (t *Tree) parseInner(old *Tree) {
 		k := key{lang, string(t.src[from:to])}
 		in := known[k]
 		if in == nil {
-			if in = lang.parse([]byte(k.src), nil, nil); in == nil {
+			if in = lang.parse([]byte(k.src), nil, nil, depth); in == nil {
 				continue
 			}
 			known[k] = in
