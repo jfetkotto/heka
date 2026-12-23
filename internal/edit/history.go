@@ -123,7 +123,9 @@ func (h *History) down(to int) Transaction {
 func (h *History) Earlier(n int) (t Transaction, ok bool) { return h.jump(max(h.at-n, 0)) }
 
 // Later is the opposite of Earlier.
-func (h *History) Later(n int) (t Transaction, ok bool) { return h.jump(min(h.at+n, len(h.revs))) }
+func (h *History) Later(n int) (t Transaction, ok bool) {
+	return h.jump(h.at + min(n, len(h.revs)-h.at))
+}
 
 // EarlierBy goes to the state the document was in when it was d younger. The
 // time is counted from when the state in effect was made, not from now, so

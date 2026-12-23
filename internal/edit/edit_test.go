@@ -2,6 +2,7 @@ package edit
 
 import (
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -491,5 +492,21 @@ func BenchmarkTypeAtManyCursors(b *testing.B) {
 				sel.Map(c)
 			}
 		})
+	}
+}
+
+// The user can type any number.
+func TestHistoryByFar(t *testing.T) {
+	d := &doc{t: t, txt: text.New("a")}
+	d.change(Change{0, 0, "b"})
+	d.h.Checkpoint()
+	d.change(Change{0, 0, "c"})
+	earlier := func(n int) func() (Transaction, bool) { return func() (Transaction, bool) { return d.h.Earlier(n) } }
+	later := func(n int) func() (Transaction, bool) { return func() (Transaction, bool) { return d.h.Later(n) } }
+	if !d.step(earlier(math.MaxInt)) || d.txt.String() != "a" {
+		t.Errorf("the first state has %q", d.txt.String())
+	}
+	if !d.step(later(1)) || !d.step(later(math.MaxInt)) || d.txt.String() != "cba" {
+		t.Errorf("the last state has %q", d.txt.String())
 	}
 }
