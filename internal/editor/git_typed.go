@@ -59,7 +59,7 @@ func (e *Editor) typedGit(line string, terminal bool) error {
 	r := &gitRun{what: "git " + args[0], stop: stop}
 	e.gitRuns = append(e.gitRuns, r)
 	e.say("%s…", r.what)
-	dir, columns := e.gitDir(), max(e.view.width, 40)
+	here, dir, columns := workingDir(), e.gitDir(), max(e.view.width, 40)
 	before, done, messages := e.gitLast, make(chan struct{}), e.messages
 	e.gitLast = done
 	worker.Go(func() {
@@ -69,7 +69,7 @@ func (e *Editor) typedGit(line string, terminal bool) error {
 		}
 		m := gitRan{run: r, args: args}
 		if m.err = ctx.Err(); m.err == nil {
-			m.said, m.err = git.Command(ctx, git.Where(ctx, dir), columns, args...)
+			m.said, m.err = git.Command(ctx, git.Where(ctx, here, dir), columns, args...)
 		} else {
 			m.err = errors.New("stopped")
 		}
@@ -139,7 +139,7 @@ func (e *Editor) gitInTerminal(args []string) error {
 		return err
 	}
 	e.toTerminal = true
-	before, dir, messages := e.gitLast, e.gitDir(), e.messages
+	before, here, dir, messages := e.gitLast, workingDir(), e.gitDir(), e.messages
 	worker.Go(func() {
 		if before != nil { // what it has to do is short, and this has to wait for it
 			select {
@@ -151,7 +151,7 @@ func (e *Editor) gitInTerminal(args []string) error {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
 		defer cancel()
-		messages <- forTerminal{run: &TerminalRun{git.InTerminal(git.Where(ctx, dir), args...), "git " + args[0]}}
+		messages <- forTerminal{run: &TerminalRun{git.InTerminal(git.Where(ctx, here, dir), args...), "git " + args[0]}}
 	})
 	return nil
 }
@@ -443,11 +443,11 @@ type gitWords struct {
 func (e *Editor) completeGit(w *gitWords, before []string, line string) (from int, items []string) {
 	if !w.asked {
 		w.asked = true
-		dir, messages, p := e.gitDir(), e.messages, e.prompt
+		here, dir, messages, p := workingDir(), e.gitDir(), e.messages, e.prompt
 		worker.Go(func() {
 			ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
 			defer cancel()
-			messages <- gitWordsFound{w, p, git.FindWords(ctx, dir)}
+			messages <- gitWordsFound{w, p, git.FindWords(ctx, here, dir)}
 		})
 	}
 	if !w.known {

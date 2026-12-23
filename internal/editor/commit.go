@@ -57,10 +57,19 @@ func (e *Editor) refusal() string {
 	return e.refused[root].String() + ": space g c " + where + "opens the message"
 }
 
-// gitDir returns the directory of the file in view, or where the editor was started.
+// gitDir returns the directory of the file in view, or the working directory.
 func (e *Editor) gitDir() string {
 	if p := e.view.doc.path; p != "" {
 		return filepath.Dir(p)
+	}
+	return workingDir()
+}
+
+// workingDir returns the directory that heka is in now, for what is done later: by then :cd can
+// have gone to another, where the same command would do its work on the wrong files.
+func workingDir() string {
+	if dir, err := os.Getwd(); err == nil {
+		return dir
 	}
 	return "."
 }
@@ -70,11 +79,7 @@ func (e *Editor) commitDir() string {
 	if c := e.view.doc.commit; c != nil {
 		return c.repo.Root
 	}
-	dir, err := filepath.Abs(e.gitDir())
-	if err != nil {
-		return e.gitDir()
-	}
-	return dir
+	return e.gitDir()
 }
 
 // startCommit opens a message to write for what is staged.

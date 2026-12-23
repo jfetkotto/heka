@@ -1,6 +1,8 @@
 package editor
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -154,6 +156,50 @@ func TestTypedGitWaits(t *testing.T) {
 	feed(t, e, "x")
 	if e.mode != Insert || e.view.doc.Name() != "a" || len(e.views) != 2 || !strings.HasPrefix(e.view.doc.text.String(), "x1") {
 		t.Errorf("after that it is in %s with %q", e.view.doc.Name(), e.view.doc.text)
+	}
+}
+
+// A command that waits runs where it was typed, wherever :cd has gone by then: with the same
+// name of a file, or none, it would do its work in another repository.
+func TestTypedGitAfterCd(t *testing.T) {
+	for _, c := range []struct{ open, line string }{
+		{"", "git reset --hard"}, {"a", "git reset --hard"}, {"", "git checkout -- a"}, {"a", "git checkout -- %"}, {"", "git! checkout -- a"},
+	} {
+		repository(t, "a=one\n")
+		runGit(t, "init", "-q", "other") // of which this one knows nothing
+		writeTestFile(t, "other/a", "one\n", 0o644)
+		runGit(t, "-C", "other", "add", ".")
+		runGit(t, "-C", "other", "commit", "-q", "-m", "first")
+		runGit(t, "config", "alias.wait", "!while [ ! -e go ]; do sleep 0.01; done")
+		for _, name := range []string{"a", "other/a"} {
+			writeTestFile(t, name, "changed\n", 0o644)
+		}
+		top, err := os.Getwd()
+		if err != nil {
+			t.Fatal(err)
+		}
+		e := openTest(t)
+		if c.open != "" {
+			e = openTest(t, c.open)
+		}
+		if strings.HasPrefix(c.line, "git!") {
+			// It does not wait for long, and not at all for another that was typed.
+			before := make(chan struct{})
+			e.gitLast = before
+			feed(t, e, ":"+c.line+"<ret>:cd other<ret>")
+			close(before)
+			until(t, e, "its turn", func() bool { return !e.toTerminal })
+			if err := e.TakeTerminalRun().Cmd.Run(); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			feed(t, e, ":git wait<ret>:"+c.line+"<ret>:cd other<ret>")
+			writeTestFile(t, filepath.Join(top, "go"), "", 0o644)
+			ran(t, e)
+		}
+		wantDir(t, filepath.Join(top, "other"))
+		wantFile(t, filepath.Join(top, "a"), "one\n")
+		wantFile(t, filepath.Join(top, "other", "a"), "changed\n")
 	}
 }
 

@@ -143,15 +143,15 @@ func WantsTerminal(said string) bool {
 	}, func(s string) bool { return strings.Contains(said, s) })
 }
 
-// Where returns the directory to run a command in for something in dir: the working
-// directory if that is in the same repository, as paths are typed from there.
-func Where(ctx context.Context, dir string) string {
+// Where returns the directory to run a command in for something in dir: here, the working
+// directory, if that is in the same repository, as paths are typed from there.
+func Where(ctx context.Context, here, dir string) string {
 	repo, _, err := Find(ctx, dir)
 	if err != nil {
-		return "." // to make one, for example
+		return here // to make one, for example
 	}
-	if here, _, err := Find(ctx, "."); err == nil && here.Root == repo.Root {
-		return "."
+	if r, _, err := Find(ctx, here); err == nil && r.Root == repo.Root {
+		return here
 	}
 	return repo.Root
 }
@@ -163,9 +163,10 @@ type Words struct {
 	Branches, Remote, Tags, Remotes []string // Remote has the branches of the Remotes
 }
 
-// FindWords returns them for something in dir. What there is none of is left out.
-func FindWords(ctx context.Context, dir string) (w Words) {
-	w.Dir = Where(ctx, dir)
+// FindWords returns them for something in dir, as Where has it. What there is none of is left
+// out.
+func FindWords(ctx context.Context, here, dir string) (w Words) {
+	w.Dir = Where(ctx, here, dir)
 	fields := func(args ...string) []string {
 		out, _ := run(ctx, w.Dir, "", args...)
 		return strings.Fields(out)
