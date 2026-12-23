@@ -453,6 +453,7 @@ func compareSince(ctx context.Context, h *git.History, c git.Commit) (m toCompar
 	}
 	m.was, m.say = fixedFile(atCommit(name, c.ID), name, was), sayCommit(c)
 	m.same = "the text is the same as in " + short(c.ID)
+	m.was.loose = h.Loose(ctx)
 	return m
 }
 

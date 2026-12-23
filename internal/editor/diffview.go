@@ -198,6 +198,9 @@ func (c *comparison) align() {
 	for _, x := range c.cols {
 		x.lines = diff.Lines(x.doc.text.String())
 	}
+	if was := c.other(main).doc; was.loose {
+		main.lines = diff.Lines(withEndsOf(main.doc.text.String(), was.text.String()))
+	}
 	for i, x := range c.cols {
 		if x == main {
 			continue
@@ -626,6 +629,7 @@ func (e *Editor) compareCommitted() error {
 		default:
 			data, err := f.HeadData(ctx)
 			m.was, m.err = fixedFile(atCommit(f.Path, id), f.Path, data), err
+			m.was.loose = f.Loose
 		}
 		messages <- m
 	})

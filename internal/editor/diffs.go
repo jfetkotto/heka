@@ -138,6 +138,8 @@ func (e *Editor) compareVersions(d *Diff, c git.Changed) error {
 		m.was = fixedFile(versionTitle(c.Path, v.From, c.From.Mode != ""), c.Path, from)
 		if !v.To.Now() || gone != nil {
 			m.now = fixedFile(versionTitle(c.Path, v.To, c.To.Mode != ""), c.Path, to)
+		} else {
+			m.was.loose = v.Repo.Loose(ctx, c.Path)
 		}
 		messages <- m
 	})
@@ -272,14 +274,15 @@ func (e *Editor) listDiff(d *Diff) {
 			if limited.Err() != nil {
 				err = errors.New("git takes too long")
 			}
+			loose := false
 			if err == nil && v.To.Now() && c.To.Mode != "" {
 				var data []byte
 				data, err = os.ReadFile(v.Name(c))
-				to = string(data)
+				to, loose = string(data), v.Repo.Loose(limited, c.Path)
 			}
 			found := note(fmt.Sprint(err))
 			if err == nil {
-				found = diffOf(from, to, l)
+				found = diffOf(from, to, l, loose)
 			}
 			send(diffRead{p, lines, &busy, item, found})
 		})
@@ -290,8 +293,9 @@ func (e *Editor) listDiff(d *Diff) {
 	e.settlePicker()
 }
 
-// diffOf returns all that differs between two files, in hex if one of them is not text.
-func diffOf(from, to string, l hexdump.Layout) (out []DiffLine) {
+// diffOf returns all that differs between two files, in hex if one of them is not text. With
+// loose the second can have other line ends.
+func diffOf(from, to string, l hexdump.Layout, loose bool) (out []DiffLine) {
 	was, _ := charset.Decode(from)
 	now, _ := charset.Decode(to)
 	var a, b []string
@@ -308,6 +312,9 @@ func diffOf(from, to string, l hexdump.Layout) (out []DiffLine) {
 			hunks[i].AEnd, hunks[i].BEnd = min(h.AEnd, h.A+maxDiff), min(h.BEnd, h.B+maxDiff)
 		}
 	} else {
+		if loose {
+			now = withEndsOf(now, was)
+		}
 		a, b = diff.Lines(was), diff.Lines(now)
 		hunks = diff.Hunks(a, b)
 	}

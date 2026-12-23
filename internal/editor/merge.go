@@ -164,7 +164,11 @@ func (e *Editor) carry(take bool) error {
 		if take {
 			h = diff.Hunk{A: h.B, AEnd: h.BEnd, B: h.A, BEnd: h.AEnd}
 		}
-		changes = append(changes, to.replace(h.B, h.BEnd, from.textOf(h.A, h.AEnd)))
+		s := from.textOf(h.A, h.AEnd)
+		if from.doc.loose {
+			s = to.doc.withEnds(s)
+		}
+		changes = append(changes, to.replace(h.B, h.BEnd, s))
 	}
 	if len(changes) == 0 {
 		return errNoHunk

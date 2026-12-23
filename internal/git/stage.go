@@ -114,12 +114,9 @@ func (f *File) keepsEnds(ctx context.Context, data string) (bool, error) {
 		return false, nil
 	}
 	out, err := run(ctx, f.Repo.Root, "", "ls-files", "--eol", "-z", "--", f.Path)
-	// It is i/crlf w/crlf attr/text=auto, with spaces after each, a tab and the path.
 	about, _, _ := strings.Cut(out, "\t")
-	index, about, _ := strings.Cut(about, " ")
-	_, attr, _ := strings.Cut(about, "attr/")
-	attr = strings.TrimSpace(attr)
-	return (index == "i/crlf" || index == "i/mixed") && (attr == "" || strings.HasPrefix(attr, "text=auto")), err
+	ends := lineEndsOf(about)
+	return ends.hasCRLF() && ends.guessed(), err
 }
 
 // encoded returns a text as the file has it on disk. If that has nothing left to tell its

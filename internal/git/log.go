@@ -37,6 +37,9 @@ type History struct {
 	repo  *Repo
 }
 
+// Loose is Repo.Loose for the file as it is now.
+func (h *History) Loose(ctx context.Context) bool { return h.repo.Loose(ctx, h.names[0]) }
+
 // History returns the history of a file. It has no commits if none has the file.
 func (f *File) History(ctx context.Context) (*History, error) {
 	h := &History{names: []string{f.Path}, repo: f.Repo}

@@ -159,7 +159,8 @@ func (h *hexView) differing(row int, other *hexView, o int) (out []edit.Range) {
 // bytes if one of them is not text.
 func sameFile(a, b *Document) bool {
 	if a.hex == nil && b.hex == nil && !notText(a.text) && !notText(b.text) {
-		return a.text.String() == b.text.String()
+		x, y := a.text.String(), b.text.String()
+		return x == y || a.loose && x == withEndsOf(y, x)
 	}
 	x, errA := a.fileBytes()
 	y, errB := b.fileBytes()

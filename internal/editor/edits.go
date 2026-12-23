@@ -34,12 +34,22 @@ var (
 )
 
 // withEnds gives a text the line ends of the document.
-func (d *Document) withEnds(s string) string {
+func (d *Document) withEnds(s string) string { return withEnds(s, d.eol) }
+
+func withEnds(s, eol string) string {
 	s = strings.ReplaceAll(s, "\r\n", "\n")
-	if d.eol == "\r\n" {
+	if eol == "\r\n" {
 		s = strings.ReplaceAll(s, "\n", "\r\n")
 	}
 	return s
+}
+
+// withEndsOf gives a text the line ends that another one has.
+func withEndsOf(s, other string) string {
+	if strings.Contains(other, "\r\n") {
+		return withEnds(s, "\r\n")
+	}
+	return withEnds(s, "\n")
 }
 
 // changeOf returns the edits of a server as one change to the document as it is

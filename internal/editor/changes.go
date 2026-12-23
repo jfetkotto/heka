@@ -240,7 +240,10 @@ func rowsFor(ctx context.Context, f *git.File, t text.Rope, open, detail bool) (
 			detail, nothing = false, note(err.Error())
 		}
 	}
-	x := gitTexts{diff.Lines(f.Head.Text), diff.Lines(f.Index.Text), diff.Lines(t.String())}
+	if detail && there && withEndsOf(t.String(), f.Index.Text) != t.String() {
+		f.Loose = f.Repo.Loose(ctx, f.Path) // which is worth to ask only then
+	}
+	x := gitTexts{diff.Lines(f.Head.Text), diff.Lines(f.Index.Text), diff.Lines(textFor(f, t))}
 	detail = detail && !strings.Contains(f.Head.Text+f.Index.Text+t.String(), "\x00")
 	all := func(kind DiffKind, lines []string) []DiffLine {
 		if !detail {
