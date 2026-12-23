@@ -31,6 +31,54 @@ func TestStageLineEndings(t *testing.T) {
 	}
 }
 
+// What is staged is what git add makes of the file, also where the index has line ends that
+// the settings would not give it now.
+func TestStageLikeAdd(t *testing.T) {
+	texts := map[string]string{"lf": "1\n2\n3\n", "crlf": "1\r\n2\r\n3\r\n", "mixed": "1\r\n2\n3\r\n"}
+	repository(t)
+	index := func(id string) { sh(t, "update-index", "--add", "--cacheinfo", "100644,"+id+",a") }
+	staged := func() string { return sh(t, "cat-file", "blob", ":a") }
+	for _, c := range []struct{ attr, autocrlf, was, now string }{
+		{"text=auto", "false", "crlf", "crlf"},
+		{"text=auto", "false", "crlf", "mixed"},
+		{"text=auto", "false", "mixed", "crlf"},
+		{"text=auto", "false", "lf", "crlf"},
+		{"text=auto eol=lf", "false", "crlf", "crlf"},
+		{"", "true", "crlf", "crlf"},
+		{"", "input", "crlf", "crlf"},
+		{"", "input", "lf", "crlf"},
+		{"", "false", "crlf", "crlf"},
+		{"text", "false", "crlf", "crlf"},
+		{"-text", "true", "lf", "crlf"},
+		{"text=auto filter=none", "false", "crlf", "crlf"},
+	} {
+		put(t, ".gitattributes", "a "+c.attr+"\n")
+		sh(t, "config", "core.autocrlf", c.autocrlf)
+		put(t, "a", texts[c.was])
+		was := strings.TrimSpace(sh(t, "hash-object", "-w", "--no-filters", "a"))
+		index(was)
+		text := strings.Replace(texts[c.now], "2", "x", 1)
+		put(t, "a", text)
+		sh(t, "add", "a")
+		want := staged()
+		index(was)
+		stage(t, "a", text)
+		if got := staged(); got != want {
+			t.Errorf("with %+v staged is %q, want %q", c, got, want)
+		}
+	}
+
+	// The line ends alone cannot be left out of what a filter does.
+	put(t, ".gitattributes", "a text=auto ident\n")
+	put(t, "a", "1\r\n$Id$\r\n")
+	was := strings.TrimSpace(sh(t, "hash-object", "-w", "--no-filters", "a"))
+	index(was)
+	err := read(t, "a").Stage(t.Context(), "1\r\n$Id: 1 $\r\n")
+	if err == nil || !strings.Contains(err.Error(), "goes through a filter") || staged() != "1\r\n$Id$\r\n" {
+		t.Errorf("with a filter it says %v, and staged is %q", err, staged())
+	}
+}
+
 func TestStageKeepsMode(t *testing.T) {
 	repository(t)
 	put(t, "a", "1\n")
