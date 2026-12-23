@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -273,5 +274,30 @@ func BenchmarkParse(b *testing.B) {
 				tree.Spans(src.LineStart(mid), src.LineStart(mid+60))
 			}
 		})
+	}
+}
+
+// Whether it was looked up before makes no difference.
+func TestLookupAgain(t *testing.T) {
+	for _, name := range []string{"go", "Golang", "sh", "hbs", "no such language", "typescriptreact"} {
+		want := lookup(strings.ToLower(name))
+		for range 2 {
+			if got := Lookup(name); got != want {
+				t.Errorf("%s is %v, want %v", name, got, want)
+			}
+		}
+	}
+	for i := range 3 * maxFound {
+		Lookup(strings.Repeat("x", i%50) + strconv.Itoa(i))
+	}
+	if n := len(found.byName); n > maxFound {
+		t.Errorf("%d names are kept", n)
+	}
+}
+
+func BenchmarkLookup(b *testing.B) {
+	for b.Loop() {
+		Lookup("hbs")
+		Lookup("no-such-language")
 	}
 }

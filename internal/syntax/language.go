@@ -123,22 +123,60 @@ var languages = func() []*Language {
 	return slices.Concat(byHand, imported)
 }()
 
+// found are the languages of names that were looked up, or nil for those of none. The names
+// are of blocks in texts mostly, and all of those are looked up each time that one is parsed.
+var found struct {
+	sync.Mutex
+	byName map[string]*Language
+}
+
+// maxFound is how many of them are kept, as a text can have any number.
+const maxFound = 1000
+
 // Lookup returns the language with a name, or nil.
 func Lookup(name string) *Language {
 	name = strings.ToLower(name)
 	if name == "" {
 		return nil
 	}
+	found.Lock()
+	l, ok := found.byName[name]
+	found.Unlock()
+	if ok {
+		return l
+	}
+	l = lookup(name)
+	found.Lock()
+	defer found.Unlock()
+	if found.byName == nil || len(found.byName) >= maxFound {
+		found.byName = map[string]*Language{}
+	}
+	found.byName[strings.Clone(name)] = l // which can be a part of a text
+	return l
+}
+
+// patterns are those of the languages that have one.
+var patterns = sync.OnceValue(func() map[*Language]*regexp.Regexp {
+	out := map[*Language]*regexp.Regexp{}
+	for _, l := range languages {
+		if l.pattern == "" {
+			continue
+		}
+		if re, err := regexp.Compile("^(?:" + l.pattern + ")$"); err == nil {
+			out[l] = re
+		}
+	}
+	return out
+})
+
+func lookup(name string) *Language {
 	for _, l := range languages {
 		if l.Name == name || l.id == name || slices.Contains(l.names, name) {
 			return l
 		}
 	}
 	for _, l := range languages {
-		if l.pattern == "" {
-			continue
-		}
-		if ok, err := regexp.MatchString("^(?:"+l.pattern+")$", name); ok && err == nil {
+		if re := patterns()[l]; re != nil && re.MatchString(name) {
 			return l
 		}
 	}
