@@ -79,6 +79,57 @@ func TestSearch(t *testing.T) {
 	})
 }
 
+// A pattern means the same to rg, which has another dialect than Go.
+func TestSearchDialect(t *testing.T) {
+	both(t, func(t *testing.T) {
+		dir := t.TempDir()
+		write(t, dir, "a=func f() {\nvar x interface{}\r\nif x {\n", "b=y = {a, b};\nx{0} a{,2}\na\\b\n[1]\nx&&y\n", "c=éfoo\nfoo\r\nfooé\nFOO bar\n٣ foo_\n")
+		for pattern, want := range map[string][]string{
+			// A brace that counts nothing is one.
+			`interface{}`:    {"a:1:var x [interface{}]"},
+			`func f\(\) {`:   {"a:0:[func f() {]"},
+			`{`:              {"a:0:func f() [{]", "a:1:var x interface[{]}", "a:2:if x [{]", "b:0:y = [{]a, b};", "b:1:x[{]0} a{,2}"},
+			`a{,2}`:          {"b:1:x{0} [a{,2}]"},
+			`x\x{7b}0`:       {"b:1:[x{0]} a{,2}"},
+			`\Qf() {\E$`:     {"a:0:func [f() {]"},
+			`a\\b`:           {"b:2:[a\\b]"},
+			`[[]1`:           {"b:3:[[1]]"},
+			`[^[]1`:          nil,
+			`x[&&]`:          {"b:4:[x&]&y"},
+			`[a&&b]foo|[&]y`: {"b:4:x&[&y]"},
+			// A letter and a digit are those of ASCII.
+			`\bfoo\b`: {"c:0:é[foo]", "c:1:[foo]", "c:2:[foo]é"},
+			`\Bfoo`:   nil,
+			`foo\w`:   {"c:4:٣ [foo_]"},
+			`foo\W`:   {"c:2:[fooé]"},
+			`^\d`:     nil,
+			`^\D+$`:   {"a:0:[func f() {]", "a:1:[var x interface{}]", "a:2:[if x {]", "b:0:[y = {a, b};]", "b:2:[a\\b]", "b:4:[x&&y]", "c:0:[éfoo]", "c:1:[foo]", "c:2:[fooé]", "c:3:[FOO bar]", "c:4:[٣ foo_]"},
+			// Each line is a text of its own.
+			`^foo$`:             {"c:1:[foo]"},
+			`\Afoo\z`:           {"c:1:[foo]"},
+			`(?m)^foo$`:         {"c:1:[foo]"},
+			`(?i:^FOO)\b`:       {"c:1:[foo]", "c:2:[foo]é", "c:3:[FOO] bar"},
+			`(?s)O.b`:           {"c:3:FO[O b]ar"},
+			`(?U)^fo+`:          {"c:1:[fo]o", "c:2:[fo]oé"},
+			`(?P<x>é)foo|\351$`: {"c:0:[éfoo]", "c:2:foo[é]"},
+			// What rg takes in no way.
+			`\p{Cs}|if x`: {"a:2:[if x] {"},
+			`\x00|^FOO`:   {"c:3:[FOO] bar"},
+		} {
+			for _, links := range []bool{false, true} {
+				if got, err := run(t, Search{Dir: dir, Pattern: pattern, Links: links}); err != nil || !slices.Equal(got, want) {
+					t.Errorf("%s finds\n%q, %v, want\n%q", pattern, got, err, want)
+				}
+			}
+		}
+		for _, pattern := range []string{`a\nb`, "x\n", `[\n]|foo`} {
+			if got, err := run(t, Search{Dir: dir, Pattern: pattern}); len(got) > 0 || err != errLineEnd {
+				t.Errorf("%q finds %q, %v", pattern, got, err)
+			}
+		}
+	})
+}
+
 // What does not count is no part of the limit either.
 func TestSearchKeep(t *testing.T) {
 	both(t, func(t *testing.T) {

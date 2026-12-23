@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"regexp/syntax"
 	"runtime"
 	"slices"
 	"strconv"
@@ -64,13 +65,21 @@ const (
 	often       = 50 * time.Millisecond
 )
 
-var errEnough = fmt.Errorf("only the first %d lines are listed", maxHits)
+var (
+	errEnough  = fmt.Errorf("only the first %d lines are listed", maxHits)
+	errLineEnd = errors.New("each line is searched by itself, and the pattern has the end of one in it")
+)
+
+// refused is what rg says about a pattern that it does not take.
+type refused string
+
+func (r refused) Error() string { return string(r) }
 
 // Run searches the files that Files would list, and gives what it finds to
 // found, some at a time and in no order. It uses rg if there is one, which is
 // much faster.
 func (s Search) Run(ctx context.Context, found func([]Hit)) error {
-	re, err := s.regex()
+	re, forRg, err := s.regex()
 	if err != nil {
 		return err
 	}
@@ -84,19 +93,62 @@ func (s Search) Run(ctx context.Context, found func([]Hit)) error {
 		}
 	}
 	if rg, err := exec.LookPath("rg"); err == nil {
+		before := c.n
 		if s.Links {
-			return c.end(s.ripgrepLinks(ctx, rg, re, c))
+			err = s.ripgrepLinks(ctx, rg, forRg, re, c)
+		} else {
+			err = s.ripgrep(ctx, rg, forRg, re, c, []linked{{real: s.Dir}})
 		}
-		return c.end(s.ripgrep(ctx, rg, re, c, []linked{{real: s.Dir}}))
+		if !errors.As(err, new(refused)) || c.n > before {
+			return c.end(err)
+		}
 	}
 	return c.end(s.search(ctx, re, c))
 }
 
-func (s Search) regex() (*regexp.Regexp, error) {
+// regex returns the pattern, and also as rg has to get it, which has a dialect of its own: a
+// brace is not a character there, && in a class is what two have in common, and what a letter is
+// goes by Unicode. How Go writes a pattern that it has read means the same in both, but for \b,
+// and for the start and the end of the text: to Go that is a line, and to rg the file.
+func (s Search) regex() (re *regexp.Regexp, forRg string, err error) {
+	pattern := s.Pattern
 	if s.IgnoreCase {
-		return regexp.Compile("(?i)" + s.Pattern)
+		pattern = "(?i)" + pattern
 	}
-	return regexp.Compile(s.Pattern)
+	if re, err = regexp.Compile(pattern); err != nil {
+		return nil, "", err
+	}
+	tree, err := syntax.Parse(pattern, syntax.Perl)
+	if err != nil {
+		return nil, "", err
+	}
+	if err := byLine(tree); err != nil {
+		return nil, "", err
+	}
+	return re, asciiWords.Replace(tree.String()), nil
+}
+
+// asciiWords says to rg what \b is to Go. The first two are for a backslash before a b.
+var asciiWords = strings.NewReplacer(`\\`, `\\`, `\b`, `(?-u:\b)`, `\B`, `(?-u:\B)`)
+
+// byLine makes the start and the end of the text in a pattern those of a line.
+func byLine(re *syntax.Regexp) error {
+	switch re.Op {
+	case syntax.OpBeginText:
+		re.Op = syntax.OpBeginLine
+	case syntax.OpEndText:
+		re.Op = syntax.OpEndLine
+	case syntax.OpLiteral:
+		if slices.Contains(re.Rune, '\n') {
+			return errLineEnd
+		}
+	}
+	for _, sub := range re.Sub {
+		if err := byLine(sub); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // collector gathers hits from several goroutines, to pass them on in batches.
@@ -144,7 +196,7 @@ func (c *collector) end(err error) error {
 // a link in it leads to. rg could follow them by itself, but would go by what is ignored
 // where the link is, and not where the files are, and also follow one to all of the disk.
 // Files share a process, as there can be thousands of links to them.
-func (s Search) ripgrepLinks(ctx context.Context, rg string, re *regexp.Regexp, c *collector) error {
+func (s Search) ripgrepLinks(ctx context.Context, rg, pattern string, re *regexp.Regexp, c *collector) error {
 	var (
 		wg    sync.WaitGroup
 		once  sync.Mutex
@@ -162,7 +214,7 @@ func (s Search) ripgrepLinks(ctx context.Context, rg string, re *regexp.Regexp, 
 		wg.Go(func() {
 			defer worker.Catch()
 			for l := range places {
-				if err := s.ripgrep(ctx, rg, re, c, l); err != nil {
+				if err := s.ripgrep(ctx, rg, pattern, re, c, l); err != nil {
 					fail(err)
 				}
 			}
@@ -200,7 +252,8 @@ func (s Search) ripgrepLinks(ctx context.Context, rg string, re *regexp.Regexp, 
 }
 
 // ripgrep has rg search the project, or what a link in it leads to: a directory, or some files.
-func (s Search) ripgrep(ctx context.Context, rg string, re *regexp.Regexp, c *collector, places []linked) error {
+// pattern is re in the dialect of rg.
+func (s Search) ripgrep(ctx context.Context, rg, pattern string, re *regexp.Regexp, c *collector, places []linked) error {
 	at := places[0]
 	dir, what := at.real, []string{"./"}
 	var links map[string][]string // to each file
@@ -213,12 +266,7 @@ func (s Search) ripgrep(ctx context.Context, rg string, re *regexp.Regexp, c *co
 			links[l.real] = append(links[l.real], l.path)
 		}
 	}
-	args := []string{"--no-config", "--no-messages", "--color=never", "--no-heading", "--with-filename", "--line-number", "--null"}
-	if s.IgnoreCase {
-		args = append(args, "--ignore-case")
-	} else {
-		args = append(args, "--case-sensitive")
-	}
+	args := []string{"--no-config", "--no-messages", "--color=never", "--no-heading", "--with-filename", "--line-number", "--null", "--case-sensitive"}
 	if !strings.Contains(s.Pattern, `\r`) && !strings.Contains(s.Pattern, "\r") {
 		args = append(args, "--crlf") // so that $ is at the end of such a line too
 	}
@@ -229,7 +277,7 @@ func (s Search) ripgrep(ctx context.Context, rg string, re *regexp.Regexp, c *co
 	if at.path == "" { // elsewhere paths from the top mean nothing
 		args = append(args, s.Exclude.ripgrep()...)
 	}
-	args = append(args, "--regexp="+s.Pattern, "--")
+	args = append(args, "--regexp="+pattern, "--")
 	// Without a path it could wait for something on its input.
 	cmd := exec.CommandContext(ctx, rg, append(args, what...)...)
 	cmd.Dir = dir
@@ -276,7 +324,7 @@ func (s Search) ripgrep(ctx context.Context, rg string, re *regexp.Regexp, c *co
 		if first == "" {
 			return nil
 		}
-		return errors.New(first)
+		return refused(first)
 	}
 	return err
 }
