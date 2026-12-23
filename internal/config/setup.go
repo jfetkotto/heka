@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"syscall"
 )
 
 //go:embed default.toml
@@ -80,6 +81,42 @@ func SetTheme(dir, name string) error {
 	if err := decode([]byte(text), &c); err != nil || c.Theme != name {
 		return fmt.Errorf("theme not saved: set it in %s by hand", path)
 	}
-	// Not by renaming a new file, which would replace a link to one elsewhere.
-	return os.WriteFile(path, []byte(text), 0o644)
+	return replace(path, text)
+}
+
+// replace writes a file that is there, so that there is always either the old one or the new
+// one, and not half of the settings when the disk is full. A link to it stays a link.
+func replace(path, text string) (err error) {
+	if path, err = filepath.EvalSymlinks(path); err != nil {
+		return err
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	// A new file in its place would get round its being read-only.
+	f, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	f.Close()
+	if st, ok := info.Sys().(*syscall.Stat_t); ok && (st.Nlink > 1 || int(st.Uid) != os.Geteuid()) {
+		return os.WriteFile(path, []byte(text), 0o644) // it would be cut off from its other names, or its owner
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".heka-*")
+	if errors.Is(err, fs.ErrPermission) {
+		return os.WriteFile(path, []byte(text), 0o644) // the directory is not ours to add to
+	}
+	if err != nil {
+		return err
+	}
+	_, err = tmp.WriteString(text)
+	err = errors.Join(err, tmp.Chmod(info.Mode().Perm()), tmp.Sync(), tmp.Close())
+	if err == nil {
+		err = os.Rename(tmp.Name(), path)
+	}
+	if err != nil {
+		os.Remove(tmp.Name())
+	}
+	return err
 }

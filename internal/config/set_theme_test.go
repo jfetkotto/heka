@@ -74,3 +74,50 @@ func TestSetThemeKeepsLink(t *testing.T) {
 		t.Errorf("what it links to is %q, %v", got, err)
 	}
 }
+
+// The settings are in a new file before they take the place of the old one, so that there is
+// never only a part of them.
+func TestSettingsAreReplaced(t *testing.T) {
+	for name, change := range map[string]func(dir string) error{
+		"theme":  func(dir string) error { return SetTheme(dir, "nord") },
+		"update": func(dir string) error { _, err := Update(dir, "config.toml"); return err },
+	} {
+		t.Run(name, func(t *testing.T) {
+			real, dir := t.TempDir(), t.TempDir()
+			file, link := filepath.Join(real, "settings"), filepath.Join(dir, "config.toml")
+			if err := os.WriteFile(file, []byte("[editor]\nauto-pairs = false\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(file, link); err != nil {
+				t.Fatal(err)
+			}
+			was, err := os.Stat(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := change(dir); err != nil {
+				t.Fatal(err)
+			}
+			now, err := os.Lstat(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if os.SameFile(was, now) || now.Mode() != was.Mode() || now.Size() <= was.Size() {
+				t.Errorf("it was %v and is %v", was, now)
+			}
+			if to, err := os.Readlink(link); err != nil || to != file {
+				t.Errorf("the link leads to %q, %v", to, err)
+			}
+			if in, err := os.ReadDir(real); err != nil || len(in) != 1 {
+				t.Errorf("there are %v, %v", in, err)
+			}
+
+			if err := os.Chmod(file, 0o400); err != nil {
+				t.Fatal(err)
+			}
+			if err := SetTheme(dir, "gruvbox"); err == nil {
+				t.Error("a file that is read-only is replaced")
+			}
+		})
+	}
+}

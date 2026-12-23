@@ -65,6 +65,15 @@ func TestMarks(t *testing.T) {
 	if two.Err() == nil {
 		t.Error("no error")
 	}
+
+	// One with nothing in it, as a full disk can leave, has nothing to lose.
+	if err := os.WriteFile(filepath.Join(dir, "marks.json"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	two.SetMark(b)
+	if got := names(two.Marks()); got != "b:4 " || two.Err() != nil {
+		t.Errorf("there are %q", got)
+	}
 }
 
 func TestMarksAtOnce(t *testing.T) {

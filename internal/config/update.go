@@ -125,7 +125,7 @@ func inspect(dir, file string, write bool) (Updated, error) {
 	}
 	if len(u.Added) > 0 && write {
 		// Not by renaming a new file, which would replace a link to one elsewhere.
-		if err := os.WriteFile(u.Path, []byte(text), 0o644); err != nil {
+		if err := replace(u.Path, text); err != nil {
 			return u, err
 		}
 	}
