@@ -5,6 +5,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 )
 
 // Sides are what git has of a file that it could not merge. One that is not there did
@@ -24,6 +26,18 @@ func (f *File) Sides(ctx context.Context) (Sides, error) {
 		}
 	}
 	return s, nil
+}
+
+// MarkSize returns how long the marks are that git writes around a conflict in the file, or 0
+// if that is as usual. The attributes of a file that is about conflicts can say so.
+func (f *File) MarkSize(ctx context.Context) int {
+	out, err := run(ctx, f.Repo.Root, f.Path+"\x00", "check-attr", "-z", "--stdin", "conflict-marker-size")
+	if p := strings.Split(out, "\x00"); err == nil && len(p) >= 3 {
+		if n, err := strconv.Atoi(p[2]); err == nil && n > 0 {
+			return n
+		}
+	}
+	return 0
 }
 
 // OneSided reports whether the file has a conflict that is not in its lines, as a side

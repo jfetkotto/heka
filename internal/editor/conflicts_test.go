@@ -164,7 +164,7 @@ func TestStageSolved(t *testing.T) {
 	if got := runGit(t, "status", "--porcelain"); got != "M  a\n" {
 		t.Errorf("the status is %q", got)
 	}
-	if diff.Marked(e.view.doc.text.String()) {
+	if diff.Marked(e.view.doc.text.String(), diff.Unmerged{}) {
 		t.Error("there are marks left")
 	}
 }

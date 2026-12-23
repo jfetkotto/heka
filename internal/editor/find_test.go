@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jfetkotto/heka/internal/diff"
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/text"
 )
@@ -85,11 +86,14 @@ func TestColumnsOfRuns(t *testing.T) {
 func TestMayConflict(t *testing.T) {
 	for _, n := range []int{0, 1, 500, 1021, 1022, 1023, 1024, 4090, 100_000} {
 		before := strings.Repeat("x", n) + "\n"
-		if !mayConflict(text.New(before + "<<<<<<< ours\n")) {
-			t.Errorf("not seen after %d bytes", n)
-		}
-		if mayConflict(text.New(before + "<<<<<< <\n")) {
-			t.Errorf("seen after %d bytes where there is none", n)
+		for _, size := range []int{0, 3, 32, 1500} {
+			mark := diff.Unmerged{Size: size}.Mark(n + 10_000)
+			if !mayConflict(text.New(before+mark+" ours\n"), mark) {
+				t.Errorf("not seen after %d bytes", n)
+			}
+			if mayConflict(text.New(before+mark[1:]+" <\n"), mark) {
+				t.Errorf("seen after %d bytes where there is none", n)
+			}
 		}
 	}
 }

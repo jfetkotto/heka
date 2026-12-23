@@ -167,7 +167,7 @@ func (c *comparison) other(x *column) *column {
 func (c *comparison) align() {
 	var version []int
 	for _, x := range c.cols {
-		version = append(version, x.doc.version)
+		version = append(version, x.doc.version, x.doc.conflicts.told)
 	}
 	if c.known && slices.Equal(c.version, version) {
 		return
@@ -548,6 +548,7 @@ func changedPart(s, other string) (from, to int) {
 func (e *Editor) gotoDifference(back bool) {
 	v := e.view
 	c := v.compared
+	c.align()
 	mine := c.column(v)
 	var starts []int
 	for _, x := range c.cols {

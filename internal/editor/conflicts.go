@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/jfetkotto/heka/internal/diff"
 	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/git"
 	"github.com/jfetkotto/heka/internal/text"
 )
 
@@ -17,23 +19,49 @@ type conflicts struct {
 	list    []diff.Conflict
 	version int
 	known   bool
+	// git is what it says of the file, which can settle what the text does not, and told how
+	// often that has changed.
+	git  diff.Unmerged
+	told int
 }
 
 // Conflicts returns what is yet to be solved in the document, in order.
 func (d *Document) Conflicts() []diff.Conflict {
 	if c := &d.conflicts; !c.known || c.version != d.version {
-		*c = conflicts{nil, d.version, true}
-		if mayConflict(d.text) {
-			c.list = diff.Conflicts(d.text.String())
+		c.list, c.version, c.known = nil, d.version, true
+		if mayConflict(d.text, c.git.Mark(d.text.Len())) {
+			c.list = diff.Conflicts(d.text.String(), c.git)
 		}
 	}
 	return d.conflicts.list
 }
 
-// mayConflict reports whether there is anything in a text like the start of a conflict. It
-// is asked after each change, and to make one string of a large text would take longer.
-func mayConflict(t text.Rope) bool {
-	const mark = "<<<<<<<"
+// tellConflicts takes in what git says of a file that it could not merge.
+func (d *Document) tellConflicts(u diff.Unmerged) {
+	if c := &d.conflicts; c.git != u {
+		c.git, c.known = u, false
+		c.told++
+	}
+}
+
+// unmerged asks git about a file with conflicts.
+func unmerged(ctx context.Context, f *git.File) (diff.Unmerged, error) {
+	s, err := f.Sides(ctx)
+	return diff.Unmerged{Size: f.MarkSize(ctx), Ours: s.Ours.Text, Theirs: s.Theirs.Text}, err
+}
+
+// stillMarked reports whether a text of a file has marks of conflicts left.
+func stillMarked(ctx context.Context, f *git.File, s string) bool {
+	return diff.Marked(s, diff.Unmerged{Size: f.MarkSize(ctx)})
+}
+
+// mayConflict reports whether there is anything in a text like the mark that starts a
+// conflict. It is asked after each change, and to make one string of a large text would take
+// longer.
+func mayConflict(t text.Rope, mark string) bool {
+	if mark == "" {
+		return false
+	}
 	run := 0 // of those at the end of the piece before
 	for s := range t.Chunks(0, t.Len()) {
 		if strings.Contains(s, mark) {
@@ -103,7 +131,12 @@ func (e *Editor) solve(keep sides) error {
 		return errFixed
 	}
 	var changes []edit.Change
+	unsure := false
 	for _, c := range e.selectedConflicts() {
+		if c.Unsure && keep != (sides{}) {
+			unsure = true // and to take a guess could lose some of what is to be kept
+			continue
+		}
 		// Only what goes is changed, for the cursor and marks to stay in what is kept.
 		drop := func(from, to int) { // lines, without the last
 			changes = append(changes, edit.Change{From: d.text.LineStart(from), To: d.text.LineStart(to)})
@@ -123,7 +156,10 @@ func (e *Editor) solve(keep sides) error {
 			drop(c.Start, c.End+1)
 		}
 	}
-	if len(changes) == 0 {
+	switch {
+	case len(changes) == 0 && unsure:
+		return errors.New("more than one line here could be the middle, and git does not say which: solve this one by hand")
+	case len(changes) == 0:
 		return errors.New("there is no conflict here: ] x goes to the next one")
 	}
 	e.changeIn(v, changes)
@@ -150,6 +186,9 @@ func countedConflicts(n int) string {
 func (e *Editor) gotoConflict(back bool) {
 	v := e.view
 	main := v.merged()
+	if main != v {
+		v.compared.align()
+	}
 	list := main.doc.Conflicts()
 	if len(list) == 0 {
 		e.fail(errNoConflicts)

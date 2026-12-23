@@ -163,6 +163,10 @@ func (e *Editor) compareGit(d *Document, read bool) {
 			if m.file != nil {
 				m.branch = m.file.Repo.Branch(ctx)
 			}
+			if m.file != nil && m.file.Conflict {
+				u, _ := unmerged(ctx, m.file) // of a side that cannot be read there is no text
+				m.unmerged = &u
+			}
 		}
 		if m.file != nil {
 			m.changes = gitChanges(m.file, t)
@@ -179,6 +183,8 @@ type gitCompared struct {
 	branch  string
 	err     error
 	changes []GitChange
+	// unmerged is what git says of a file with conflicts, if it was asked.
+	unmerged *diff.Unmerged
 }
 
 func (m gitCompared) apply(e *Editor) {
@@ -189,6 +195,10 @@ func (m gitCompared) apply(e *Editor) {
 	g.busy, g.reading = false, false
 	g.file, g.branch, g.err, g.version = m.file, m.branch, m.err, m.version
 	g.changes = movedChanges(m.changes, g.since)
+	if m.unmerged != nil {
+		m.d.tellConflicts(*m.unmerged)
+		e.layout() // the sides beside it can go elsewhere now
+	}
 	if m.file != nil {
 		e.watchGit(m.file.Repo)
 	}

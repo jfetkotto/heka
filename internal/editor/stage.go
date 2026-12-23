@@ -110,7 +110,7 @@ func (e *Editor) stageHunks(unstage bool) error {
 			return "", err
 		}
 		if f.Conflict && !unstage {
-			if diff.Marked(t.String()) {
+			if stillMarked(ctx, f, t.String()) {
 				return "", errors.New("there still are conflicts in " + f.Path)
 			}
 			// All of it at once, as that is what tells git that it is solved.
