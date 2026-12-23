@@ -360,6 +360,9 @@ func (e *Editor) runTyped(line string) error {
 // there is such a file already.
 func (e *Editor) write(arg string, force bool) error {
 	d := e.view.doc
+	if e.view.isPanel() { // which would be a file from then on, and no panel any more
+		return errors.New("this is a list of files, and none to write")
+	}
 	if arg != "" {
 		path, err := expandPath(arg)
 		if err == nil {
@@ -420,15 +423,18 @@ func (e *Editor) rename(d *Document, path string, f func()) {
 
 func (e *Editor) save(d *Document, force bool) error {
 	e.notFormatted = nil
-	if d.hex != nil {
+	switch {
+	case d.path == "":
+		return errors.New("the document has no file name: give one, as in :w name")
+	case d.hex != nil:
 		if err := e.hexDone(d); err != nil {
 			return err
 		}
-	} else {
+	case !d.fixed: // what git has is written as it is
 		e.notFormatted = e.beforeSave(d) // which is no reason to lose the text
 		e.tidy(d)
 	}
-	fresh := !d.disk.exists && d.path != ""
+	fresh := !d.disk.exists
 	if fresh {
 		if _, _, err := e.willChangeFiles(saveLimit, fileChange{to: d.path}); err != nil && e.notFormatted == nil {
 			e.notFormatted = err
