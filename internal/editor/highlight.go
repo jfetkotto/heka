@@ -57,20 +57,20 @@ func (e *Editor) parse(d *Document) {
 			defer func() { result <- now }() // a command can wait for it, also after a panic
 			now = lang.Parse(t, tree, since)
 		}()
-		messages <- parsed{d, lang, now}
+		messages <- parsed{d, result, now}
 	})
 }
 
 type parsed struct {
-	doc  *Document
-	lang *syntax.Language
-	tree *syntax.Tree
+	doc    *Document
+	result chan *syntax.Tree // tells one parse from another
+	tree   *syntax.Tree
 }
 
 func (p parsed) apply(e *Editor) {
 	s := &p.doc.syntax
-	if !s.parsing || s.lang != p.lang {
-		return // it got another name, and with it another language
+	if !s.parsing || s.result != p.result {
+		return // it got another name since, and began anew even if the language is the same
 	}
 	s.parsing = false
 	if s.tree == nil || !s.since.Empty() { // or a command could not wait for it

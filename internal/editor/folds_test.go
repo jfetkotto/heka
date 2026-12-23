@@ -349,7 +349,7 @@ func TestStartFolds(t *testing.T) {
 		}
 		feed(t, e, c.keys)
 		d := e.view.doc
-		parsed{doc: d, lang: d.syntax.lang, tree: d.syntax.lang.Parse(d.text, nil, unchanged(d.text.Len()))}.apply(e)
+		parsed{doc: d, result: d.syntax.result, tree: d.syntax.lang.Parse(d.text, nil, unchanged(d.text.Len()))}.apply(e)
 		e.settle()
 		wantRows(t, e, c.want)
 	}
