@@ -3,6 +3,8 @@
 
 package scanners
 
+import "slices"
+
 func init() { known["vento"] = func() scanner { return ventoScanner{} } }
 
 const (
@@ -27,15 +29,9 @@ type ventoScanner struct{ stateless }
 // ventoKeyword reads as much of a word as can be a keyword, and reports
 // whether it is one.
 func ventoKeyword(l *lexer) bool {
-	active := ventoKeywords
+	active := slices.Clone(ventoKeywords)
 	for pos := 0; l.next() != 0; pos++ {
-		var left []string
-		for _, k := range active {
-			if pos < len(k) && rune(k[pos]) == l.next() {
-				left = append(left, k)
-			}
-		}
-		active = left
+		active = slices.DeleteFunc(active, func(k string) bool { return pos >= len(k) || rune(k[pos]) != l.next() })
 		if len(active) == 0 {
 			break
 		}

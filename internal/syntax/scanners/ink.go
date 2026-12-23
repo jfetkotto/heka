@@ -54,7 +54,7 @@ func (s *inkScanner) save(buf []byte) int {
 }
 
 func (s *inkScanner) load(buf []byte) {
-	*s = inkScanner{}
+	*s = inkScanner{blocks: s.blocks[:0]}
 	if len(buf) >= 2 {
 		s.marks = buf[0]
 		s.kind = inkBlock(buf[1])

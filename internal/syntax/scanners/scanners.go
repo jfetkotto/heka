@@ -70,22 +70,59 @@ type port struct {
 	symbols []ts.Symbol
 }
 
-func (p port) Create() any { return p.create() }
+// ported is a scanner with its lexer, for that not to be allocated for each token.
+type ported struct {
+	scanner
+	lexer lexer
+}
+
+func (p port) Create() any { return &ported{scanner: p.create()} }
 func (p port) Destroy(any) {}
 
 func (p port) Serialize(state any, buf []byte) int {
-	return state.(scanner).save(buf[:min(len(buf), maxState)])
+	return state.(*ported).save(buf[:min(len(buf), maxState)])
 }
 
-func (p port) Deserialize(state any, buf []byte) { state.(scanner).load(buf) }
+func (p port) Deserialize(state any, buf []byte) { state.(*ported).load(buf) }
 
 func (p port) Scan(state any, in *ts.ExternalLexer, valid []bool) bool {
-	token, ok := state.(scanner).scan(&lexer{in}, valid)
+	s := state.(*ported)
+	s.lexer.in = in
+	token, ok := s.scan(&s.lexer, valid)
+	s.lexer.in = nil // it is only for this call
 	if !ok || token < 0 || token >= len(p.symbols) {
 		return false
 	}
 	in.SetResultSymbol(p.symbols[token])
 	return true
+}
+
+// numbers returns the place of each name in a list, the first if it is there twice.
+func numbers(names []string) map[string]int {
+	out := make(map[string]int, len(names))
+	for i, name := range names {
+		if _, ok := out[name]; !ok {
+			out[name] = i
+		}
+	}
+	return out
+}
+
+// before returns what a slice that is filled again had in the place that is next.
+func before[T any](s []T) (x T) {
+	if len(s) < cap(s) {
+		x = s[:len(s)+1][len(s)]
+	}
+	return x
+}
+
+// loadName returns a name that is loaded. It mostly is the same as the time before, and then
+// it is that one, for not to make a new one for each token.
+func loadName(before string, name []byte) string {
+	if string(name) == before {
+		return before
+	}
+	return string(name)
 }
 
 // What C has in wctype.h.
