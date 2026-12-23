@@ -30,12 +30,7 @@ func init() {
 	typedCommands = []typedCommand{
 		{[]string{"write", "w"}, "Write file (to [path])", true, (*Editor).write},
 		{[]string{"quit", "q"}, "Close split, or quit if it is the last", true, (*Editor).closeOrLeave},
-		{[]string{"write-quit", "wq", "x"}, "Write file, then :quit", true, func(e *Editor, arg string, force bool) error {
-			if err := e.write(arg, force); err != nil {
-				return err
-			}
-			return e.closeOrLeave("", false)
-		}},
+		{[]string{"write-quit", "wq", "x"}, "Write file, then :quit", true, (*Editor).writeQuit},
 		{[]string{"write-all", "wa"}, "Write all changed files", true, func(e *Editor, _ string, force bool) error { return e.writeAll(force) }},
 		{[]string{"quit-all", "qa"}, "Quit heka", true, func(e *Editor, _ string, force bool) error { return e.leave(force) }},
 		{[]string{"write-quit-all", "wqa", "xa"}, "Write all changed files, then quit heka", true, func(e *Editor, _ string, force bool) error {
@@ -511,6 +506,21 @@ func (e *Editor) openSplit(path string, beside bool) error {
 		return errors.Join(err, e.closeView())
 	}
 	return nil
+}
+
+// writeQuit writes the file, and closes the view that it was typed in. A slow formatter leaves
+// time for something else to come into view, such as the message of a commit: nobody has seen
+// that yet, and closing it could be what makes the commit.
+func (e *Editor) writeQuit(arg string, force bool) error {
+	v, d := e.view, e.view.doc
+	if err := e.write(arg, force); err != nil {
+		return err
+	}
+	if e.view != v || v.doc != d {
+		e.say("%s written, but not closed: %s came up meanwhile", d.Name(), e.view.doc.Name())
+		return nil
+	}
+	return e.closeOrLeave("", false)
 }
 
 func (e *Editor) closeOrLeave(_ string, force bool) error {

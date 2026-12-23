@@ -378,3 +378,35 @@ func TestSenderEnds(t *testing.T) {
 		t.Errorf("%d are sent all the same", n)
 	}
 }
+
+// What :wq is for is the file that it was typed in, and not a message that comes up while that is
+// formatted: it would be committed with, unseen.
+func TestWriteQuitBeforeCommit(t *testing.T) {
+	repository(t, "a=1\n", "b=2\n")
+	runGit(t, "checkout", "-q", "-b", "other")
+	writeTestFile(t, "b", "3\n", 0o644)
+	runGit(t, "commit", "-q", "-a", "-m", "theirs")
+	runGit(t, "checkout", "-q", "main")
+	runGit(t, "merge", "-q", "--no-commit", "--no-ff", "other") // which has a message from the start
+	head := runGit(t, "rev-parse", "HEAD")
+	const formatter = "until grep -q 'Above is the message' .git/COMMIT_EDITMSG; do sleep 0.01; done; cat"
+	for _, h := range []int{21, 5} { // with room for two views, and without
+		e := gitTest(t, "a")
+		e.Resize(85, h)
+		e.options.Languages = map[string]LanguageOptions{"": {FormatOnSave: true, Formatter: []string{"sh", "-c", formatter}}}
+		feed(t, e, "ix<esc>")
+		e.startCommit()
+		feed(t, e, ":wq<ret>")
+		if e.view.doc.commit == nil || e.quit || e.committing || !strings.HasPrefix(e.status, "a written, but not closed: ") {
+			t.Errorf("%s is in view, and it quits: %v, %s", e.view.doc.Name(), e.quit, e.status)
+		}
+		if got := runGit(t, "rev-parse", "HEAD"); got != head {
+			t.Fatal("it is committed")
+		}
+		feed(t, e, ":q!<ret>")
+		os.Remove(".git/COMMIT_EDITMSG")
+	}
+	if got, _ := os.ReadFile("a"); string(got) != "xx1\n" {
+		t.Errorf("a has %q", got)
+	}
+}
