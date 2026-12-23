@@ -23,6 +23,7 @@ func (e *Editor) gitDoFiles(f func(ctx context.Context) (string, error)) { e.git
 func (e *Editor) gitGive(f func(ctx context.Context) (string, error), files bool) {
 	before, done, messages := e.gitLast, make(chan struct{}), e.messages
 	e.gitLast = done
+	e.gitGiven++
 	worker.Go(func() {
 		if before != nil {
 			<-before
@@ -42,6 +43,7 @@ type gitDone struct {
 }
 
 func (m gitDone) apply(e *Editor) {
+	e.gitGiven--
 	if m.err != nil {
 		e.fail(m.err)
 	} else {

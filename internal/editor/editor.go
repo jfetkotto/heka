@@ -123,6 +123,7 @@ type Editor struct {
 	diffed      []string               // what :diff listed last, to list it again
 	branches    map[string]git.Summary // of repositories, by their root
 	blamed      *blaming               // or nil
+	gitGiven    int                    // how many things gitDo was given that are not done
 	gitLast     chan struct{}          // closed when git has done what it was last given, or nil
 
 	now     func() time.Time
