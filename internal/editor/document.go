@@ -129,7 +129,8 @@ func newDocument() *Document {
 // change makes a change that is in the history already.
 func (d *Document) change(c edit.ChangeSet) {
 	d.folded.change(d.text, c)
-	d.text = c.Apply(d.text)
+	old := d.text
+	d.text = c.Apply(old)
 	d.syntax.change(c)
 	d.git.change(c)
 	for _, u := range d.upkeep {
@@ -139,6 +140,9 @@ func (d *Document) change(c edit.ChangeSet) {
 		d.hex.since = d.hex.since.Compose(c)
 	}
 	d.last = d.last.Map(c)
+	// It can be edited in one view while another that had it shows something else.
+	d.sel = d.sel.Map(c)
+	d.top = d.text.Line(c.MapPos(old.LineStart(min(d.top, old.Line(old.Len()))), edit.After))
 	d.version++
 }
 

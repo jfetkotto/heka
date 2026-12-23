@@ -215,3 +215,30 @@ func TestNoVerticalLines(t *testing.T) {
 		}
 	}
 }
+
+// A document can change in one view while another, that showed it before, shows
+// something else. Coming back to it there goes to the same place in the text.
+func TestChangeWhileOtherViewIsAway(t *testing.T) {
+	for _, c := range []struct{ keys, want string }{
+		{"%d<C-w>w:bn<ret>", "#[|]#"},
+		{"%d<C-w>w:bp<ret>", "#[|]#"},
+		{"%d<C-w>w:bc<ret>", "#[|]#"},
+		{"ggxd<C-w>w:bn<ret>", "two\n#[t|]#hree\n"},
+		{"ggOnew<esc><C-w>w:bn<ret>", "new\none\ntwo\n#[t|]#hree\n"},
+	} {
+		e := newTest(t, "one\ntwo\n#[t|]#hree\n")
+		feed(t, e, "<C-w>v:new<ret><C-w>w"+c.keys)
+		if got := shown(e); got != c.want {
+			t.Errorf("after %s: %q, want %q", c.keys, got, c.want)
+		}
+	}
+
+	e := newTest(t, "#[|]#"+strings.Repeat("line\n", 200))
+	e.Resize(80, 20)
+	feed(t, e, "<C-w>v100ggzt")
+	top := e.view.top
+	feed(t, e, ":new<ret><C-w>wgg10xd<C-w>w:bn<ret>")
+	if e.view.top != top-10 {
+		t.Errorf("the first line is %d, want %d", e.view.top, top-10)
+	}
+}
