@@ -41,6 +41,7 @@ type Document struct {
 	tab               int    // how wide tabs are, or 0 if nothing says so
 	indented          bool   // whether the text itself shows what indent is
 	columns           columns
+	lineSums          lineSums
 	disk              diskState
 	conf              editorconfig.Config // what the project says of it
 	diskSum           uint64              // of what is in the file, for when only its time is another
