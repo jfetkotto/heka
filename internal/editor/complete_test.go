@@ -348,15 +348,15 @@ func TestCompletionRest(t *testing.T) {
 	wantDoc(t, e, "top\nfoo;bar")
 	e.options.Completion.CommitCharacters = true
 
-	// Some is only found out once it is chosen, and is still the same step to undo.
+	// Some is only known once the server is asked, which has to be before the text is another one.
 	plain := `[{"label":"fooX"}]`
 	late := fmt.Sprintf(`{"label":"fooX","additionalTextEdits":[{"range":%s,"newText":"import\n"}],"command":{"title":"x","command":"test/do"}}`, rng(0, 0, 0))
 	imported := func() bool { return strings.HasPrefix(e.view.doc.text.String(), "import") }
 	answer(s, "completionItem/resolve", late)
 	fresh(plain)
-	feed(t, e, "<C-y>y") // not waiting for it
-	until(t, e, "imported", imported)
-	feed(t, e, "z")
+	feed(t, e, "<C-y>")
+	wantDoc(t, e, "import\ntop\nfooXbar")
+	feed(t, e, "yz")
 	wantDoc(t, e, "import\ntop\nfooXyzbar")
 	var said map[string]struct{ Command string }
 	ask(t, s, "test/asked", nil, &said)
@@ -365,6 +365,24 @@ func TestCompletionRest(t *testing.T) {
 	}
 	feed(t, e, "<esc>u")
 	wantDoc(t, e, "")
+
+	// The server is asked about the item as it is in the newest list, which can be on its way.
+	list := func(n int) string {
+		return fmt.Sprintf(`{"isIncomplete":true,"items":[{"label":"fooXY","data":%d}]}`, n)
+	}
+	fresh(list(1))
+	answer(s, "textDocument/completion", list(2))
+	var before, after map[string]int
+	ask(t, s, "test/counts", nil, &before)
+	feed(t, e, "X<C-y>")
+	wantDoc(t, e, "import\ntop\nfooXYbar")
+	var about map[string]struct{ Data int }
+	ask(t, s, "test/asked", nil, &about)
+	ask(t, s, "test/counts", nil, &after)
+	const resolve = "completionItem/resolve"
+	if n := after[resolve] - before[resolve]; n != 1 || about[resolve].Data != 2 {
+		t.Errorf("it was asked %d times, the last time about the item of list %d", n, about[resolve].Data)
+	}
 
 	// A menu for the next word stays where that begins.
 	fresh(plain)
@@ -385,10 +403,27 @@ func TestCompletionRest(t *testing.T) {
 	feed(t, e, "<C-y>")
 	wantDoc(t, e, "import\ntop\nfooXbar")
 
+	// If it takes too long it comes later, and is still the same step to undo.
+	busy := func() {
+		for range 5 {
+			s.client.Notify("test/slow", nil) // a tenth of a second
+		}
+	}
+	fresh(plain)
+	busy()
+	feed(t, e, "<C-y>y")
+	wantDoc(t, e, "top\nfooXybar")
+	until(t, e, "imported", imported)
+	feed(t, e, "z")
+	wantDoc(t, e, "import\ntop\nfooXyzbar")
+	feed(t, e, "<esc>u")
+	wantDoc(t, e, "")
+
 	// Once it is undone it is too late.
 	fresh(plain)
+	busy()
 	feed(t, e, "<C-y><esc>u")
-	for enough := time.After(200 * time.Millisecond); enough != nil; {
+	for enough := time.After(500 * time.Millisecond); enough != nil; {
 		select {
 		case m := <-e.Messages():
 			e.Handle(m)

@@ -61,6 +61,17 @@ type CompletionItem struct {
 	rank     int
 	resolved bool // whether the server was asked for the rest
 	full     bool // whether that is here
+	refused  bool // whether the server had none of it to give
+}
+
+// resolves reports whether the server can have more of the item if it is asked for that.
+func (it *CompletionItem) resolves() bool {
+	return it.s != nil && it.s.client != nil && it.s.client.Resolves("completionProvider")
+}
+
+// same reports whether two items are the same, which can be in two lists of a server.
+func (it *CompletionItem) same(as *CompletionItem) bool {
+	return it == as || it.s == as.s && it.Label == as.Label && it.Text == as.Text
 }
 
 // Beside returns what to show beside the label, which of some servers is made for
@@ -298,9 +309,7 @@ func (e *Editor) updateCompletion() {
 		return cmp.Compare(a.Sort, b.Sort)
 	})
 	if was != nil {
-		c.chosen = slices.IndexFunc(c.items, func(it *CompletionItem) bool {
-			return it == was || it.s == was.s && it.Label == was.Label && it.Text == was.Text
-		})
+		c.chosen = slices.IndexFunc(c.items, was.same)
 	}
 	if c.chosen < 0 {
 		c.top = 0
@@ -379,10 +388,15 @@ type resolved struct {
 	c    *Completion
 	item *CompletionItem
 	more lsp.Completion
+	err  error
 }
 
 func (r resolved) apply(e *Editor) {
 	it := r.item
+	if r.err != nil {
+		it.refused = true
+		return
+	}
 	if r.more.Doc.Text != "" {
 		it.Doc = r.more.Doc
 	}
@@ -400,6 +414,62 @@ func (r resolved) apply(e *Editor) {
 	}
 }
 
+// askRest asks the server for the rest of an item, if there can be more and it has not been asked.
+func (e *Editor) askRest(c *Completion, it *CompletionItem) {
+	if it.resolved || !it.resolves() {
+		return
+	}
+	it.resolved = true
+	send := e.sender(c.ctx)
+	it.s.client.Call(c.ctx, "completionItem/resolve", it.Raw, func(answer json.RawMessage, err error) {
+		var more lsp.Completion
+		if err == nil {
+			more, err = lsp.ParseCompletion(answer)
+		}
+		send(resolved{c, it, more, err})
+	})
+}
+
+// restAtOnce is how long the rest of an item is waited for before that is put in. It is no longer
+// than one can take for the time that a key takes.
+const restAtOnce = 300 * time.Millisecond
+
+// withRest waits a moment for the rest of an item, such as an import that it needs. To ask for it
+// after the item is put in can be too late: rust-analyzer looks for the item in the text as it is
+// then, and finds none. So it also has to be one of the newest list, if one is on its way for what
+// was typed last. What comes in meanwhile can change the menu, so the item is given back as it is
+// there now, or nil if it is not there any more.
+func (e *Editor) withRest(c *Completion, it *CompletionItem) *CompletionItem {
+	limit := time.After(restAtOnce)
+	for {
+		if e.completion != c {
+			return nil
+		}
+		if !slices.Contains(c.items, it) {
+			i := slices.IndexFunc(c.items, it.same)
+			if i < 0 {
+				return nil
+			}
+			it = c.items[i]
+		}
+		if it.full || !it.resolves() {
+			return it
+		}
+		if newer := it.list.incomplete && c.waiting > 0; !newer {
+			if it.refused {
+				return it
+			}
+			e.askRest(c, it)
+		}
+		select {
+		case m := <-e.messages:
+			e.Handle(m)
+		case <-limit:
+			return it // it can still come after it
+		}
+	}
+}
+
 // aboutChosen finds what there is to say about the chosen item, which a server
 // can have to be asked for.
 func (e *Editor) aboutChosen() {
@@ -409,17 +479,7 @@ func (e *Editor) aboutChosen() {
 		return
 	}
 	it := c.items[c.chosen]
-	if !it.resolved && it.s.client != nil && it.s.client.Resolves("completionProvider") {
-		send := e.sender(c.ctx)
-		it.s.client.Call(c.ctx, "completionItem/resolve", it.Raw, func(answer json.RawMessage, err error) {
-			if err == nil {
-				if more, err := lsp.ParseCompletion(answer); err == nil {
-					send(resolved{c, it, more})
-				}
-			}
-		})
-	}
-	it.resolved = true
+	e.askRest(c, it)
 	var blocks []block
 	if it.path {
 		return // the name says it all
@@ -569,6 +629,10 @@ func (it *CompletionItem) commits(char string) bool {
 // acceptable returns what it is to put an item in. Whether what comes after the
 // cursor stays is as the settings have it, or the other way round.
 func (e *Editor) acceptable(it *CompletionItem, otherWay bool) *accepted {
+	if it = e.withRest(e.completion, it); it == nil {
+		e.fail(errMeanwhile)
+		return nil
+	}
 	d, at := e.view.doc, e.view.sel.Primary().Head
 	to := it.to
 	if e.options.Completion.Replace != otherWay {
@@ -623,7 +687,7 @@ func (e *Editor) restOf(it *CompletionItem) func() {
 	if s == nil || s.client == nil {
 		return nil
 	}
-	if it.full || !s.client.Resolves("completionProvider") {
+	if it.full || !it.resolves() {
 		if it.Command == nil {
 			return nil
 		}
