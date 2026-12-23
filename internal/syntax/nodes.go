@@ -274,6 +274,7 @@ var partners = map[string]string{
 
 // Match returns where the bracket is that goes with the one at an offset, also
 // if they are words such as begin and end. ok is false if there is none there.
+// What is missing in the text can be in the tree all the same.
 func (t *Tree) Match(at int) (to int, ok bool) {
 	defer func() { _ = recover() }()
 	t.nodes(at, at+1, 0, func(n *ts.Node, t *Tree, base int) bool {
@@ -282,13 +283,13 @@ func (t *Tree) Match(at int) (to int, ok bool) {
 			return false
 		}
 		for i := n.NextSibling(); i != nil; i = i.NextSibling() {
-			if want := partners[kind]; want != "" && i.Type(t.gram.lang) == want {
+			if want := partners[kind]; want != "" && i.Type(t.gram.lang) == want && !i.IsMissing() {
 				to, ok = int(i.StartByte())+base, true
 				return false
 			}
 		}
 		for i := n.PrevSibling(); i != nil; i = i.PrevSibling() {
-			if partners[i.Type(t.gram.lang)] == kind {
+			if partners[i.Type(t.gram.lang)] == kind && !i.IsMissing() {
 				to, ok = int(i.StartByte())+base, true
 				return false
 			}

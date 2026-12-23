@@ -116,6 +116,24 @@ func TestNodes(t *testing.T) {
 	}
 }
 
+// The parser makes up a bracket that is missing. It is in the tree then, but not in the text.
+func TestMatchMissing(t *testing.T) {
+	for _, c := range []struct{ lang, src string }{
+		{"go", "package a\n\nfunc f() {\n\tg(1, (2)\n}\n"},
+		{"go", "package a\n\nfunc f() {\n\tif x {\n\t\ty()\n}\n\nvar z = 1\n"},
+		{"json", "{\"a\": [1, 2, {\"b\": 3}\n"},
+		{"sv", "module m;\n  assign a = (b + (c);\nendmodule\n"},
+	} {
+		tree := Lookup(c.lang).Parse(text.New(c.src), nil, edit.ChangeSet{})
+		for at := range c.src {
+			i := strings.IndexByte("([{", c.src[at])
+			if to, ok := tree.Match(at); i >= 0 && ok && c.src[to] != ")]}"[i] {
+				t.Errorf("%s: %q goes with %q, in %q", c.lang, c.src[at:], c.src[to:], c.src)
+			}
+		}
+	}
+}
+
 // Many queries have the comma as a part of the item before it, which is then not all there is.
 func TestObjectsWithCommas(t *testing.T) {
 	for lang, src := range map[string]string{
