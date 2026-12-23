@@ -3,6 +3,7 @@ package lsp
 import (
 	"encoding/json"
 	"net/url"
+	"path/filepath"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -257,13 +258,14 @@ func URI(path string) string {
 	return (&url.URL{Scheme: "file", Path: path}).String()
 }
 
-// Path returns the file that a URI is for. ok is false if it is not for one.
+// Path returns the file that a URI is for. ok is false if it is not for one. That of a directory
+// can end with a slash, which is left out.
 func Path(uri string) (path string, ok bool) {
 	u, err := url.Parse(uri)
 	if err != nil || u.Scheme != "file" || !strings.HasPrefix(u.Path, "/") {
 		return "", false
 	}
-	return u.Path, true
+	return filepath.Clean(u.Path), true
 }
 
 // languageID returns the name that the protocol has for a language of heka's.

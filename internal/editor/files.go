@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jfetkotto/heka/internal/lsp"
 	"github.com/jfetkotto/heka/internal/worker"
@@ -43,55 +44,99 @@ func (e *Editor) beforeSave(d *Document) error {
 	return first
 }
 
-// fileParams is what servers are told of a file that is made, renamed or deleted.
-func fileParams(from, to string) any {
-	f := map[string]any{"uri": lsp.URI(to)}
-	if from != "" && to != "" {
-		f = map[string]any{"oldUri": lsp.URI(from), "newUri": lsp.URI(to)}
-	} else if to == "" {
-		f = map[string]any{"uri": lsp.URI(from)}
-	}
-	return map[string]any{"files": []any{f}}
+// fileChange is what is done to a file or to a directory. One that is made has no from, and one
+// that is deleted has no to.
+type fileChange struct {
+	from, to string
+	dir      bool
 }
 
-// fileOps has the names that the protocol has for what is done to files.
-var fileOps = map[string]string{"create": "Create", "rename": "Rename", "delete": "Delete"}
+// fileOps are the names that the protocol has for that.
+var fileOps = []string{"Create", "Rename", "Delete"}
 
-// willChangeFiles asks the servers what else is to change along with a file, such
-// as what imports it, and makes those changes.
-func (e *Editor) willChangeFiles(op, from, to string, isDir bool) error {
-	path := cmp.Or(from, to)
-	for _, s := range e.servers.running {
-		if s.client == nil || !s.ready || !s.client.WantsFile("will"+fileOps[op], path, isDir) {
-			continue
-		}
-		asked := e.versions()
-		answer, err := e.waitFor(s, "workspace/will"+fileOps[op]+"Files", fileParams(from, to), saveLimit)
-		if err != nil {
-			return err
-		}
-		files, err := lsp.ParseWorkspaceEdit(answer)
-		if err != nil {
-			return serverError(s, err)
-		}
-		e.applyEdits(s, asked, files, func(_, _ int, e error) { err = e })
-		if err != nil {
-			return serverError(s, err)
-		}
+func (c fileChange) op() string {
+	switch {
+	case c.from == "":
+		return "Create"
+	case c.to == "":
+		return "Delete"
 	}
-	return nil
+	return "Rename"
 }
 
-// didChangeFiles tells the servers what was done to a file, or to a directory.
-func (e *Editor) didChangeFiles(op, from, to string, isDir bool) {
+// fileParams is what servers are told of files that are made, renamed or deleted.
+func fileParams(files []fileChange) any {
+	var all []any
+	for _, f := range files {
+		if f.op() == "Rename" {
+			all = append(all, map[string]any{"oldUri": lsp.URI(f.from), "newUri": lsp.URI(f.to)})
+		} else {
+			all = append(all, map[string]any{"uri": lsp.URI(cmp.Or(f.from, f.to))})
+		}
+	}
+	return map[string]any{"files": all}
+}
+
+// wants returns the files that a server is to hear of, of those that something is done to. when
+// is will or did.
+func (s *server) wants(when, op string, files []fileChange) []fileChange {
+	var out []fileChange
+	for _, f := range files {
+		if s.client != nil && s.ready && f.op() == op && s.client.WantsFile(when+op, cmp.Or(f.from, f.to), f.dir) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// willChangeFiles asks the servers what else is to change along with files, such as what imports
+// them, and makes those changes. It returns how many there are, and in how many files. One that
+// fails is not asked again, but others are.
+func (e *Editor) willChangeFiles(wait time.Duration, files ...fileChange) (changes, changed int, err error) {
 	for _, s := range e.servers.running {
-		if s.client == nil || !s.ready {
-			continue
+		for _, op := range fileOps {
+			about := s.wants("will", op, files)
+			if len(about) == 0 {
+				continue
+			}
+			n, in, failed := e.willChange(s, op, about, wait)
+			changes, changed, err = changes+n, changed+in, cmp.Or(err, failed)
+			if failed != nil {
+				break
+			}
 		}
-		if s.client.WantsFile("did"+fileOps[op], cmp.Or(from, to), isDir) {
-			s.client.Notify("workspace/did"+fileOps[op]+"Files", fileParams(from, to))
+	}
+	return changes, changed, err
+}
+
+func (e *Editor) willChange(s *server, op string, files []fileChange, wait time.Duration) (changes, changed int, err error) {
+	asked := e.versions()
+	answer, err := e.waitFor(s, "workspace/will"+op+"Files", fileParams(files), wait)
+	if err != nil {
+		return 0, 0, err
+	}
+	edits, err := lsp.ParseWorkspaceEdit(answer)
+	if err == nil {
+		// Nobody is asked about files that this changes, as that could go on without an end.
+		e.applyWithin(0, s, asked, edits, func(n, in int, failed error) { changes, changed, err = n, in, failed })
+	}
+	return changes, changed, serverError(s, err)
+}
+
+// didChangeFiles tells the servers what was done to files.
+func (e *Editor) didChangeFiles(files ...fileChange) {
+	if len(files) == 0 {
+		return
+	}
+	for _, s := range e.servers.running {
+		for _, op := range fileOps {
+			if about := s.wants("did", op, files); len(about) > 0 {
+				s.client.Notify("workspace/did"+op+"Files", fileParams(about))
+			}
 		}
-		s.client.Look()
+		if s.client != nil && s.ready {
+			s.client.Look()
+		}
 	}
 }
 
@@ -139,16 +184,15 @@ func (e *Editor) movePath(from, to string, force bool) error {
 	}
 	// A link is what is moved, and not what it leads to.
 	was, fromErr := os.Lstat(from)
-	isDir := fromErr == nil && was.IsDir()
+	move := fileChange{from, to, fromErr == nil && was.IsDir()}
 	taken := func() bool {
-		there, err := os.Lstat(to)
-		// A change of case is no other file.
-		return err == nil && !force && !(fromErr == nil && os.SameFile(was, there) && strings.EqualFold(from, to))
+		_, err := os.Lstat(to)
+		return err == nil && !force && !sameButCase(from, to)
 	}
 	if taken() {
 		return errExists
 	}
-	askErr := e.willChangeFiles("rename", from, to, isDir)
+	_, _, askErr := e.willChangeFiles(saveLimit, move)
 	if taken() {
 		return errExists // since then, as servers can take their time to answer
 	}
@@ -158,11 +202,11 @@ func (e *Editor) movePath(from, to string, force bool) error {
 		}
 	}
 	e.movedFile(from, to)
-	e.didChangeFiles("rename", from, to, isDir)
+	e.didChangeFiles(move)
 	if askErr != nil {
 		return fmt.Errorf("moved, but what refers to it may not be changed: %w", askErr)
 	}
-	e.say("%s is now %s", (&Document{path: from}).Name(), (&Document{path: to}).Name())
+	e.say("%s is now %s", nameOf(from), nameOf(to))
 	return nil
 }
 
@@ -174,26 +218,32 @@ func (e *Editor) createPath(path string, dir bool) error {
 	if o, _ := e.docOrPath(path); o != nil {
 		return fmt.Errorf("%s is open, and :w writes it", o.Name())
 	}
-	askErr := e.willChangeFiles("create", "", path, dir)
+	_, _, askErr := e.willChangeFiles(saveLimit, fileChange{to: path, dir: dir})
 	err := os.MkdirAll(filepath.Dir(path), 0o755)
 	if err == nil && dir {
 		err = os.Mkdir(path, 0o755)
 	} else if err == nil {
-		var f *os.File
-		// Something else can have made it by now, which is not to be emptied.
-		if f, err = os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644); err == nil {
-			err = f.Close()
-		}
+		err = makeFile(path)
 	}
 	if err != nil {
 		return err
 	}
 	e.outdateExplorer()
-	e.didChangeFiles("create", "", path, dir)
+	e.didChangeFiles(fileChange{to: path, dir: dir})
 	if askErr != nil {
 		return fmt.Errorf("made, but the language server failed: %w", askErr)
 	}
 	return nil
+}
+
+// makeFile makes an empty file. Something else can have made it by now, which is not to be
+// emptied.
+func makeFile(path string) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	return f.Close()
 }
 
 // movedFile is called when a file, or a directory, has got another path.
@@ -247,12 +297,10 @@ func (e *Editor) deletePaths(paths []string, said string) error {
 			return err
 		}
 		m.dirs = m.dirs || info.IsDir()
-		m.all = append(m.all, goneFile{path, info.IsDir()})
+		m.all = append(m.all, fileChange{from: path, dir: info.IsDir()})
 	}
-	for _, f := range m.all {
-		if err := e.willChangeFiles("delete", f.path, "", f.dir); err != nil {
-			return err
-		}
+	if _, _, err := e.willChangeFiles(saveLimit, m.all...); err != nil {
+		return err
 	}
 	if !m.dirs {
 		m.remove()
@@ -281,14 +329,9 @@ func (m removed) apply(e *Editor) {
 	m.then()
 }
 
-type goneFile struct {
-	path string
-	dir  bool
-}
-
 // deleted is what there was to delete.
 type deleted struct {
-	all  []goneFile
+	all  []fileChange
 	dirs bool // whether there are directories
 	n    int  // how many are gone, the first ones
 	err  error
@@ -298,9 +341,9 @@ type deleted struct {
 func (m *deleted) remove() {
 	for _, f := range m.all {
 		if f.dir {
-			m.err = os.RemoveAll(f.path)
+			m.err = os.RemoveAll(f.from)
 		} else {
-			m.err = os.Remove(f.path)
+			m.err = os.Remove(f.from)
 		}
 		if m.err != nil && !errors.Is(m.err, fs.ErrNotExist) { // it can have been in one before
 			return
@@ -314,9 +357,9 @@ func (m *deleted) apply(e *Editor) {
 	var kept []string
 	for _, f := range m.all[:m.n] {
 		// While a directory is deleted, what is open of it can be changed.
-		kept = append(kept, e.closeDeleted(f.path, m.dirs)...)
-		e.didChangeFiles("delete", f.path, "", f.dir)
+		kept = append(kept, e.closeDeleted(f.from, m.dirs)...)
 	}
+	e.didChangeFiles(m.all[:m.n]...)
 	e.outdateExplorer()
 	switch {
 	case m.err != nil:

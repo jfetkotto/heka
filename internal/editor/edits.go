@@ -52,6 +52,12 @@ func (d *Document) changeOf(enc lsp.Encoding, version *int, edits []lsp.TextEdit
 			return edit.ChangeSet{}, errMeanwhile
 		}
 	}
+	return d.changeIn(d.text, old, enc, move, edits)
+}
+
+// changeIn returns the edits as one change to a text. They are for an older one, and move says
+// where an offset in that is now.
+func (d *Document) changeIn(now, old text.Rope, enc lsp.Encoding, move func(int, edit.Side) int, edits []lsp.TextEdit) (edit.ChangeSet, error) {
 	var changes []edit.Change
 	for _, x := range edits {
 		a, b := enc.Offset(old, x.Range.Start), enc.Offset(old, x.Range.End)
@@ -63,7 +69,7 @@ func (d *Document) changeOf(enc lsp.Encoding, version *int, edits []lsp.TextEdit
 		if a == b {
 			to = from
 		}
-		if d.text.Text(from, to) != was {
+		if now.Text(from, to) != was {
 			return edit.ChangeSet{}, errMeanwhile
 		}
 		// Some replace all of the text for a change to one line. What stays as it
@@ -72,7 +78,7 @@ func (d *Document) changeOf(enc lsp.Encoding, version *int, edits []lsp.TextEdit
 			changes = append(changes, edit.Change{From: from + c.From, To: from + c.To, Text: c.Text})
 		}
 	}
-	return edit.NewChangeSet(d.text.Len(), changes...)
+	return edit.NewChangeSet(now.Len(), changes...)
 }
 
 // versions returns the version of each open document by path, for an answer that
@@ -87,229 +93,78 @@ func (e *Editor) versions() map[string]int {
 	return out
 }
 
-// fileChange is a step of what a server wants done to files.
-type fileChange struct {
-	op       string // create, rename or delete
-	from, to string
-	over     bool
-}
-
 // applyEdits makes the changes of a server to any number of files, all of them or
 // none. Files that are not open get opened, and their text is not written: it can
 // all be looked at first, and undone. Renaming and deleting are done at once, as
 // the server goes on with the files where they are then. Before anything is
-// deleted the user is asked. done is called in the end.
-func (e *Editor) applyEdits(s *server, asked map[string]int, files []lsp.FileEdit, done func(changes, changed int, err error)) {
+// deleted the user is asked. done is called in the end: files is how many have
+// other text now, or how many were moved or deleted if that is all.
+func (e *Editor) applyEdits(s *server, asked map[string]int, edits []lsp.FileEdit, done func(changes, files int, err error)) {
+	e.applyWithin(formatLimit, s, asked, edits, done)
+}
+
+// applyWithin does that, and waits for so long to hear what the servers want changed along with
+// files that are moved or deleted. With 0 they are not asked.
+func (e *Editor) applyWithin(wait time.Duration, s *server, asked map[string]int, edits []lsp.FileEdit, done func(changes, files int, err error)) {
 	fail := func(err error) { done(0, 0, err) }
 	if s.client == nil {
 		fail(s.ended())
 		return
 	}
-	type todo struct {
-		d       *Document
-		fresh   bool
-		version int // that c is for
-		c       edit.ChangeSet
-	}
-	var all []*todo
-	var steps []fileChange
-	var gone []string // what is to be deleted
-	byPath := map[string]*todo{}
-	enc, f := s.client.Encoding(), e.finder(s)
-	created := map[string]bool{}
-	// exists looks at what there will be after the steps so far.
-	exists := func(path string) bool {
-		there := created[path]
-		if _, err := os.Lstat(path); err == nil {
-			there = true
-		}
-		for _, x := range steps {
-			switch {
-			case x.op == "create" && x.from == path || x.op == "rename" && x.to == path:
-				there = true
-			case x.op != "create" && x.from == path:
-				there = false
-			}
-		}
-		return there
-	}
-	// before returns where a file is that will be at a path after the steps.
-	before := func(path string) string {
-		for _, x := range slices.Backward(steps) {
-			if x.op != "rename" {
-				continue
-			}
-			if path == x.to {
-				path = x.from
-			} else if rest, ok := strings.CutPrefix(path, x.to+string(filepath.Separator)); ok {
-				path = filepath.Join(x.from, rest)
-			}
-		}
-		return path
-	}
-	open := func(path string) (*todo, error) {
-		if t := byPath[path]; t != nil {
-			return t, nil
-		}
-		t := &todo{c: edit.ChangeSet{}}
-		if t.d, _ = e.docOrPath(path); t.d == nil {
-			d, err := openDocument(path)
-			if err != nil {
-				return nil, err
-			}
-			t.d, t.fresh = d, true
-		}
-		t.version = t.d.version
-		byPath[path] = t
-		return t, nil
-	}
-	for _, x := range files {
-		name := (&Document{path: x.Path}).Name()
-		switch x.Op {
-		case "create":
-			if exists(x.Path) && !x.Overwrite {
-				if x.Ignore {
-					continue
-				}
-				fail(fmt.Errorf("%s exists already", name))
-				return
-			}
-			if exists(x.Path) {
-				fail(fmt.Errorf("%s would be lost, which heka does not do for a server", name))
-				return
-			}
-			created[x.Path] = true
-			t, err := open(x.Path)
-			if err != nil {
-				fail(err)
-				return
-			}
-			all = append(all, t)
-			steps = append(steps, fileChange{op: "create", from: x.Path})
-		case "rename":
-			switch {
-			case !exists(x.Path):
-				fail(fmt.Errorf("there is no file %s", name))
-				return
-			case exists(x.To) && x.Ignore && !x.Overwrite:
-				continue
-			case exists(x.To) && !x.Overwrite:
-				fail(fmt.Errorf("%s exists already", (&Document{path: x.To}).Name()))
-				return
-			case exists(x.To):
-				gone = append(gone, x.To)
-			}
-			steps = append(steps, fileChange{op: "rename", from: x.Path, to: x.To, over: x.Overwrite})
-		case "delete":
-			if !exists(x.Path) {
-				if x.Ignore {
-					continue
-				}
-				fail(fmt.Errorf("there is no file %s", name))
-				return
-			}
-			if info, err := os.Stat(x.Path); err == nil && info.IsDir() && !x.Recursive {
-				if in, err := os.ReadDir(x.Path); err != nil || len(in) > 0 {
-					fail(fmt.Errorf("%s is a directory that is not empty", name))
-					return
-				}
-			}
-			gone = append(gone, x.Path)
-			steps = append(steps, fileChange{op: "delete", from: x.Path})
-		default:
-			path := f.file(before(x.Path)).path
-			t, err := open(path)
-			if err != nil {
-				fail(err)
-				return
-			}
-			if t.fresh && !t.d.disk.exists && !created[path] {
-				fail(fmt.Errorf("there is no file %s", t.d.Name()))
-				return
-			}
-			version := x.Version
-			if was, ok := asked[path]; version == nil && ok {
-				version = &was
-			}
-			if t.fresh {
-				version = nil
-			}
-			if t.d.hex != nil || t.fresh && notText(t.d.text) {
-				fail(fmt.Errorf("%s is shown in hex, and cannot be changed as a text", t.d.Name()))
-				return
-			}
-			c, err := t.d.changeOf(enc, version, x.Edits)
-			if err == nil && !t.c.Empty() {
-				err = errors.New("there are changes to it by two names")
-			}
-			if err != nil {
-				fail(fmt.Errorf("%s: %w", t.d.Name(), err))
-				return
-			}
-			if t.c = c; !c.Empty() && !slices.Contains(all, t) {
-				all = append(all, t)
-			}
-		}
-	}
+	all, plan, err := e.planEdits(s, asked, edits)
 	// check returns an error if it can no longer be done: the user goes on editing until
 	// there is a good time for the question.
 	check := func() error {
 		for _, t := range all {
 			now, _ := e.docOrPath(t.d.path)
-			if t.fresh && now != nil || !t.fresh && now != t.d || t.d.version != t.version || t.d.hex != nil {
+			if !t.made && (t.fresh && now != nil || !t.fresh && now != t.d || t.d.version != t.version || t.d.hex != nil) {
 				return fmt.Errorf("%s: %w", t.d.Name(), errMeanwhile)
 			}
 		}
-		for i, x := range steps {
-			if x.op != "rename" || x.over || slices.ContainsFunc(steps[:i], func(o fileChange) bool { return o.op != "create" && o.from == x.to }) {
-				continue // or it is gone by then
-			}
-			if _, err := os.Lstat(x.to); err == nil {
-				return fmt.Errorf("%s exists already", (&Document{path: x.to}).Name())
-			}
-		}
-		for _, path := range gone {
-			for _, d := range e.docs {
-				if (d.path == path || below(path, d.path)) && d.Modified() {
-					return fmt.Errorf("%s has changes that are not written, and would be deleted", d.Name())
-				}
-			}
-		}
-		return nil
+		return plan.check()
 	}
-	if err := check(); err != nil {
+	if err == nil {
+		err = check()
+	}
+	if err != nil {
 		fail(err)
 		return
 	}
 	finish := func() {
-		changes := 0
+		changes, changed := 0, 0
 		for _, t := range all {
+			for range t.c.Changes() {
+				changes++
+			}
+			if !t.c.Empty() {
+				changed++
+			}
+			if t.made {
+				continue
+			}
 			if t.fresh {
 				e.openBehind(t.d, s.key.root)
 			}
 			if !t.c.Empty() {
 				e.changeWhole(t.d, t.c)
 			}
-			for range t.c.Changes() {
-				changes++
-			}
 		}
-		e.changeFiles(steps, func(n int, err error) {
-			if err != nil {
+		e.changeFiles(plan, s.key.root, wait, func(steps, more, in int, err error) {
+			files := changed + in
+			if files == 0 {
+				files = steps
+			}
+			if err != nil && files > 0 {
 				err = fmt.Errorf("only a part of it is done: %w", err)
 			}
-			done(changes, len(all)+n, err)
+			done(changes+more, files, err)
 		})
 	}
-	if len(gone) == 0 {
+	if len(plan.lost) == 0 {
 		finish()
 		return
 	}
-	var names []string
-	for _, path := range gone {
-		names = append(names, (&Document{path: path}).Name())
-	}
-	e.askUser(userQuestion{title: fmt.Sprintf("%s wants to delete %s", s.key.name, strings.Join(names, ", ")), answers: []string{"Leave everything as it is", "Delete"}, done: func(n int) {
+	e.askUser(userQuestion{title: fmt.Sprintf("%s wants to delete %s", s.key.name, strings.Join(plan.lost, ", ")), answers: []string{"Leave everything as it is", "Delete"}, done: func(n int) {
 		if n != 1 {
 			fail(errors.New("nothing was changed"))
 			return
@@ -322,62 +177,128 @@ func (e *Editor) applyEdits(s *server, asked map[string]int, files []lsp.FileEdi
 	}})
 }
 
-// changeFiles renames and deletes files, in order, and then calls done with how many were. A
-// directory is deleted on a worker, and what is after it is done later than when this returns.
-func (e *Editor) changeFiles(steps []fileChange, done func(n int, err error)) {
-	var kept []string // what was changed while it was being deleted
-	later := false
-	var from func(i, n int)
-	from = func(i, n int) {
-		for ; i < len(steps); i++ {
-			x := steps[i]
-			switch x.op {
-			case "rename":
-				if _, err := os.Lstat(x.to); later && !x.over && err == nil {
-					done(n, fmt.Errorf("%s exists already", (&Document{path: x.to}).Name()))
-					return
-				}
-				if err := os.Rename(x.from, x.to); err != nil {
-					done(n, err)
-					return
-				}
-				e.movedFile(x.from, x.to)
-			case "delete":
-				if info, err := os.Lstat(x.from); err == nil && info.IsDir() {
-					later = true
-					var failed error
-					e.deleteLater(func() { failed = os.RemoveAll(x.from) }, func() {
-						if failed != nil {
-							done(n, failed)
-							return
-						}
-						kept = append(kept, e.closeDeleted(x.from, true)...)
-						from(i+1, n+1)
-					})
-					return
-				}
-				if err := os.RemoveAll(x.from); err != nil {
-					done(n, err)
-					return
-				}
-				e.closeDeleted(x.from, later)
-			default:
+// planEdits returns the documents that a server changes, with the changes, and what it wants
+// done to files. Nothing is done yet, and it is an error if a part of it cannot be.
+func (e *Editor) planEdits(s *server, asked map[string]int, edits []lsp.FileEdit) ([]*docChange, *filePlan, error) {
+	var all []*docChange
+	plan := &filePlan{e: e}
+	enc, f := s.client.Encoding(), e.finder(s)
+	byPath := map[string]*docChange{}
+	open := func(path string) (*docChange, error) {
+		if t := byPath[path]; t != nil {
+			return t, nil
+		}
+		t := &docChange{}
+		if t.d, _ = e.docOrPath(path); t.d == nil {
+			d, err := openDocument(path)
+			if err != nil {
+				return nil, err
+			}
+			t.d, t.fresh = d, true
+		}
+		t.version = t.d.version
+		byPath[path] = t
+		return t, nil
+	}
+	// change puts the edits of a file in what there is of it so far.
+	change := func(x lsp.FileEdit) error {
+		now, t := plan.before(x.Path)
+		if t == nil && now != "" {
+			now = f.file(now).path
+			var err error
+			if t, err = open(now); err != nil {
+				return err
+			}
+		}
+		if t == nil || t.fresh && !t.made && !t.d.disk.exists {
+			return fmt.Errorf("there is no file %s", nameOf(x.Path))
+		}
+		version := x.Version
+		if was, ok := asked[now]; version == nil && ok {
+			version = &was
+		}
+		if t.fresh {
+			version = nil
+		}
+		if t.d.hex != nil || t.fresh && notText(t.d.text) {
+			return fmt.Errorf("%s is shown in hex, and cannot be changed as a text", t.d.Name())
+		}
+		if err := t.add(enc, version, x.Edits, len(plan.steps)); err != nil {
+			return fmt.Errorf("%s: %w", t.d.Name(), err)
+		}
+		if !t.c.Empty() && !slices.Contains(all, t) {
+			all = append(all, t)
+		}
+		return nil
+	}
+	for _, x := range edits {
+		var err error
+		found, _ := plan.there(cmp.Or(x.To, x.Path)) // where something is to be, or to go
+		switch x.Op {
+		case "create":
+			if found && x.Overwrite {
+				return nil, nil, fmt.Errorf("%s would be lost, which heka does not do for a server", nameOf(x.Path))
+			} else if found && x.Ignore {
 				continue
 			}
-			n++
+			t := &docChange{fresh: true, made: true}
+			if d := plan.doc(x.Path); d == nil {
+				t.d = emptyDocument(x.Path)
+			} else if t, err = open(d.path); err != nil { // the user has it, and has not written it
+				return nil, nil, err
+			}
+			if err = plan.add(fileStep{fileChange: fileChange{to: x.Path}, doc: t}); err == nil && !slices.Contains(all, t) {
+				all = append(all, t)
+			}
+		case "rename":
+			if found && !plan.sameFile(x.Path, x.To) {
+				if x.Ignore && !x.Overwrite {
+					continue
+				}
+				if x.Overwrite { // the user is asked about that
+					err = plan.add(fileStep{fileChange: fileChange{from: x.To}})
+				}
+			}
+			if err == nil {
+				err = plan.add(fileStep{fileChange: fileChange{from: x.Path, to: x.To}})
+			}
+		case "delete":
+			if !found && x.Ignore {
+				continue
+			}
+			err = plan.add(fileStep{fileChange: fileChange{from: x.Path}, all: x.Recursive})
+		default:
+			err = change(x)
 		}
-		if len(kept) > 0 {
-			done(n, fmt.Errorf("there are changes that are not written, of what is deleted: %s", strings.Join(kept, ", ")))
-			return
+		if err != nil {
+			return nil, nil, err
 		}
-		done(n, nil)
 	}
-	from(0, 0)
+	// What is deleted in the end need not change before that.
+	all = slices.DeleteFunc(all, func(t *docChange) bool { return !t.made && plan.after(t.d.path) == "" })
+	return all, plan, nil
 }
 
-// below reports whether a path is of something in a directory.
-func below(dir, path string) bool {
-	return strings.HasPrefix(path, strings.TrimSuffix(dir, string(filepath.Separator))+string(filepath.Separator))
+// add puts in more edits. They are for the text at the version, or for what the ones before them
+// make of it if there have been steps since.
+func (t *docChange) add(enc lsp.Encoding, version *int, edits []lsp.TextEdit, steps int) error {
+	if t.c.Empty() {
+		c, err := t.d.changeOf(enc, version, edits)
+		t.c, t.steps = c, steps
+		return err
+	}
+	if t.steps == steps {
+		return errors.New("there are changes to it by two names")
+	}
+	if version != nil && *version != t.version {
+		return errMeanwhile
+	}
+	now := t.c.Apply(t.d.text)
+	c, err := t.d.changeIn(now, now, enc, func(off int, _ edit.Side) int { return off }, edits)
+	if err == nil {
+		t.c, t.steps = t.c.Compose(c), steps
+	}
+	return err
 }
 
 // sayEdits tells what was done, and what is left to do if it is not all in sight.
@@ -385,6 +306,8 @@ func (e *Editor) sayEdits(what string, changes, files int) {
 	switch {
 	case files == 0:
 		e.say("%s: there is nothing to change", what)
+	case changes == 0:
+		e.say("%s: done", what)
 	case files == 1:
 		e.say("%s: %d change(s)", what, changes)
 	default:
@@ -673,7 +596,8 @@ func (w wantsEdit) apply(e *Editor) {
 		e.fail(err)
 		return
 	}
-	e.applyEdits(w.s, e.versions(), files, func(changes, changed int, err error) {
+	// It may not answer anything before it has the reply to this.
+	e.applyWithin(saveLimit, w.s, e.versions(), files, func(changes, changed int, err error) {
 		w.reply(err)
 		if err != nil {
 			e.fail(err)
