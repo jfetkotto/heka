@@ -85,6 +85,11 @@ func (s *weslScanner) scan(l *lexer, valid []bool) (int, bool) {
 		return weslDisambiguateTemplate, true
 	}
 
+	// The grammar takes blanks one at a time. After the first of some there was nothing behind
+	// all of them, and it would take long to go through a large number for each.
+	if weslIsSpace(l.next()) && weslIsSpace(l.in.Previous()) {
+		return 0, false
+	}
 	weslSkipSpace(l)
 	token, ok := 0, true
 	switch {

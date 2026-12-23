@@ -44,7 +44,10 @@ var vueKinds = strings.Fields(`
 	SECTION SELECT SLOT SMALL SPAN STRONG STYLE SUB SUMMARY SUP SVG TABLE TBODY TD TEMPLATE TEXTAREA TFOOT
 	TH THEAD TIME TITLE TR U UL VAR VIDEO`)
 
-var vueUnknown = slices.Index(vueKinds, "unknown")
+var (
+	vueNumbers = numbers(vueKinds)
+	vueUnknown = vueNumbers["unknown"]
+)
 
 // vueNotInParagraph are the elements before which a paragraph ends.
 var vueNotInParagraph = strings.Fields(`
@@ -61,8 +64,7 @@ func (s *vueScanner) save(buf []byte) int {
 	n, saved := 4, 0
 	for ; saved < count; saved++ {
 		name := s.tags[saved]
-		kind := slices.Index(vueKinds, name)
-		if kind >= 0 {
+		if kind, ok := vueNumbers[name]; ok {
 			if n+1 >= maxState {
 				break
 			}
@@ -101,7 +103,7 @@ func (s *vueScanner) load(buf []byte) {
 			continue
 		}
 		end := 1 + int(buf[0])
-		s.tags = append(s.tags, string(buf[1:end]))
+		s.tags = append(s.tags, loadName(before(s.tags), buf[1:end]))
 		buf = buf[end:]
 	}
 	for len(s.tags) < count {
@@ -269,7 +271,7 @@ func (s *vueScanner) implicitEndTag(l *lexer) bool {
 	closing := l.next() == '/'
 	if closing {
 		l.advance()
-	} else if kind := slices.Index(vueKinds, s.top()); kind >= 0 && kind < vueUnknown {
+	} else if kind, ok := vueNumbers[s.top()]; ok && kind < vueUnknown {
 		s.pop()
 		return true
 	}

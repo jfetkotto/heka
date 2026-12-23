@@ -81,7 +81,10 @@ var svelteKinds = strings.Fields(`
 	SECTION SELECT SLOT SMALL SPAN STRONG SUB SUMMARY SUP SVG TABLE TBODY TD TFOOT TH THEAD TIME TR U UL VAR
 	VIDEO`)
 
-var svelteVoids = svelteKinds[:slices.Index(svelteKinds, "-")]
+var (
+	svelteNumbers = numbers(svelteKinds)
+	svelteVoids   = svelteKinds[:svelteNumbers["-"]]
+)
 
 // svelteNotInParagraph are the elements before which a paragraph ends.
 var svelteNotInParagraph = strings.Fields(`
@@ -104,8 +107,10 @@ func svelteTagFor(name string) svelteTag {
 		}
 		return c
 	}, name)
-	if upper != "-" && slices.Contains(svelteKinds, upper) {
-		return svelteTag{name: upper}
+	if upper != "-" {
+		if _, ok := svelteNumbers[upper]; ok {
+			return svelteTag{name: upper}
+		}
 	}
 	return svelteTag{custom: upper}
 }
@@ -138,7 +143,7 @@ func (s *svelteScanner) save(buf []byte) int {
 			if n+1 >= maxState {
 				break
 			}
-			buf[n] = byte(slices.Index(svelteKinds, tag.name))
+			buf[n] = byte(svelteNumbers[tag.name])
 			n++
 			continue
 		}
@@ -176,7 +181,7 @@ func (s *svelteScanner) load(buf []byte) {
 			tag.name = svelteKinds[kind]
 		} else {
 			end := 1 + int(buf[0])
-			tag.custom = string(buf[1:end])
+			tag.custom = loadName(before(s.tags).custom, buf[1:end])
 			buf = buf[end:]
 		}
 		s.tags = append(s.tags, tag)
