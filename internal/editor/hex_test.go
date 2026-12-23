@@ -338,7 +338,7 @@ func TestHexRecovery(t *testing.T) {
 	feed(t, e.Editor, "rf")
 	e.crash()
 	e = open()
-	if e.view.doc.hex == nil || e.view.doc.unsaved == 0 {
+	if e.view.doc.hex == nil || e.view.doc.unsaved == nil {
 		t.Fatal("nothing was found to recover")
 	}
 	feed(t, e.Editor, ":recover<ret>")

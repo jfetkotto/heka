@@ -75,17 +75,30 @@ type Document struct {
 	sel edit.Selection
 	top int
 
-	last      edit.Selection // where the cursor was when the file was last closed
-	hasLast   bool
-	visited   *visited         // the change that was gone to last, or nil
-	found     state.Found      // what is yet to be dealt with of what was found
-	unsaved   int              // the revision that :recover goes to, or 0
-	unsavedIn charset.Encoding // the one that its text was to be written in
-	kept      int              // the version that the recovery file is to have, or 0
-	keptAs    string           // the path that it is for
+	last    edit.Selection // where the cursor was when the file was last closed
+	hasLast bool
+	visited *visited    // the change that was gone to last, or nil
+	found   state.Found // what is yet to be dealt with of what was found
+	unsaved *unsaved    // what :recover goes to, or nil
+	kept    *keptState  // what the recovery file is to have, or nil
 	// recovered is what the user has recovered, whose files go once it is kept again.
 	recovered state.Found
 }
+
+// unsaved is what was lost of a document.
+type unsaved struct {
+	step int // the revision, or -1 if the text is as it was and only the encoding was changed
+	in   charset.Encoding
+}
+
+// keptState tells the states of a document apart that are to be recovered in another way.
+type keptState struct {
+	version  int
+	path     string
+	encoding charset.Encoding
+}
+
+func (d *Document) toKeep() keptState { return keptState{d.version, d.path, d.encoding} }
 
 // diskState is what a file was like when it was last read or written, to
 // notice that something else has changed it.

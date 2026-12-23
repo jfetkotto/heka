@@ -33,7 +33,7 @@ type startMenu struct {
 // ShowStart shows the start menu, unless there is something else to show.
 func (e *Editor) ShowStart() {
 	d := e.view.doc
-	if d.unsaved > 0 {
+	if d.unsaved != nil {
 		return // it was said that there is something to recover
 	}
 	command := func(name string) func(*Editor) { return func(e *Editor) { e.run(commands[name]) } }

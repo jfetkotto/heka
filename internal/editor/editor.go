@@ -355,7 +355,7 @@ func (e *Editor) openBehind(d *Document, home string) {
 
 func (e *Editor) sayOpened(d *Document) {
 	switch {
-	case d.unsaved > 0 || d.found.Elsewhere:
+	case d.unsaved != nil || d.found.Elsewhere:
 		e.sayFound(d)
 	case !d.disk.exists:
 		e.say("%s is a new file", d.Name())

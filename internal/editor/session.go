@@ -373,7 +373,7 @@ func (e *Editor) sayRestored(s *state.Session, gone int) {
 	}
 	var unsaved []string
 	for _, d := range e.docs {
-		if d.unsaved > 0 {
+		if d.unsaved != nil {
 			unsaved = append(unsaved, d.Name())
 		}
 	}

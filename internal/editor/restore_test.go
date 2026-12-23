@@ -456,6 +456,60 @@ func TestRecoverEncoding(t *testing.T) {
 	}
 }
 
+// The encoding is a change too if it is the only one.
+func TestRecoverOnlyEncoding(t *testing.T) {
+	for _, c := range []struct{ name, keys, elsewhere, want string }{
+		{"nothing else", ":encoding utf-8<ret>", "", "café\n"},
+		{"after what was written", "ix<esc>:w<ret>:encoding utf-8<ret>", "", "xcafé\n"},
+		{"after a text that was kept", "ix<esc>:w<ret>", "", "xcafé\n"},
+		{"the file has changed", ":encoding utf-8<ret>", "caf\xe9s\n", "café\n"}, // as a lost text would be: u goes back to the other,
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir, file := setup(t, "caf\xe9\n")
+			s := start(t, dir, allOn, file)
+			feed(t, s.Editor, c.keys)
+			if c.name == "after a text that was kept" {
+				feed(t, s.Editor, "iy<esc>")
+				s.KeepRecovery()
+				feed(t, s.Editor, ":encoding utf-8<ret>")
+				if !s.NeedsRecovery() {
+					t.Error("it takes the encoding for kept")
+				}
+				feed(t, s.Editor, "u")
+			}
+			s.crash()
+			if c.elsewhere != "" {
+				writeTestFile(t, file, c.elsewhere, 0o644)
+			}
+			s = start(t, dir, allOn, file)
+			s.says(":recover")
+			feed(t, s.Editor, ":recover<ret>")
+			if c.elsewhere == "" {
+				s.says("writes the file in utf-8")
+			}
+			feed(t, s.Editor, ":w<ret>")
+			wantFile(t, file, c.want)
+			s.close()
+			s = start(t, dir, allOn, file)
+			s.says("")
+			s.close()
+		})
+	}
+}
+
+// To have gone back to before what was written is a change, even to the very start.
+func TestRecoverUndone(t *testing.T) {
+	dir, file := setup(t, "one\n")
+	s := start(t, dir, allOn, file)
+	feed(t, s.Editor, "ix<esc>:w<ret>u")
+	s.crash()
+	s = start(t, dir, allOn, file)
+	s.says(":recover")
+	feed(t, s.Editor, ":recover<ret>")
+	s.want("one\n", true)
+	s.close()
+}
+
 // To undo in a later session gives back the encoding too.
 func TestUndoEncodingLater(t *testing.T) {
 	dir, file := setup(t, "\xc3\xa9x\n")
