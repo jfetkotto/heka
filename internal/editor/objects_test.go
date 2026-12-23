@@ -42,6 +42,8 @@ func TestObjectKeys(t *testing.T) {
 		{"expand and back", "go", "package a\nvar z = x(1, #[y|]#y)\n", "3<A-o>3<A-i>", "package a\nvar z = x(1, #[y|]#y)\n"},
 		{"shrink", "go", "package a\nvar z = #[x(1, yy)|]#\n", "<A-i>", "package a\nvar z = #[x|]#(1, yy)\n"},
 		{"sibling", "go", "package a\nvar z = x(#[1|]#, yy)\n", "<A-n>", "package a\nvar z = x(1, #[yy|]#)\n"},
+		{"after wide spaces", "markdown", "\u3000\u3000#[日|]#本語です a\n", "<A-o>", "\u3000\u3000#[日本語です a|]#\n"},
+		{"after a no-break space", "markdown", "\u00a0#[é|]# bé\u00a0\n", "<A-o>d", "\u00a0#[\u00a0|]#\n"},
 		{"sibling back", "go", "package a\nvar z = x(1, #[yy|]#)\n", "<A-p>", "package a\nvar z = x(#[1|]#, yy)\n"},
 
 		{"begin and end", "sv", "module a;\n  initial #[b|]#egin\n    x = 1;\n  end\nendmodule\n", "mm", "module a;\n  initial begin\n    x = 1;\n  #[e|]#nd\nendmodule\n"},
