@@ -113,7 +113,10 @@ func replace(path, text string) (err error) {
 	_, err = tmp.WriteString(text)
 	err = errors.Join(err, tmp.Chmod(info.Mode().Perm()), tmp.Sync(), tmp.Close())
 	if err == nil {
-		err = os.Rename(tmp.Name(), path)
+		if err = os.Rename(tmp.Name(), path); err != nil {
+			os.Remove(tmp.Name())
+			return os.WriteFile(path, []byte(text), 0o644) // it can be mounted there
+		}
 	}
 	if err != nil {
 		os.Remove(tmp.Name())

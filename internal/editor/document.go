@@ -405,7 +405,7 @@ func (d *Document) save(force bool) error {
 		info = nil
 	case err != nil:
 		return err
-	case !force && stateOf(info) != d.disk && !d.touched(path, info):
+	case !force && info.Mode().IsRegular() && stateOf(info) != d.disk && !d.touched(path, info): // a pipe has nothing to lose
 		return errChanged
 	}
 	t := d.text
@@ -461,7 +461,11 @@ func writeFile(path string, old fs.FileInfo, t text.Rope) (err error) {
 	// cut a file with several names off from its others, or change whose it
 	// is, so such a file is written over instead.
 	if old != nil {
-		if st, ok := old.Sys().(*syscall.Stat_t); ok && (st.Nlink > 1 || int(st.Uid) != os.Geteuid()) {
+		if old.Mode()&fs.ModeNamedPipe != 0 {
+			return writePipe(path, t, pipeLimit)
+		}
+		st, ok := old.Sys().(*syscall.Stat_t)
+		if !old.Mode().IsRegular() || ok && (st.Nlink > 1 || int(st.Uid) != os.Geteuid()) {
 			return overwrite(path, t)
 		}
 		// Renaming over a file would get round its being read-only.
@@ -504,7 +508,46 @@ func writeFile(path string, old fs.FileInfo, t text.Rope) (err error) {
 	if err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), path)
+	if err = os.Rename(f.Name(), path); err != nil && old != nil {
+		// Something can be mounted there, or an access list can keep it from being deleted.
+		os.Remove(f.Name())
+		return overwrite(path, t)
+	}
+	return err
+}
+
+// pipeLimit is how long a program can take to read all that is written to a pipe.
+const pipeLimit = 5 * time.Second
+
+var errPipeFull = errors.New("the program that reads from this pipe does not go on")
+
+// writePipe gives a text to the program that reads from a pipe. Without one, opening it in the
+// usual way would wait for one, and the editor would too.
+func writePipe(path string, t text.Rope, limit time.Duration) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|syscall.O_NONBLOCK, 0)
+	if errors.Is(err, syscall.ENXIO) {
+		return errors.New("nothing reads from this pipe")
+	}
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	by := time.Now().Add(limit)
+	_ = f.SetWriteDeadline(by) // macOS has none for pipes, and says at once that there is no room
+	for s := range t.Chunks(0, t.Len()) {
+		for s != "" {
+			n, err := f.WriteString(s)
+			switch s = s[n:]; {
+			case errors.Is(err, os.ErrDeadlineExceeded) || errors.Is(err, syscall.EAGAIN) && time.Now().After(by):
+				return errPipeFull
+			case errors.Is(err, syscall.EAGAIN):
+				time.Sleep(time.Millisecond)
+			case err != nil:
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // overwrite writes to the file itself. What it had is kept in another one meanwhile, as there

@@ -5,9 +5,11 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -455,6 +457,74 @@ func TestOverwriteFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantFile(t, "a", "new\n")
+	if files, _ := os.ReadDir("."); len(files) != 1 {
+		t.Errorf("there are %d files left", len(files))
+	}
+}
+
+// A pipe gets the text, and stays one. Without a program that reads from it there is no waiting.
+func TestWriteToPipe(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := syscall.Mkfifo("pipe", 0o600); err != nil {
+		t.Skip(err)
+	}
+	e := openTest(t)
+	feed(t, e, "ione<esc>:w! pipe<ret>")
+	wantError(t, e, "nothing reads from this pipe")
+	r, err := os.OpenFile("pipe", os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	for _, c := range [][2]string{{":w! pipe<ret>", "one\n"}, {"ggix<esc>:w<ret>", "xone\n"}} {
+		feed(t, e, c[0])
+		if s, isErr := e.Status(); isErr {
+			t.Errorf("after %s it says %q", c[0], s)
+		}
+		got := make([]byte, 100)
+		if n, err := r.Read(got); err != nil || string(got[:n]) != c[1] {
+			t.Errorf("after %s the pipe gives %q, %v", c[0], got[:n], err)
+		}
+	}
+	if info, err := os.Lstat("pipe"); err != nil || info.Mode()&fs.ModeNamedPipe == 0 {
+		t.Errorf("it is no pipe any more: %v", err)
+	}
+
+	// What is more than there is room for goes on as it is read, for a while.
+	large := strings.Repeat("0123456789abcde\n", 1<<16)
+	if err := writePipe("pipe", text.New(large), 50*time.Millisecond); err != errPipeFull {
+		t.Errorf("with nobody that goes on to read the error is %v", err)
+	}
+	read := make(chan int)
+	go func() {
+		n := 0
+		for b := make([]byte, 1<<16); n < len(large); time.Sleep(time.Millisecond) {
+			m, _ := r.Read(b)
+			n += max(m, 0)
+		}
+		read <- n
+	}()
+	if err := writePipe("pipe", text.New(large), 10*time.Second); err != nil {
+		t.Error(err)
+	}
+	<-read
+}
+
+// A file that may be written but not replaced is written in place.
+func TestWriteWhatStays(t *testing.T) {
+	t.Chdir(t.TempDir())
+	writeTestFile(t, "a", "one\n", 0o640)
+	// Only macOS has a way to that without being root.
+	if out, err := exec.Command("chmod", "+a", "everyone deny delete", "a").CombinedOutput(); err != nil {
+		t.Skipf("%v: %s", err, out)
+	}
+	defer func() { _ = exec.Command("chmod", "-N", "a").Run() }() // or the directory cannot be deleted
+	e := openTest(t, "a")
+	feed(t, e, "ix<esc>:w<ret>")
+	if s, isErr := e.Status(); isErr {
+		t.Errorf("it says %q", s)
+	}
+	wantFile(t, "a", "xone\n")
 	if files, _ := os.ReadDir("."); len(files) != 1 {
 		t.Errorf("there are %d files left", len(files))
 	}
