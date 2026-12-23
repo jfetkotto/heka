@@ -79,6 +79,12 @@ func RunWith(open func(*editor.Editor) error) (err error) {
 		}
 	}()
 
+	// SIGHUP is what a dropped connection gives. It can come more than once, so they are taken
+	// for as long as the terminal is not as it was and changes are being kept.
+	end := make(chan os.Signal, 1)
+	signal.Notify(end, syscall.SIGHUP, syscall.SIGTERM)
+	defer signal.Stop(end)
+
 	t, err := term.Open()
 	if err != nil {
 		return err
@@ -114,7 +120,7 @@ func RunWith(open func(*editor.Editor) error) (err error) {
 	if cfgErr != nil {
 		ed.Fail(cfgErr)
 	}
-	return loop(t, ed, themes, panics)
+	return loop(t, ed, themes, end, panics)
 }
 
 // keepSession keeps what is open when heka is ended by something else. After a panic that
@@ -228,12 +234,7 @@ func openAll(ed *editor.Editor, paths []string) error {
 	return err
 }
 
-func loop(t *term.Terminal, ed *editor.Editor, themes *themes, panics <-chan *worker.Panic) error {
-	// SIGHUP is what a dropped connection gives.
-	end := make(chan os.Signal, 1)
-	signal.Notify(end, syscall.SIGHUP, syscall.SIGTERM)
-	defer signal.Stop(end)
-
+func loop(t *term.Terminal, ed *editor.Editor, themes *themes, end <-chan os.Signal, panics <-chan *worker.Panic) error {
 	var drawn time.Time
 	var due, keep <-chan time.Time // set when there is something to do later
 	keepLater := func() {
