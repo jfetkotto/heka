@@ -140,36 +140,38 @@ func (e *Editor) gitInTerminal(args []string) error {
 		return err
 	}
 	e.toTerminal = true
-	before, here, dir, messages := e.gitLast, workingDir(), e.gitDir(), e.messages
+	here, dir, messages, by := workingDir(), e.gitDir(), e.messages, time.Now().Add(busyLimit)
 	worker.Go(func() {
-		if before != nil { // what it has to do is short, and this has to wait for it
-			select {
-			case <-before:
-			case <-time.After(5 * time.Second):
-				messages <- forTerminal{err: errors.New("git is still busy")}
-				return
-			}
-		}
 		ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
 		defer cancel()
-		messages <- forTerminal{run: &TerminalRun{git.InTerminal(git.Where(ctx, here, dir), args...), "git " + args[0]}}
+		messages <- forTerminal{&TerminalRun{git.InTerminal(git.Where(ctx, here, dir), args...), "git " + args[0]}, by}
 	})
 	return nil
 }
 
-// forTerminal is a command that can have the terminal now.
+// forTerminal is a git command that is to have the terminal. It has to wait until git has done
+// what it was given before, also by keys that came after it.
 type forTerminal struct {
 	run *TerminalRun
-	err error
+	by  time.Time // when that is to be
 }
 
 func (m forTerminal) apply(e *Editor) {
+	left := time.Until(m.by)
 	e.toTerminal = false
-	if m.err != nil {
-		e.fail(m.err)
-		return
+	switch {
+	case !e.gitBusy():
+		e.terminalRun = m.run
+	case left <= 0:
+		e.fail(errors.New("git is still busy"))
+	default:
+		e.toTerminal = true
+		last, messages := e.gitLast, e.messages
+		worker.Go(func() {
+			waitGit(last, left)
+			messages <- m
+		})
 	}
-	e.terminalRun = m.run
 }
 
 // TakeTerminalRun returns, once, the command that is to have the terminal, or nil. RanIn

@@ -92,8 +92,12 @@ func (e *Editor) draftCommit(dir string, asked bool) {
 		e.fail(errCommitting)
 		return
 	}
-	messages, inputs := e.messages, e.inputs
+	if len(e.gitRuns) > 0 {
+		e.say("waiting for %s…", e.gitRuns[0].what)
+	}
+	before, messages, inputs := e.gitLast, e.messages, e.inputs
 	worker.Go(func() {
+		waitGit(before, busyLimit) // or it would not show all that is committed
 		ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
 		defer cancel()
 		m := drafted{inputs: inputs, asked: asked}
