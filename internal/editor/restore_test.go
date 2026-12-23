@@ -401,6 +401,47 @@ func TestRecoverAfterWriting(t *testing.T) {
 }
 
 // A file can be opened for a change to it, and not shown. When it is, the user is told.
+// After a panic in the middle of a change the selection can be outside of the text. That is not
+// to cost the changes, of this file and of those after it.
+func TestRecoverAfterPanic(t *testing.T) {
+	for _, keys := range []string{"%", "%<A-;>"} { // with the cursor at the end, and at the start
+		dir, file := setup(t, "one\n")
+		other := filepath.Join(filepath.Dir(file), "other")
+		writeTestFile(t, other, "two\n", 0o644)
+		s := start(t, dir, allOn, file, other)
+		feed(t, s.Editor, "ix<esc>gnia lot of work <esc>")
+		if s.view.doc.path != file {
+			t.Fatalf("%s is in view", s.view.doc.path)
+		}
+		s.KeepRecovery()
+		feed(t, s.Editor, keys)
+		s.view.doc.servers = []*server{nil} // which panics when it is told of the change
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Fatal("no panic")
+				}
+			}()
+			feed(t, s.Editor, "d")
+		}()
+		s.view.doc.servers = nil
+		s.crash()
+
+		for path, want := range map[string]string{file: "a lot of work one\n", other: "xtwo\n"} {
+			s = start(t, dir, allOn, path)
+			s.says(":recover")
+			feed(t, s.Editor, ":recover<ret>")
+			if path == file {
+				wantDoc(t, s.Editor, "")
+				feed(t, s.Editor, "u")
+			}
+			wantDoc(t, s.Editor, want)
+			feed(t, s.Editor, ":w<ret>")
+			s.close()
+		}
+	}
+}
+
 func TestRecoverOpenedBehind(t *testing.T) {
 	project(t, "a=a\n", "b=foo\n")
 	dir := t.TempDir()

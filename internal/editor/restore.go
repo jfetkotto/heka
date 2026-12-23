@@ -230,15 +230,25 @@ func (e *Editor) file(d *Document, full bool) *state.File {
 	return f
 }
 
+// selectionIn returns the selection that a document has, or had when it was last in view. After
+// a panic in the middle of a change it can still be for the text of before, and then it is the
+// start: with one that does not fit, what is kept could not be read.
+func (e *Editor) selectionIn(d *Document) edit.Selection {
+	sel := d.sel
+	if v := e.viewOf(d); v != nil {
+		sel = v.sel
+	}
+	if !sel.Fits(d.text.Len()) {
+		return edit.Selection{}
+	}
+	return sel
+}
+
 func (e *Editor) fileNow(d *Document, full bool) *state.File {
 	if d.hex != nil {
 		return e.hexFile(d, full)
 	}
-	sel := d.sel
-	v := e.viewOf(d)
-	if v != nil {
-		sel = v.sel
-	}
+	v, sel := e.viewOf(d), e.selectionIn(d)
 	at := sel.Primary().Cursor(d.text)
 	line := d.text.Line(at)
 	row := line - d.top
