@@ -41,7 +41,7 @@ func TestFolds(t *testing.T) {
 	} {
 		line := func(at int) int { return strings.Count(c.in[:at], "\n") + 1 }
 		var got []string
-		folds := parseAll(t, c.lang, c.in).Folds()
+		folds := parseAll(t, c.lang, c.in).Folds(nil)
 		slices.SortFunc(folds, func(a, b Fold) int {
 			if line(a.From) != line(b.From) {
 				return line(a.From) - line(b.From)
@@ -60,7 +60,7 @@ func TestFolds(t *testing.T) {
 func BenchmarkTreeFolds(b *testing.B) {
 	tree := parseAll(b, "go", "package a\n"+strings.Repeat("\n// f does.\n// So.\nfunc f() {\n\tif a {\n\t\tb(c, d)\n\t}\n}\n", 5000))
 	for b.Loop() {
-		if len(tree.Folds()) == 0 {
+		if len(tree.Folds(nil)) == 0 {
 			b.Fatal("there are none")
 		}
 	}

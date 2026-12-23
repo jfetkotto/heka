@@ -3,6 +3,7 @@ package editor
 import (
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 
@@ -324,6 +325,33 @@ func TestSyntaxFolds(t *testing.T) {
 	e.options.Folding.Syntax = false
 	feed(t, e, "zM")
 	wantStatus(t, e, "there is nothing to fold here")
+}
+
+// Folds of the grammar give way to pairs of markers that they do not go with.
+func TestMarkersBeforeSyntax(t *testing.T) {
+	const in = "module m;\n  // {{{ one\n  if (A) begin : a\n    always_comb\n      x = y;\n  // }}}\n  // {{{ two\n  end else begin : b\n    assign z = 1;\n  end\n  // }}}\n  // of w\n  // and more\n  wire w;\nendmodule\n"
+	for _, c := range []struct {
+		line        int
+		first, last int // that are folded, or 0
+	}{
+		{1, 1, 15}, {2, 2, 6}, {3, 2, 6}, {6, 2, 6}, {7, 7, 11}, {8, 8, 10}, {11, 7, 11}, {12, 12, 13},
+	} {
+		e := foldTest(t, "a.sv", in)
+		e.options.Folding.Syntax = true
+		feed(t, e, fmt.Sprintf("zR%dGza", c.line))
+		var got []fold
+		for _, p := range e.view.doc.folded.closed {
+			got = append(got, fold{e.view.doc.text.Line(p.from) + 1, e.view.doc.text.Line(p.to) + 1})
+		}
+		if want := []fold{{c.first, c.last}}; !slices.Equal(got, want) {
+			t.Errorf("on line %d it folds %v, want %v", c.line, got, want)
+		}
+		e.options.Folding.Markers = false
+		feed(t, e, "zR6Gza")
+		if n := e.view.Hidden(5); c.line == 6 && n != 1 {
+			t.Errorf("without markers the two comments are not one: %d", n)
+		}
+	}
 }
 
 // What is closed to begin with waits for the parser, and not if one types meanwhile.
