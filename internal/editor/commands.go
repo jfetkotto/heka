@@ -917,7 +917,9 @@ func (e *Editor) mapGraphemes(f func(string) string) {
 		var sb strings.Builder
 		for at := r.From(); at < r.To(); {
 			next := t.NextGrapheme(at)
-			if g := t.Text(at, next); endsLine(g) {
+			// A range can end inside of a character, and what is after it stays.
+			g, whole := t.Text(at, min(next, r.To())), t.Text(at, next)
+			if endsLine(whole) {
 				sb.WriteString(g)
 			} else {
 				sb.WriteString(f(g))

@@ -162,9 +162,26 @@ func (w wordWalk) startsAfresh(off int) bool {
 // findChar returns the offset of the nth c after the grapheme at from, or
 // before it. With till it is the place beside it that is nearer.
 func findChar(t text.Rope, from int, c rune, back, till bool, n int) (int, bool) {
-	ahead, at, sign := t.Rune, t.NextGrapheme(from), 1
+	at, sign := t.NextGrapheme(from), 1
 	if back {
-		ahead, at, sign = t.RuneBefore, from, -1
+		at, sign = from, -1
+	}
+	ahead := func(at int) (rune, int) { // with "\r\n" as one, or a range could end inside of it
+		c, size := t.Rune(at)
+		if back {
+			c, size = t.RuneBefore(at)
+		}
+		switch {
+		case back && c == '\n':
+			if before, n := t.RuneBefore(at - size); before == '\r' {
+				size += n
+			}
+		case !back && c == '\r':
+			if after, n := t.Rune(at + size); after == '\n' {
+				c, size = after, size+n
+			}
+		}
+		return c, size
 	}
 	if till {
 		// Not the one right beside the cursor, or it would never move on.

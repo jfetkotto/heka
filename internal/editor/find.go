@@ -26,6 +26,9 @@ type matcher struct {
 	re *regexp.Regexp
 	// crlf is the pattern for a text with "\r\n" in it, if that is to be another one.
 	crlf *regexp.Regexp
+	// cr is set if the pattern has a \r of its own. Then the user knows what is there, and can
+	// have it without the \n.
+	cr bool
 	// bytes is set if it is not for a text, and what it finds stays as it is.
 	bytes bool
 	// plain is the pattern in lower case, if it is only ASCII characters that stand for
@@ -38,7 +41,8 @@ func newMatcher(pattern string) (*matcher, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &matcher{re: re, crlf: withCRLF(re)}
+	m := &matcher{re: re}
+	m.crlf, m.cr = withCRLF(re)
 	if pattern != "" && regexp.QuoteMeta(pattern) == pattern && !hasUpper(pattern) && strings.IndexFunc(pattern, func(r rune) bool { return r >= 0x80 }) < 0 {
 		m.plain = pattern
 	}
@@ -47,13 +51,13 @@ func newMatcher(pattern string) (*matcher, error) {
 
 // withCRLF returns a pattern in which $ also matches before "\r\n", as a line ends there, and
 // a . is no part of that. It returns nil if there is neither, or if the pattern has a \r of
-// its own: then the user knows what is there.
-func withCRLF(re *regexp.Regexp) *regexp.Regexp {
+// its own, which it reports.
+func withCRLF(re *regexp.Regexp) (crlf *regexp.Regexp, own bool) {
 	tree, err := syntax.Parse(re.String(), syntax.Perl)
 	if err != nil {
-		return nil
+		return nil, false
 	}
-	changed, own := false, false
+	changed := false
 	var walk func(x *syntax.Regexp) *syntax.Regexp
 	walk = func(x *syntax.Regexp) *syntax.Regexp {
 		switch x.Op {
@@ -74,18 +78,23 @@ func withCRLF(re *regexp.Regexp) *regexp.Regexp {
 	}
 	tree = walk(tree)
 	if own || !changed {
-		return nil
+		return nil, own
 	}
-	out, err := regexp.Compile(tree.String())
-	if err != nil {
-		return nil // then it is as it was
+	if crlf, err = regexp.Compile(tree.String()); err != nil {
+		return nil, false // then it is as it was
 	}
-	return out
+	return crlf, false
 }
 
 // all returns the first n matches in a text, or all if n is less than none.
 func (m *matcher) all(s string, n int) [][]int {
-	return m.whole(s, m.each(s, n))
+	list := m.each(s, n)
+	enough := len(list) == n
+	if list = m.whole(s, list); enough && len(list) < n {
+		list = m.whole(s, m.each(s, -1)) // some were none
+		list = list[:min(n, len(list))]
+	}
+	return list
 }
 
 // each is all, with matches that can begin or end inside of a character as it is seen.
@@ -96,19 +105,14 @@ func (m *matcher) each(s string, n int) [][]int {
 	if m.crlf == nil || m.bytes || !strings.Contains(s, "\r\n") {
 		return m.re.FindAllStringIndex(s, n)
 	}
-	out := m.crlf.FindAllStringIndex(s, n)
-	for _, x := range out {
-		if a, b := x[0], x[1]; a < b && b < len(s) && s[b-1] == '\r' && s[b] == '\n' {
-			x[1]-- // it was only there for the end of the line to follow
-		}
-	}
-	return out
+	return m.crlf.FindAllStringIndex(s, n)
 }
 
 // whole has matches begin and end between characters as they are seen: an accent can be one
-// of its own to the regexp package.
+// of its own to the regexp package, and so can both parts of "\r\n".
 func (m *matcher) whole(s string, list [][]int) [][]int {
-	plain := func(at int) bool { return at == len(s) || s[at] < utf8.RuneSelf } // nothing goes on there
+	inEnd := func(at int) bool { return !m.cr && 0 < at && at < len(s) && s[at] == '\n' && s[at-1] == '\r' }
+	plain := func(at int) bool { return at == len(s) || s[at] < utf8.RuneSelf && !inEnd(at) } // nothing goes on there
 	if m.bytes || !slices.ContainsFunc(list, func(x []int) bool { return !plain(x[0]) || !plain(x[1]) }) {
 		return list
 	}
@@ -116,6 +120,15 @@ func (m *matcher) whole(s string, list [][]int) [][]int {
 	return slices.DeleteFunc(list, func(x []int) bool {
 		if x[0] == x[1] {
 			return false
+		}
+		// It is the \n that a line ends with, for a pattern as for everything else.
+		if inEnd(x[0]) {
+			x[0]--
+		}
+		if inEnd(x[1]) {
+			if x[1]--; x[0] == x[1] {
+				return true
+			}
 		}
 		x[0], _ = characterAt(s, x[0])
 		_, x[1] = characterAt(s, x[1])

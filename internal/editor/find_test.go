@@ -105,7 +105,7 @@ func TestSearchCRLF(t *testing.T) {
 		"foo$":       {"foo", "foo"},
 		".+":         {"foo", "bar  ", "foo x", "q", "é", "foo"},
 		`\s+$`:       {"  \r\n"},
-		"[^o]$":      {" ", "\n", "x", "é"},
+		"[^o]$":      {" ", "\r\n", "x", "é"},
 		`foo$\n^bar`: {"foo\r\nbar"},
 		"o\r":        {"o\r"},
 		`o\r\n`:      {"o\r\n"},
@@ -113,6 +113,15 @@ func TestSearchCRLF(t *testing.T) {
 		"^foo":       {"foo", "foo", "foo"},
 		"$":          nil,
 		"(o$|r)":     {"o", "r", "o"},
+		`[^\n]+`:     {"foo", "bar  ", "foo x", "q\ré", "foo"},
+		`o[^\n]`:     {"oo", "oo", "oo"},
+		`\n`:         {"\r\n", "\r\n", "\r\n", "\n", "\r\n"},
+		`\nf`:        {"\r\nf", "\r\nf"},
+		`[^\w ]`:     {"\r\n", "\r\n", "\r\n", "\n", "\r", "é", "\r\n"},
+		`(?s)r.+q`:   {"r  \r\n\r\nfoo x\nq"},
+		`(?s)o x..`:  {"o x\nq"},
+		`[\r\n]+`:    {"\r\n", "\r\n\r\n", "\n", "\r", "\r\n"},
+		`\r`:         {"\r", "\r", "\r", "\r", "\r"},
 	} {
 		m, err := newMatcher(pattern)
 		if err != nil {
@@ -127,11 +136,51 @@ func TestSearchCRLF(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Errorf("%q finds %q, want %q", pattern, got, want)
 		}
+		// With the first ones alone, also where some that the pattern finds are none.
+		for n := 1; n < 4; n++ {
+			var first []string
+			for _, x := range m.all(s, n) {
+				first = append(first, s[x[0]:x[1]])
+			}
+			if len(got) > 0 && pattern != "$" && !slices.Equal(first, got[:min(n, len(got))]) {
+				t.Errorf("the first %d of %q are %q, want %q", n, pattern, first, got[:min(n, len(got))])
+			}
+		}
 	}
 	e := newTest(t, "#[a|]# foo\r\nfoo\r\n")
 	feed(t, e, "/foo$<ret>")
 	if got := shown(e); got != "a #[foo|]#\r\nfoo\r\n" {
 		t.Errorf("it selects %q", got)
+	}
+}
+
+// Whatever finds a place in a text with other line ends, no command makes more of them.
+func TestLineEndsStayWhole(t *testing.T) {
+	const lines = "#[ab\r\ncd\r\n|]#"
+	for _, c := range []struct{ in, keys, want string }{
+		{lines, "s[^\\n]+<ret>~", "#[AB|]#\r\n#(CD|)#\r\n"},
+		{lines, "s[^\\n]+<ret>r-", "#[--|]#\r\n#(--|)#\r\n"},
+		{lines, "S\\n<ret>~", "#[AB|]#\r\n#(CD|)#\r\n"},
+		{lines, "S\\n<ret>aX<esc>,", "#[abX|]#\r\ncdX\r\n"},
+		{lines, "s\\n<ret>d,", "ab#[c|]#d"},
+		{lines, "s[^c\\n]+<ret>`,", "#[ab|]#\r\ncd\r\n"},
+		{lines, "s\\r<ret>d,", "ab#[\n|]#cd\n"}, // who asks for it by name can have it
+		{lines, "s\\r<ret>~,", "ab#[\r|]#\ncd\r\n"},
+		{lines, "s\\r<ret>r-,", "ab#[\r|]#\ncd\r\n"},
+		{"#[a|]#b\r\ncd\r\n", "t<ret>", "#[ab|]#\r\ncd\r\n"},
+		{"#[a|]#b\r\ncd\r\n", "t<ret>;t<ret>", "a#[b\r\ncd|]#\r\n"},
+		{"#[a|]#b\r\ncd\r\n", "t<ret>d", "#[\r\n|]#cd\r\n"},
+		{"#[a|]#b\r\ncd\r\n", "f<ret>", "#[ab\r\n|]#cd\r\n"},
+		{"#[a|]#b\r\ncd\r\n", "2f<ret>~", "#[AB\r\nCD\r\n|]#"},
+		{"ab\r\nc#[d|]#\r\n", "F<ret>", "ab#[|\r\ncd]#\r\n"},
+		{"ab\r\nc#[d|]#\r\n", "F<ret>d", "ab#[\r\n|]#"},
+		{"ab\r\nc#[d|]#\r\n", "T<ret>", "ab\r\n#[|cd]#\r\n"},
+	} {
+		e := newTest(t, c.in)
+		feed(t, e, c.keys)
+		if got := shown(e); got != c.want {
+			t.Errorf("%s on %q gives %q, want %q", c.keys, c.in, got, c.want)
+		}
 	}
 }
 
