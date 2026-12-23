@@ -7,7 +7,9 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"charm.land/cvt"
 	"github.com/charmbracelet/colorprofile"
@@ -386,5 +388,17 @@ func TestNoControls(t *testing.T) {
 	}
 	if got := harmless("a \x1b]0;t\a\x9b\nb é"); got != "a \ufffd]0;t\ufffd\ufffd\ufffdb é" {
 		t.Errorf("a command shows as %q", got)
+	}
+}
+
+func TestContinued(t *testing.T) {
+	cont := make(chan os.Signal, 1)
+	if continued(cont) {
+		t.Error("it was continued without having been stopped")
+	}
+	// It comes some time after the clock says that it is late.
+	time.AfterFunc(70*time.Millisecond, func() { cont <- syscall.SIGCONT })
+	if !continued(cont) {
+		t.Error("it was not continued")
 	}
 }

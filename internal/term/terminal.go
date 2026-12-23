@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"syscall"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -206,24 +207,40 @@ func (t *Terminal) Flush() error {
 func (t *Terminal) Redraw() { t.painter.redraw() }
 
 // Suspend gives the terminal back and stops the process, as ctrl-z does in
-// other programs. It returns when the process is continued.
-func (t *Terminal) Suspend() error {
+// other programs. It returns when the process is continued. stopped is false if it was
+// not stopped: the system does not do that if there is no shell to continue it.
+func (t *Terminal) Suspend() (stopped bool, err error) {
 	if err := t.stop(); err != nil {
-		return err
+		return false, err
 	}
 	cont := make(chan os.Signal, 1)
 	signal.Notify(cont, syscall.SIGCONT)
 	defer signal.Stop(cont)
 	// The whole group, so that the shell sees the job stop.
 	if err := syscall.Kill(0, syscall.SIGTSTP); err != nil {
-		return fmt.Errorf("suspending: %w", err)
+		return false, fmt.Errorf("suspending: %w", err)
 	}
-	<-cont
+	stopped = continued(cont)
 	if err := t.start(); err != nil {
-		return err
+		return stopped, err
 	}
 	t.painter.resize(t.screen.w, t.screen.h)
-	return nil
+	return stopped, nil
+}
+
+// continued waits for a process that is about to be stopped to go on again. It returns false
+// if it goes on without having been stopped.
+func continued(cont <-chan os.Signal) bool {
+	// The clock goes on while it is stopped, so the first wait can be over at once
+	// afterwards, before the signal is seen. The others are not.
+	for range 4 {
+		select {
+		case <-cont:
+			return true
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	return false
 }
 
 // Run gives the terminal to a program until that ends and the user has seen what it left
