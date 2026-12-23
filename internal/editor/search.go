@@ -270,13 +270,11 @@ func (e *Editor) search(pattern string, back, typing bool, n int) error {
 	return nil
 }
 
-// findMatch returns the match that comes next after r, or the last before it.
+// findMatch returns the one of all matches that comes next after r, or the last before it.
 // Matches of nothing are passed over.
-func findMatch(re *regexp.Regexp, s string, r edit.Range, back bool) (m []int, wrapped bool) {
-	// All matches are looked for, not only from r on: the regexp package
-	// cannot start in the middle and still see what ^ and \b need to.
+func findMatch(all [][]int, r edit.Range, back bool) (m []int, wrapped bool) {
 	var first, last, before []int
-	for _, m := range re.FindAllStringIndex(s, -1) {
+	for _, m := range all {
 		if m[0] == m[1] {
 			continue
 		}

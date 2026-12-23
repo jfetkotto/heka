@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -30,7 +29,7 @@ func (e *Editor) grep() {
 	}
 	dir = picker.Root(dir, e.options.ProjectMarkers)
 	p := &Picker{Title: "Search", search: &searching{}, lasts: true, again: e.grep}
-	var re *regexp.Regexp
+	var re *matcher
 	p.source = func(item int) (*Document, string) {
 		return e.docOrPath(filepath.Join(dir, p.search.hits[item].Path))
 	}
@@ -39,8 +38,8 @@ func (e *Editor) grep() {
 		at, _ := p.at(item)
 		t, line := d.text, at.findLine(d)
 		start := t.LineStart(line)
-		if m := re.FindStringIndex(t.Text(start, t.LineEnd(line))); m != nil {
-			return edit.Range{Anchor: start + m[0], Head: start + m[1]}
+		if m := re.all(t.Text(start, t.LineEnd(line)), 1); len(m) > 0 {
+			return edit.Range{Anchor: start + m[0][0], Head: start + m[0][1]}
 		}
 		return edit.Point(start)
 	}
@@ -71,7 +70,7 @@ func (e *Editor) grep() {
 			return
 		}
 		var err error
-		if re, err = compile(line); err != nil {
+		if re, err = newMatcher(line); err != nil {
 			p.search.clear(p)
 			p.note = err.Error()
 			return

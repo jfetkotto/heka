@@ -2,9 +2,14 @@ package editor
 
 import (
 	"regexp"
+	"regexp/syntax"
+	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/text"
 )
 
 const (
@@ -19,6 +24,10 @@ const (
 // matcher finds a pattern.
 type matcher struct {
 	re *regexp.Regexp
+	// crlf is the pattern for a text with "\r\n" in it, if that is to be another one.
+	crlf *regexp.Regexp
+	// bytes is set if it is not for a text, and what it finds stays as it is.
+	bytes bool
 	// plain is the pattern in lower case, if it is only ASCII characters that stand for
 	// themselves in either case. The regexp package is slow with those.
 	plain string
@@ -29,19 +38,120 @@ func newMatcher(pattern string) (*matcher, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &matcher{re: re}
+	m := &matcher{re: re, crlf: withCRLF(re)}
 	if pattern != "" && regexp.QuoteMeta(pattern) == pattern && !hasUpper(pattern) && strings.IndexFunc(pattern, func(r rune) bool { return r >= 0x80 }) < 0 {
 		m.plain = pattern
 	}
 	return m, nil
 }
 
+// withCRLF returns a pattern in which $ also matches before "\r\n", as a line ends there, and
+// a . is no part of that. It returns nil if there is neither, or if the pattern has a \r of
+// its own: then the user knows what is there.
+func withCRLF(re *regexp.Regexp) *regexp.Regexp {
+	tree, err := syntax.Parse(re.String(), syntax.Perl)
+	if err != nil {
+		return nil
+	}
+	changed, own := false, false
+	var walk func(x *syntax.Regexp) *syntax.Regexp
+	walk = func(x *syntax.Regexp) *syntax.Regexp {
+		switch x.Op {
+		case syntax.OpLiteral:
+			own = own || slices.Contains(x.Rune, '\r')
+		case syntax.OpEndLine:
+			changed = true
+			end := &syntax.Regexp{Op: syntax.OpLiteral, Rune: []rune{'\r'}}
+			return &syntax.Regexp{Op: syntax.OpConcat, Sub: []*syntax.Regexp{{Op: syntax.OpQuest, Sub: []*syntax.Regexp{end}}, x}}
+		case syntax.OpAnyCharNotNL:
+			changed = true
+			return &syntax.Regexp{Op: syntax.OpCharClass, Flags: x.Flags, Rune: []rune{0, '\n' - 1, '\n' + 1, '\r' - 1, '\r' + 1, unicode.MaxRune}}
+		}
+		for i, sub := range x.Sub {
+			x.Sub[i] = walk(sub)
+		}
+		return x
+	}
+	tree = walk(tree)
+	if own || !changed {
+		return nil
+	}
+	out, err := regexp.Compile(tree.String())
+	if err != nil {
+		return nil // then it is as it was
+	}
+	return out
+}
+
 // all returns the first n matches in a text, or all if n is less than none.
 func (m *matcher) all(s string, n int) [][]int {
-	if m.plain == "" || len(s) < largeText {
+	return m.whole(s, m.each(s, n))
+}
+
+// each is all, with matches that can begin or end inside of a character as it is seen.
+func (m *matcher) each(s string, n int) [][]int {
+	if m.plain != "" && len(s) >= largeText {
+		return foldMatches(s, m.plain, n)
+	}
+	if m.crlf == nil || m.bytes || !strings.Contains(s, "\r\n") {
 		return m.re.FindAllStringIndex(s, n)
 	}
-	return foldMatches(s, m.plain, n)
+	out := m.crlf.FindAllStringIndex(s, n)
+	for _, x := range out {
+		if a, b := x[0], x[1]; a < b && b < len(s) && s[b-1] == '\r' && s[b] == '\n' {
+			x[1]-- // it was only there for the end of the line to follow
+		}
+	}
+	return out
+}
+
+// whole has matches begin and end between characters as they are seen: an accent can be one
+// of its own to the regexp package.
+func (m *matcher) whole(s string, list [][]int) [][]int {
+	plain := func(at int) bool { return at == len(s) || s[at] < utf8.RuneSelf } // nothing goes on there
+	if m.bytes || !slices.ContainsFunc(list, func(x []int) bool { return !plain(x[0]) || !plain(x[1]) }) {
+		return list
+	}
+	done := 0
+	return slices.DeleteFunc(list, func(x []int) bool {
+		if x[0] == x[1] {
+			return false
+		}
+		x[0], _ = characterAt(s, x[0])
+		_, x[1] = characterAt(s, x[1])
+		if x[0] < done {
+			return true // the other part of the last one
+		}
+		done = x[1]
+		return false
+	})
+}
+
+// characterAt returns where a character as it is seen starts and ends that has a place inside
+// of it, or the place itself if there is none.
+func characterAt(s string, at int) (from, to int) {
+	if at == 0 || at == len(s) || s[at] < utf8.RuneSelf {
+		return at, at
+	}
+	// Most letters are each one character.
+	alone := func(c rune) bool { return unicode.IsLetter(c) && !unicode.Is(unicode.Hangul, c) }
+	c, _ := utf8.DecodeRuneInString(s[at:])
+	if before, _ := utf8.DecodeLastRuneInString(s[:at]); alone(c) && (before < utf8.RuneSelf || alone(before)) {
+		return at, at
+	}
+	const far = 1 << 10
+	start, end := max(at-far, 0), min(at+far, len(s))
+	for start > 0 && !utf8.RuneStart(s[start]) {
+		start--
+	}
+	for end < len(s) && !utf8.RuneStart(s[end]) {
+		end++
+	}
+	t := text.New(s[start:end])
+	if from = t.PrevGrapheme(t.NextGrapheme(at - start)); start+from == at {
+		return at, at
+	}
+	return start + from, start + t.NextGrapheme(from)
 }
 
 // foldMatches returns the first n places of ASCII characters in lower case in a text, in
@@ -85,8 +195,9 @@ func foldMatches(s, plain string, n int) (out [][]int) {
 // find returns the match that comes next after r, or the last before it, going round at
 // the ends. Matches of nothing are passed over. With typing set it does not go far.
 func (m *matcher) find(s string, r edit.Range, back, typing bool) (found []int, wrapped bool) {
-	if len(s) < largeText || m.whole() {
-		return findMatch(m.re, s, r, back)
+	if len(s) < largeText || m.needsAll() {
+		// The regexp package cannot start in the middle and still see what ^ and \b need to.
+		return findMatch(m.all(s, -1), r, back)
 	}
 	from, to := 0, len(s)
 	if typing {
@@ -104,9 +215,9 @@ func (m *matcher) find(s string, r edit.Range, back, typing bool) (found []int, 
 	return found, false
 }
 
-// whole reports whether a pattern can ask for the start or the end of the text, which a
+// needsAll reports whether a pattern can ask for the start or the end of the text, which a
 // part of it has elsewhere.
-func (m *matcher) whole() bool {
+func (m *matcher) needsAll() bool {
 	p := m.re.String()
 	return strings.Contains(p, `\A`) || strings.Contains(p, `\z`) || strings.Contains(p, "(?-")
 }
@@ -116,13 +227,14 @@ func (m *matcher) whole() bool {
 func (m *matcher) after(s string, at int) []int {
 	start := lineStartIn(s, at)
 	for n := 16; ; n *= 8 {
-		list := m.all(s[start:], n)
-		for _, x := range list {
+		list := m.each(s[start:], n)
+		more := len(list) == n
+		for _, x := range m.whole(s[start:], list) {
 			if a, b := start+x[0], start+x[1]; a < b && a >= at {
 				return []int{a, b}
 			}
 		}
-		if len(list) < n {
+		if !more {
 			return nil
 		}
 	}

@@ -56,6 +56,7 @@ func (h *hexView) finder(pattern string, column hexColumn) (*byteFinder, error) 
 	if err != nil {
 		return nil, err
 	}
+	re.bytes = true
 	return &byteFinder{func(data []byte, r edit.Range, back, typing bool) ([]int, bool) {
 		return re.find(string(data), r, back, typing)
 	}, func(data []byte) [][]int {
