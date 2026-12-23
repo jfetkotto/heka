@@ -1,10 +1,14 @@
 package picker
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/jfetkotto/heka/internal/text"
 )
 
 func link(t *testing.T, to, path string) {
@@ -104,6 +108,44 @@ func TestProjectIsLink(t *testing.T) {
 			if want := []string{"a:0:[it]", "b/c:0:[it]"}; err != nil || !slices.Equal(got, want) {
 				t.Errorf("it finds %q, %v, want %q", got, err, want)
 			}
+		}
+	})
+}
+
+// Files that links lead to are found by the name of each link, however many there are.
+func TestFollowManyFiles(t *testing.T) {
+	x, err := NewExclude([]string{"*.log"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	both(t, func(t *testing.T) {
+		dir := t.TempDir()
+		long := strings.Repeat("d", 200)
+		write(t, dir, "top/a=it", "out/.gitignore=*.o\n", "out/x.o=it", "out/.hidden=it", "out/-e b=it", "out/new=it")
+		os.Mkdir(filepath.Join(dir, "out", long), 0o755)
+		top := filepath.Join(dir, "top")
+		want := []string{"a", "again", "hidden", "ignored", "odd", "open"}
+		for name, to := range map[string]string{"odd": "-e b", "again": "-e b", "hidden": ".hidden", "ignored": "x.o", "left.log": "x.o", "open": "new"} {
+			link(t, filepath.Join("../out", to), filepath.Join(top, name))
+		}
+		for i := range 1000 {
+			name := fmt.Sprintf("f%03d", i)
+			write(t, dir, "out/"+long+"/"+name+"=it")
+			link(t, filepath.Join("../out", long, name), filepath.Join(top, name))
+			want = append(want, name)
+		}
+		slices.Sort(want)
+		var got []string
+		s := Search{Dir: top, Pattern: "it", Exclude: x, Links: true, Instead: map[string]text.Rope{"open": text.New("it is")}}
+		if err := s.Run(t.Context(), func(h []Hit) {
+			for _, h := range h {
+				got = append(got, h.Path)
+			}
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if slices.Sort(got); !slices.Equal(got, want) {
+			t.Errorf("it finds %d, want %d: %.300q", len(got), len(want), got)
 		}
 	})
 }

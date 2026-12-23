@@ -60,6 +60,7 @@ const (
 	maxHits     = 10_000  // nobody goes through more
 	MaxText     = 400     // bytes of a line that are kept
 	maxSearched = 8 << 20 // the size of a file that is searched without rg
+	maxArgs     = 100_000 // bytes of the paths that rg gets, as a system has a limit
 	often       = 50 * time.Millisecond
 )
 
@@ -86,7 +87,7 @@ func (s Search) Run(ctx context.Context, found func([]Hit)) error {
 		if s.Links {
 			return c.end(s.ripgrepLinks(ctx, rg, re, c))
 		}
-		return c.end(s.ripgrep(ctx, rg, re, c, linked{real: s.Dir}))
+		return c.end(s.ripgrep(ctx, rg, re, c, []linked{{real: s.Dir}}))
 	}
 	return c.end(s.search(ctx, re, c))
 }
@@ -142,6 +143,7 @@ func (c *collector) end(err error) error {
 // ripgrepLinks has rg search the project, and at the same time each file and directory that
 // a link in it leads to. rg could follow them by itself, but would go by what is ignored
 // where the link is, and not where the files are, and also follow one to all of the disk.
+// Files share a process, as there can be thousands of links to them.
 func (s Search) ripgrepLinks(ctx context.Context, rg string, re *regexp.Regexp, c *collector) error {
 	var (
 		wg    sync.WaitGroup
@@ -155,7 +157,7 @@ func (s Search) ripgrepLinks(ctx context.Context, rg string, re *regexp.Regexp, 
 			first = err
 		}
 	}
-	places := make(chan linked, maxRepositories)
+	places := make(chan []linked, maxRepositories)
 	for range maxRepositories {
 		wg.Go(func() {
 			defer worker.Catch()
@@ -166,13 +168,29 @@ func (s Search) ripgrepLinks(ctx context.Context, rg string, re *regexp.Regexp, 
 			}
 		})
 	}
-	places <- linked{real: s.Dir}
-	err := follow(ctx, s.Dir, s.Exclude, "", func([]string) {}, func(l linked) {
+	places <- []linked{{real: s.Dir}}
+	search := func(l []linked) {
 		select {
 		case places <- l:
 		case <-ctx.Done():
 		}
+	}
+	var files []linked
+	size := 0
+	err := follow(ctx, s.Dir, s.Exclude, "", func([]string) {}, func(l linked) {
+		if l.isDir {
+			search([]linked{l})
+			return
+		}
+		if size += len(l.real); size > maxArgs {
+			search(files)
+			files, size = nil, len(l.real)
+		}
+		files = append(files, l)
 	})
+	if len(files) > 0 {
+		search(files)
+	}
 	close(places)
 	wg.Wait()
 	if first == nil {
@@ -181,12 +199,19 @@ func (s Search) ripgrepLinks(ctx context.Context, rg string, re *regexp.Regexp, 
 	return first
 }
 
-// ripgrep has rg search the project, or what a link in it leads to.
-func (s Search) ripgrep(ctx context.Context, rg string, re *regexp.Regexp, c *collector, at linked) error {
-	dir, what := at.real, "./"
+// ripgrep has rg search the project, or what a link in it leads to: a directory, or some files.
+func (s Search) ripgrep(ctx context.Context, rg string, re *regexp.Regexp, c *collector, places []linked) error {
+	at := places[0]
+	dir, what := at.real, []string{"./"}
+	var links map[string][]string // to each file
 	if at.path != "" && !at.isDir {
-		dir, what = filepath.Split(at.real)
-		what = "./" + what
+		dir, what, links = s.Dir, nil, map[string][]string{}
+		for _, l := range places {
+			if links[l.real] == nil {
+				what = append(what, l.real)
+			}
+			links[l.real] = append(links[l.real], l.path)
+		}
 	}
 	args := []string{"--no-config", "--no-messages", "--color=never", "--no-heading", "--with-filename", "--line-number", "--null"}
 	if s.IgnoreCase {
@@ -204,8 +229,9 @@ func (s Search) ripgrep(ctx context.Context, rg string, re *regexp.Regexp, c *co
 	if at.path == "" { // elsewhere paths from the top mean nothing
 		args = append(args, s.Exclude.ripgrep()...)
 	}
+	args = append(args, "--regexp="+s.Pattern, "--")
 	// Without a path it could wait for something on its input.
-	cmd := exec.CommandContext(ctx, rg, append(args, "--regexp="+s.Pattern, "--", what)...)
+	cmd := exec.CommandContext(ctx, rg, append(args, what...)...)
 	cmd.Dir = dir
 	var complaint bytes.Buffer
 	cmd.Stderr = &complaint
@@ -228,11 +254,14 @@ func (s Search) ripgrep(ctx context.Context, rg string, re *regexp.Regexp, c *co
 		if !ok || !ok2 || err != nil {
 			continue // it says something about a binary file
 		}
-		if path = filepath.Join(at.path, path); at.path != "" && !at.isDir {
-			path = at.path
+		paths := links[path]
+		if links == nil {
+			paths = []string{filepath.Join(at.path, path)}
 		}
-		if _, changed := s.Instead[path]; !changed && !excluded(path, false) {
-			c.add(hit(re, path, n-1, text))
+		for _, path := range paths {
+			if _, changed := s.Instead[path]; !changed && !excluded(path, false) {
+				c.add(hit(re, path, n-1, text))
+			}
 		}
 	}
 	err = cmd.Wait()
