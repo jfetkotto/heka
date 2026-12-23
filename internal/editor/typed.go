@@ -429,6 +429,7 @@ func (e *Editor) rename(d *Document, path string, f func()) {
 }
 
 func (e *Editor) save(d *Document, force bool) error {
+	defer e.startSaving()()
 	e.notFormatted = nil
 	switch {
 	case d.path == "":
@@ -485,6 +486,7 @@ func (e *Editor) save(d *Document, force bool) error {
 
 // writeAll writes all it can: a file that cannot be written is no reason to leave out others.
 func (e *Editor) writeAll(force bool) error {
+	defer e.startSaving()()
 	n, not := 0, ""
 	var failed []string
 	for _, d := range slices.Clone(e.docs) { // a server can open more while it is asked
