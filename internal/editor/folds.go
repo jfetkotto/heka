@@ -711,6 +711,10 @@ func (e *Editor) markFold() {
 	}
 	v := e.view
 	d, t := v.doc, v.doc.text
+	if d.fixed {
+		e.fail(v.whyFixed())
+		return
+	}
 	first, last := lines(t, v.sel.Primary())
 	first, last = v.head(first), min(v.foldEnd(last), lastLine(t))
 	before, after := "", ""

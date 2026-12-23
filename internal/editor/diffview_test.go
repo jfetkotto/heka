@@ -351,3 +351,32 @@ func TestCompareWithoutRoom(t *testing.T) {
 		t.Errorf("there are %d views, and it says %q", len(e.views), e.status)
 	}
 }
+
+// A document that cannot be changed is never in insert mode, by whatever goes there elsewhere.
+func TestNoInsertInFixed(t *testing.T) {
+	for _, keys := range []string{"i", "a", "I", "A", "o", "O", "c", "zf", "jzf", "gezf"} {
+		e := newTest(t, "#[|]#")
+		e.options.Folding = allFolds
+		e.showIn(e.view, fixedDocument("[x]", "", "a long line\na\n"))
+		e.settle()
+		feed(t, e, keys)
+		wantError(t, e, "this is what git has")
+		if n := e.view.doc.text.Len(); e.mode != Normal || e.view.sel.Primary().To() > n {
+			t.Errorf("%s leaves the selection at %+v of %d bytes, in mode %v", keys, e.view.sel.Primary(), n, e.mode)
+		}
+		feed(t, e, "l")
+	}
+	e := explorerTest(t)
+	feed(t, e, "i")
+	wantError(t, e, "the tree itself is no text")
+	if e.mode != Normal {
+		t.Errorf("the explorer is in mode %v", e.mode)
+	}
+	project(t, "a=one\n")
+	e = quickTest(t, "one", "a")
+	feed(t, e, "<C-w>jo")
+	wantError(t, e, "the list itself is no text")
+	if e.mode != Normal {
+		t.Errorf("the quicklist is in mode %v", e.mode)
+	}
+}

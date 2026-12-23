@@ -31,7 +31,10 @@ const (
 	maxQuickWidth = 40 // for the names of files to be of one width
 )
 
-var errNoQuicklist = errors.New("there is no quicklist: ctrl-q in a list such as that of space / makes one")
+var (
+	errNoQuicklist = errors.New("there is no quicklist: ctrl-q in a list such as that of space / makes one")
+	errOnlyList    = errors.New("d takes out what is selected: the list itself is no text")
+)
 
 // isQuicklist reports whether a view shows the quicklist.
 func (v *View) isQuicklist() bool { return v.doc.quick != nil }
