@@ -2,6 +2,7 @@ package editor
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -240,5 +241,44 @@ func TestChangeWhileOtherViewIsAway(t *testing.T) {
 	feed(t, e, ":new<ret><C-w>wgg10xd<C-w>w:bn<ret>")
 	if e.view.top != top-10 {
 		t.Errorf("the first line is %d, want %d", e.view.top, top-10)
+	}
+}
+
+// The empty document that heka begins with stays open as long as a view shows it, for what is
+// typed there not to be lost.
+func TestFirstDocumentInSplit(t *testing.T) {
+	project(t, "a=one\n", "b=two\n")
+	e := openTest(t)
+	feed(t, e, ":vsplit<ret>:open a<ret><C-w>wihello<esc>")
+	if d := e.view.doc; len(e.docs) != 2 || e.docs[0] != d || d.text.String() != "hello" || !d.Modified() {
+		t.Fatalf("there are %d documents, and %q was typed in %s", len(e.docs), d.text.String(), d.Name())
+	}
+	feed(t, e, ":qa<ret>")
+	if msg, isErr := e.Status(); e.Quit() || !isErr {
+		t.Errorf(":qa leaves it: %q", msg)
+	}
+
+	// It goes with the last view that needs it, also when that is not the first to show a file.
+	e = openTest(t)
+	feed(t, e, ":vsplit<ret>:open a<ret><C-w>w:open b<ret>")
+	if len(e.docs) != 2 || e.docs[0].Name() != "a" || e.docs[1].Name() != "b" {
+		t.Errorf("there are %d documents, and the first is %s", len(e.docs), e.docs[0].Name())
+	}
+	e = openTest(t)
+	feed(t, e, " e")
+	if !e.view.isPanel() {
+		t.Fatal("the explorer has no keys")
+	}
+	if err := e.Open("a"); err != nil || len(e.docs) != 1 || e.view.doc.Name() != "a" {
+		t.Errorf("from the explorer there are %d documents, and %s is shown: %v", len(e.docs), e.view.doc.Name(), err)
+	}
+
+	// The same after the last file is closed in two views.
+	e = openTest(t, "a")
+	feed(t, e, ":vsplit<ret>:bc<ret>:open b<ret><C-w>w:bc<ret>")
+	for _, v := range e.views {
+		if !slices.Contains(e.docs, v.doc) {
+			t.Errorf("a view shows %s, which is not open", v.doc.Name())
+		}
 	}
 }

@@ -308,6 +308,11 @@ func (e *Editor) viewAt(x, y int) *View {
 	return nil
 }
 
+// isElsewhere reports whether a view that keys do not go to shows a document.
+func (e *Editor) isElsewhere(d *Document) bool {
+	return slices.ContainsFunc(e.views, func(v *View) bool { return v != e.view && v.doc == d })
+}
+
 // viewOf returns a view of a document, preferably the one keys go to, or nil
 // if it is in none.
 func (e *Editor) viewOf(d *Document) *View {
