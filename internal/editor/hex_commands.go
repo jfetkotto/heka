@@ -298,13 +298,9 @@ func (h *hexView) textAt(d *Document, p int) int {
 // are, and never a dump, which nobody could take for one the next time.
 func (e *Editor) hexFile(d *Document, full bool) *state.File {
 	side, enc := e.synced(d)
-	sel := d.sel
-	if v := e.viewOf(d); v != nil {
-		sel = v.sel
-	}
 	old := d.hex.side.text
 	d.hex.side.text = side.text
-	at := d.hex.textAt(d, min(sel.Primary().Cursor(d.text), d.text.Len()))
+	at := d.hex.textAt(d, e.selectionIn(d).Primary().Cursor(d.text))
 	d.hex.side.text = old
 	line := side.text.Line(at)
 	f := &state.File{Path: d.path, Time: e.now(), Line: line, Column: at - side.text.LineStart(line)}

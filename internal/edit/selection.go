@@ -50,6 +50,12 @@ func (s Selection) Ranges() []Range {
 	return s.ranges
 }
 
+// Fits reports whether all of it is in a text of a length.
+func (s Selection) Fits(n int) bool {
+	ranges := s.Ranges()
+	return ranges[0].From() >= 0 && ranges[len(ranges)-1].To() <= n
+}
+
 // Len returns the number of ranges, which is at least one.
 func (s Selection) Len() int { return len(s.Ranges()) }
 
