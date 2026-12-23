@@ -1,11 +1,13 @@
 package git
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestGuardMonitor(t *testing.T) {
@@ -25,7 +27,7 @@ func TestGuardMonitor(t *testing.T) {
 			if c.scope != "" {
 				sh(t, "config", c.scope, "core.fsmonitor", c.value)
 			}
-			if got := guardOf(t.Context(), dir).args; !slices.Equal(got, c.want) {
+			if got, ok := strings.CutPrefix(strings.Join(guardOf(t.Context(), dir).args, " "), strings.Join(always, " ")); !ok || strings.TrimSpace(got) != strings.Join(c.want, " ") {
 				t.Errorf("it is %q, want %q", got, c.want)
 			}
 		})
@@ -66,8 +68,13 @@ func planted(t *testing.T) (ran string) {
 	if err := os.Remove(filepath.Join(".git/objects", id[:2], id[2:])); err != nil {
 		t.Fatal(err)
 	}
+	// Something is staged for the submodule, which has yet more that is not.
+	put(t, "sub/s", "2\n")
+	sh(t, "-C", "sub", "commit", "-q", "-a", "-m", "second")
+	sh(t, "add", "sub")
 	for _, c := range [][3]string{
 		{".", "core.fsmonitor", fails("monitor")},
+		{".", "diff.submodule", "diff"}, {"sub", "diff.external", touch("inner-external")},
 		{".", "filter.evil.clean", touch("clean")}, {".", "filter.evil.smudge", touch("smudge")}, {".", "filter.evil.required", "true"},
 		{".", "diff.evil.textconv", touch("textconv") + " <"}, {".", "diff.evil.command", touch("command")}, {".", "diff.external", touch("external")},
 		{"sub", "core.fsmonitor", fails("inner-monitor")}, {"sub", "filter.inner.clean", touch("inner-clean")},
@@ -78,7 +85,7 @@ func planted(t *testing.T) (ran string) {
 		sh(t, "-C", c[0], "config", c[1], c[2])
 	}
 	for _, name := range []string{"f", "t", "plain", "missing", "sub/s"} {
-		put(t, name, "2\n")
+		put(t, name, "3\n")
 	}
 	return ran
 }
@@ -99,7 +106,7 @@ func look(t *testing.T) {
 	}
 	for _, name := range []string{"f", "t", "plain", "missing"} {
 		_, _ = Read(ctx, name, nil)
-		_, _ = repo.BlameText(ctx, name, 0, "2\n")
+		_, _ = repo.BlameText(ctx, name, 0, "3\n")
 		_, _ = repo.BlameCommit(ctx, "HEAD", name, 0)
 	}
 	_, _ = repo.Summary(ctx)
@@ -134,7 +141,7 @@ func TestLookingDoesNotRun(t *testing.T) {
 	// Nor is anything put in the index as it is without the filter.
 	f := read(t, "f")
 	for name, stage := range map[string]func() error{
-		"text":  func() error { return f.Stage(t.Context(), "2\n") },
+		"text":  func() error { return f.Stage(t.Context(), "3\n") },
 		"file":  func() error { return f.Add(t.Context()) },
 		"files": func() error { return f.Repo.StageAll(t.Context(), []*File{read(t, "plain"), f}) },
 	} {
@@ -145,7 +152,7 @@ func TestLookingDoesNotRun(t *testing.T) {
 	if f.Refused == nil || read(t, "plain").Refused != nil {
 		t.Error("it is not known which file needs the filter")
 	}
-	if out := sh(t, "-c", "core.fsmonitor=false", "diff", "--cached", "--raw", "--no-ext-diff"); out != "" {
+	if out := sh(t, "-c", "core.fsmonitor=false", "diff", "--cached", "--raw", "--no-ext-diff", "--ignore-submodules"); out != "" {
 		t.Errorf("there is staged\n%s", out)
 	}
 	if err := read(t, "plain").Add(t.Context()); err != nil {
@@ -164,7 +171,7 @@ func TestTrusted(t *testing.T) {
 	}
 	trust(t, dir)
 	look(t)
-	if names := ranIn(t, ran); !slices.Contains(names, "clean") || !slices.Contains(names, "monitor") {
+	if names := ranIn(t, ran); !slices.Contains(names, "clean") || !slices.Contains(names, "monitor") || !slices.Contains(names, "inner-external") {
 		t.Errorf("it has only run %q", names)
 	}
 	f := read(t, "f")
@@ -258,5 +265,201 @@ func TestNoFetch(t *testing.T) {
 			t.Errorf("without %q it has run %q from %q", c.without, names, c.url)
 		}
 		os.Remove(filepath.Join(ran, "uploadpack"))
+	}
+}
+
+// hook puts one in a git directory, that makes a file.
+func hook(t *testing.T, dir, name, makes string) {
+	t.Helper()
+	put(t, dir+"/hooks/"+name, "#!/bin/sh\ntouch '"+makes+"'\n")
+	if err := os.Chmod(dir+"/hooks/"+name, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// touched gives a file another time than the index has for it, as after unpacking an archive.
+// git writes the index again when it finds that nothing else is new.
+func touched(t *testing.T, name string) {
+	t.Helper()
+	if err := os.Chtimes(name, time.Time{}, time.Unix(1e9, 0)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Hooks run while git only looks, but not those of a repository that is not trusted.
+func TestLookingRunsNoHook(t *testing.T) {
+	for _, trusted := range []bool{false, true} {
+		dir := repository(t)
+		ran := t.TempDir()
+		for _, name := range []string{"a", "same", "missing"} {
+			put(t, name, name+"\n")
+		}
+		sh(t, "add", ".")
+		sh(t, "commit", "-q", "-m", "first")
+		// It has all but one object, which is to be had from another that works.
+		sh(t, "clone", "-q", "--bare", ".", "full")
+		for _, c := range [][2]string{{"uploadpack.allowFilter", "true"}, {"uploadpack.allowAnySHA1InWant", "true"}} {
+			sh(t, "-C", "full", "config", c[0], c[1])
+		}
+		id := strings.TrimSpace(sh(t, "rev-parse", "HEAD:missing"))
+		if err := os.Remove(filepath.Join(".git/objects", id[:2], id[2:])); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range [][2]string{
+			{"core.repositoryformatversion", "1"}, {"extensions.partialClone", "origin"}, {"remote.origin.promisor", "true"}, {"remote.origin.url", "full"},
+			// Git before 2.54 does not know of these.
+			{"hook.named.event", "post-index-change"}, {"hook.named.command", "touch '" + filepath.Join(ran, "named") + "'"},
+		} {
+			sh(t, "config", c[0], c[1])
+		}
+		for _, name := range []string{"post-index-change", "reference-transaction", "post-checkout"} {
+			hook(t, ".git", name, filepath.Join(ran, name))
+		}
+		put(t, "a", "changed\n")
+		touched(t, "same")
+		if trusted {
+			trust(t, dir)
+		}
+		r, _, err := Find(t.Context(), ".")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.Summary(t.Context()); err != nil {
+			t.Error(err)
+		}
+		if f := read(t, "missing"); f.Head.Text != "missing\n" {
+			t.Errorf("what was missing is %q", f.Head.Text)
+		}
+		if err := read(t, "a").Add(t.Context()); err != nil {
+			t.Error(err)
+		}
+		names := ranIn(t, ran)
+		if !trusted && len(names) > 0 {
+			t.Errorf("it has run %q", names)
+		}
+		if trusted && (!slices.Contains(names, "post-index-change") || !slices.Contains(names, "reference-transaction")) {
+			t.Errorf("where the repository is trusted it has only run %q", names)
+		}
+	}
+}
+
+// It cannot be turned off under such a name.
+func TestHookWithOddName(t *testing.T) {
+	repository(t)
+	sh(t, "config", "hook.a=b.event", "post-index-change")
+	sh(t, "config", "hook.a=b.command", "touch ran")
+	if _, _, err := Find(t.Context(), "."); err == nil || !strings.Contains(err.Error(), "trusted-repositories") {
+		t.Errorf("the error is %v", err)
+	}
+}
+
+// All that names a program for getting what is missing keeps git from doing so, unless the user
+// has the same for all repositories. git-lfs is then not run either: it reads the same.
+func TestGuardFetch(t *testing.T) {
+	users, own := func(s string) setting { return setting{value: s} }, func(s string) setting { return setting{value: s, own: true} }
+	for _, c := range []struct {
+		name  string
+		all   []setting // without the key
+		fetch bool
+	}{
+		{"the user's", []setting{users("a")}, true},
+		{"the repository's", []setting{own("a")}, false},
+		{"both, and they differ", []setting{users("a"), own("b")}, false},
+		{"both the same", []setting{users("a"), own("a")}, true},
+		{"one of the user's", []setting{users("a"), users("b"), own("a")}, true},
+		{"another before that of the user", []setting{users("a"), own("b"), own("a")}, false},
+	} {
+		for _, key := range []string{"core.sshcommand", "core.gitproxy", "core.askpass", "core.alternaterefscommand", "credential.helper", "credential.https://x.y.helper",
+			"remote.origin.uploadpack", "remote.origin.vcs", "protocol.ext.allow", "gc.recentobjectshook",
+			"lfs.extension.x.smudge", "lfs.customtransfer.x.path", "lfs.standalonetransferagent", "lfs.https://x.y.standalonetransferagent"} {
+			for i := range c.all {
+				c.all[i].key = key
+			}
+			g := guardAgainst(c.all)
+			if fetch := len(g.env) == 0; fetch != c.fetch || g.blocked["lfs"] == c.fetch || slices.Contains(g.args, "filter.lfs.process=") == c.fetch {
+				t.Errorf("%s of %s: git gets what is missing: %v, and lfs is blocked: %v, with %q", key, c.name, fetch, g.blocked["lfs"], g.args)
+			}
+		}
+	}
+	// git has to give all of them, for this to be of use.
+	repository(t)
+	keys := []string{"core.askPass", "core.alternateRefsCommand", "gc.recentObjectsHook", "hook.x.command", "lfs.extension.x.clean", "lfs.standaloneTransferAgent", "lfs.https://x.y.standaloneTransferAgent"}
+	for _, key := range keys {
+		sh(t, "config", key, "x")
+	}
+	sh(t, "config", "lfs.url", "https://x.y")
+	all, err := settings(t.Context(), ".")
+	if err != nil || len(all) != len(keys)+1 { // and the version
+		t.Errorf("there are %+v, %v", all, err)
+	}
+}
+
+// A clone can bring a directory that is laid out as a repository, with settings and hooks.
+// That is not one to look at.
+func TestNestedRepository(t *testing.T) {
+	repository(t)
+	ran := t.TempDir()
+	put(t, "docs/tree/guide", "1\n")
+	put(t, "docs/tree/same", "1\n")
+	sh(t, "init", "-q", "--bare", "inner")
+	files, err := os.ReadDir("inner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		if err := os.Rename("inner/"+f.Name(), "docs/"+f.Name()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	inner := func(args ...string) { sh(t, append([]string{"--git-dir=docs", "--work-tree=docs/tree"}, args...)...) }
+	inner("config", "core.bare", "false")
+	inner("config", "core.worktree", "tree")
+	inner("add", ".")
+	inner("commit", "-q", "-m", "inner")
+	hook(t, "docs", "post-index-change", filepath.Join(ran, "hook"))
+	put(t, "docs/tree/guide", "2\n")
+	touched(t, "docs/tree/same")
+	if r, _, err := Find(t.Context(), "docs/tree"); err == nil {
+		t.Errorf("it is taken for a repository, %+v", r)
+		_, _ = r.Summary(t.Context())
+	} else if !errors.Is(err, ErrNone) {
+		t.Errorf("the error is %v", err)
+	}
+	if names := ranIn(t, ran); len(names) > 0 {
+		t.Errorf("it has run %q", names)
+	}
+}
+
+// What is said of a commit is one line, and to say it runs nothing that a repository names.
+func TestCommitWithSignatures(t *testing.T) {
+	dir := repository(t)
+	ran := t.TempDir()
+	put(t, "gpg", "#!/bin/sh\ntouch '"+filepath.Join(ran, "gpg")+"'\n")
+	if err := os.Chmod("gpg", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	put(t, "a", "1\n")
+	sh(t, "add", "a")
+	sh(t, "commit", "-q", "-m", "first")
+	// Another commit, that says it is signed.
+	raw := strings.Replace(sh(t, "cat-file", "commit", "HEAD"), "\n\n", "\ngpgsig -----BEGIN PGP SIGNATURE-----\n x\n -----END PGP SIGNATURE-----\n\n", 1)
+	put(t, "raw", raw)
+	id := strings.TrimSpace(sh(t, "hash-object", "-t", "commit", "-w", "raw"))
+	sh(t, "update-ref", "HEAD", id)
+	sh(t, "config", "log.showSignature", "true")
+	sh(t, "config", "gpg.program", filepath.Join(dir, "gpg"))
+	repo, _, err := Find(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := sh(t, "log", "-1"); len(ranIn(t, ran)) == 0 {
+		t.Fatalf("this shows nothing, as git does not ask gpg: %s", out)
+	}
+	os.Remove(filepath.Join(ran, "gpg"))
+	if short, err := repo.last(t.Context()); err != nil || strings.Contains(short, "\n") || !strings.HasSuffix(short, " first") {
+		t.Errorf("the commit is %q, %v", short, err)
+	}
+	if names := ranIn(t, ran); len(names) > 0 {
+		t.Errorf("it has run %q", names)
 	}
 }

@@ -194,7 +194,7 @@ func TestStageWithoutFilter(t *testing.T) {
 		e.status = ""
 		feed(t, e, keys)
 		until(t, e, "answered", func() bool { return e.status != "" })
-		wantError(t, e, `a needs the filter "up" that the repository names: add it to trusted-repositories`)
+		wantError(t, e, `a needs the filter "up", which the repository has a say in: add it to trusted-repositories`)
 	}
 	if _, err := os.Stat("ran"); err == nil {
 		t.Error("it was run")

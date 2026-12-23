@@ -226,12 +226,14 @@ symbol = "⋯"
 # a Nerd Font, or is empty. branch-colours has the name in green if there is nothing to
 # commit, and in red if there is. branch-changes adds how many lines all files together
 # have more and less than the last commit.
-# git can run programs that a repository names in its own settings, such as filters. One from
-# someone else could have anything there, so heka keeps git from it while it looks for
-# changes. Files that need such a filter are then not compared or staged. What is set for all
-# repositories, as git lfs install does, always runs, and so does all that you type after
-# :git. trusted-repositories has the paths of those that are to run their own, each with all
-# that is in it, such as "~/work". Elsewhere changes inside of submodules do not show.
+# git can run programs that a repository names in its own settings, such as filters, and its
+# hooks. One from someone else could have anything there, so heka keeps git from it while it
+# looks for changes and stages them. Files that need such a filter are then not compared or
+# staged. What is set for all repositories, as git lfs install does, always runs, but LFS not
+# where the repository says how to get its files. So does all that you type after :git, and
+# the hooks for a commit. trusted-repositories has the paths of those that are to run their
+# own, each with all that is in it, such as "~/work". Elsewhere changes inside of submodules
+# do not show.
 [editor.git]
 trusted-repositories = []
 gutter = true
