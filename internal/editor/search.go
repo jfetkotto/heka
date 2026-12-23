@@ -166,13 +166,13 @@ func (e *Editor) lastSearch() string {
 // is typed.
 func (e *Editor) promptSearch(back bool) {
 	v := e.view
-	before, top, skip, left, closed := hold(v), v.top, v.skip, v.left, v.doc.folded.closed
+	before, top, skip, left, lead, closed := hold(v), v.top, v.skip, v.left, v.lead, v.doc.folded.closed
 	marked := e.matched
 	restore := func() {
 		e.matched = marked
 		if before.back(e) && before.same() {
 			v.doc.folded.set(closed) // some can have been opened to show a match
-			v.top, v.skip, v.left = top, skip, left
+			v.top, v.skip, v.left, v.lead = top, skip, left, lead
 		}
 	}
 	label := "/"

@@ -395,8 +395,17 @@ func (e *Editor) endCompare(c *comparison) {
 	}
 }
 
-// firstRow returns which row of all that the view could show is the first in sight.
-func (v *View) firstRow() int { return v.rowIn(v.top) - v.lead }
+// firstRow returns which row of all that the view could show is the first in sight. Of the empty
+// rows above its first line there can be fewer by now than when it was scrolled to.
+func (v *View) firstRow() int {
+	empty := 0
+	for _, f := range v.fillers {
+		if f.line == v.top {
+			empty = f.rows
+		}
+	}
+	return v.rowIn(v.top) - min(v.lead, empty)
+}
 
 // showFrom scrolls for a row to be the first. It can be one that is left empty.
 func (v *View) showFrom(row int) {
