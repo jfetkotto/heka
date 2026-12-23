@@ -3,8 +3,10 @@ package editor
 import (
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/text"
 )
 
 // tidy makes the text as a file should be before it is written: it ends with a
@@ -24,7 +26,7 @@ func (e *Editor) tidy(d *Document) {
 	if trim && !d.needsSpaces() && len(d.Conflicts()) == 0 {
 		changes = strayWhitespace(d.text.String(), d.Language() == "markdown", ended)
 	}
-	if n := d.text.Len(); ended && n > 0 && d.text.Byte(n-1) != '\n' && !notText(d.text) {
+	if n := d.text.Len(); ended && n > 0 && d.text.Byte(n-1) != '\n' && isText(d.text) {
 		if i := len(changes) - 1; i >= 0 && changes[i].To == n {
 			changes[i].Text = d.eol
 		} else {
@@ -64,7 +66,15 @@ func (d *Document) needsSpaces() bool {
 	case ".diff", ".patch":
 		return true
 	}
-	return notText(d.text)
+	return !isText(d.text)
+}
+
+// isText reports whether a document has nothing in it that is not meant to be read. Unlike
+// notText it looks at all of it: an archive can come after the script that unpacks it, and a
+// space less is the end of that.
+func isText(t text.Rope) bool {
+	s := t.String()
+	return strings.IndexByte(s, 0) < 0 && utf8.ValidString(s)
 }
 
 // strayWhitespace returns the changes that remove spaces and tabs from the ends

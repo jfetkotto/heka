@@ -2,6 +2,7 @@ package editor
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/jfetkotto/heka/internal/edit"
@@ -39,6 +40,7 @@ func TestStrayWhitespace(t *testing.T) {
 }
 
 func TestTrimOnWrite(t *testing.T) {
+	script := "#!/bin/sh\n" + strings.Repeat("echo one\n", 2000)
 	for _, c := range []struct{ name, in, want string }{
 		{"a.go", "a  \n\tb\t\n\n\n", "a\n\tb\n"},
 		{"a.txt", "a\nb  ", "a\nb\n"},
@@ -46,6 +48,9 @@ func TestTrimOnWrite(t *testing.T) {
 		{"a.diff", " \n+a \n", " \n+a \n"},
 		{"a.bin", "\x00 \n\n", "\x00 \n\n"},
 		{"b.bin", "\x00 a", "\x00 a"}, // which gets no line ending either
+		// An archive after the script that unpacks it, with and without a NUL.
+		{"a.sh", script + "\x1f\x8b\x00 \n \t\n\n", script + "\x1f\x8b\x00 \n \t\n\n"},
+		{"b.sh", script + "\x01\xff \n\xfe ", script + "\x01\xff \n\xfe "},
 	} {
 		project(t, c.name+"="+c.in)
 		e := newTest(t, "#[x|]#")
