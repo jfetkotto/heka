@@ -222,12 +222,17 @@ func rowsFor(ctx context.Context, f *git.File, t text.Rope, open, detail bool) (
 	if f.Conflict {
 		return []*gitRow{conflictRow(ctx, f, t, detail || open)}
 	}
-	detail = detail && f.Lines() && f.Load(ctx) == nil
+	nothing := note("There is nothing to show of it.")
+	if detail = detail && f.Lines(); detail {
+		if err := f.Load(ctx); err != nil {
+			detail, nothing = false, note(err.Error())
+		}
+	}
 	x := gitTexts{diff.Lines(f.Head.Text), diff.Lines(f.Index.Text), diff.Lines(t.String())}
 	detail = detail && !strings.Contains(f.Head.Text+f.Index.Text+t.String(), "\x00")
 	all := func(kind DiffKind, lines []string) []DiffLine {
 		if !detail {
-			return note("There is nothing to show of it.")
+			return nothing
 		}
 		return addLines(nil, kind, lines, 0, len(lines))
 	}
@@ -239,7 +244,7 @@ func rowsFor(ctx context.Context, f *git.File, t text.Rope, open, detail bool) (
 	case !f.Index.Exists():
 		whole(true, "deleted", all(DiffRemoved, x.head))
 	case !detail || f.Head.ID == f.Index.ID:
-		whole(true, "changed", note("There is nothing to show of it."))
+		whole(true, "changed", nothing)
 	default:
 		open := diff.Hunks(x.index, x.now)
 		for _, h := range stagedHunks(x, open) {
@@ -256,7 +261,7 @@ func rowsFor(ctx context.Context, f *git.File, t text.Rope, open, detail bool) (
 	case !there:
 	case !detail:
 		if f.Head == f.Index {
-			whole(false, "changed", note("There is nothing to show of it."))
+			whole(false, "changed", nothing)
 		}
 	default:
 		hunks := diff.Hunks(x.index, x.now)

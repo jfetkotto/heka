@@ -50,8 +50,8 @@ type File struct {
 	// that for how the file differs from Index: '.' if it does not, '?' for a file that is
 	// new to git and 'U' for a conflict. Only Status sets them.
 	Staged, OnDisk byte
-	// Refused is why nothing can be done with the texts, if a filter is needed that does not
-	// run. They are not as the file has them then. Only Read sets it.
+	// Refused is why there are no texts, if a filter is needed that does not run: what git has
+	// is not what the file has then. Only Read sets it.
 	Refused error
 }
 
@@ -152,12 +152,15 @@ func (f *File) read(ctx context.Context, was *File) error {
 		f.Head = Entry{Mode: p[0], ID: p[2]}
 	}
 	known := map[string]string{}
-	if was != nil && was.Path == f.Path && was.Repo.Root == f.Repo.Root {
+	if was != nil && was.Path == f.Path && was.Repo.Root == f.Repo.Root && was.Refused == nil {
 		known[was.Head.ID], known[was.Index.ID] = was.Head.Text, was.Index.Text
 	}
 	for _, e := range []*Entry{&f.Head, &f.Index} {
 		if !strings.HasPrefix(e.Mode, "100") {
 			*e = Entry{} // a link or another repository, which has no lines
+			continue
+		}
+		if f.Refused != nil {
 			continue
 		}
 		text, ok := known[e.ID]
@@ -184,8 +187,12 @@ func (f *File) HeadData(ctx context.Context) (string, error) {
 	return f.Repo.data(ctx, f.Path, f.Head.ID)
 }
 
-// data returns what is in a blob, as a file with a path would have it on disk.
+// data returns what is in a blob, as a file with a path would have it on disk. It is an error
+// if that takes a filter which does not run: nobody must take what there is for the file.
 func (r *Repo) data(ctx context.Context, path, id string) (string, error) {
+	if err := r.filtered(ctx, path); err != nil {
+		return "", err
+	}
 	return run(ctx, r.Root, "", "cat-file", "--filters", "--path="+path, id)
 }
 

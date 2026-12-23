@@ -27,6 +27,9 @@ type Blame struct {
 
 // BlameText finds out about a line, counted from 0, of a text that the file has now.
 func (r *Repo) BlameText(ctx context.Context, path string, line int, text string) (*Blame, error) {
+	if err := r.filtered(ctx, path); err != nil {
+		return nil, err // every line would be taken for new
+	}
 	data, err := encodingOf(filepath.Join(r.Root, filepath.FromSlash(path))).Encode(text)
 	if err != nil {
 		data = text // only the lines with those characters are taken for new then
