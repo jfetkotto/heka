@@ -35,7 +35,7 @@ func (e *Editor) typePair(s string) bool {
 	e.change(func(_ int, r edit.Range) (edit.Change, func(int) edit.Range) {
 		next, _ := t.Rune(r.Head)
 		switch {
-		case c == closing && next == c && !escapedAt(t, r.Head):
+		case c == closing && next == c && !escaped(t, r.Head, c):
 			return edit.Change{From: r.Head, To: r.Head}, func(at int) edit.Range { return headAt(r, at, at+1, 0) }
 		case c == opening && startsPair(t, r.Head, c):
 			return edit.Change{From: r.Head, To: r.Head, Text: s + string(closing)}, func(at int) edit.Range {
@@ -59,9 +59,18 @@ func headAt(r edit.Range, at, to, n int) edit.Range {
 	return edit.Range{Anchor: at - r.Len(), Head: to}
 }
 
-func escapedAt(t text.Rope, at int) bool {
-	c, _ := t.RuneBefore(at)
-	return c == '\\'
+// escaped reports whether a character typed at an offset is not to mean what it does, as there is
+// a backslash before it. Two of those are one that is meant, so that a quote after them ends the
+// text. A bracket after two is most likely for a pattern to find, as in "\\(".
+func escaped(t text.Rope, at int, c rune) bool {
+	n := 0
+	for b, size := t.RuneBefore(at); b == '\\'; b, size = t.RuneBefore(at) {
+		n, at = n+1, at-size
+	}
+	if a, b := pairOf(c); a != b {
+		return n > 0
+	}
+	return n%2 == 1
 }
 
 // startsPair reports whether a character typed at an offset is to get its
@@ -69,7 +78,7 @@ func escapedAt(t text.Rope, at int) bool {
 // put around by hand, and not if it is a quote that ends a text.
 func startsPair(t text.Rope, at int, c rune) bool {
 	next, size := t.Rune(at)
-	if size > 0 && !unicode.IsSpace(next) && !strings.ContainsRune(")]},;:.", next) || escapedAt(t, at) {
+	if size > 0 && !unicode.IsSpace(next) && !strings.ContainsRune(")]},;:.", next) || escaped(t, at, c) {
 		return false
 	}
 	if a, b := pairOf(c); a != b {
