@@ -52,6 +52,9 @@ func TestUpdate(t *testing.T) {
 		"[editor.statusline]\nz = []\n\n[editor]\npersistent-undo = false\n",
 		"theme = 'nord'\r\n[editor]\r\nauto-pairs = false\r\n",
 		"[editor]\nold-thing = 1\n[old]\nx = 2\n",
+		"[editor]\ntodo-words = [\n  [\"TODO\", \"info\"],\n  [\"FIXME\", \"error\"]\n]\nscrolloff = 3\n[editor.git]\ngutter = false\n",
+		"theme = \"\"\"\n[editor]\n\"\"\"\n[editor]\nauto-pairs = false\n",
+		"[ editor . git ]\ngutter = false\n[\"editor\".'rulers'] # quoted\nshow = true\n",
 		string(defaultFile),
 	} {
 		before, err := values([]byte(in))
@@ -90,6 +93,41 @@ func TestUpdate(t *testing.T) {
 		// Once is enough.
 		if again, same := update(t, out); len(again.Added) > 0 || same != out {
 			t.Errorf("%q is changed again by %v", in, again.Added)
+		}
+	}
+}
+
+// go-toml takes a setting in any case, so the default of one that is there must not come after it.
+func TestUpdateOtherCase(t *testing.T) {
+	for in, added := range map[string]string{
+		"Theme = 'nord'\n[Editor]\nAuto-Pairs = false\nscrolloff = 9\n[editor.GIT]\ngutter = false\n":                       "editor.hscrolloff",
+		"[Editor.rulers]\nshow = true\n[editor.Rulers]\ncolumns = [7]\n[editor]\nscrolloff = 9\n[Editor]\nhscrolloff = 9\n": "editor.rulers.symbol",
+		"[Editor.Git.Aliases]\nGP = 'push -v'\n": "editor.git.aliases.gp", // another one
+	} {
+		u, out := update(t, in)
+		if !sameSettings("config.toml", in, out) {
+			t.Errorf("%q does something else after it is\n%s", in, out)
+		}
+		if !isIn(in, out) || len(u.NotAdded) > 0 || len(u.Unknown) > 0 || !slices.Contains(u.Added, added) {
+			t.Errorf("%q gives %+v and\n%s", in, u, out)
+		}
+		if again, same := update(t, out); len(again.Added) > 0 || same != out {
+			t.Errorf("%q is changed again by %v", in, again.Added)
+		}
+	}
+}
+
+func TestUpdateKeepsLineEnds(t *testing.T) {
+	for _, in := range []string{"# one\r\n# two\n[editor]\nauto-pairs = false\r\n", "# one\n# two\r\n[editor]\r\nauto-pairs = false"} {
+		_, out := update(t, in)
+		first, _, _ := strings.Cut(in, "# two")
+		for _, line := range []string{in, first + "# two"} {
+			if !strings.Contains(out, line) {
+				t.Errorf("%q is not in %.200q", line, out)
+			}
+		}
+		if n := strings.Count(out, "\r\n"); (n > 100) != strings.HasPrefix(in, "# one\r") {
+			t.Errorf("after %q there are %d of %d lines with \\r\\n", in, n, strings.Count(out, "\n"))
 		}
 	}
 }
