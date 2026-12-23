@@ -3,7 +3,6 @@ package editor
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/jfetkotto/heka/internal/worker"
@@ -132,7 +131,7 @@ func (r *registers) pasted(s string, err error) ([]string, error) {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
 		return nil, errClipboard
-	case err == nil && s != strings.Join(values, "\n"):
+	case err == nil && s != asLines(values):
 		return []string{s}, nil
 	}
 	return values, nil

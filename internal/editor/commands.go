@@ -809,7 +809,14 @@ func (e *Editor) paste(values []string, where pastePlace) {
 		byLine = byLine && !slices.ContainsFunc(values, func(s string) bool { return !isDump(h.layout, s) })
 	}
 	e.change(func(i int, r edit.Range) (edit.Change, func(int) edit.Range) {
-		s := strings.Repeat(values[min(i, len(values)-1)], n)
+		s := values[min(i, len(values)-1)]
+		if e.view.doc.hex == nil {
+			s = e.view.doc.withEnds(s)
+		}
+		if byLine && !endsLine(s) {
+			s += eol // it goes between lines with the others, and not before what is there
+		}
+		s = strings.Repeat(s, n)
 		c := edit.Change{From: r.From(), To: r.To()}
 		skip, end := 0, len(s)
 		switch {
@@ -992,6 +999,12 @@ func (e *Editor) insertText(s string) { e.insertEach([]string{s}) }
 // insertEach puts one value in at each cursor, and the last of them at any
 // that are left.
 func (e *Editor) insertEach(values []string) {
+	if d := e.view.doc; d.hex == nil {
+		values = slices.Clone(values) // which can be those of a register
+		for i, s := range values {
+			values[i] = d.withEnds(s)
+		}
+	}
 	e.change(func(i int, r edit.Range) (edit.Change, func(int) edit.Range) {
 		return insertAt(r, r.Head, values[min(i, len(values)-1)])
 	})
