@@ -29,5 +29,7 @@ what comes with it is the work of others, and stays under their licences:
   [queries README](internal/syntax/queries/README.md).
 + The grammars, and their scanners that were ported to Go, are under the licences in
   [GRAMMARS.txt](internal/syntax/licenses/GRAMMARS.txt), mostly MIT.
++ The modules that heka is built with, and Go, are under the licences in
+  [MODULES.txt](licenses/MODULES.txt), MIT and BSD.
 
 [^1]: Some early code that followed Helix closely was rewritten before the first release.

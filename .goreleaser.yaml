@@ -21,10 +21,11 @@ builds:
 archives:
   - formats: [tar.gz]
     name_template: "heka_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
-    # The licences of the themes and queries that are in the program ask to go with it.
+    # The licences of what is in the program ask to go with it.
     files:
       - LICENSE
       - README.md
+      - licenses/*
       - internal/config/themes/README.md
       - internal/config/themes/licenses/*
       - internal/syntax/queries/README.md
