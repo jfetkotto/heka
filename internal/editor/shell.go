@@ -219,16 +219,31 @@ func (m shellDone) apply(e *Editor) {
 	m.done(m.outs)
 }
 
-// stillThere returns a function that reports whether the view shows a document as it was,
-// for output to be put in it.
-func (e *Editor) stillThere() func() error {
-	d, version, sel := e.view.doc, e.view.doc.version, e.view.sel
-	return func() error {
-		if e.view.doc != d || d.version != version {
-			return errors.New("the text changed while the command ran, so its output is not put in")
+// putHere returns what puts output in where the selection is now, once there is some. f makes
+// the change, and selects it. But if the user has gone on by then, their mode and their
+// selection stay: what they type next is not meant for the output.
+func (e *Editor) putHere(f func(outs []string)) func(outs []string) {
+	d, version, mode, sel := e.view.doc, e.view.doc.version, e.mode, e.view.sel
+	return func(outs []string) {
+		v := e.view
+		if v.doc != d || d.version != version {
+			e.fail(errors.New("the text changed while the command ran, so its output is not put in"))
+			return
 		}
-		e.setSelection(e.view, sel)
-		return nil
+		waited := e.idle() && e.mode == mode && v.sel.Equal(sel)
+		old, now, nowMode, count, top := d.text, v.sel, e.mode, e.count, v.top
+		d.history.Checkpoint() // it is a step of its own, also in insert mode
+		e.setSelection(v, sel)
+		f(outs)
+		d.history.Checkpoint()
+		if !waited {
+			follow := follower(old, d.text, d.TabWidth())
+			e.mode, e.count, v.top = nowMode, count, d.text.Line(follow(old.LineStart(top)))
+			e.setSelection(v, now.Transform(func(r edit.Range) edit.Range {
+				return edit.Range{Anchor: follow(r.Anchor), Head: follow(r.Head)}
+			}))
+		}
+		e.settle()
 	}
 }
 
@@ -248,15 +263,7 @@ func (e *Editor) readCommand(line string) error {
 	if err := e.canChange(); err != nil {
 		return err
 	}
-	there := e.stillThere()
-	return e.runShell(line, []string{""}, func(outs []string) {
-		if err := there(); err != nil {
-			e.fail(err)
-			return
-		}
-		e.putBelow(outs[0], strings.TrimSpace(line))
-		e.settle()
-	})
+	return e.runShell(line, []string{""}, e.putHere(func(outs []string) { e.putBelow(outs[0], strings.TrimSpace(line)) }))
 }
 
 // pipe has each selection go through a command, and puts what it writes in its place.
@@ -269,12 +276,7 @@ func (e *Editor) pipe(line string) error {
 	for _, r := range v.sel.Ranges() {
 		inputs = append(inputs, v.doc.text.Text(r.From(), r.To()))
 	}
-	there := e.stillThere()
-	return e.runShell(line, inputs, func(outs []string) {
-		if err := there(); err != nil {
-			e.fail(err)
-			return
-		}
+	return e.runShell(line, inputs, e.putHere(func(outs []string) {
 		d := e.view.doc
 		e.change(func(i int, r edit.Range) (edit.Change, func(int) edit.Range) {
 			s := d.withEnds(outs[i])
@@ -290,8 +292,7 @@ func (e *Editor) pipe(line string) error {
 		})
 		e.mode = Normal
 		e.say("%s: done", strings.TrimSpace(line))
-		e.settle()
-	})
+	}))
 }
 
 // promptPipe asks for a command for the selections to go through.

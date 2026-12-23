@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -412,6 +413,30 @@ func placeIn(old, now text.Rope, place, start, startNow, n, tab int) int {
 	}
 	line := min(now.Line(startNow)+old.Line(place)-old.Line(start), last)
 	return atColumn(now, line, Column(old, place, tab), tab)
+}
+
+// follower returns what finds a place of one text in another, by the lines that are not the
+// same. A place in one of those stays as far along in what it became.
+func follower(old, now text.Rope, tab int) func(at int) int {
+	type changed struct {
+		edit.Change
+		now int
+	}
+	var all []changed
+	c, err := edit.NewChangeSet(old.Len(), lineChanges(old, now)...)
+	if err != nil {
+		return func(at int) int { return min(at, now.Len()) } // it cannot be
+	}
+	for x, at := range c.Changes() {
+		all = append(all, changed{x, at})
+	}
+	return func(at int) int {
+		i := sort.Search(len(all), func(i int) bool { return all[i].To > at })
+		if i < len(all) && all[i].From <= at {
+			return placeIn(old, now, at, all[i].From, all[i].now, len(all[i].Text), tab)
+		}
+		return c.MapPos(at, edit.After)
+	}
 }
 
 // lineChanges returns the changes from one text to another by whole lines, so that what
