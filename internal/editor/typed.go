@@ -376,31 +376,47 @@ func (e *Editor) write(arg string, force bool) error {
 			if _, err := os.Lstat(path); err == nil && !force {
 				return fmt.Errorf("%s exists: use :w! to replace it", arg)
 			}
-			was, disk := d.path, d.disk
-			d.path, d.disk = path, diskState{}
-			e.configure(d)
+			was, disk, lang := d.path, d.disk, d.syntax.lang
+			// The servers know it by the new name before it is written: what they change
+			// then, such as its imports, is for the file that it is to be.
 			undo := func() {}
-			if was == "" {
-				undo = e.configureUnnamed(d)
-			}
-			if err := e.save(d, force); err != nil {
-				d.path, d.disk = was, disk
-				undo()
+			e.rename(d, path, func() {
+				d.disk = diskState{}
+				if d.hex == nil {
+					d.detectLanguage()
+				}
 				e.configure(d)
+				if was == "" {
+					undo = e.configureUnnamed(d)
+				}
+			})
+			if err := e.save(d, force); err != nil {
+				e.rename(d, was, func() {
+					d.disk = disk
+					undo()
+					if d.hex == nil {
+						d.syntax = structure{lang: lang, asked: -1}
+					}
+					e.configure(d)
+				})
 				return err
 			}
 			d.fixed = false // it is a file now
-			if d.hex != nil {
-				return nil // which has no language
-			}
-			e.detach(d)
-			d.detectLanguage()
-			e.parse(d)
-			e.attach(d)
 			return nil
 		}
 	}
 	return e.save(d, force)
+}
+
+// rename gives a document another path, also at the servers. f sets what goes with that.
+func (e *Editor) rename(d *Document, path string, f func()) {
+	e.detach(d)
+	d.path = path
+	f()
+	if d.hex == nil { // or it has no language
+		e.parse(d)
+		e.attach(d)
+	}
 }
 
 func (e *Editor) save(d *Document, force bool) error {

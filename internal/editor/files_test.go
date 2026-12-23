@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
@@ -378,4 +379,51 @@ func TestOverwriteFails(t *testing.T) {
 	if files, _ := os.ReadDir("."); len(files) != 1 {
 		t.Errorf("there are %d files left", len(files))
 	}
+}
+
+// What the servers change as a file is written is asked for by the name that it gets.
+func TestSaveAsAsksForNewName(t *testing.T) {
+	project(t, "go.mod=", "a.go=one\n")
+	e := withServers(t, testServer())
+	feed(t, e, ":open a.go<ret>")
+	until(t, e, "ready", allReady(e))
+	d := e.view.doc
+	s, was := d.servers[0], d.uri
+	serverDoes(s, "ask", "client/registerCapability", `{"registrations":[{"id":"1","method":"textDocument/willSaveWaitUntil"}]}`)
+	wantAnswer(t, e, "null")
+	answer(s, "textDocument/willSaveWaitUntil", "["+textEdit(0, 0, 0, "saved ")+"]")
+	asked := func() string {
+		all := map[string]json.RawMessage{}
+		ask(t, s, "test/asked", nil, &all)
+		return string(all["textDocument/willSaveWaitUntil"])
+	}
+
+	feed(t, e, ":w new.go<ret>")
+	if got := onDisk(t, "new.go"); got != "saved one\n" {
+		t.Errorf("written is %q", got)
+	}
+	if got := asked(); !strings.Contains(got, uriOf(t, "new.go")) {
+		t.Errorf("it is asked %s", got)
+	}
+	wantSynced(t, d)
+	if serverDoc(t, s, was).Open || serverDoc(t, s, was).Saved != 0 {
+		t.Error("the old name is still open, or was saved")
+	}
+
+	// One that cannot be written keeps the name that it had.
+	feed(t, e, ":w missing/x.go<ret>")
+	if _, isErr := e.Status(); !isErr {
+		t.Error("no error")
+	}
+	if d.Name() != "new.go" || d.uri != uriOf(t, "new.go") {
+		t.Errorf("it is %s, %s", d.Name(), d.uri)
+	}
+	wantSynced(t, d)
+
+	// A text without a name has the servers of the file that it becomes.
+	feed(t, e, ":new<ret>itwo<esc>:w two.go<ret>")
+	if got := onDisk(t, "two.go"); !strings.HasPrefix(got, "saved two") {
+		t.Errorf("written is %q", got)
+	}
+	wantSynced(t, e.view.doc)
 }
