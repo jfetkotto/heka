@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/lsp"
@@ -251,4 +252,42 @@ func TestRealUpkeep(t *testing.T) {
 			t.Log(e.view.doc.text.Text(n.From, n.To), n.Type, n.Modifiers)
 		}
 	})
+}
+
+// The server can show another file, in the same view, while heka waits for the rest of a hint.
+func TestInlayElsewhere(t *testing.T) {
+	for _, other := range []string{"x\n", "ONE two\n"} { // shorter, and as long
+		project(t, "go.mod=", "a.go=one two\n", "b.go="+other)
+		e := withServers(t, testServer("tokens"))
+		e.options.InlayHints = InlayOptions{Show: true, Types: true, Length: 20}
+		e.Resize(100, 30)
+		feed(t, e, ":open a.go<ret>")
+		until(t, e, "ready", allReady(e))
+		d, s := e.view.doc, e.view.doc.servers[0]
+		const hint = `{"position":{"line":0,"character":7},"label":"int","kind":1`
+		answer(s, "textDocument/inlayHint", "["+hint+"}]")
+		answer(s, "inlayHint/resolve", hint+`,"textEdits":[`+textEdit(0, 7, 7, " int")+"]}")
+		e.newUpkeep()
+		until(t, e, "hinted", func() bool { return withHints(d, 0) == "one two[int]" })
+		feed(t, e, "x")
+		s.commands = 1 // without one it may not show anything
+		serverDoes(s, "ask", "window/showDocument", fmt.Sprintf(`{"uri":%q}`, uriOf(t, "b.go")))
+		for asked := false; !asked; { // it is to be there, and not yet seen to
+			select {
+			case m := <-e.messages:
+				if _, asked = m.(serverAsks); asked {
+					e.messages <- m
+				} else {
+					e.Handle(m)
+				}
+			case <-time.After(30 * time.Second):
+				t.Fatal("the server does not ask")
+			}
+		}
+		feed(t, e, "<space>i")
+		wantError(t, e, "the text has changed meanwhile")
+		if a, b := docText(e, t, "a.go"), docText(e, t, "b.go"); a != "one two\n" || b != other {
+			t.Errorf("a.go is %q and b.go %q", a, b)
+		}
+	}
 }

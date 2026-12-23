@@ -213,8 +213,8 @@ func (e *Editor) acceptInlayHints() {
 			if answer, err = e.waitFor(s, "inlayHint/resolve", h.Raw, saveLimit); err == nil {
 				h, err = lsp.ParseInlayHint(answer)
 			}
-			if d.version != version {
-				err = errMeanwhile
+			if e.view != v || v.doc != d || d.version != version {
+				err = errMeanwhile // the server can have shown another file, also in this view
 			}
 		}
 		if err != nil {
