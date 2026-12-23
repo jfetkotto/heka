@@ -259,8 +259,12 @@ func loop(t *term.Terminal, ed *editor.Editor, themes *themes, end <-chan os.Sig
 			}
 			if ed.TakeSuspend() {
 				ed.KeepRecovery()
-				if err := t.Suspend(); err != nil {
+				stopped, err := t.Suspend()
+				if err != nil {
 					return err
+				}
+				if !stopped {
+					ed.Fail(errors.New("heka cannot be suspended here: there is no shell to go on with it"))
 				}
 			}
 			if r := ed.TakeTerminalRun(); r != nil {
