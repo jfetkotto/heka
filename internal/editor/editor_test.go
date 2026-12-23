@@ -239,6 +239,10 @@ func TestKeysOnText(t *testing.T) {
 		{"unindent tabs", "\t\t#[a|]#", "<lt>", "\t#[a|]#"},
 		{"J", "#[a|]#\n  b\nc", "J", "#[a|]# b\nc"},
 		{"J of a selection", "#[a\nb\nc|]#", "J", "#[a b c|]#"},
+		{"J over blank lines", "#[a\n\n  \n  b\nc|]#", "J", "#[a b c|]#"},
+		{"J with blank lines at the end", "#[a\n\n\n|]#b", "J", "#[a\n|]#b"},
+		{"J from a blank line", "#[\n\na|]#", "J", "#[a|]#"},
+		{"J of two ranges", "#[a|]#\n#(\n|)#b\nc", "J", "#[a|]# #(b|)#\nc"},
 		{"J on the last line", "a\n#[b|]#\n", "J", "a\n#[b|]#\n"},
 
 		{"u", "#[a|]#bc", "du", "#[a|]#bc"},
