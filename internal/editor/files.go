@@ -138,10 +138,18 @@ func (e *Editor) movePath(from, to string, force bool) error {
 	// A link is what is moved, and not what it leads to.
 	was, fromErr := os.Lstat(from)
 	isDir := fromErr == nil && was.IsDir()
-	if there, err := os.Lstat(to); err == nil && !force && !(fromErr == nil && os.SameFile(was, there) && strings.EqualFold(from, to)) {
-		return errExists // a change of case is no other file
+	taken := func() bool {
+		there, err := os.Lstat(to)
+		// A change of case is no other file.
+		return err == nil && !force && !(fromErr == nil && os.SameFile(was, there) && strings.EqualFold(from, to))
+	}
+	if taken() {
+		return errExists
 	}
 	askErr := e.willChangeFiles("rename", from, to, isDir)
+	if taken() {
+		return errExists // since then, as servers can take their time to answer
+	}
 	if fromErr == nil {
 		if err := os.Rename(from, to); err != nil {
 			return err
