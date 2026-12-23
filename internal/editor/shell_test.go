@@ -85,6 +85,46 @@ func TestPipe(t *testing.T) {
 	wantError(t, e, "not while the file is shown in hex")
 }
 
+// Output that comes while the user does something else goes where it belongs, and leaves them
+// to it.
+func TestLateOutput(t *testing.T) {
+	const wait = "until test -e go; do sleep 0.01; done; "
+	for _, c := range []struct{ name, text, command, meanwhile, then, want, undone string }{
+		{"inserting before it", "one\ntwo\n", "x|" + wait + "tr a-z A-Z<ret>", "i", "dd<esc>", "dd#[|ONE\n]#two\n", "#[|ONE\n]#two\n"},
+		{"inserting after it", "one\ntwo\n", "x|" + wait + "tr a-z A-Z<ret>", "a", "dd<esc>", "#[ONE\ndd|]#two\n", "#[ONE\n|]#two\n"},
+		{"inserting elsewhere", "b\na\nc x\n", "xx|" + wait + "sort<ret>", "jghlla", "dd<esc>", "a\nb\nc #[xdd|]#\n", "a\nb\nc #[x|]#\n"},
+		{"inserting in a line that changes", "f( a,b )\nx\n", "%|" + wait + "sed 's/( a,b )/(a, b)/'<ret>", "gglli", "dd<esc>", "f(dd#[|a]#, b)\nx\n", "f(#[|a]#, b)\nx\n"},
+		{"with several cursors", "b\na\nc\nd\n", "xx|" + wait + "sort<ret>", "jghCi", "dd<esc>", "a\nb\ndd#(|c)#\ndd#[|d]#\n", "a\nb\n#(|c)#\n#[|d]#\n"},
+		{"reading while inserting", "one\ntwo\n", ":r !" + wait + "echo hi<ret>", "jghi", "dd<esc>", "one\nhi\ndd#[|t]#wo\n", "one\nhi\n#[|t]#wo\n"},
+		{"deleting elsewhere", "b\na\nc\nd\n", "xx|" + wait + "sort<ret>", "jx", "d", "a\nb\n#[d|]#\n", ""},
+		{"a count", "b\na\nc\nd\ne\n", "xx|" + wait + "sort<ret>", "jgh2", "x", "a\nb\n#[c\nd\n|]#e\n", ""},
+		{"selecting", "b\na\ncde\n", "xx|" + wait + "sort<ret>", "jghvl", "l", "a\nb\n#[cde|]#\n", ""},
+		{"a character to put there", "b\na\nc\n", "xx|" + wait + "sort<ret>", "r", "z", "#[z\nz\n|]#c\n", "#[a\nb\n|]#c\n"},
+		{"typing a command", "b\na\nc\n", "xx|" + wait + "sort<ret>", ":3", "<ret>", "a\nb\n#[c|]#\n", ""},
+		{"nothing", "b\na\nc\n", "xx|" + wait + "sort<ret>", "", "d", "#[c|]#\n", ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := shellTest(t, "f", c.text)
+			feed(t, e, c.command+c.meanwhile)
+			if e.shellRun == nil {
+				t.Fatalf("it is done already: %s", e.status)
+			}
+			writeTestFile(t, "go", "", 0o644)
+			shellRan(t, e)
+			feed(t, e, c.then)
+			if got := shown(e); got != c.want {
+				t.Errorf("there is %q, want %q (%s)", got, c.want, e.status)
+			}
+			if feed(t, e, "u"); c.undone != "" && shown(e) != c.undone {
+				t.Errorf("undone it is %q, want %q", shown(e), c.undone)
+			}
+			if feed(t, e, "u"); c.undone != "" && e.view.doc.text.String() != c.text {
+				t.Errorf("undone again it is %q", e.view.doc.text)
+			}
+		})
+	}
+}
+
 func TestReadCommand(t *testing.T) {
 	e := shellTest(t, "f", "one\ntwo\n")
 	feed(t, e, ":r !printf 'a\\nb'<ret>")
