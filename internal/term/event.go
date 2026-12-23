@@ -16,7 +16,8 @@ type KeyEvent struct {
 	Text string // what it types, if anything
 }
 
-// PasteEvent is text pasted through the terminal. Its lines end in "\n".
+// PasteEvent is text pasted through the terminal. Its lines end in "\n", and what is no text in
+// it is U+FFFD.
 type PasteEvent string
 
 // ResizeEvent gives the size of the terminal, at the start and whenever it
@@ -67,15 +68,13 @@ func (GraphicsEvent) event() {}
 // a return for each, as if it had been typed.
 var newlines = strings.NewReplacer("\r\n", "\n", "\r", "\n")
 
-// translate returns our event for one of ultraviolet's. ok is false for those
+// translate returns our event for one of ultraviolet's that is no paste. ok is false for those
 // there is no use for.
 func translate(ev uv.Event) (out Event, ok bool) {
 	switch ev := ev.(type) {
 	case uv.KeyPressEvent:
 		k, txt, ok := fromUV(uv.Key(ev))
 		return KeyEvent{k, txt}, ok
-	case uv.PasteEvent:
-		return PasteEvent(newlines.Replace(ev.Content)), true
 	case uv.WindowSizeEvent:
 		return ResizeEvent{ev.Width, ev.Height}, true
 	case uv.FocusEvent:

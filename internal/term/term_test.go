@@ -241,7 +241,6 @@ func TestTranslate(t *testing.T) {
 	}{
 		{uv.KeyPressEvent{Code: 'x', Text: "x"}, KeyEvent{Key{'x', 0}, "x"}},
 		{uv.KeyReleaseEvent{Code: 'x'}, nil},
-		{uv.PasteEvent{Content: "a\r\nb\rc\nd"}, PasteEvent("a\nb\nc\nd")},
 		{uv.WindowSizeEvent{Width: 3, Height: 4}, ResizeEvent{3, 4}},
 		{uv.FocusEvent{}, FocusEvent(true)},
 		{uv.BlurEvent{}, FocusEvent(false)},
