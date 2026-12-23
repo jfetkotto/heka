@@ -128,6 +128,85 @@ func TestSaveNewFile(t *testing.T) {
 	}
 }
 
+// What cannot be written is not made ready for it either, and what git has is written as that
+// is.
+func TestSaveChangesNothingFirst(t *testing.T) {
+	const old = "one  \ntwo"
+	repository(t, "a="+old, "b=\n")
+	writeTestFile(t, "a", "one  \nthree\n", 0o644)
+	scratch := func() *Editor {
+		e := gitTest(t, "b")
+		feed(t, e, ":new<ret>ione  <ret>two<esc>")
+		return e
+	}
+	side := func() *Editor {
+		e := gitTest(t, "a")
+		e.Resize(120, 30)
+		feed(t, e, " gd")
+		comparing(t, e)
+		feed(t, e, "<C-w>h")
+		return e
+	}
+	for name, c := range map[string]struct {
+		open       func() *Editor
+		keys, says string
+	}{
+		"a new document":             {scratch, ":w<ret>", "no file name"},
+		"a new document with others": {scratch, ":wa<ret>", "no file name"},
+		"what git has":               {side, ":w<ret>", "no file name"},
+		"what git has, to nowhere":   {side, ":w no/where<ret>", "no such file"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := c.open()
+			d := e.view.doc
+			steps := d.history.Len()
+			feed(t, e, c.keys)
+			wantError(t, e, c.says)
+			if got := d.text.String(); got != old || d.history.Len() != steps || d.path != "" {
+				t.Errorf("there is %q as %q, and %d steps to undo, not %d", got, d.path, d.history.Len(), steps)
+			}
+		})
+	}
+	e := side()
+	feed(t, e, ":w was<ret>")
+	wantStatus(t, e, "was written")
+	wantFile(t, "was", old)
+	feed(t, e, "gex:w<ret>") // it is a file like any other now
+	wantStatus(t, e, "was written")
+	if d := e.view.doc; d.fixed || d.path == "" {
+		t.Errorf("%s cannot be changed", d.Name())
+	}
+}
+
+// A panel that is written would be a file from then on.
+func TestSavePanel(t *testing.T) {
+	project(t, "a=foo\n", "b=foo\n")
+	for name, open := range map[string]func() *Editor{
+		"explorer": func() *Editor { return explorerTest(t, "a") },
+		"quicklist": func() *Editor {
+			e := quickTest(t, "foo", "a")
+			feed(t, e, "<C-w>j")
+			return e
+		},
+	} {
+		e := open()
+		d, views := e.view.doc, shownNames(e)
+		was := d.text.String()
+		for _, keys := range []string{":w<ret>", ":w new<ret>", ":w! new<ret>", ":wq<ret>", ":wq new<ret>"} {
+			e.clearStatus()
+			feed(t, e, keys)
+			wantError(t, e, "this is a list of files")
+			if got := d.text.String(); got != was || d.path != "" || !d.fixed || d.history.Len() > 0 || shownNames(e) != views {
+				t.Errorf("%s: after %s it is %q as %q, in %s", name, keys, got, d.path, shownNames(e))
+			}
+		}
+		if _, err := os.Lstat("new"); err == nil {
+			t.Errorf("%s: it is written", name)
+		}
+		feed(t, e, "<A-u>")
+	}
+}
+
 func TestSaveNoticesOtherChanges(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "file")
 	writeTestFile(t, file, "one\n", 0o644)

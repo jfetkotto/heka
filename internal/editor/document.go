@@ -397,9 +397,6 @@ func (d *Document) Modified() bool {
 // save writes the text to the document's file. Unless force is set, it does
 // not if something else has changed the file.
 func (d *Document) save(force bool) error {
-	if d.path == "" {
-		return errors.New("the document has no file name: give one, as in :w name")
-	}
 	// Write to what a link points to, and leave the link.
 	path := linkedTo(d.path)
 	info, err := os.Stat(path)
