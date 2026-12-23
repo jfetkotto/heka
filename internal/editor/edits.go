@@ -258,6 +258,14 @@ func (e *Editor) applyEdits(s *server, asked map[string]int, files []lsp.FileEdi
 				return fmt.Errorf("%s: %w", t.d.Name(), errMeanwhile)
 			}
 		}
+		for i, x := range steps {
+			if x.op != "rename" || x.over || slices.ContainsFunc(steps[:i], func(o fileChange) bool { return o.op != "create" && o.from == x.to }) {
+				continue // or it is gone by then
+			}
+			if _, err := os.Lstat(x.to); err == nil {
+				return fmt.Errorf("%s exists already", (&Document{path: x.to}).Name())
+			}
+		}
 		for _, path := range gone {
 			for _, d := range e.docs {
 				if (d.path == path || below(path, d.path)) && d.Modified() {

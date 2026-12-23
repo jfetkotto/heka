@@ -536,3 +536,36 @@ func TestActionAfterQuestion(t *testing.T) {
 		}
 	}
 }
+
+// A file that has come to be since the edits were looked at is not written over.
+func TestRenameToNewFile(t *testing.T) {
+	project(t, "go.mod=", "a.go=one\n", "c.go=c\n")
+	e := withServers(t, testServer())
+	e.Resize(100, 30)
+	feed(t, e, ":open a.go<ret>")
+	until(t, e, "ready", allReady(e))
+	s := e.view.doc.servers[0]
+	s.commands = 1
+	e.prompt = &Prompt{} // which the question waits for
+	serverDoes(s, "ask", "workspace/applyEdit", fmt.Sprintf(`{"edit":{"documentChanges":[{"kind":"rename","oldUri":%q,"newUri":%q},{"kind":"delete","uri":%q}]}}`,
+		uriOf(t, "a.go"), uriOf(t, "b.go"), uriOf(t, "c.go")))
+	until(t, e, "asked", func() bool { return len(e.questions) > 0 })
+	writeTestFile(t, "b.go", "b\n", 0o644)
+	e.prompt = nil
+	e.askNext()
+	feed(t, e, "<down><ret>")
+	wantStatus(t, e, "b.go exists already")
+	for name, want := range map[string]string{"a.go": "one\n", "b.go": "b\n", "c.go": "c\n"} {
+		wantFile(t, name, want)
+	}
+
+	// Here it is the server that makes it, while :move waits for the answer.
+	const filter = `"registerOptions":{"filters":[{"pattern":{"glob":"**/*.go"}}]}`
+	serverDoes(s, "ask", "client/registerCapability", `{"registrations":[{"id":"1","method":"workspace/willRenameFiles",`+filter+`}]}`)
+	wantAnswer(t, e, "null")
+	answer(s, "workspace/willRenameFiles", fmt.Sprintf(`{"documentChanges":[{"kind":"rename","oldUri":%q,"newUri":%q}]}`, uriOf(t, "c.go"), uriOf(t, "d.go")))
+	feed(t, e, ":open a.go<ret>:move d.go<ret>")
+	wantStatus(t, e, "d.go exists")
+	wantFile(t, "a.go", "one\n")
+	wantFile(t, "d.go", "c\n")
+}
