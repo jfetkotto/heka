@@ -116,6 +116,21 @@ func TestNodes(t *testing.T) {
 	}
 }
 
+// It has to be the one that the library finds, which goes through all children for it.
+func TestSmallest(t *testing.T) {
+	for lang, s := range samples {
+		root := Lookup(lang).Parse(text.New(s), nil, edit.ChangeSet{}).tree.RootNode()
+		for from := range len(s) + 1 {
+			for _, n := range []int{0, 1, 2, 9, 60} {
+				a, b := uint32(from), uint32(min(from+n, len(s)))
+				if got, want := smallest(root, a, b), root.DescendantForByteRange(a, b); got != want {
+					t.Fatalf("%s: from %d to %d it is one from %d to %d, and not from %d to %d", lang, a, b, got.StartByte(), got.EndByte(), want.StartByte(), want.EndByte())
+				}
+			}
+		}
+	}
+}
+
 // The parser makes up a bracket that is missing. It is in the tree then, but not in the text.
 func TestMatchMissing(t *testing.T) {
 	for _, c := range []struct{ lang, src string }{

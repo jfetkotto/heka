@@ -28,38 +28,42 @@ func (e *Editor) increment(by int) {
 	t := e.view.doc.text
 	found := false
 	var changes []edit.Change
+	// The line of the last cursor and the numbers in it. Several can be on a long one.
+	line, s := -1, ""
+	var all [][]int
 	for _, r := range e.view.sel.Ranges() {
 		cur := r.Cursor(t)
-		line := t.Line(cur)
+		if on := t.Line(cur); on != line {
+			line, s = on, t.Text(t.LineStart(on), t.LineEnd(on))
+			all = numbers.FindAllStringSubmatchIndex(s, -1)
+		}
 		start := t.LineStart(line)
-		s := t.Text(start, t.LineEnd(line))
 		if c, ok := otherWord(e.options.ToggleWords, s, cur-start, by); ok {
 			changes = append(changes, edit.Change{From: start + c.From, To: start + c.To, Text: c.Text})
 			found = true
 			continue
 		}
-		for _, m := range numbers.FindAllStringSubmatchIndex(s, -1) {
-			if start+m[1] <= cur {
-				continue
-			}
-			from, to, base, signed := 0, 0, 0, false
-			for i, b := range numberBases {
-				if m[2*i+2] >= 0 {
-					from, to, base, signed = m[2*i+2], m[2*i+3], b, i == len(numberBases)-1
-				}
-			}
-			if signed && from > 0 && s[from-1] == '-' {
-				// After a word or a bracket it is a minus, not a sign.
-				if before, _ := utf8.DecodeLastRuneInString(s[:from-1]); classify(before) != wordChar && before != ')' && before != ']' {
-					from--
-				}
-			}
-			if out, ok := addTo(s[from:to], base, by, signed); ok {
-				changes = append(changes, edit.Change{From: start + from, To: start + to, Text: out})
-			}
-			found = true
-			break
+		i := sort.Search(len(all), func(i int) bool { return start+all[i][1] > cur })
+		if i == len(all) {
+			continue
 		}
+		m := all[i]
+		from, to, base, signed := 0, 0, 0, false
+		for i, b := range numberBases {
+			if m[2*i+2] >= 0 {
+				from, to, base, signed = m[2*i+2], m[2*i+3], b, i == len(numberBases)-1
+			}
+		}
+		if signed && from > 0 && s[from-1] == '-' {
+			// After a word or a bracket it is a minus, not a sign.
+			if before, _ := utf8.DecodeLastRuneInString(s[:from-1]); classify(before) != wordChar && before != ')' && before != ']' {
+				from--
+			}
+		}
+		if out, ok := addTo(s[from:to], base, by, signed); ok {
+			changes = append(changes, edit.Change{From: start + from, To: start + to, Text: out})
+		}
+		found = true
 	}
 	if !found {
 		e.say("there is no number here, nor a word to toggle")

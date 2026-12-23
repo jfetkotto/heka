@@ -237,7 +237,7 @@ func swapFor(d *Document, tree *syntax.Tree, r edit.Range, back bool) (swapped, 
 	t := d.text
 	item, kind := edit.Range{}, ""
 	for _, k := range []string{"parameter", "entry"} {
-		o, ok := objectAt(tree, k, r, 1)
+		o, ok := objectAt(tree.Objects(k, r.From(), r.To()), r, 1)
 		if ok && (kind == "" || o.To-o.From < item.Len()) {
 			item, kind = edit.Range{Anchor: o.From, Head: o.To}, k
 		}

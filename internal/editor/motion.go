@@ -173,58 +173,47 @@ func (w *wordWalk) startsAfresh(off int) bool {
 	return size != 0 && (!ok || w.stop(off))
 }
 
-// findChar returns the offset of the nth c after the grapheme at from, or
+// findChar returns the offset of the nth of some characters after the grapheme at from, or
 // before it. With till it is the place beside it that is nearer.
-func findChar(t text.Rope, from int, c rune, back, till bool, n int) (int, bool) {
-	at, sign := t.NextGrapheme(from), 1
+func findChar(t text.Rope, chars *lookout[int], from int, back, till bool, n int) (int, bool) {
+	// With till it is not the one right beside the cursor, or it would never move on.
 	if back {
-		at, sign = from, -1
-	}
-	ahead := func(at int) (rune, int) { // with "\r\n" as one, or a range could end inside of it
-		c, size := t.Rune(at)
-		if back {
-			c, size = t.RuneBefore(at)
+		if till && from > 0 {
+			from = charBefore(t, from)
 		}
-		switch {
-		case back && c == '\n':
-			if before, n := t.RuneBefore(at - size); before == '\r' {
-				size += n
-			}
-		case !back && c == '\r':
-			if after, n := t.Rune(at + size); after == '\n' {
-				c, size = after, size+n
-			}
+		at, ok := chars.before(from, n)
+		if ok && till {
+			at = charAfter(t, at)
 		}
-		return c, size
+		return at, ok
 	}
-	if till {
-		// Not the one right beside the cursor, or it would never move on.
-		if _, size := ahead(at); size > 0 {
-			at += sign * size
-		}
+	from = t.NextGrapheme(from)
+	if till && from < t.Len() {
+		from = charAfter(t, from)
 	}
-	for {
-		got, size := ahead(at)
-		if size == 0 {
-			return 0, false
-		}
-		if got == c {
-			if n--; n == 0 {
-				break
-			}
-		}
-		at += sign * size
+	at, ok := chars.after(from, n)
+	if ok && till {
+		at = t.PrevGrapheme(at)
 	}
-	_, size := ahead(at)
-	switch {
-	case back && till:
-		return at, true
-	case back:
-		return at - size, true
-	case till:
-		return t.PrevGrapheme(at), true
+	return at, ok
+}
+
+// charAfter returns where the character at an offset ends, and charBefore where the one before it
+// starts, with "\r\n" as one, or a range could end inside of it.
+func charAfter(t text.Rope, at int) int {
+	c, size := t.Rune(at)
+	if next, n := t.Rune(at + size); c == '\r' && next == '\n' {
+		size += n
 	}
-	return at, true
+	return at + size
+}
+
+func charBefore(t text.Rope, at int) int {
+	c, size := t.RuneBefore(at)
+	if before, n := t.RuneBefore(at - size); c == '\n' && before == '\r' {
+		size += n
+	}
+	return at - size
 }
 
 // blank reports whether a line has nothing but spaces.
@@ -237,34 +226,6 @@ func blank(t text.Rope, line int) bool {
 // a run of lines that are not blank.
 func startsParagraph(t text.Rope, line int) bool {
 	return !blank(t, line) && (line == 0 || blank(t, line-1))
-}
-
-// nextParagraph returns the first line of the nth paragraph that begins after
-// line. If there are not that many it is the line after the last, so that the
-// motion goes to the end of the text.
-func nextParagraph(t text.Rope, line, n int) int {
-	for l := line + 1; l < t.Lines(); l++ {
-		if startsParagraph(t, l) {
-			if n--; n == 0 {
-				return l
-			}
-		}
-	}
-	return t.Lines()
-}
-
-// prevParagraph returns the first line of the nth paragraph back that begins
-// before line. The one that line is in counts, so that the motion goes to the
-// start of it first. If there are not that many it is the first line of all.
-func prevParagraph(t text.Rope, line, n int) int {
-	for l := line - 1; l > 0; l-- {
-		if startsParagraph(t, l) {
-			if n--; n == 0 {
-				return l
-			}
-		}
-	}
-	return 0
 }
 
 // lines returns the first and last line that a range is on. The end of a line
