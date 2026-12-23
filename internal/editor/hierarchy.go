@@ -107,7 +107,7 @@ func (e *Editor) openHierarchy(kind hierarchy, s *server, items []lsp.HierarchyI
 		case h.shown[item].at != nil:
 			return e.splitAnd(as, func() error { return e.followPlace(s, h.shown[item].at.start()) })
 		case s.client == nil:
-			return fmt.Errorf("%s has ended", s.key.name)
+			return s.ended()
 		}
 		return e.splitAnd(as, func() error { return e.followPlace(s, e.finder(s).place(lsp.Location{Path: path, Range: r})) })
 	}

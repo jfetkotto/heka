@@ -202,6 +202,10 @@ func (e *Editor) acceptInlayHints() {
 		if c.u.s != s {
 			continue
 		}
+		if s.client == nil { // it can end while it is asked
+			e.fail(s.ended())
+			return
+		}
 		h, err := lsp.ParseInlayHint(c.h.raw)
 		if err == nil && h.Edits == nil && s.client.Resolves("inlayHintProvider") {
 			version := d.version
@@ -221,6 +225,10 @@ func (e *Editor) acceptInlayHints() {
 	}
 	if len(edits) == 0 {
 		e.say("%s", strings.TrimSpace(all[0].h.Text)+" is only to be seen, and cannot be written")
+		return
+	}
+	if s.client == nil {
+		e.fail(s.ended())
 		return
 	}
 	c, err := d.changeOf(s.client.Encoding(), nil, edits)

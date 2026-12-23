@@ -324,18 +324,10 @@ func (e *Editor) pickWorkspaceDiagnostic() {
 		}
 	}
 	p.source = func(i int) (*Document, string) { return e.docOrPath(list[i].path) }
-	p.reveal = func(d *Document, i int) edit.Range {
-		it := list[i]
-		if it.at != nil {
-			return it.at.in(d)
-		}
-		enc := it.s.client.Encoding()
-		return edit.Range{Anchor: enc.Offset(d.text, it.Range.Start), Head: enc.Offset(d.text, it.Range.End)}
-	}
 	p.accept = func(i int, as openAs) error {
 		it := list[i]
 		if it.s.client == nil {
-			return fmt.Errorf("%s has ended", it.s.key.name)
+			return it.s.ended()
 		}
 		return e.splitAnd(as, func() error {
 			at := it.at
@@ -347,16 +339,24 @@ func (e *Editor) pickWorkspaceDiagnostic() {
 			return e.followPlace(it.s, at)
 		})
 	}
-	files := map[*server]*finder{}
+	files := map[*server]*finder{} // it can end while the list is open
+	for _, it := range list {
+		if files[it.s] == nil {
+			files[it.s] = e.finder(it.s)
+		}
+	}
+	p.reveal = func(d *Document, i int) edit.Range {
+		it := list[i]
+		if it.at != nil {
+			return it.at.in(d)
+		}
+		enc := files[it.s].enc
+		return edit.Range{Anchor: enc.Offset(d.text, it.Range.Start), Head: enc.Offset(d.text, it.Range.End)}
+	}
 	p.at = func(i int) (*place, string) {
 		it := list[i]
-		switch {
-		case it.at != nil:
+		if it.at != nil {
 			return it.at, p.items[i]
-		case it.s.client == nil:
-			return nil, "" // nobody knows any more how it counts
-		case files[it.s] == nil:
-			files[it.s] = e.finder(it.s)
 		}
 		return files[it.s].place(lsp.Location{Path: it.path, Range: it.Range}), p.items[i]
 	}

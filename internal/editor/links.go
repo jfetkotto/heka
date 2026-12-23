@@ -78,7 +78,7 @@ func (e *Editor) followLink(s *server, uri string) error {
 		return nil
 	}
 	if s.client == nil {
-		return fmt.Errorf("%s has ended", s.key.name)
+		return s.ended()
 	}
 	at := lsp.Position{Line: line, Character: col}
 	return e.followPlace(s, e.finder(s).place(lsp.Location{Path: path, Range: lsp.Range{Start: at, End: at}}))
@@ -326,7 +326,7 @@ func (e *Editor) gotoHint() {
 		locations = append(locations, h.Locations...)
 	}
 	if s.client == nil {
-		e.fail(fmt.Errorf("%s has ended", s.key.name))
+		e.fail(s.ended())
 		return
 	}
 	e.choosePlace(s, e.finder(s).places(locations), "place that this hint leads to", "Hints")
