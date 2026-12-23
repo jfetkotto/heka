@@ -2,6 +2,7 @@ package editor
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"unicode"
@@ -628,37 +629,89 @@ func (e *Editor) splitEach(f func(edit.Range) []edit.Range) bool {
 func (e *Editor) copySelection(step int) {
 	v := e.view
 	t, tab := v.doc.text, v.doc.TabWidth()
-	for range e.times() {
-		ranges := slices.Clone(v.sel.Ranges())
-		primary := v.sel.PrimaryIndex()
-		for i, r := range v.sel.Ranges() {
-			first, last := lines(t, r)
-			if first != last {
-				continue // a selection of several lines has no copy to make
+	// copied returns the copy of a range, if there is room for one.
+	copied := func(r edit.Range) (edit.Range, bool) {
+		first, last := lines(t, r)
+		if first != last {
+			return r, false // a selection of several lines has no copy to make
+		}
+		from := Column(t, r.From(), tab)
+		to := from
+		if !r.Empty() {
+			to = Column(t, t.PrevGrapheme(r.To()), tab)
+		}
+		for line := first + step; line >= 0 && line <= lastLine(t); line += step {
+			a, b := atColumn(t, line, from, tab), atColumn(t, line, to, tab)
+			if Column(t, a, tab) != from && t.LineEnd(line) == a {
+				continue
 			}
-			from := Column(t, r.From(), tab)
-			to := from
-			if !r.Empty() {
-				to = Column(t, t.PrevGrapheme(r.To()), tab)
+			if t.LineEnd(line) == b && Column(t, b, tab) != to {
+				continue
 			}
-			for line := first + step; line >= 0 && line <= lastLine(t); line += step {
-				a, b := atColumn(t, line, from, tab), atColumn(t, line, to, tab)
-				if Column(t, a, tab) != from && t.LineEnd(line) == a {
-					continue
+			return directed(edit.Range{Anchor: a, Head: t.NextGrapheme(b)}, r), true
+		}
+		return r, false
+	}
+	was, n := v.sel, e.times()
+	// Only the last copies have others to make, as those of the ones before are there. at
+	// is where the primary is in them, or -1 if it has got as far as it can.
+	all, primary := slices.Clone(was.Ranges()), was.PrimaryIndex()
+	last, at := was.Ranges(), primary
+	for range n {
+		var next []edit.Range
+		to := -1
+		for i, r := range last {
+			if c, ok := copied(r); ok {
+				if i == at {
+					to, primary = len(next), len(all)+len(next)
 				}
-				if t.LineEnd(line) == b && Column(t, b, tab) != to {
-					continue
-				}
-				c := directed(edit.Range{Anchor: a, Head: t.NextGrapheme(b)}, r)
-				if i == v.sel.PrimaryIndex() {
-					primary = len(ranges)
-				}
-				ranges = append(ranges, c)
-				break
+				next = append(next, c)
 			}
 		}
-		e.setSelection(v, edit.Select(primary, ranges...))
+		if len(next) == 0 {
+			break
+		}
+		all = append(all, next...)
+		last, at = next, to
 	}
+	sel := edit.Select(primary, all...)
+	distinct := map[edit.Range]bool{}
+	for _, r := range all {
+		distinct[r] = true
+	}
+	if len(distinct) > len(sel.Ranges()) {
+		// Some have become one, of which a copy can be another than theirs.
+		for sel = was; n > 0; n-- {
+			all, primary = slices.Clone(sel.Ranges()), sel.PrimaryIndex()
+			for i, r := range sel.Ranges() {
+				if c, ok := copied(r); ok {
+					if i == sel.PrimaryIndex() {
+						primary = len(all)
+					}
+					all = append(all, c)
+				}
+			}
+			next := edit.Select(primary, all...)
+			if next.Equal(sel) {
+				break
+			}
+			sel = next
+		}
+	}
+	e.setSelection(v, sel)
+}
+
+// maxAdded is how many bytes one key can add, so that a count that was typed by mistake does
+// not take all the memory there is.
+const maxAdded = 64 << 20
+
+// tooMuch reports whether so many times a number of bytes are more than that, and says so.
+func (e *Editor) tooMuch(times, bytes int) bool {
+	if bytes == 0 || times <= maxAdded/bytes {
+		return false
+	}
+	e.fail(fmt.Errorf("%d times is too much: that would add more than %d MB", times, maxAdded>>20))
+	return true
 }
 
 func (e *Editor) trim() {
@@ -808,6 +861,13 @@ func (e *Editor) paste(values []string, where pastePlace) {
 	if h := e.view.doc.hex; h != nil { // where the end of a line can be a byte as any other
 		byLine = byLine && !slices.ContainsFunc(values, func(s string) bool { return !isDump(h.layout, s) })
 	}
+	size := 0
+	for i := range e.view.sel.Ranges() {
+		size += len(values[min(i, len(values)-1)])
+	}
+	if n > 1 && e.tooMuch(n, size) {
+		return
+	}
 	e.change(func(i int, r edit.Range) (edit.Change, func(int) edit.Range) {
 		s := values[min(i, len(values)-1)]
 		if e.view.doc.hex == nil {
@@ -894,12 +954,16 @@ func (e *Editor) selectedLines() []int {
 }
 
 func (e *Editor) indentLines() {
-	t := e.view.doc.text
+	t, n, all := e.view.doc.text, e.times(), e.selectedLines()
+	if n > 1 && e.tooMuch(n, len(all)*len(e.view.doc.indent)) {
+		return
+	}
+	indent := strings.Repeat(e.view.doc.indent, n)
 	var changes []edit.Change
-	for _, line := range e.selectedLines() {
+	for _, line := range all {
 		if !blank(t, line) {
 			at := t.LineStart(line)
-			changes = append(changes, edit.Change{From: at, To: at, Text: strings.Repeat(e.view.doc.indent, e.times())})
+			changes = append(changes, edit.Change{From: at, To: at, Text: indent})
 		}
 	}
 	e.changeLines(changes)
