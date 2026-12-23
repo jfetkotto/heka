@@ -26,9 +26,11 @@ func TestToggleWords(t *testing.T) {
 		{"#[t|]#rue", "<C-a>u", "true"},
 		{"#[t|]#rue\ntrue", "<C-a>j0gh.", "false\nfalse"},
 		{"é #[t|]#rue é", "<C-a>", "é false é"},
+		{"a = tru#[e|]#; b = 1", "<C-a><C-a>", "a = true; b = 1"}, // it stays on the word
+		{"не#[т|]# 1", "<C-a><C-a><C-a>", "да 1"},
 	} {
 		e := newTest(t, c[0])
-		e.options.ToggleWords = [][]string{{"true", "false"}, {"one", "two", "three"}, {"1'b0", "1'b1"}, {"posedge", "negedge"}}
+		e.options.ToggleWords = [][]string{{"true", "false"}, {"one", "two", "three"}, {"1'b0", "1'b1"}, {"posedge", "negedge"}, {"да", "нет"}}
 		feed(t, e, c[1])
 		if got := e.view.doc.text.String(); got != c[2] {
 			t.Errorf("%q, %s gives %q, want %q", c[0], c[1], got, c[2])
