@@ -123,13 +123,14 @@ func At(ctx context.Context, path string) (*File, error) {
 	return &File{Repo: repo, Path: prefix + filepath.Base(path)}, nil
 }
 
-func (f *File) read(ctx context.Context, was *File) error {
+// readIndex finds out what the index has of the file, without the texts. With conflicts that is
+// its sides, and Index is the last of them.
+func (f *File) readIndex(ctx context.Context) error {
 	out, err := run(ctx, f.Repo.Root, "", "ls-files", "-s", "-z", "--", f.Path)
 	if err != nil {
 		return err
 	}
-	f.Refused = f.Repo.filtered(ctx, f.Path)
-	f.Index, f.Head, f.Conflict, f.sides = Entry{}, Entry{}, false, Sides{}
+	f.Index, f.Conflict, f.sides = Entry{}, false, Sides{}
 	for _, line := range strings.Split(out, "\x00") {
 		about, name, _ := strings.Cut(line, "\t")
 		if p := strings.Fields(about); name == f.Path && len(p) == 3 {
@@ -145,8 +146,18 @@ func (f *File) read(ctx context.Context, was *File) error {
 			f.Conflict = f.Conflict || p[2] != "0"
 		}
 	}
+	return nil
+}
+
+func (f *File) read(ctx context.Context, was *File) error {
+	err := f.readIndex(ctx)
+	if err != nil {
+		return err
+	}
+	f.Refused = f.Repo.filtered(ctx, f.Path)
+	f.Head = Entry{}
 	// This fails if there is no commit yet, and then there is no such file either.
-	out, _ = run(ctx, f.Repo.Root, "", "ls-tree", "-z", "--full-tree", "HEAD", "--", f.Path)
+	out, _ := run(ctx, f.Repo.Root, "", "ls-tree", "-z", "--full-tree", "HEAD", "--", f.Path)
 	about, name, _ := strings.Cut(strings.TrimSuffix(out, "\x00"), "\t")
 	if p := strings.Fields(about); name == f.Path && len(p) == 3 && p[1] == "blob" {
 		f.Head = Entry{Mode: p[0], ID: p[2]}
