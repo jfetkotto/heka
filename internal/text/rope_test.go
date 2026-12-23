@@ -358,3 +358,45 @@ func BenchmarkPrevGraphemeCJK(b *testing.B) {
 		r.PrevGrapheme(r.Len() - 1)
 	}
 }
+
+// Characters that are said to be apart have to be so for what finds graphemes.
+func TestApart(t *testing.T) {
+	others := []rune{'a', '\r', '\n', ' ', 'é', 'я', 'ب', '漢', 'か', '한', '가', 'Ａ'}
+	for c := rune(0); c < 0x20000; c++ {
+		for _, o := range append(others, c) {
+			for _, p := range [][2]rune{{c, o}, {o, c}} {
+				if !Apart(p[0], p[1]) {
+					continue
+				}
+				s := string(p[0]) + string(p[1])
+				if n := New(s).NextGrapheme(0); n != len(string(p[0])) {
+					t.Fatalf("%q is one, up to %d", s, n)
+				}
+			}
+		}
+	}
+}
+
+// Going back finds the same places as going forwards.
+func TestPrevGraphemeAsNext(t *testing.T) {
+	r := rand.New(rand.NewPCG(7, 8))
+	from := []string{"a", "\r", "\n", "\r\n", "漢", "か", "\u3099", "한", "\u1112", "\u1161", "\u0301", "👩", "\u200d", "💻", "🇩", "क", "\u094d", "\u0e33", "\u0600", "ب", "\xff", "\xe6", "é"}
+	for range 500 {
+		var sb strings.Builder
+		for range r.IntN(3000) {
+			sb.WriteString(from[r.IntN(len(from))])
+		}
+		x := New(sb.String())
+		ends := []int{0}
+		for at := 0; at < x.Len(); {
+			at = x.NextGrapheme(at)
+			ends = append(ends, at)
+		}
+		for range 100 {
+			i := r.IntN(len(ends))
+			if got, want := x.PrevGrapheme(ends[i]), ends[max(i-1, 0)]; got != want {
+				t.Fatalf("before %d is %d, want %d, in %q", ends[i], got, want, x.Text(max(0, want-20), ends[i]))
+			}
+		}
+	}
+}

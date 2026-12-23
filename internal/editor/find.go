@@ -133,10 +133,8 @@ func characterAt(s string, at int) (from, to int) {
 	if at == 0 || at == len(s) || s[at] < utf8.RuneSelf {
 		return at, at
 	}
-	// Most letters are each one character.
-	alone := func(c rune) bool { return unicode.IsLetter(c) && !unicode.Is(unicode.Hangul, c) }
 	c, _ := utf8.DecodeRuneInString(s[at:])
-	if before, _ := utf8.DecodeLastRuneInString(s[:at]); alone(c) && (before < utf8.RuneSelf || alone(before)) {
+	if before, _ := utf8.DecodeLastRuneInString(s[:at]); text.Apart(before, c) {
 		return at, at
 	}
 	const far = 1 << 10
