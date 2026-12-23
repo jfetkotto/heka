@@ -83,10 +83,12 @@ func inspect(dir, file string, write bool) (Updated, error) {
 	}
 
 	text := string(data)
+	settings := reflect.TypeOf(settingsOf(file)).Elem()
+	named := asNamed(was, settings)
 	for _, t := range tablesOf(defaults(file)) {
-		has, isThere := was, true
+		has, isThere := named, true
 		if t.name != "" {
-			has, isThere = find(was, t.name)
+			has, isThere = find(named, t.name)
 		}
 		var missing []entry
 		for _, e := range t.entries {
@@ -101,7 +103,8 @@ func inspect(dir, file string, write bool) (Updated, error) {
 		if ok {
 			// The lines are not all there is to TOML, so see what came of it.
 			now, err := values([]byte(added))
-			ok = err == nil && keeps(now, was)
+			ok = err == nil && keeps(now, was) && sameSettings(file, text, added)
+			now = asNamed(now, settings)
 			for _, e := range missing {
 				in := now
 				if t.name != "" {
@@ -138,11 +141,7 @@ func inspect(dir, file string, write bool) (Updated, error) {
 
 // look finds what is out of date or wrong in the file.
 func (u *Updated) look(file string, data []byte) {
-	c, l := Default(), Languages{}
-	var into any = &c
-	if file == "languages.toml" {
-		into = &l
-	}
+	into := settingsOf(file)
 	d := toml.NewDecoder(strings.NewReader(string(data)))
 	d.DisallowUnknownFields()
 	err := d.Decode(into)
@@ -165,10 +164,62 @@ func (u *Updated) look(file string, data []byte) {
 		return
 	}
 	if err = checkNames(data, into); err == nil {
-		err = c.Editor.check()
+		err = into.(*Config).Editor.check()
 	}
 	if err != nil {
 		u.Invalid = fmt.Errorf(" %w", err)
+	}
+}
+
+// settingsOf returns what one of Files is read into, with the settings there are without it.
+func settingsOf(file string) any {
+	if file == "languages.toml" {
+		return &Languages{}
+	}
+	c := Default()
+	return &c
+}
+
+// sameSettings reports whether a file does the same after a change. What is wrong with it was wrong
+// before.
+func sameSettings(file, before, after string) bool {
+	a, b := settingsOf(file), settingsOf(file)
+	err, err2 := toml.Unmarshal([]byte(before), a), toml.Unmarshal([]byte(after), b)
+	return err != nil && err2 != nil || err == nil && err2 == nil && reflect.DeepEqual(a, b)
+}
+
+// asNamed returns what is in the file by the names that heka has for it: go-toml takes a setting in
+// any case, such as Theme. Names that are for the user to choose stay as they are.
+func asNamed(in map[string]any, t reflect.Type) map[string]any {
+	out := map[string]any{}
+	addNamed(out, in, t)
+	return out
+}
+
+func addNamed(out, in map[string]any, t reflect.Type) {
+	for key, value := range in {
+		of := reflect.TypeFor[any]()
+		if t.Kind() == reflect.Map {
+			of = t.Elem()
+		} else if t.Kind() == reflect.Struct {
+			for i := range t.NumField() {
+				if f := t.Field(i); strings.EqualFold(key, f.Tag.Get("toml")) {
+					key, of = f.Tag.Get("toml"), f.Type
+					break
+				}
+			}
+		}
+		table, ok := value.(map[string]any)
+		if !ok {
+			out[key] = value
+			continue
+		}
+		all, ok := out[key].(map[string]any) // from a table with the same name in another case
+		if !ok {
+			all = map[string]any{}
+			out[key] = all
+		}
+		addNamed(all, table, of)
 	}
 }
 
@@ -234,15 +285,21 @@ func tablesOf(data []byte) []table {
 // addTo returns the text of a file with settings added to a table. isThere says
 // whether the file has that. ok is false if there is no place for them.
 func (t table) addTo(text string, missing []entry, isThere bool) (out string, ok bool) {
+	// Each line keeps its end, and new ones have that of the first.
 	eol := "\n"
-	if strings.Contains(text, "\r\n") {
+	if first, _, _ := strings.Cut(text, "\n"); strings.HasSuffix(first, "\r") {
 		eol = "\r\n"
 	}
-	var lines []string
-	if text != "" {
-		lines = strings.Split(strings.ReplaceAll(strings.TrimSuffix(strings.TrimSuffix(text, "\n"), "\r"), "\r\n", "\n"), "\n")
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		text += eol
 	}
-	join := func() string { return strings.Join(lines, eol) + eol }
+	lines := slices.Collect(strings.Lines(text))
+	ended := func(lines []string) (out []string) {
+		for _, l := range lines {
+			out = append(out, l+eol)
+		}
+		return out
+	}
 
 	var add []string
 	for i, e := range missing {
@@ -254,29 +311,27 @@ func (t table) addTo(text string, missing []entry, isThere bool) (out string, ok
 	}
 
 	// The table goes from its header up to the next one.
-	name := func(line string) (string, bool) {
-		m := header.FindStringSubmatch(line)
-		if m == nil {
-			return "", false
-		}
-		return m[1], true
-	}
+	headers := headersOf(lines)
 	from := 0
 	if t.name != "" {
-		from = 1 + slices.IndexFunc(lines, func(l string) bool { n, ok := name(l); return ok && n == t.name })
+		from = 1 + slices.IndexFunc(headers, func(h []string) bool { return strings.EqualFold(strings.Join(h, "."), t.name) })
 		if from == 0 {
-			if isThere && !hasSubtable(lines, t.name) {
+			// The table can be there only as a part of the names of others, as editor is in [editor.rulers].
+			part := func(h []string) bool {
+				n := strings.Count(t.name, ".") + 1
+				return len(h) > n && strings.EqualFold(strings.Join(h[:n], "."), t.name)
+			}
+			if isThere && !slices.ContainsFunc(headers, part) {
 				return "", false // it is written in some other way
 			}
 			if len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) != "" {
-				lines = append(lines, "")
+				lines = append(lines, eol)
 			}
-			lines = append(append(lines, t.lines...), add...)
-			return join(), true
+			return strings.Join(slices.Concat(lines, ended(t.lines), ended(add)), ""), true
 		}
 	}
 	to := len(lines)
-	if i := slices.IndexFunc(lines[from:], func(l string) bool { return strings.HasPrefix(strings.TrimSpace(l), "[") && isHeader(l) }); i >= 0 {
+	if i := slices.IndexFunc(headers[from:], func(h []string) bool { return h != nil }); i >= 0 {
 		to = from + i
 	}
 	// A comment at the end is about the next table, or what was turned off.
@@ -289,25 +344,33 @@ func (t table) addTo(text string, missing []entry, isThere bool) (out string, ok
 	if to < len(lines) && strings.TrimSpace(lines[to]) != "" {
 		add = append(add, "")
 	}
-	lines = slices.Insert(lines, to, add...)
-	return join(), true
+	return strings.Join(slices.Insert(lines, to, ended(add)...), ""), true
 }
 
-// isHeader reports whether a line that starts with a bracket can be the start
-// of a table, and not part of a value that goes over several lines.
-func isHeader(line string) bool {
-	s := strings.TrimSpace(line)
-	if i := strings.IndexByte(s, '#'); i > 0 {
-		s = strings.TrimSpace(s[:i])
+// headersOf returns for each line the parts of the name of the table that starts there, or nil. A
+// line can look like a header and be part of a list, or of a text. It is one if what comes before
+// it, from the last header on, is complete by itself.
+func headersOf(lines []string) [][]string {
+	out := make([][]string, len(lines))
+	from := 0
+	for i, line := range lines {
+		if !strings.HasPrefix(strings.TrimSpace(line), "[") {
+			continue
+		}
+		in, err := values([]byte(line))
+		if err != nil {
+			continue
+		}
+		if _, err := values([]byte(strings.Join(lines[from:i], ""))); err != nil {
+			continue
+		}
+		from, out[i] = i, []string{}
+		for len(in) > 0 {
+			for name, value := range in { // there is only one
+				out[i] = append(out[i], name)
+				in, _ = value.(map[string]any) // which that of [[name]] is not
+			}
+		}
 	}
-	return strings.HasSuffix(s, "]")
-}
-
-// hasSubtable reports whether a table is there only as a part of the names of
-// others, as editor is in [editor.rulers].
-func hasSubtable(lines []string, name string) bool {
-	return slices.ContainsFunc(lines, func(l string) bool {
-		m := header.FindStringSubmatch(l)
-		return m != nil && strings.HasPrefix(m[1], name+".")
-	})
+	return out
 }
