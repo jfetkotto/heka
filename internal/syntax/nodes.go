@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"slices"
 	"strings"
+	"unicode"
 
 	ts "github.com/odvcencio/gotreesitter"
 )
@@ -180,7 +181,7 @@ func (t *Tree) commentRun(m ts.QueryMatch, at extent) extent {
 // trim returns a part of the text without the spaces at its ends.
 func (t *Tree) trim(from, to int) (int, int) {
 	s := string(t.src[from:to])
-	left := len(s) - len(strings.TrimLeft(s, " \t\r\n"))
+	left := len(s) - len(strings.TrimLeftFunc(s, unicode.IsSpace))
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return from, from
