@@ -391,3 +391,95 @@ func TestCompletionRest(t *testing.T) {
 		t.Error("it is added to what was undone")
 	}
 }
+
+// Where a completion is repeated there can be something else before the cursor, or after it, and
+// that stays.
+func TestRepeatCompletion(t *testing.T) {
+	project(t, "go.mod=", "a.go=x\n")
+	e := withServers(t, testServer())
+	e.options.Completion = allHelp
+	e.Resize(100, 30)
+	feed(t, e, ":open a.go<ret>")
+	until(t, e, "ready", allReady(e))
+	s := e.view.doc.servers[0]
+	const word = `[{"label":"foobar"}]`
+	over := fmt.Sprintf(`[{"label":"foobar","textEdit":{"newText":"foobar","insert":%s,"replace":%s}}]`, rng(0, 0, 3), rng(0, 0, 5))
+	for _, c := range []struct{ name, text, item, key, again, want string }{
+		{"the same", "fo\nfo\n", word, "<C-y>", "jgl.", "foobar\nfoobar\n"},
+		{"another character", "fo\n漢\n", word, "<C-y>", "jgl.", "foobar\n漢foobar\n"},
+		{"another word", "fo\nab\n", word, "<C-y>", "jgl.", "foobar\nabfoobar\n"},
+		{"no word", "fo\nx = (\n", word, "<C-y>", "jgl.", "foobar\nx = (foobar\n"},
+		{"several cursors", "fo\nfo\nab\nx(", word, "<C-y>", "jCCgl.", "foobar\nfoobar\nabfoobar\nx(foobar"},
+		{"in a macro", "fo\nab\n", word, "<C-y>", "jglq", "foobar\nabfoobar\n"},
+		{"what comes after it", "foxy\nfoxy\nfoab\n", over, "<A-ret>", "jghl.jghl.", "foobar\nfoobar\nfoobarab\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			feed(t, e, "<esc>,%di")
+			e.HandlePaste(c.text)
+			answer(s, "textDocument/completion", c.item)
+			feed(t, e, "<esc>ggghlQa")
+			typing(t, e, "o")
+			wantMenu(t, e, "foobar")
+			feed(t, e, c.key+"<esc>Q"+c.again)
+			wantDoc(t, e, c.want)
+		})
+	}
+}
+
+// A server can change the text while the menu is there, and what is chosen then still takes the
+// place of what was typed for it.
+func TestMenuFollowsChanges(t *testing.T) {
+	for _, c := range []struct{ name, text, at, edit, typed, want string }{
+		{"moved in after a new line", "", "", textEdit(1, 0, 0, "    "), "x<ret>fo", "x\n    foobar"},
+		{"moved out after a brace", "", "", textEdit(0, 0, 4, ""), "    }fo", "}foobar"},
+		{"moved in after a brace", "", "", textEdit(0, 0, 0, "    "), "a }fo", "    a }foobar"},
+		{"with text after it", "x\n  (important)\n", "ggjll", textEdit(1, 0, 2, ""), "}fo", "x\n}foobar(important)\n"},
+		{"a line above", "x\n(y)\n", "ggjl", textEdit(0, 0, 0, "new\n"), "}fo", "new\nx\n(}foobary)\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			project(t, "go.mod=", "a.go="+c.text)
+			e := withServers(t, testServer("ranges"))
+			e.options.Completion = allHelp
+			e.options.Snippets = []snippet.Entry{{Prefix: "foo", Body: "foobar"}}
+			e.options.Languages = map[string]LanguageOptions{"go": {FormatOnType: true}}
+			e.Resize(100, 30)
+			feed(t, e, ":open a.go<ret>")
+			until(t, e, "ready", allReady(e))
+			answer(e.view.doc.servers[0], "textDocument/onTypeFormatting", "["+c.edit+"]")
+			feed(t, e, c.at+"i"+c.typed)
+			wantMenu(t, e, "foo")
+			until(t, e, "laid out", func() bool { return e.typeFormat.cancel == nil })
+			wantMenu(t, e, "foo")
+			feed(t, e, "<C-y>")
+			wantDoc(t, e, c.want)
+		})
+	}
+}
+
+// Some take the place of an expression before the word, which can go over several lines. For that
+// they have an edit that deletes it.
+func TestCompletePostfix(t *testing.T) {
+	project(t, "go.mod=", "a.go=x\n")
+	e := withServers(t, testServer())
+	e.options.Completion = allHelp
+	e.Resize(100, 30)
+	feed(t, e, ":open a.go<ret>")
+	until(t, e, "ready", allReady(e))
+	s := e.view.doc.servers[0]
+	for _, c := range []struct{ text, item, want string }{
+		{"let x = foo.bar().",
+			fmt.Sprintf(`{"label":"dbg","textEdit":{"range":%s,"newText":"dbg!(foo.bar())"},"additionalTextEdits":[%s]}`, rng(0, 18, 20), textEdit(0, 8, 18, "")),
+			"let x = dbg!(foo.bar())"},
+		{"let x = foo\n    .bar().",
+			fmt.Sprintf(`{"label":"dbg","textEdit":{"range":%s,"newText":"dbg!(foo\n    .bar())"},"additionalTextEdits":[{"range":{"start":{"line":0,"character":8},"end":{"line":1,"character":11}},"newText":""}],"insertTextMode":1}`, rng(1, 11, 13)),
+			"let x = dbg!(foo\n    .bar())"},
+	} {
+		answer(s, "textDocument/completion", "["+c.item+"]")
+		feed(t, e, "<esc>%di")
+		e.HandlePaste(c.text)
+		typing(t, e, "db")
+		wantMenu(t, e, "dbg")
+		feed(t, e, "<C-y>")
+		wantDoc(t, e, c.want)
+	}
+}

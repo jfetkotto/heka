@@ -32,8 +32,9 @@ type Completion struct {
 	lists   []*completionList
 	paths   *pathList // or nil if the cursor is not at a path
 
-	items  []*CompletionItem // that go with what is typed, the best first
-	chosen int               // or -1
+	items   []*CompletionItem // that go with what is typed, the best first
+	version int               // of the document that they are for
+	chosen  int               // or -1
 
 	X, Y, W, H int
 	LabelW     int // how much of the width the first column has
@@ -216,9 +217,23 @@ func (e *Editor) refreshCompletion() {
 	}
 }
 
+// followCompletion keeps the menu right when something other than a key changes the text, such
+// as a server that lays it out: what the items take the place of can then be elsewhere.
+func (e *Editor) followCompletion() {
+	c := e.completion
+	switch {
+	case c == nil:
+	case c.view != e.view || c.doc != e.view.doc || e.mode != Insert:
+		e.closeCompletion()
+	case c.version != c.doc.version:
+		e.updateCompletion()
+	}
+}
+
 // updateCompletion finds what goes with what is typed.
 func (e *Editor) updateCompletion() {
 	c := e.completion
+	c.version = c.doc.version
 	t, at := c.doc.text, c.view.sel.Primary().Head
 	lineStart := t.LineStart(t.Line(at))
 	lineEnd := t.LineEnd(t.Line(at))
@@ -554,16 +569,15 @@ func (it *CompletionItem) commits(char string) bool {
 // acceptable returns what it is to put an item in. Whether what comes after the
 // cursor stays is as the settings have it, or the other way round.
 func (e *Editor) acceptable(it *CompletionItem, otherWay bool) *accepted {
-	at := e.view.sel.Primary().Head
+	d, at := e.view.doc, e.view.sel.Primary().Head
 	to := it.to
 	if e.options.Completion.Replace != otherWay {
 		to = max(to, it.over)
 	}
-	a := &accepted{text: it.Text, snippet: it.Snippet, asIs: it.AsIs, path: it.path, before: at - it.from, after: to - at, rest: e.restOf(it)}
+	a := &accepted{text: it.Text, snippet: it.Snippet, asIs: it.AsIs, path: it.path, before: d.text.Text(it.from, at), after: d.text.Text(at, to), rest: e.restOf(it)}
 	if len(it.Edits) == 0 {
 		return a
 	}
-	d := e.view.doc
 	move, old, ok := d.since(it.list.version)
 	if !ok || it.s.client == nil {
 		return a
@@ -581,7 +595,7 @@ func (e *Editor) acceptable(it *CompletionItem, otherWay bool) *accepted {
 		}
 		rest = append(rest, c)
 	}
-	a.before = at - from
+	a.before = d.text.Text(from, at)
 	if len(rest) == 0 {
 		return a
 	}
@@ -664,9 +678,6 @@ func (m restFound) apply(e *Editor) {
 		}
 		if e.view.doc == d && e.mode == Insert {
 			e.apply(c, e.view.sel.Map(c)) // a part of what is being typed
-			if e.completion != nil {
-				e.updateCompletion()
-			}
 		} else {
 			e.changeWhole(d, c)
 		}
