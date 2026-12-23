@@ -356,11 +356,17 @@ func objectAt(tree *syntax.Tree, kind string, r edit.Range, n int) (syntax.Objec
 		return syntax.Object{}, false
 	}
 	slices.SortStableFunc(in, func(a, b syntax.Object) int {
+		// Of several in the same node it is the one that r is inside of, or that comes next, as
+		// r is on its name then.
 		outside := func(o syntax.Object) int {
-			return max(o.InsideFrom-r.From(), 0) + max(r.To()-o.InsideTo, 0)
+			if o.InsideTo < r.To() {
+				return o.To - o.From + r.To() - o.InsideTo // more than for any that comes next
+			}
+			return max(o.InsideFrom-r.From(), 0)
 		}
 		return cmp.Or(cmp.Compare(a.To-a.From, b.To-b.From), cmp.Compare(outside(a), outside(b)))
 	})
+	in = slices.CompactFunc(in, func(a, b syntax.Object) bool { return a.From == b.From && a.To == b.To })
 	return in[min(n, len(in))-1], true
 }
 

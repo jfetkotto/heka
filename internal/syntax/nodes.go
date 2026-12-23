@@ -1,6 +1,7 @@
 package syntax
 
 import (
+	"bytes"
 	"cmp"
 	"slices"
 	"strings"
@@ -45,12 +46,15 @@ func (t *Tree) Objects(kind string, from, to int) (out []Object) {
 	if q == nil {
 		return nil
 	}
-	type found struct {
-		around, inside extent // with to before from if there is none
-		open, close    int    // or -1
+	type found struct{ around, inside extent }
+	// Several patterns can match the same object. But one node can also have several in it, such
+	// as the types of a group in Go. What tells those apart is where their inside ends.
+	type key struct {
+		around extent
+		end    int // or -1
 	}
 	var all []*found
-	known := map[extent]*found{}
+	known, filled := map[key]*found{}, map[extent]bool{}
 	cur := q.Exec(t.tree.RootNode(), t.gram.lang, t.src)
 	cur.SetByteRange(uint32(from), uint32(min(to+1, len(t.src))))
 	for {
@@ -58,61 +62,63 @@ func (t *Tree) Objects(kind string, from, to int) (out []Object) {
 		if !ok {
 			break
 		}
-		var around, inside extent
-		have, within := false, false
-		for _, c := range m.Captures {
-			switch a, b := c.ByteRange(); {
-			case c.Name == kind+".inside":
-				inside, within = extent{int(a), int(b)}, true
-			case c.Name != kind+".around":
-			case have: // it is all of them together
-				around = extent{min(around.from, int(a)), max(around.to, int(b))}
-			default:
-				around, have = extent{int(a), int(b)}, true
-			}
-		}
-		if have && within {
-			// Many queries take the comma after an item for a part of it. The commands that need
-			// that find it themselves.
-			all := extent{min(around.from, inside.from), max(around.to, inside.to)}
-			if rest := strings.TrimSpace(string(t.src[inside.to:all.to])); all.from == inside.from && rest == "," {
-				around = inside
-			}
-		}
-		if !have {
-			continue
-		}
-		if kind == "comment" {
-			inner := around
-			around = t.commentRun(m, around)
-			all = append(all, &found{around: around, inside: inner, open: -1, close: -1})
-			continue
-		}
-		f := known[around]
-		if f == nil {
-			f = &found{around: around, inside: extent{1, 0}, open: -1, close: -1}
-			known[around] = f
-			all = append(all, f)
-		}
+		// With several captures of one name it is all of them together.
+		around, inside, open, closes := nothing, nothing, -1, -1
 		for _, c := range m.Captures {
 			a, b := c.ByteRange()
 			switch c.Name {
+			case kind + ".around":
+				around = around.with(extent{int(a), int(b)})
 			case kind + ".inside":
-				f.inside = extent{int(a), int(b)}
+				inside = inside.with(extent{int(a), int(b)})
 			case kind + ".open":
-				f.open = max(f.open, int(b)) // after a label too
+				open = int(b)
 			case kind + ".close":
-				f.close = int(a)
+				closes = int(a)
 			}
 		}
+		if around == nothing {
+			continue
+		}
+		if kind == "comment" {
+			all = append(all, &found{t.commentRun(m, around), around})
+			continue
+		}
+		if inside != nothing && inside.from <= around.from && inside.to < around.to {
+			// Many queries take the comma after an item for a part of it. The commands that need
+			// that find it themselves.
+			if rest := t.src[inside.to:around.to]; string(bytes.TrimSpace(rest)) == "," {
+				around = inside
+			}
+		}
+		between := open >= 0 && closes >= open
+		if between {
+			inside = extent{open, closes}
+		}
+		k := key{around, -1}
+		if inside != nothing && (between || kind == "parameter") {
+			k.end = inside.to
+		}
+		f := known[k]
+		switch {
+		case f == nil:
+			f = &found{around, inside}
+			known[k], all = f, append(all, f)
+		case between:
+			f.inside.from = max(f.inside.from, open) // after a label too
+		case inside != nothing:
+			f.inside = inside
+		}
+		filled[around] = filled[around] || inside != nothing
 	}
 	for _, f := range all {
+		if f.inside == nothing && filled[f.around] {
+			continue // another match knows more
+		}
 		// Some nodes have the line end after them.
 		a, b := t.trim(f.around.from, f.around.to)
 		o := Object{a, b, a, b}
-		if f.open >= 0 && f.close >= f.open {
-			o.InsideFrom, o.InsideTo = t.trim(f.open, f.close)
-		} else if f.inside.from <= f.inside.to {
+		if f.inside != nothing {
 			o.InsideFrom, o.InsideTo = t.trim(f.inside.from, f.inside.to)
 		}
 		out = append(out, o)
@@ -131,6 +137,16 @@ func (t *Tree) Objects(kind string, from, to int) (out []Object) {
 }
 
 type extent struct{ from, to int }
+
+var nothing = extent{1, 0}
+
+// with returns the smallest extent that has both in it.
+func (x extent) with(y extent) extent {
+	if x == nothing {
+		return y
+	}
+	return extent{min(x.from, y.from), max(x.to, y.to)}
+}
 
 // commentRun returns where the comments on neighbouring lines are that make
 // up one text with the comment of a match.
