@@ -344,8 +344,9 @@ func wikitextFileOption(l *lexer, valid []bool) (int, bool) {
 			l.advance()
 			if l.next() == 'x' {
 				l.advance()
-				l.markEnd()
-				return wikitextFileSizeToken, true
+				if wikitextOptionEnds(l) {
+					return wikitextFileSizeToken, true
+				}
 			}
 		}
 		return wikitextFileCaptionToken, valid[wikitextFileCaptionToken]
@@ -377,17 +378,28 @@ func wikitextFileOption(l *lexer, valid []bool) (int, bool) {
 
 	switch keyword {
 	case "left", "right", "center", "none":
-		if valid[wikitextFileAlignmentToken] {
-			l.markEnd()
+		if valid[wikitextFileAlignmentToken] && wikitextOptionEnds(l) {
 			return wikitextFileAlignmentToken, true
 		}
 	case "thumb", "thumbnail", "frame", "framed", "frameless":
-		if valid[wikitextFileFormatToken] {
-			l.markEnd()
+		if valid[wikitextFileFormatToken] && wikitextOptionEnds(l) {
 			return wikitextFileFormatToken, true
 		}
 	}
 	return wikitextFileCaptionToken, valid[wikitextFileCaptionToken]
+}
+
+// wikitextOptionEnds has the token end if the option does, with the blanks after it. If not, it
+// is only the first word of a caption, which C does not see.
+func wikitextOptionEnds(l *lexer) bool {
+	for isSpace(l.next()) {
+		l.advance()
+	}
+	if c := l.next(); c != 0 && c != '|' && c != ']' {
+		return false
+	}
+	l.markEnd()
+	return true
 }
 
 // wikitextReadAlt reads an alternative text, in which links do not count.

@@ -803,8 +803,10 @@ func svelteScanTextarea(l *lexer, valid []bool) (int, bool) {
 			break
 		}
 		if svelteUpperByte(l.next()) != end[i] {
-			i = 0
-			l.advance()
+			if i == 0 {
+				l.advance()
+			}
+			i = 0 // and it can begin here, unlike in C
 			content = true
 			l.markEnd()
 			continue
@@ -1381,8 +1383,11 @@ func (s *svelteScanner) rawText(l *lexer) bool {
 				break
 			}
 			l.advance()
-		} else {
+		} else if i > 0 {
+			// Unlike in C, what ends the match can begin another, as in <</script>.
 			i = 0
+			l.markEnd()
+		} else {
 			l.advance()
 			l.markEnd()
 		}

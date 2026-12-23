@@ -83,6 +83,10 @@ func c3DocText(l *lexer) bool {
 			if l.next() == '>' {
 				return hasText
 			}
+			// C goes on after the next character, which can be a * as well.
+			l.markEnd()
+			hasText, prev = true, c
+			continue
 		}
 		l.advance()
 		if !c3IsSpace(c) {

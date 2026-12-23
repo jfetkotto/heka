@@ -121,3 +121,33 @@ func TestDeepNesting(t *testing.T) {
 		}
 	}
 }
+
+// What the scanners do otherwise than those in C, which find no end or the wrong token there.
+func TestScannerTokens(t *testing.T) {
+	for _, c := range []struct{ lang, in string }{
+		{"wikitext", "[[File:x.png|thumb|right side view]]\n"},
+		{"wikitext", "[[File:x.png|right|thumb |100px|left]]\n"},
+		{"wikitext", "[[File:x.png|frame of a door]]\n"},
+		{"wikitext", "[[File:x.png|100px wide]]\n"},
+		{"moonbit", "fn id() -> Int {\n  let f = 1;\n  f;\n  g\n}\n"},
+		{"moonbit", "fn id() -> Int {\n  fo;\n  for x in y { f };\n  1\n}\n"},
+		{"koka", "val x = r#\"a \"b\"\"#\nval y = 1\n"},
+		{"koka", "val x = r##\"a\"#\"\"##\nval y = r\"\"\n"},
+		{"c3", "<* hello **>\nfn void f() {}\n"},
+		{"c3", "<* a * b\n@param c *>\nfn void f() {}\n"},
+		{"svelte", "<script>let a = b<</script><p>hi</p>\n"},
+		{"svelte", "<textarea>a<</textarea><p>hi</p>\n"},
+		{"vue", "<template><p>a</p></template>\n<script>let a = b<</script>\n<style>a{}<</style>\n"},
+		{"gjs", "const a = <template>a <</template>;\nlet b = 1;\n"},
+		{"ink", strings.Repeat("- ", 254) + "a\n=== b ===\nc\n"},
+	} {
+		tree := Lookup(c.lang).Parse(text.New(c.in), nil, edit.ChangeSet{})
+		if tree == nil {
+			t.Errorf("%s: %.80q does not parse", c.lang, c.in)
+			continue
+		}
+		if root := tree.tree.RootNode(); root.HasError() {
+			t.Errorf("%s: %.80q is\n%.600s", c.lang, c.in, root.SExpr(tree.gram.lang))
+		}
+	}
+}

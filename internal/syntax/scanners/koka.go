@@ -242,28 +242,25 @@ func kokaScanRawString(l *lexer) bool {
 		return false
 	}
 
+	l.advance()
+
 	for !l.eof() {
+		quote := l.next() == '"'
 		l.advance()
-		if l.next() == '"' {
-			remaining := pounds
-			for ; remaining > 0; remaining-- {
-				l.advance()
-				if l.next() != '#' {
-					break
-				}
-			}
-			if remaining == 0 {
-				break
-			}
+		if !quote {
+			continue
+		}
+		// Unlike in C, what ends this can be another quote, which is looked at again.
+		n := 0
+		for ; n < pounds && l.next() == '#'; n++ {
+			l.advance()
+		}
+		if n == pounds {
+			l.markEnd()
+			return true
 		}
 	}
-	if l.eof() {
-		return false
-	}
-
-	l.advance()
-	l.markEnd()
-	return true
+	return false
 }
 
 func (s *kokaScanner) save(buf []byte) int {

@@ -277,10 +277,20 @@ func (s *moonbitScanner) scan(l *lexer, valid []bool) (int, bool) {
 
 	if valid[moonbitForKeyword] {
 		moonbitSkipSpaces(l, valid)
+		l.markEnd()
+		begun := l.next() == 'f'
 		if moonbitSymbol(l, "for") {
 			l.markEnd()
 			s.removeSemi = true
 			return moonbitForKeyword, true
+		}
+		if begun {
+			// A part of a name is read, so none of the rest is for here, unlike in C.
+			if valid[moonbitScannerReset] && s.removeSemi && !valid[moonbitAutomaticSemicolon] {
+				*s = moonbitScanner{}
+				return moonbitScannerReset, true
+			}
+			return 0, false
 		}
 	}
 
