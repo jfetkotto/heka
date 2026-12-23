@@ -15,6 +15,7 @@ import (
 	"github.com/jfetkotto/heka/internal/git"
 	"github.com/jfetkotto/heka/internal/term"
 	"github.com/jfetkotto/heka/internal/text"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // maxCompared is how many files to look into for what has changed in them. With more
@@ -126,10 +127,10 @@ func (e *Editor) listChanges(c *changesView) {
 		open[path] = d.fileText()
 	}
 	send, dir := e.sender(ctx), c.dir
-	go func() {
+	worker.Go(func() {
 		rows, err := changesIn(ctx, dir, open)
 		send(changesListed{c, rows, err})
-	}()
+	})
 }
 
 // changesIn returns all that has changed in a repository: files with conflicts first, and
@@ -161,6 +162,7 @@ func changesIn(ctx context.Context, dir string, open map[string]text.Rope) ([]*g
 	free := make(chan struct{}, 8)
 	for i, f := range files {
 		wait.Go(func() {
+			defer worker.Catch()
 			free <- struct{}{}
 			defer func() { <-free }()
 			t, ok := open[f.Name()]

@@ -3,6 +3,7 @@ package editor
 import (
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/syntax"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // structure is what is known about the syntax of a document. Parsing happens
@@ -50,11 +51,14 @@ func (e *Editor) parse(d *Document) {
 	lang, t, tree, since, messages := s.lang, d.text, s.tree, s.since, e.messages
 	result := make(chan *syntax.Tree, 1)
 	s.result = result
-	go func() {
-		tree := lang.Parse(t, tree, since)
-		result <- tree
-		messages <- parsed{d, lang, tree}
-	}()
+	worker.Go(func() {
+		var now *syntax.Tree
+		func() {
+			defer func() { result <- now }() // a command can wait for it, also after a panic
+			now = lang.Parse(t, tree, since)
+		}()
+		messages <- parsed{d, lang, now}
+	})
 }
 
 type parsed struct {

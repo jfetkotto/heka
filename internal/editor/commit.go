@@ -11,6 +11,7 @@ import (
 
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/git"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // commitLimit is how long a commit can take. Hooks can run all the tests there are.
@@ -61,7 +62,7 @@ func (e *Editor) draftCommit(dir string, refused *refusal, asked bool) {
 		return
 	}
 	messages, inputs := e.messages, e.inputs
-	go func() {
+	worker.Go(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
 		defer cancel()
 		m := drafted{inputs: inputs, asked: asked}
@@ -77,7 +78,7 @@ func (e *Editor) draftCommit(dir string, refused *refusal, asked bool) {
 			m.err = os.WriteFile(m.Path, []byte(draftText(m.Draft, said)), 0o644)
 		}
 		messages <- m
-	}()
+	})
 }
 
 type drafted struct {
@@ -179,7 +180,7 @@ func (e *Editor) endCommit(giveUp bool) error {
 	e.say("committing…")
 	before, done, messages, inputs := e.gitLast, make(chan struct{}), e.messages, e.inputs
 	e.gitLast = done
-	go func() {
+	worker.Go(func() {
 		if before != nil {
 			<-before
 		}
@@ -188,7 +189,7 @@ func (e *Editor) endCommit(giveUp bool) error {
 		short, err := c.repo.Commit(ctx, message)
 		close(done)
 		messages <- committed{c.repo, message, short, inputs, err}
-	}()
+	})
 	return nil
 }
 

@@ -13,6 +13,7 @@ import (
 
 	"github.com/jfetkotto/heka/internal/charset"
 	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // shellLimit is how long a command that gives text to heka can take. One that takes
@@ -109,7 +110,7 @@ func (e *Editor) runShell(line string, inputs []string, done func(outs []string)
 	e.shellRun = r
 	e.say("%s…", line)
 	messages, sh := e.messages, shell()
-	go func() {
+	worker.Go(func() {
 		defer stop()
 		m := shellDone{run: r, done: done}
 		for _, in := range inputs {
@@ -125,7 +126,7 @@ func (e *Editor) runShell(line string, inputs []string, done func(outs []string)
 			m.outs = append(m.outs, s)
 		}
 		messages <- m
-	}()
+	})
 	return nil
 }
 

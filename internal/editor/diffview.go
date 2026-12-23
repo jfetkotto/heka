@@ -14,6 +14,7 @@ import (
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/git"
 	"github.com/jfetkotto/heka/internal/text"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // comparison is some views side by side, of what a text was and what it is, or of a file
@@ -587,7 +588,7 @@ func (e *Editor) compareCommitted() error {
 		return err
 	}
 	v, d, messages := e.view, e.view.doc, e.messages
-	go func() {
+	worker.Go(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
 		defer cancel()
 		m := toCompare{view: v, doc: d, same: "nothing has changed since the last commit"}
@@ -606,7 +607,7 @@ func (e *Editor) compareCommitted() error {
 			m.was, m.err = fixedFile(atCommit(f.Path, id), f.Path, data), err
 		}
 		messages <- m
-	}()
+	})
 	return nil
 }
 

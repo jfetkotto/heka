@@ -14,6 +14,7 @@ import (
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/picker"
 	"github.com/jfetkotto/heka/internal/term"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // replacing is what :replace found, for the user to look at before it is done.
@@ -223,12 +224,12 @@ func (e *Editor) replaceTyped(line string, _ bool) error {
 	e.openPicker(p)
 	s := picker.Search{Dir: dir, Pattern: args[0], Instead: e.unwritten(dir), Exclude: e.options.Exclude, Links: e.options.FollowSymlinks}
 	send := e.sender(ctx)
-	go func() {
+	worker.Go(func() {
 		var hits []picker.Hit
 		err := s.Run(ctx, func(h []picker.Hit) { hits = append(hits, h...) })
 		slices.SortFunc(hits, picker.Hit.Compare)
 		send(replaceFound{r, onceEach(dir, hits), err})
-	}()
+	})
 	return nil
 }
 

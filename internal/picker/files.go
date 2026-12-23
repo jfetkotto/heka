@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jfetkotto/heka/internal/git"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // maxFiles is where to give up, as in a home directory by accident.
@@ -140,7 +141,7 @@ func walk(ctx context.Context, dir string, exclude Exclude, base string, found f
 
 	parts := make(chan chan []string, maxRepositories)
 	given := make(chan struct{})
-	go func() {
+	worker.Go(func() {
 		defer close(given)
 		var batch []string
 		n, last := 0, time.Now()
@@ -163,7 +164,7 @@ func walk(ctx context.Context, dir string, exclude Exclude, base string, found f
 		if len(batch) > 0 && ctx.Err() == nil {
 			found(batch)
 		}
-	}()
+	})
 	// next adds a part that can be filled in later.
 	next := func() (chan []string, error) {
 		part := make(chan []string, 1)
@@ -227,7 +228,7 @@ func walk(ctx context.Context, dir string, exclude Exclude, base string, found f
 			if err != nil {
 				return err
 			}
-			go func() {
+			worker.Go(func() {
 				var all []string
 				// What there is of it is worth having, also with an error.
 				_ = Files(ctx, path, exclude, filepath.ToSlash(filepath.Join(base, rel)), false, func(files []string) {
@@ -236,7 +237,7 @@ func walk(ctx context.Context, dir string, exclude Exclude, base string, found f
 					}
 				})
 				part <- all
-			}()
+			})
 			return fs.SkipDir
 		}
 		if !d.Type().IsRegular() && d.Type() != fs.ModeSymlink || out(rel, false) {

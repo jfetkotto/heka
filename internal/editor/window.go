@@ -11,6 +11,7 @@ import (
 	"slices"
 
 	"github.com/jfetkotto/heka/internal/lsp"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 type progressed struct {
@@ -230,7 +231,7 @@ func openURL(address string) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	go func() { _ = cmd.Wait() }() // it can last as long as the browser
+	worker.Go(func() { _ = cmd.Wait() }) // it can last as long as the browser
 	return nil
 }
 

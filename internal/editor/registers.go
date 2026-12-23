@@ -6,6 +6,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // held is what a register has: what was copied to it, or the keys of a macro. One name
@@ -130,10 +132,10 @@ func (e *Editor) registerHints(macros bool) []Hint {
 		return out
 	}
 	clip, send := e.registers.clip, e.sender(context.Background())
-	go func() {
+	worker.Go(func() {
 		s, err := clip.Paste()
 		send(clipboardRead{&out[at], s, err})
-	}()
+	})
 	return out
 }
 

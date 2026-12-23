@@ -15,6 +15,7 @@ import (
 	"github.com/jfetkotto/heka/internal/git"
 	"github.com/jfetkotto/heka/internal/hexdump"
 	"github.com/jfetkotto/heka/internal/text"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // Diff is what is to be compared: two files, or the files of two versions.
@@ -129,7 +130,7 @@ func (e *Editor) compareVersions(d *Diff, c git.Changed) error {
 	}
 	m := toCompare{view: e.view, doc: e.view.doc, first: true, alone: d.Alone}
 	messages := e.messages
-	go func() {
+	worker.Go(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
 		defer cancel()
 		from, to, err := v.Data(ctx, c)
@@ -139,7 +140,7 @@ func (e *Editor) compareVersions(d *Diff, c git.Changed) error {
 			m.now = fixedFile(versionTitle(c.Path, v.To, c.To.Mode != ""), c.Path, to)
 		}
 		messages <- m
-	}()
+	})
 	return nil
 }
 
@@ -241,7 +242,7 @@ func (e *Editor) listDiff(d *Diff) {
 		}
 		asked[item] = true
 		c := v.Files[item]
-		go func() {
+		worker.Go(func() {
 			from, to, err := v.Data(ctx, c)
 			if err == nil && v.To.Now() && c.To.Mode != "" {
 				var data []byte
@@ -253,7 +254,7 @@ func (e *Editor) listDiff(d *Diff) {
 				found = diffOf(from, to, l)
 			}
 			send(diffRead{p, lines, item, found})
-		}()
+		})
 	}
 	p.accept = func(item int, _ openAs) error { return e.compareVersions(d, v.Files[item]) }
 	e.openPicker(p)
@@ -311,12 +312,12 @@ func (e *Editor) typedDiff(line string) error {
 		}
 	}
 	dir, messages, v := e.gitDir(), e.messages, e.view
-	go func() {
+	worker.Go(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
 		defer cancel()
 		d, err := FindDiff(ctx, dir, args)
 		messages <- diffFound{v, d, err}
-	}()
+	})
 	return nil
 }
 

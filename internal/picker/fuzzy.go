@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // Pattern is what is typed to choose by. The words in it all have to fit, in
@@ -280,6 +282,7 @@ func Filter(items []string, p Pattern) []int {
 	for n := range parts {
 		limit <- struct{}{}
 		wg.Go(func() {
+			defer worker.Catch()
 			defer func() { <-limit }()
 			var m matcher
 			for i := n * chunk; i < min((n+1)*chunk, len(items)); i++ {

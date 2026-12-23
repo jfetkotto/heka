@@ -15,6 +15,7 @@ import (
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/picker"
 	"github.com/jfetkotto/heka/internal/syntax"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // TodoWords are the words that say in a comment that something is left to do. They count where
@@ -177,7 +178,7 @@ func (e *Editor) pickTodo() {
 	// Many projects have such words all over the place, and most are not in comments.
 	s.Keep = func(h picker.Hit) bool { _, ok := commented(h); return ok }
 	send := e.sender(ctx)
-	go func() {
+	worker.Go(func() {
 		err := s.Run(ctx, func(hits []picker.Hit) { // one call at a time
 			var found []todoItem
 			for _, h := range hits {
@@ -187,7 +188,7 @@ func (e *Editor) pickTodo() {
 			send(todoFound{p, found, false, nil})
 		})
 		send(todoFound{p, nil, true, err})
-	}()
+	})
 }
 
 // languageOf returns the language of a file, by its name or else by its first line.

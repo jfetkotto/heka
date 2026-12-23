@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"time"
+
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 const (
@@ -57,11 +59,11 @@ func (r *registers) start(text string) {
 	c := &copying{done: make(chan struct{})}
 	r.copying = c
 	clip, send := r.clip, r.send
-	go func() {
+	worker.Go(func() {
 		c.err = clip.Copy(text)
 		close(c.done)
 		send(copied{c})
-	}()
+	})
 }
 
 type copied struct{ *copying }
@@ -108,10 +110,10 @@ func (r *registers) fromClipboard() ([]string, error) {
 		a = &clipAnswer{at: time.Now(), done: make(chan struct{})}
 		r.asked = a
 		clip := r.clip
-		go func() {
+		worker.Go(func() {
 			a.text, a.err = clip.Paste()
 			close(a.done)
-		}()
+		})
 	}
 	select {
 	case <-a.done:

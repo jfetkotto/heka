@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // linked is a link to follow: its path from the top, and what it leads to.
@@ -91,6 +93,7 @@ func linksIn(ctx context.Context, dir string, files []string) []linked {
 	var wg sync.WaitGroup
 	for from := 0; from < len(files); from += size {
 		wg.Go(func() {
+			defer worker.Catch()
 			for i := from; i < min(from+size, len(files)) && ctx.Err() == nil; i++ {
 				full := filepath.Join(dir, files[i])
 				if info, err := os.Lstat(full); err != nil || info.Mode()&os.ModeSymlink == 0 {

@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jfetkotto/heka/internal/lsp"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // pathQuery is a path that is being typed in the text, or an environment variable
@@ -173,7 +174,7 @@ func (e *Editor) askPaths(c *Completion, q *pathQuery) {
 	c.paths = &pathList{pathQuery: *q}
 	c.waiting++
 	send := e.sender(c.ctx)
-	go func() { send(pathsFound{c, &pathList{*q, q.find(bases)}}) }()
+	worker.Go(func() { send(pathsFound{c, &pathList{*q, q.find(bases)}}) })
 }
 
 // find returns what there is for a path, from the directories given if it is not

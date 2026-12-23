@@ -8,6 +8,8 @@ import (
 	"os"
 	"sync"
 	"time"
+
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 const (
@@ -43,7 +45,7 @@ func (e *Editor) keepFiles() {
 		}
 		w = &fileWatcher{told: map[*Document]diskState{}, wake: make(chan struct{}, 1)}
 		e.fileWatcher = w
-		go w.run(e.messages)
+		worker.Go(func() { w.run(e.messages) })
 	}
 	files := map[*Document]watchedFile{}
 	if e.options.AutoReload {

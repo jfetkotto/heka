@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jfetkotto/heka/internal/term"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // maxRecent is how many files the list of recent ones has.
@@ -132,10 +133,10 @@ func filesThere(paths []string, limit time.Duration) (out []string) {
 	}
 	answers := make(chan answer, len(paths)) // for late ones not to wait for anybody
 	for i, path := range paths {
-		go func() {
+		worker.Go(func() {
 			info, err := os.Stat(path)
 			answers <- answer{i, err == nil && info.Mode().IsRegular()}
-		}()
+		})
 	}
 	there, late := make([]bool, len(paths)), time.After(limit)
 	for range paths {
