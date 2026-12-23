@@ -249,6 +249,11 @@ func (e *Editor) search(pattern string, back, typing bool, n int) error {
 	v := e.view
 	t := v.doc.text
 	s := t.String()
+	find := func(r edit.Range) ([]int, bool) { return re.find(s, r, back, typing) }
+	if n > 1 && re.takesAll(s) {
+		all := re.all(s, -1)
+		find = func(r edit.Range) ([]int, bool) { return findMatch(all, r, back) }
+	}
 	// Where it has been before it only goes round from there. was is looked for longer
 	// each time, to find rounds of any length.
 	was, since, limit := v.sel, 0, 1
@@ -263,7 +268,7 @@ func (e *Editor) search(pattern string, back, typing bool, n int) error {
 		}
 		since++
 		r := v.sel.Primary()
-		m, wrapped := re.find(s, r, back, typing)
+		m, wrapped := find(r)
 		if m == nil {
 			return errors.New("no match for " + pattern)
 		}

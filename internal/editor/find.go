@@ -206,8 +206,7 @@ func foldMatches(s, plain string, n int) (out [][]int) {
 // find returns the match that comes next after r, or the last before it, going round at
 // the ends. Matches of nothing are passed over. With typing set it does not go far.
 func (m *matcher) find(s string, r edit.Range, back, typing bool) (found []int, wrapped bool) {
-	if len(s) < largeText || m.needsAll() {
-		// The regexp package cannot start in the middle and still see what ^ and \b need to.
+	if m.takesAll(s) {
 		return findMatch(m.all(s, -1), r, back)
 	}
 	from, to := 0, len(s)
@@ -226,11 +225,12 @@ func (m *matcher) find(s string, r edit.Range, back, typing bool) (found []int, 
 	return found, false
 }
 
-// needsAll reports whether a pattern can ask for the start or the end of the text, which a
-// part of it has elsewhere.
-func (m *matcher) needsAll() bool {
+// takesAll reports whether all matches in a text are looked for to find one. The regexp package
+// cannot start in the middle and still see what ^ and \b need to. In a large text only a part is
+// looked at, if the pattern cannot ask for the start or the end of the text, which that has elsewhere.
+func (m *matcher) takesAll(s string) bool {
 	p := m.re.String()
-	return strings.Contains(p, `\A`) || strings.Contains(p, `\z`) || strings.Contains(p, "(?-")
+	return len(s) < largeText || strings.Contains(p, `\A`) || strings.Contains(p, `\z`) || strings.Contains(p, "(?-")
 }
 
 // after returns the first match from a place on. It begins at the start of the line, as ^
