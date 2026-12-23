@@ -303,10 +303,12 @@ func (e *Editor) showHex(d *Document, l hexdump.Layout) error {
 	case d.fixed || d.commit != nil || d.output:
 		return errors.New("this is no file, to show in hex")
 	case e.comparing(d):
-		return errors.New("not while it is compared: close the other side first")
+		return errCompared
 	}
 	return e.dumped(d, l)
 }
+
+var errCompared = errors.New("not while it is compared: close the other side first")
 
 // dumped is showHex for any document that is a text, also one that git has.
 func (e *Editor) dumped(d *Document, l hexdump.Layout) error {
@@ -414,7 +416,7 @@ func (e *Editor) showText(d *Document) error {
 		return err
 	}
 	if e.comparing(d) {
-		return errors.New("not while it is compared: close the other side first")
+		return errCompared
 	}
 	h := d.hex
 	side, enc := e.synced(d)

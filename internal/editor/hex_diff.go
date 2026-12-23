@@ -52,11 +52,14 @@ func (e *Editor) hexTogether(docs []*Document, main int) ([]*beforeHex, error) {
 	for i, d := range docs {
 		b := &beforeHex{last: d.lastHex, layout: l}
 		var err error
-		if h := d.hex; h != nil {
+		switch h := d.hex; {
+		case (h == nil || h.layout != l) && e.comparing(d):
+			err = errCompared // in another view, where the other side would stay as it is
+		case h != nil:
 			old := h.layout
 			b.hex = &old
 			err = e.layAs(d, l)
-		} else {
+		default:
 			err = e.dumped(d, l)
 		}
 		if err != nil {

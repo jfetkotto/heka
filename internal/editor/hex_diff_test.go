@@ -192,3 +192,35 @@ func TestDiffHexVersions(t *testing.T) {
 		t.Errorf("it shows %v", l)
 	}
 }
+
+// A file that is compared as a text stays one, whatever it is compared with in another view.
+func TestDiffHexInOtherView(t *testing.T) {
+	for _, keys := range []string{
+		"<C-w>s:open c<ret>:xxd<ret>:diff a c<ret>",
+		"<C-w>s:open bin<ret>:diff a bin<ret>",
+	} {
+		project(t, "a=one\ntwo\nthree\n", "b=one\n2\nthree\n", "c=one\n3\n", "bin=one\x00\x01\x02")
+		e := openTest(t, "a")
+		e.Resize(170, 40)
+		feed(t, e, ":diff a b<ret>")
+		comparing(t, e)
+		feed(t, e, keys)
+		until(t, e, "refused", func() bool { _, isErr := e.Status(); return isErr })
+		wantError(t, e, "a: not while it is compared")
+		for _, d := range e.docs {
+			if name := d.Name(); (d.hex != nil) != (name == "c" || name == "bin") {
+				t.Errorf("after %s %s is in hex: %v", keys, name, d.hex != nil)
+			}
+		}
+		n := 0
+		for _, v := range e.views {
+			if v.compared != nil {
+				n++
+			}
+		}
+		if n != 2 {
+			t.Errorf("after %s %d views are compared, not those of a and b", keys, n)
+		}
+		feed(t, e, "<C-w>w<C-w>w]g:q<ret>")
+	}
+}
