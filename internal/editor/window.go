@@ -208,7 +208,7 @@ func (e *Editor) showDocument(s *server, show lsp.Show, done func(error)) {
 		}
 		return e.followPlace(s, e.finder(s).place(at))
 	}
-	if s.commands > 0 && e.idle() {
+	if len(s.commands) > 0 && e.idle() {
 		done(open())
 		return
 	}

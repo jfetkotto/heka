@@ -160,7 +160,7 @@ func TestServerDeletesDirectory(t *testing.T) {
 			feed(t, e, ":open d/x.go<ret>:open a.go<ret>")
 			until(t, e, "ready", allReady(e))
 			s := e.view.doc.servers[0]
-			s.commands++ // or nobody has asked for it
+			s.commands = append(s.commands, &runningCommand{}) // or nobody has asked for it
 			serverDoes(s, "ask", "workspace/applyEdit", fmt.Sprintf(`{"edit":{"documentChanges":[{"kind":"delete","uri":%q,"options":{"recursive":true}},{"kind":"rename","oldUri":%q,"newUri":%q}]}}`,
 				uriOf(t, "d"), uriOf(t, "a.go"), uriOf(t, "main.go")))
 			until(t, e, "asked", func() bool { return e.Picker() != nil })

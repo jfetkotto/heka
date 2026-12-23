@@ -270,7 +270,7 @@ func TestInlayElsewhere(t *testing.T) {
 		e.newUpkeep()
 		until(t, e, "hinted", func() bool { return withHints(d, 0) == "one two[int]" })
 		feed(t, e, "x")
-		s.commands = 1 // without one it may not show anything
+		s.commands = []*runningCommand{{}} // without one it may not show anything
 		serverDoes(s, "ask", "window/showDocument", fmt.Sprintf(`{"uri":%q}`, uriOf(t, "b.go")))
 		for asked := false; !asked; { // it is to be there, and not yet seen to
 			select {

@@ -552,12 +552,13 @@ func (e *Editor) doAction(s *server, a lsp.Action, asked map[string]int) {
 // runCommand has a server do something that it offered. what is for the message
 // when it is done, or "" for none.
 func (e *Editor) runCommand(s *server, what string, c *lsp.Command) {
-	s.commands++
+	run := &runningCommand{e.versions()}
+	s.commands = append(s.commands, run)
 	gone := s.gone
 	messages := e.messages
 	s.client.Call(context.Background(), "workspace/executeCommand", c, func(_ json.RawMessage, err error) {
 		select {
-		case messages <- commandDone{s, what, serverError(s, err)}:
+		case messages <- commandDone{s, run, what, serverError(s, err)}:
 		case <-gone:
 		}
 	})
@@ -566,12 +567,13 @@ func (e *Editor) runCommand(s *server, what string, c *lsp.Command) {
 // commandDone is sent when a server has done what it was told to.
 type commandDone struct {
 	s    *server
+	run  *runningCommand
 	what string
 	err  error
 }
 
 func (c commandDone) apply(e *Editor) {
-	c.s.commands--
+	c.s.commands = slices.DeleteFunc(c.s.commands, func(o *runningCommand) bool { return o == c.run })
 	if c.err != nil {
 		e.fail(c.err)
 	} else if e.status == "" && c.what != "" {
@@ -587,7 +589,7 @@ type wantsEdit struct {
 }
 
 func (w wantsEdit) apply(e *Editor) {
-	if w.s.commands == 0 {
+	if len(w.s.commands) == 0 {
 		w.reply(errors.New("nobody asked for it"))
 		return
 	}
@@ -597,9 +599,13 @@ func (w wantsEdit) apply(e *Editor) {
 		e.fail(err)
 		return
 	}
-	// It may not answer anything before it has the reply to this.
-	e.applyWithin(saveLimit, w.s, e.versions(), files, func(changes, changed int, err error) {
+	// It may not answer anything before it has the reply to this. Of several commands it is at the
+	// oldest, as most servers do one thing after the other.
+	e.applyWithin(saveLimit, w.s, w.s.commands[0].knows, files, func(changes, changed int, err error) {
 		w.reply(err)
+		for _, c := range w.s.commands {
+			c.knows = e.versions()
+		}
 		if err != nil {
 			e.fail(err)
 		} else {
