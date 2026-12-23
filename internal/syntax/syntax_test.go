@@ -214,6 +214,9 @@ func TestDetect(t *testing.T) {
 		{"run", "#!/usr/bin/tclsh8.6", "tcl"}, {"run", "#!/usr/bin/python3", "python"}, {"run", "#!/usr/bin/nothing", ""}, {"run", "#!", ""}, {"", "", ""}, {".bashrc", "", "bash"},
 		{"/a/Makefile", "", "make"}, {"/a/CMakeLists.txt", "", "cmake"}, {"a.txt", "", ""}, {"/a/.git/config", "", "git-config"}, {"/a/config", "", ""},
 		{"Dockerfile", "", "dockerfile"}, {"docker-compose.yml", "", "yaml"}, {"a.py", "", "python"}, {"a.rs", "", "rust"}, {"a.c", "", "c"}, {"a.tsx", "", "tsx"},
+		{"a.pl", "use strict;", "perl"}, {"a.pl", "#!/usr/bin/perl -w", "perl"}, {"a.pl", "#!/usr/bin/env swipl", "prolog"}, {"a.pl", "#!/bin/sh", "perl"},
+		{"a.fs", "module A", "fsharp"}, {"a.fth", "", "forth"}, {"a.cl", "", "opencl"}, {"a.cl", "#!/usr/bin/sbcl --script", "common-lisp"}, {"a.inc", "", "php"},
+		{"a.blade.php", "", "blade"}, {"a.php", "", "php"}, {"a.pkr.hcl", "", "packer"}, {"a.hcl", "", "hcl"}, {"docker-bake.hcl", "", "docker-bake"}, {".json", "", "json"},
 	} {
 		got := ""
 		if l := Detect(c[0], c[1]); l != nil {
@@ -221,6 +224,25 @@ func TestDetect(t *testing.T) {
 		}
 		if got != c[2] {
 			t.Errorf("%s with %q is %q, want %q", c[0], c[1], got, c[2])
+		}
+	}
+}
+
+// Where two languages have the same ending a person has to say which one counts.
+func TestTied(t *testing.T) {
+	first := map[string]*Language{}
+	for _, l := range languages {
+		for _, p := range l.files {
+			if other := first[p]; other == nil {
+				first[p] = l
+			} else if other != l && tied[p] == "" {
+				t.Errorf("%s is for %s and %s: tied has to have it", p, other.Name, l.Name)
+			}
+		}
+	}
+	for p, name := range tied {
+		if l := Lookup(name); l == nil || !slices.Contains(l.files, p) {
+			t.Errorf("%s has no %s", name, p)
 		}
 	}
 }
