@@ -122,6 +122,36 @@ func TestDeepNesting(t *testing.T) {
 	}
 }
 
+// What is below a line that is being typed keeps its colours. While the line makes no sense the
+// parser takes any token, of which some scanners offered one that goes on to the end of the text.
+func TestUnfinishedLine(t *testing.T) {
+	const class = "\n    const a = await b(url);\n    for (const c of await a.json()) {\n      this.d.push(c.e);\n    }\n  }\n\n  <template>\n    <p>{{this.f}}</p>\n  </template>\n}\n"
+	for _, c := range []struct{ lang, before, line, after string }{
+		{"glimmer", "<h1>{{@a}}</h1>\n", `<p class="a {{if @b 'c'}}">{{@d}}</p>`, "\n<ul>\n  {{#each @e as |f|}}\n    <li class=\"g\">{{f.h}}</li>\n  {{/each}}\n</ul>\n"},
+		{"gjs", "export default class A extends B {\n  d = [];\n\n  ", `async load(url, name = "x") {`, class},
+		{"gts", "export default class A extends B {\n  d: string[] = [];\n\n  ", `async load(url: string, name = "x") {`, class},
+		{"ripple", "import { track } from 'ripple';\n\n", `component A({ b, c }) {`, "\n  let d = track(b);\n  <p>{d}</p>\n}\n\nfunction e(f) {\n  const g = `h ${f}`;\n  return g;\n}\n"},
+		{"spicedb", "definition user {}\n\n", "definition team {}", "\n\ndefinition a {\n  relation b: user | team#c\n  relation d: user\n  permission e = b\n}\n\ndefinition f {\n  relation g: user\n  permission h = g\n}\n"},
+	} {
+		coloured := func(line string) (n int) {
+			s := c.before + line + c.after
+			for _, x := range Lookup(c.lang).Parse(text.New(s), nil, edit.ChangeSet{}).Spans(len(c.before+line), len(s)) {
+				n += len(strings.TrimSpace(s[x.From:x.To]))
+			}
+			return n
+		}
+		all, lost := coloured(c.line), []string{}
+		for i := 1; i < len(c.line); i += 2 {
+			if coloured(c.line[:i]) < all*7/10 {
+				lost = append(lost, c.line[:i])
+			}
+		}
+		if len(lost) > len(c.line)/10 {
+			t.Errorf("%s: much of what comes next has no colours after %q", c.lang, lost)
+		}
+	}
+}
+
 // What the scanners do otherwise than those in C, which find no end or the wrong token there.
 func TestScannerTokens(t *testing.T) {
 	for _, c := range []struct{ lang, in string }{

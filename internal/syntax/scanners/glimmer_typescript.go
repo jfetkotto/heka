@@ -20,7 +20,7 @@ const (
 type glimmerTypescriptScanner struct{ stateless }
 
 func (glimmerTypescriptScanner) scan(l *lexer, valid []bool) (int, bool) {
-	if valid[glimmerTypescriptRawText] {
+	if valid[glimmerTypescriptRawText] && !glimmerJSRecovers(valid) {
 		return glimmerTypescriptRawText, glimmerJSTemplateText(l)
 	}
 	if valid[glimmerJSTemplateChars] {

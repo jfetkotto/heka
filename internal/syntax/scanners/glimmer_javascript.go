@@ -30,7 +30,7 @@ const glimmerJavascriptRawText = glimmerJSXText + 1
 type glimmerJavascriptScanner struct{ stateless }
 
 func (glimmerJavascriptScanner) scan(l *lexer, valid []bool) (int, bool) {
-	if valid[glimmerJavascriptRawText] {
+	if valid[glimmerJavascriptRawText] && !glimmerJSRecovers(valid) {
 		return glimmerJavascriptRawText, glimmerJSTemplateText(l)
 	}
 
@@ -66,6 +66,12 @@ func (glimmerJavascriptScanner) scan(l *lexer, valid []bool) (int, bool) {
 		return glimmerJSHTMLComment, glimmerJSScanHTMLComment(l)
 	}
 	return 0, false
+}
+
+// glimmerJSRecovers reports whether the parser looks for a way out of a mistake, where all tokens
+// are valid. That is no place for the text of a template, which goes on to the next end tag.
+func glimmerJSRecovers(valid []bool) bool {
+	return valid[glimmerJSTemplateChars] && valid[glimmerJSSemicolon]
 }
 
 // glimmerJSTemplateText reads the content of a template, up to its end tag.

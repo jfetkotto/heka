@@ -18,6 +18,8 @@ type rippleScanner struct{ stateless }
 
 func (*rippleScanner) scan(l *lexer, valid []bool) (int, bool) {
 	switch {
+	case valid[rippleTemplateChars] && valid[rippleAutomaticSemicolon]:
+		return 0, false // the parser looks for a way out of a mistake
 	case valid[rippleTemplateChars]:
 		return rippleTemplateChars, rippleScanTemplateChars(l)
 	case valid[rippleAutomaticSemicolon]:
