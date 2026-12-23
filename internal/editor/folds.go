@@ -428,8 +428,18 @@ func (d *Document) markerFolds(marker [2]string) []fold {
 	if l := d.syntax.lang; l != nil {
 		starts = l.CommentStarts()
 	}
-	inComment := func(before string) bool {
-		return len(starts) == 0 || slices.ContainsFunc(starts, func(s string) bool { return strings.Contains(before, s) })
+	// commentIn returns from where on a line is a comment, or more than it has if it is none.
+	commentIn := func(s string) int {
+		if len(starts) == 0 {
+			return 0
+		}
+		first := len(s) + 1
+		for _, c := range starts {
+			if i := strings.Index(s, c); i >= 0 {
+				first = min(first, i+len(c))
+			}
+		}
+		return first
 	}
 	type open struct {
 		line, level int
@@ -446,18 +456,30 @@ func (d *Document) markerFolds(marker [2]string) []fold {
 	}
 	line := 0
 	for s := range strings.Lines(all) {
-		for at := 0; at < len(s); {
-			a, b := strings.Index(s[at:], marker[0]), strings.Index(s[at:], marker[1])
-			if a < 0 && b < 0 {
+		// Where each marker is next, and where the comment begins. A line can have very many of
+		// them, and is not to be gone through again for each.
+		next, comment := [2]int{-1, -1}, -1
+		for at := 0; ; {
+			for i, m := range marker {
+				if next[i] < at {
+					next[i] = len(s)
+					if n := strings.Index(s[at:], m); n >= 0 {
+						next[i] = at + n
+					}
+				}
+			}
+			from, size, starting := next[1], len(marker[1]), next[0] < next[1]
+			if starting {
+				from, size = next[0], len(marker[0])
+			}
+			if from == len(s) {
 				break
 			}
-			starting := b < 0 || a >= 0 && a < b
-			from, size := at+b, len(marker[1])
-			if starting {
-				from, size = at+a, len(marker[0])
-			}
 			at = from + size
-			if !inComment(s[:from]) {
+			if comment < 0 {
+				comment = commentIn(s)
+			}
+			if from < comment {
 				continue
 			}
 			level, numbered := 0, false
