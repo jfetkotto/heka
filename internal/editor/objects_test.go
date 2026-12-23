@@ -70,6 +70,11 @@ func TestObjectKeys(t *testing.T) {
 		{"paragraph", "", "a\n\nb\n#[c|]#\n\nd\n", "mip", "a\n\n#[b\nc\n|]#\nd\n"},
 		{"around paragraph", "", "a\n\nb\n#[c|]#\n\nd\n", "map", "a\n\n#[b\nc\n\n|]#d\n"},
 		{"several", "", "(#[a|]#) (#(b|)#)", "ma(d", "#[ |]##(|)#"},
+		{"empty brackets", "", "a #[(|]#) c", "mi(d", "a #[)|]# c"},
+		{"empty quotes", "", `a #["|]#" c`, `mi"y`, `a #["|]#" c`},
+		{"empty function", "go", "package a\nfunc #[f|]#() {}\n", "mif", "package a\nfunc #[f|]#() {}\n"},
+		{"one of them empty", "", "f(#[|)]# f(#(b|)#)", "mi(", "f(#[|)]# f(#(b|)#)"},
+		{"around empty brackets", "", "a #[(|]#) c", "ma(", "a #[()|]# c"},
 		{"unknown language", "", "a #[b|]#", "mif", "a #[b|]#"},
 		{"unknown object", "go", "#[a|]#", "miz", "#[a|]#"},
 	} {
