@@ -143,6 +143,48 @@ func TestHexBad(t *testing.T) {
 	}
 }
 
+// What comes among the digits that is none of them shows, such as a space that is no gap in a
+// dump. A tab is one, as other programs print bytes with tabs between them.
+func TestHexSpaces(t *testing.T) {
+	for _, c := range []struct{ keys, paste, wrong, says string }{
+		{"i<tab>", "", "", ""},
+		{"lllli<tab>", "", "", ""},
+		{"i<tab><tab>", "", "", ""},
+		{"i<tab><space>", "", "", ""},
+		{"i41<tab>", "", "", ""},
+		{"i", "48\t\t89\t", "", ""},
+		{"i", "48 \t 89", "", ""},
+		{"i4<tab>", "", "4", "line 1: 4 has half a byte"},
+		{"i", "\u00a0", "\u00a0", "line 1: \u00a0 is not a hex digit"},
+		{"i", "48\u00a089\u00a0e5", "\u00a0|\u00a0", "line 1: \u00a0 is not a hex digit"},
+		{"i", "48\u200389", "\u2003", "line 1: \u2003 is not a hex digit"},
+		{"", "if x {\n\t\tf()\n}\n", "6if|x|{|f()|}|2", "line 1: 6 has half a byte"},
+	} {
+		e := inHex(t, "abcdefgh", "")
+		feed(t, e, c.keys)
+		if c.paste != "" {
+			e.HandlePaste(c.paste)
+		}
+		d, wrong := e.view.doc, []string(nil)
+		shown := d.text.String()
+		for _, s := range d.Highlights(0, d.text.Len()) {
+			if s.Scope == "error" {
+				wrong = append(wrong, d.text.Text(s.From, s.To))
+			}
+		}
+		if got := strings.Join(wrong, "|"); got != c.wrong {
+			t.Errorf("%q with %q has %q for wrong, want %q in\n%s", c.keys, c.paste, got, c.wrong, shown)
+		}
+		if c.keys != "" {
+			feed(t, e, "<esc>")
+		}
+		checkHex(t, e)
+		if got, _ := e.Status(); got != c.says {
+			t.Errorf("%q with %q says %q, want %q", c.keys, c.paste, got, c.says)
+		}
+	}
+}
+
 // Whatever is done, the dump says what the bytes are, and undo goes back through all of it.
 func TestHexAtRandom(t *testing.T) {
 	r := rand.New(rand.NewPCG(5, 6))
