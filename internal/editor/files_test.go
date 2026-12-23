@@ -427,3 +427,23 @@ func TestSaveAsAsksForNewName(t *testing.T) {
 	}
 	wantSynced(t, e.view.doc)
 }
+
+func TestWriteAllThatCanBe(t *testing.T) {
+	dir := t.TempDir()
+	a, b, c := filepath.Join(dir, "a"), filepath.Join(dir, "b"), filepath.Join(dir, "c")
+	for _, path := range []string{a, b, c} {
+		writeTestFile(t, path, "1\n", 0o644)
+	}
+	e := openTest(t, a, b, c)
+	feed(t, e, "ix<esc>gnix<esc>gnix<esc>")
+	writeTestFile(t, a, "of another program\n", 0o644)
+	feed(t, e, ":new<ret>iy<esc>:wqa<ret>")
+	wantFile(t, a, "of another program\n")
+	wantFile(t, b, "x1\n")
+	wantFile(t, c, "x1\n")
+	wantError(t, e, "2 file(s) written, but not "+a+": ")
+	wantError(t, e, "; [scratch]: ")
+	if e.Quit() {
+		t.Error("it quits with changes that are not written")
+	}
+}
