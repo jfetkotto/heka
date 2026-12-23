@@ -372,6 +372,13 @@ func (e *Editor) write(arg string, force bool) error {
 			return err
 		}
 		if path != d.path {
+			// Of two documents with one file each would write over the other.
+			open := e.asOpened(path)
+			for _, o := range e.docs {
+				if o != d && o.path != "" && (o.path == open || sameButCase(o.path, path)) {
+					return fmt.Errorf("%s is open: close it first", o.Name())
+				}
+			}
 			if _, err := os.Lstat(path); err == nil && !force {
 				return fmt.Errorf("%s exists: use :w! to replace it", arg)
 			}
