@@ -43,15 +43,22 @@ func (e *Editor) held() []held {
 	return out
 }
 
-// text returns all there is, with each value on lines of its own.
-func (h held) text() string {
+// asLines returns values as one text, each on lines of its own.
+func asLines(values []string) string {
 	var sb strings.Builder
-	for i, v := range h.values {
+	for i, v := range values {
 		sb.WriteString(v)
-		if i < len(h.values)-1 && !endsLine(v) {
+		if i < len(values)-1 && !endsLine(v) {
 			sb.WriteByte('\n')
 		}
 	}
+	return sb.String()
+}
+
+// text returns all there is, with each value on lines of its own.
+func (h held) text() string {
+	var sb strings.Builder
+	sb.WriteString(asLines(h.values))
 	for _, in := range h.keys {
 		switch {
 		case in.pasted:

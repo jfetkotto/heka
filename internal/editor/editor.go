@@ -593,7 +593,6 @@ func (e *Editor) pasted(s string) {
 		return
 	}
 	e.onChar, e.labels, e.charHints, e.node, e.pending, e.count = nil, nil, nil, nil, nil, 0
-	s = e.withEOL(s)
 	e.typedWord = false
 	if e.mode == Insert {
 		e.typeOver()
@@ -755,14 +754,6 @@ func (e *Editor) changeLines(changes []edit.Change) {
 	e.apply(c, v.sel.Map(c))
 }
 
-// withEOL returns s with the line endings of the document.
-func (e *Editor) withEOL(s string) string {
-	if e.view.doc.eol == "\r\n" {
-		return strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\n", "\r\n")
-	}
-	return s
-}
-
 // registers hold what was yanked, one value for each range there was.
 type registers struct {
 	values map[rune][]string
@@ -794,7 +785,7 @@ func (r *registers) write(name rune, values []string) error {
 	}
 	r.values[name] = values
 	if name == clipboardRegister {
-		return r.copy(strings.Join(values, "\n"))
+		return r.copy(asLines(values))
 	}
 	return nil
 }

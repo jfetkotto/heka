@@ -583,3 +583,48 @@ func TestKeymapCommandsAreUsed(t *testing.T) {
 		}
 	}
 }
+
+// What was copied somewhere else gets the line ends of the text that it goes in.
+func TestPasteLineEnds(t *testing.T) {
+	for _, c := range []struct{ name, in, clip, keys, want string }{
+		{"after", "#[a|]#\nb\n", "x\r\ny\r\n", `"+p`, "a\nx\ny\nb\n"},
+		{"into crlf", "#[a|]#\r\nb\r\n", "x\ny\n", `"+p`, "a\r\nx\r\ny\r\nb\r\n"},
+		{"before", "#[a|]#\nb\n", "x\r\n", `"+P`, "x\na\nb\n"},
+		{"over", "#[a|]#\nb\n", "x\r\ny", `"+R`, "x\ny\nb\n"},
+		{"while inserting", "#[a|]#\nb\n", "x\r\ny", "i<C-r>+", "x\nya\nb\n"},
+		{"after the last line", "#[a|]#\r\nb", "x\n", `j"+p`, "a\r\nb\r\nx"},
+	} {
+		e := newTest(t, c.in)
+		e.registers.clip.(*fakeClipboard).text = c.clip
+		feed(t, e, c.keys)
+		if got := e.view.doc.text.String(); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+	e := newTest(t, "#[a|]#\nb\n")
+	e.HandlePaste("x\r\ny\r\n")
+	if got := e.view.doc.text.String(); got != "a\nx\ny\nb\n" {
+		t.Errorf("a paste of the terminal gives %q", got)
+	}
+}
+
+func TestPasteLinesAndParts(t *testing.T) {
+	// One of them is a whole line, and the other is not.
+	e := newTest(t, "#[one\n|]##(two|)#\nthree\n")
+	feed(t, e, "yp")
+	if got, want := e.view.doc.text.String(), "one\none\ntwo\ntwo\nthree\n"; got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+
+	// Lines on the clipboard have nothing between them.
+	e = newTest(t, "#[a\n|]#b\n#(c\n|)#d")
+	feed(t, e, `"+y`)
+	clip := e.registers.clip.(*fakeClipboard)
+	if clip.text != "a\nc\n" {
+		t.Errorf("the clipboard has %q", clip.text)
+	}
+	feed(t, e, `"+p`) // and are still known one by one
+	if got, want := e.view.doc.text.String(), "a\na\nb\nc\nc\nd"; got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+}
