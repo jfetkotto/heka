@@ -188,28 +188,52 @@ func lookup(name string) *Language {
 // ID returns the name that language servers have for the language.
 func (l *Language) ID() string { return cmp.Or(l.id, l.Name) }
 
+// tied has the endings that several languages use, each with the one that most of such files are
+// in. Which one the list has first says nothing: it is from an editor where the last one counts.
+var tied = map[string]string{
+	"*.bas": "freebasic", "*.cl": "opencl", "*.fs": "fsharp", "*.inc": "php", "*.pl": "perl",
+	"*.properties": "properties", "*.v": "systemverilog",
+}
+
 // Detect returns the language of a file by its name, or else by its first
 // line, or nil.
 func Detect(file, firstLine string) *Language {
-	// What names the file itself says more than what only says how it ends.
-	var byEnding *Language
+	// What names the file itself says more than what only says how it ends, and a long ending such
+	// as .blade.php more than a short one.
+	ending := ""
+	var by []*Language // those with this ending
+	name := lastOf(file, 0)
 	for _, l := range languages {
 		for _, p := range l.files {
-			ending := strings.HasPrefix(p, "*.") && !strings.ContainsRune(p, '/')
-			if ending && byEnding != nil {
-				continue
-			}
-			if ok, _ := path.Match(p, lastOf(file, strings.Count(p, "/"))); ok {
-				if !ending {
-					return l
+			if strings.HasPrefix(p, "*.") && !strings.ContainsAny(p[1:], `*?[\/`) {
+				if len(p) < len(ending) || !strings.HasSuffix(name, p[1:]) {
+					continue
 				}
-				byEnding = l
+				if len(p) > len(ending) {
+					ending, by = p, nil
+				}
+				by = append(by, l)
+			} else if ok, _ := path.Match(p, lastOf(file, strings.Count(p, "/"))); ok {
+				return l
 			}
 		}
 	}
-	if byEnding != nil {
-		return byEnding
+	if len(by) == 0 {
+		return runBy(firstLine, languages)
 	}
+	if l := runBy(firstLine, by); l != nil {
+		return l
+	}
+	for _, l := range by {
+		if l.Name == tied[ending] {
+			return l
+		}
+	}
+	return by[0]
+}
+
+// runBy returns the one of some languages that the first line of a script names, or nil.
+func runBy(firstLine string, some []*Language) *Language {
 	line, ok := strings.CutPrefix(firstLine, "#!")
 	if !ok {
 		return nil
@@ -222,7 +246,7 @@ func Detect(file, firstLine string) *Language {
 			break
 		}
 	}
-	for _, l := range languages {
+	for _, l := range some {
 		if name != "" && slices.Contains(strings.Fields(l.shebang), name) {
 			return l
 		}
