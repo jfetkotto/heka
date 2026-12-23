@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	ts "github.com/odvcencio/gotreesitter"
 
@@ -32,6 +33,10 @@ type layer struct {
 // nowhere, as it is not done where keys are handled, but the memory would: a tree
 // takes up to 70 times as much as its text.
 const MaxSize = 8 << 20
+
+// parseLimit is how long parsing can take. Files that make sense take much less, but some
+// scanners look through all that follows, again and again if none of it is ever closed.
+var parseLimit = 30 * time.Second
 
 // Parse returns the structure of t, or nil if there is none to be had. old can
 // be the tree of an earlier text, and since the change from that one to t:
@@ -66,6 +71,7 @@ func (l *Language) parse(src []byte, prior *ts.Tree, old *Tree) (out *Tree) {
 		return nil
 	}
 	p := ts.NewParser(g.lang)
+	p.SetTimeoutMicros(uint64(parseLimit.Microseconds()))
 	var tree *ts.Tree
 	var err error
 	if prior != nil {
@@ -73,7 +79,7 @@ func (l *Language) parse(src []byte, prior *ts.Tree, old *Tree) (out *Tree) {
 	} else {
 		tree, err = p.Parse(src)
 	}
-	if err != nil || tree == nil || tree.RootNode() == nil {
+	if err != nil || tree == nil || tree.RootNode() == nil || tree.ParseStopReason() == ts.ParseStopTimeout {
 		return nil
 	}
 	t := &Tree{lang: l, gram: g, src: src, tree: tree}

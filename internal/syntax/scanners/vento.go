@@ -56,21 +56,58 @@ func ventoKeyword(l *lexer) bool {
 	return false
 }
 
-// ventoBalanced reads from an opening bracket to after the one that closes it.
-func ventoBalanced(l *lexer, open, end rune) bool {
-	depth := 0
-	for !l.eof() {
-		if !ventoBrackets(l, open) {
-			return false
+// ventoMaxNesting is how many brackets can be open when looking ahead. In C each is a call, which
+// Go would run out of stack for. What is open after so many is looked through again at each of them.
+const ventoMaxNesting = 256
+
+// ventoBrackets reads what is in brackets if an opening one is here, and
+// returns false if nothing closes it.
+func ventoBrackets(l *lexer) bool {
+	type pair struct {
+		open, end rune
+		depth     int // of those of its own kind
+	}
+	pairOf := func(c rune) (pair, bool) {
+		switch c {
+		case '{':
+			return pair{c, '}', 0}, true
+		case '[':
+			return pair{c, ']', 0}, true
+		case '(':
+			return pair{c, ')', 0}, true
 		}
-		switch l.next() {
-		case open:
-			depth++
-		case end:
-			depth--
-			if depth == 0 {
+		return pair{}, false
+	}
+	first, ok := pairOf(l.next())
+	if !ok {
+		return true
+	}
+	stack := []pair{first}
+	// after is set right after an inner pair: what comes there is only looked at
+	// for the end of the outer one.
+	for after, open := false, 0; !l.eof(); {
+		p, c := &stack[len(stack)-1], l.next()
+		if inner, ok := pairOf(c); ok && c != p.open && !after {
+			stack = append(stack, inner)
+			continue
+		}
+		after = false
+		switch c {
+		case p.open:
+			p.depth++
+			if open++; open > ventoMaxNesting {
+				return false
+			}
+		case p.end:
+			p.depth--
+			open--
+			if p.depth == 0 {
 				l.advance()
-				return true
+				if stack = stack[:len(stack)-1]; len(stack) == 0 {
+					return true
+				}
+				after = true
+				continue
 			}
 		}
 		l.advance()
@@ -78,30 +115,12 @@ func ventoBalanced(l *lexer, open, end rune) bool {
 	return false
 }
 
-// ventoBrackets reads what is in brackets if an opening one other than except
-// is here, and returns false if nothing closes it.
-func ventoBrackets(l *lexer, except rune) bool {
-	c := l.next()
-	if c == except {
-		return true
-	}
-	switch c {
-	case '{':
-		return ventoBalanced(l, '{', '}')
-	case '[':
-		return ventoBalanced(l, '[', ']')
-	case '(':
-		return ventoBalanced(l, '(', ')')
-	}
-	return true
-}
-
 // ventoDefault reads the default value of a parameter, up to a comma or the
 // closing parenthesis. If there is neither before the end of the tag, it is
 // code where that can be.
 func ventoDefault(l *lexer, codeAllowed bool) (int, bool) {
 	for !l.eof() {
-		if !ventoBrackets(l, 0) {
+		if !ventoBrackets(l) {
 			return 0, false
 		}
 		switch l.next() {
