@@ -357,6 +357,18 @@ func TestCompletionRest(t *testing.T) {
 	feed(t, e, "<esc>u")
 	wantDoc(t, e, "")
 
+	// A menu for the next word stays where that begins.
+	fresh(plain)
+	feed(t, e, "<C-y>")
+	answer(s, "textDocument/completion", `[{"label":"barbar"}]`)
+	feed(t, e, " ba")
+	until(t, e, "imported", imported)
+	until(t, e, "completed", func() bool { return e.completion != nil && e.completion.waiting == 0 })
+	if c, d := e.completion, e.view.doc; d.text.Text(c.start, e.cursor(e.view)) != "ba" {
+		t.Errorf("the menu is about what is from %d on in %q", c.start, d.text)
+	}
+	feed(t, e, "<esc>u")
+
 	// It is known already if one has looked at it.
 	fresh(plain)
 	feed(t, e, "<tab>")

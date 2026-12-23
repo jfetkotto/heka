@@ -663,9 +663,6 @@ func (m restFound) apply(e *Editor) {
 			return
 		}
 		if e.view.doc == d && e.mode == Insert {
-			if menu := e.completion; menu != nil && menu.doc == d {
-				menu.start = c.MapPos(menu.start, edit.Before)
-			}
 			e.apply(c, e.view.sel.Map(c)) // a part of what is being typed
 			if e.completion != nil {
 				e.updateCompletion()

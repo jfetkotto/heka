@@ -93,9 +93,6 @@ func (e *Editor) copyLinked() {
 		l.forget()
 		return
 	}
-	if m := e.completion; m != nil && m.doc == v.doc {
-		m.start = c.MapPos(m.start, edit.Before)
-	}
 	l.copying = true
 	e.apply(c, v.sel.Map(c))
 	l.copying = false
