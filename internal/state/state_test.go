@@ -191,3 +191,25 @@ func TestNoDirectory(t *testing.T) {
 		t.Error("no error from Recovery")
 	}
 }
+
+func TestEncodings(t *testing.T) {
+	f := sample("/a", "hello", 5)
+	f.Encoding, f.Encoded, f.Switches = "utf-8", "utf-16le", []Switch{{1, "utf-16le", "utf-8"}}
+	data, _, err := f.encode(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := decode(data)
+	if err != nil || got.Encoding != f.Encoding || got.Encoded != f.Encoded || !slices.Equal(got.Switches, f.Switches) {
+		t.Errorf("read %+v, %v", got, err)
+	}
+
+	// Without a history there are no steps.
+	f.Text = text.New(string(make([]byte, maxSize+1)))
+	if data, _, err = f.encode(true); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = decode(data); err != nil || got.Encoding != f.Encoding || got.Switches != nil {
+		t.Errorf("read encoding %q and switches %v, %v", got.Encoding, got.Switches, err)
+	}
+}

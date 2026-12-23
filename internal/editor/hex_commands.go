@@ -294,7 +294,7 @@ func (h *hexView) textAt(d *Document, p int) int {
 // hexFile is file for a document in hex. What is kept is the text with the bytes as they
 // are, and never a dump, which nobody could take for one the next time.
 func (e *Editor) hexFile(d *Document, full bool) *state.File {
-	side, _ := e.synced(d)
+	side, enc := e.synced(d)
 	sel := d.sel
 	if v := e.viewOf(d); v != nil {
 		sel = v.sel
@@ -307,6 +307,7 @@ func (e *Editor) hexFile(d *Document, full bool) *state.File {
 	f := &state.File{Path: d.path, Time: e.now(), Line: line, Column: at - side.text.LineStart(line)}
 	if full {
 		f.Full, f.Text, f.Selection, f.History = true, side.text, edit.Select(0, edit.Point(at)), side.history
+		keepEncoding(f, enc, switched(&side.history, side.switches, side.history.At(), side.history.Saved(), enc), side.switches)
 	}
 	return f
 }

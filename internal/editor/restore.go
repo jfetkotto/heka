@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jfetkotto/heka/internal/charset"
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/state"
 	"github.com/jfetkotto/heka/internal/text"
@@ -34,6 +35,11 @@ func (e *Editor) restore(d *Document) {
 		base, lost = lost[0], lost[1:]
 		if base.History.Modified() {
 			d.unsaved = base.History.At()
+			if enc, _, _, ok := keptEncodings(base); ok {
+				d.unsavedIn = enc
+			} else {
+				d.unsavedIn = d.encoding
+			}
 		}
 	}
 
@@ -42,6 +48,8 @@ func (e *Editor) restore(d *Document) {
 	case base != nil:
 		was, sel := base.Text, base.Selection
 		d.history = base.History
+		_, encoded, switches, known := keptEncodings(base)
+		d.switches = switches
 		if t, ok := d.history.GotoSaved(); ok {
 			was, sel = t.Changes.Apply(was), sel.Map(t.Changes)
 		}
@@ -51,6 +59,9 @@ func (e *Editor) restore(d *Document) {
 			after := sel.Map(c)
 			d.history.Record(e.now(), was, c, sel, after)
 			sel = after
+			if known && !encoded.Same(d.encoding) {
+				d.switches = append(d.switches, encodingSwitch{d.history.At(), encoded, d.encoding})
+			}
 		}
 		d.history.MarkSaved()
 		d.setLast(sel.Primary().Cursor(disk), base.Row)
@@ -73,8 +84,15 @@ func (e *Editor) restore(d *Document) {
 			continue
 		}
 		d.history.Record(e.now(), disk, c, d.sel, d.sel.Map(c))
+		enc, _, _, known := keptEncodings(f)
+		if !known {
+			enc = d.encoding
+		}
+		if !enc.Same(d.encoding) {
+			d.switches = append(d.switches, encodingSwitch{d.history.At(), d.encoding, enc})
+		}
 		if !inBase {
-			d.unsaved = d.history.At()
+			d.unsaved, d.unsavedIn = d.history.At(), enc
 		}
 		d.history.GotoSaved()
 	}
@@ -137,6 +155,8 @@ func (e *Editor) recover() error {
 	d.unsaved = 0
 	if ok {
 		e.put(t)
+		// Not only by the steps, as the user can have chosen another one in between.
+		d.encoding = d.unsavedIn
 	}
 	if e.store != nil {
 		d.recovered, d.found = d.found, state.Found{} // which goes once this is kept as well
@@ -181,8 +201,36 @@ func (e *Editor) file(d *Document, full bool) *state.File {
 	}
 	if full {
 		f.Full, f.Text, f.Selection, f.History = true, d.text, sel, d.history.Snapshot()
+		keepEncoding(f, d.encoding, d.encoded, d.switches)
 	}
 	return f
+}
+
+// keepEncoding has a file know the encodings, by the names that they have for the user.
+func keepEncoding(f *state.File, enc, encoded charset.Encoding, switches []encodingSwitch) {
+	f.Encoding, f.Encoded = enc.String(), encoded.String()
+	for _, s := range switches {
+		f.Switches = append(f.Switches, state.Switch{Step: s.step, From: s.from.String(), To: s.to.String()})
+	}
+}
+
+// keptEncodings is the opposite of keepEncoding. Without ok they are not known, as in what
+// an older version has kept.
+func keptEncodings(f *state.File) (enc, encoded charset.Encoding, switches []encodingSwitch, ok bool) {
+	ok = true
+	named := func(name string) charset.Encoding {
+		enc, err := charset.Named(name)
+		ok = ok && err == nil
+		return enc
+	}
+	enc, encoded = named(f.Encoding), named(f.Encoded)
+	for _, s := range f.Switches {
+		switches = append(switches, encodingSwitch{s.Step, named(s.From), named(s.To)})
+	}
+	if !ok {
+		return 0, 0, nil, false
+	}
+	return enc, encoded, switches, true
 }
 
 // keep keeps the state of a document that was written or is being closed. What was lost and
