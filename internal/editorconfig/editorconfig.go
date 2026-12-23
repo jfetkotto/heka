@@ -82,7 +82,7 @@ type file struct {
 }
 
 type section struct {
-	pattern    *pattern
+	pattern    *regexp.Regexp
 	properties []property
 }
 
@@ -252,34 +252,14 @@ func combine(said map[string]property) (Config, error) {
 
 // pattern is what a section is for. Go has no way to compare numbers in a regex, so those are
 // looked at afterwards.
-type pattern struct {
-	re     *regexp.Regexp
-	ranges [][2]int // of the groups, in their order
-}
-
-func (s *section) matches(path string) bool {
-	m := s.pattern.re.FindStringSubmatch(path)
-	if m == nil {
-		return false
-	}
-	for i, r := range s.pattern.ranges {
-		if m[i+1] == "" {
-			continue // it is in a part of {a,b} that was not taken
-		}
-		if n, err := strconv.Atoi(m[i+1]); err != nil || n < r[0] || n > r[1] {
-			return false
-		}
-	}
-	return true
-}
+func (s *section) matches(path string) bool { return s.pattern.MatchString(path) }
 
 var numbers = regexp.MustCompile(`^\{([+-]?\d+)\.\.([+-]?\d+)\}`)
 
 // compile reads a pattern: * is for any characters but /, ** for any at all, ? for one, [ab] and
 // [!ab] for one of some or none of them, {a,b} for either and {1..9} for a number. Without a / it
 // is for files in any directory, and else a path from where the .editorconfig is.
-func compile(glob string) (*pattern, error) {
-	p := &pattern{}
+func compile(glob string) (*regexp.Regexp, error) {
 	var out strings.Builder
 	out.WriteString("^")
 	if rest, ok := strings.CutPrefix(glob, "/"); ok {
@@ -329,8 +309,7 @@ func compile(glob string) (*pattern, error) {
 				if err != nil || err2 != nil {
 					return nil, fmt.Errorf("the numbers in %s are too large", m[0])
 				}
-				p.ranges = append(p.ranges, [2]int{min(a, b), max(a, b)})
-				out.WriteString(`([+-]?\d+)`)
+				out.WriteString(between(min(a, b), max(a, b)))
 				i += len(m[0]) - 1
 				break
 			}
@@ -363,8 +342,64 @@ func compile(glob string) (*pattern, error) {
 	if err != nil {
 		return nil, fmt.Errorf("[%s] is no pattern", glob)
 	}
-	p.re = re
-	return p, nil
+	return re, nil
+}
+
+// between returns a regex for the numbers from a to b. To look at the number once all has
+// matched is not enough: what else is in the pattern could have matched less or more of it.
+func between(a, b int) string {
+	var parts []string
+	if a < 0 {
+		parts = append(parts, "-0*(?:"+sizes(strings.TrimPrefix(strconv.Itoa(min(b, -1)), "-"), strings.TrimPrefix(strconv.Itoa(a), "-"))+")")
+	}
+	if a <= 0 && b >= 0 {
+		parts = append(parts, "[+-]?0+")
+	}
+	if b > 0 {
+		parts = append(parts, `\+?0*(?:`+sizes(strconv.Itoa(max(a, 1)), strconv.Itoa(b))+")")
+	}
+	return "(?:" + strings.Join(parts, "|") + ")"
+}
+
+// sizes does that for two numbers above 0 without a sign, for each number of digits by itself.
+func sizes(a, b string) string {
+	var parts []string
+	for n := len(a); n <= len(b); n++ {
+		from, to := "1"+strings.Repeat("0", n-1), strings.Repeat("9", n)
+		if n == len(a) {
+			from = a
+		}
+		if n == len(b) {
+			to = b
+		}
+		parts = append(parts, digits(from, to))
+	}
+	return strings.Join(parts, "|")
+}
+
+// digits does that for two that have as many.
+func digits(a, b string) string {
+	if a == "" {
+		return ""
+	}
+	n := len(a) - 1
+	if a[0] == b[0] {
+		return a[:1] + digits(a[1:], b[1:])
+	}
+	from, to := a[0], b[0]
+	var parts []string
+	if strings.Trim(a[1:], "0") != "" {
+		parts = append(parts, a[:1]+digits(a[1:], strings.Repeat("9", n)))
+		from++
+	}
+	if strings.Trim(b[1:], "9") != "" {
+		parts = append(parts, b[:1]+digits(strings.Repeat("0", n), b[1:]))
+		to--
+	}
+	if from <= to {
+		parts = append(parts, fmt.Sprintf(`[%c-%c]\d{%d}`, from, to, n))
+	}
+	return "(?:" + strings.Join(parts, "|") + ")"
 }
 
 // literal writes the character that s starts with, and returns how many bytes it has.
