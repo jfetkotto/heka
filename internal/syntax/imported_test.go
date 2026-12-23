@@ -152,6 +152,28 @@ func TestUnfinishedLine(t *testing.T) {
 	}
 }
 
+// A tag is a name or nothing between two $, so that $1,$ is none.
+func TestSQLTags(t *testing.T) {
+	const statement = ";\nSELECT a FROM b;\n"
+	for _, c := range []struct {
+		before, after string
+		quoted        bool
+	}{
+		{"INSERT INTO c VALUES ($1,$2)", "INSERT INTO c VALUES ($1,$2);\n", false},
+		{"INSERT INTO c VALUES ($1||$2)", "INSERT INTO c VALUES ($1||$2);\n", false},
+		{"INSERT INTO c VALUES ($1::int+$2)", "INSERT INTO c VALUES ($1::int+$2);\n", false},
+		{"INSERT INTO c VALUES ($$", "$$);\n", true},
+		{"INSERT INTO c VALUES ($a_1$", "$a_1$);\n", true},
+		{"INSERT INTO c VALUES ($é$", "$é$);\n", true},
+	} {
+		src := c.before + statement + c.after
+		tree := Lookup("sql").Parse(text.New(src), nil, edit.ChangeSet{})
+		if scope := scopeOf(t, tree, src, "SELECT"); strings.HasPrefix(scope, "string") != c.quoted {
+			t.Errorf("in %q SELECT is a %q", src, scope)
+		}
+	}
+}
+
 // What the scanners do otherwise than those in C, which find no end or the wrong token there.
 func TestScannerTokens(t *testing.T) {
 	for _, c := range []struct{ lang, in string }{

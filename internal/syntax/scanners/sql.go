@@ -41,12 +41,13 @@ func sqlScanTag(l *lexer) string {
 	}
 	tag := []byte{'$'}
 	l.advance()
-	for l.next() != '$' && !isSpace(l.next()) && !l.eof() {
+	for l.next() != '$' {
+		// It is a name or nothing. With anything else in it $1,$ would be one, as in ($1,$2).
+		if c := l.next(); c < 0x80 && c != '_' && !isAlpha(c) && (!isDigit(c) || len(tag) == 1) {
+			return ""
+		}
 		tag = append(tag, byte(l.next()))
 		l.advance()
-	}
-	if l.next() != '$' {
-		return ""
 	}
 	l.advance()
 	cut, _, _ := strings.Cut(string(tag)+"$", "\x00")
