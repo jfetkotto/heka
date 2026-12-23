@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/clipperhouse/uax29/v2/graphemes"
@@ -392,11 +393,29 @@ func TestPrevGraphemeAsNext(t *testing.T) {
 			at = x.NextGrapheme(at)
 			ends = append(ends, at)
 		}
+		back := x.Back()
 		for range 100 {
 			i := r.IntN(len(ends))
 			if got, want := x.PrevGrapheme(ends[i]), ends[max(i-1, 0)]; got != want {
 				t.Fatalf("before %d is %d, want %d, in %q", ends[i], got, want, x.Text(max(0, want-20), ends[i]))
 			}
+			for ; i >= 0 && r.IntN(20) > 0; i-- { // from anywhere, and then on
+				if got, want := back.Prev(ends[i]), ends[max(i-1, 0)]; got != want {
+					t.Fatalf("Prev says that before %d is %d, want %d, in %q", ends[i], got, want, x.Text(max(0, want-20), ends[i]))
+				}
+			}
 		}
+	}
+}
+
+// Each of the emoji can only be found from the first on, which is not to be done for each.
+func TestBackOverEmoji(t *testing.T) {
+	x := New(strings.Repeat("👩‍👩‍👧❤️", 20000))
+	back, n, began := x.Back(), 0, time.Now()
+	for at := x.Len(); at > 0; n++ {
+		at = back.Prev(at)
+	}
+	if took := time.Since(began); n != 40000 || took > 5*time.Second {
+		t.Errorf("there are %d, and it takes %v", n, took)
 	}
 }

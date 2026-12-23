@@ -159,6 +159,15 @@ func TestKeysOnText(t *testing.T) {
 		{"b", "foo ba#[r|]#", "b", "foo #[|bar]#"},
 		{"b twice", "foo ba#[r|]#", "bb", "#[|foo ]#bar"},
 		{"extend w", "#[f|]#oo bar baz", "vww", "#[foo bar |]#baz"},
+		// This emoji ends with U+FE0F, which is a mark, as the accents of letters are.
+		{"w to an emoji", "#[I|]# ❤️ Go", "w", "#[I |]#❤️ Go"},
+		{"w over an emoji", "#[I|]# ❤️ Go", "ww", "I #[❤️ |]#Go"},
+		{"e over an emoji", "I#[ |]#❤️ Go", "e", "I#[ ❤️|]# Go"},
+		{"b over an emoji", "I ❤️ #[G|]#o", "b", "I #[|❤️ ]#Go"},
+		{"w after an emoji", "#[❤️|]#Go x", "w", "❤️#[Go |]#x"},
+		{"inside an emoji", "I #[❤️|]#Go", "miw", "I #[❤️|]#Go"},
+		{"around an emoji", "I #[❤️|]# Go", "maw", "I #[❤️ |]#Go"},
+		{"inside a word with accents", "a be\u0301#[c|]#e\u0301! d", "miw", "a #[be\u0301ce\u0301|]#! d"},
 		{"f", "#[f|]#oo(bar)", "f)", "#[foo(bar)|]#"},
 		{"t", "#[f|]#oo(bar)", "t)", "#[foo(bar|]#)"},
 		{"F", "foo(ba#[r|]#)", "F(", "foo#[|(bar]#)"},
@@ -289,6 +298,7 @@ func TestInsertMode(t *testing.T) {
 		{"del", "a#[b|]#c", "i<del>", "a#[|]#c"},
 		{"C-w", "foo bar #[x|]#", "i<C-w>", "foo #[|x]#"},
 		{"C-w at a line start", "a\n#[b|]#", "i<C-w>", "a#[|b]#"},
+		{"C-w after an emoji", "a ❤️#[b|]#", "i<C-w>", "a #[|b]#"},
 		{"C-u", "\tfoo #[x|]#", "i<C-u>", "#[|x]#"},
 		{"C-k", "a#[b|]#c\nd", "i<C-k>", "a#[|]#\nd"},
 		{"A-d", "a#[b|]#c d", "i<A-d>", "a#[|]# d"},
@@ -392,6 +402,9 @@ func TestPrompt(t *testing.T) {
 		{"<home>é<del>", "éoo Yx", 2},
 		{"<C-k>", "é", 2},
 		{"<backspace>", "", 0},
+		{"a ❤️", "a ❤️", 8},
+		{"<C-w>", "a ", 2},
+		{"<C-u>", "", 0},
 	} {
 		feed(t, e, c.keys)
 		if line, at := e.Prompt().Line(); line != c.line || at != c.at {

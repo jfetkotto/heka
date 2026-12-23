@@ -148,6 +148,15 @@ func TestComplete(t *testing.T) {
 	}
 }
 
+// An accent goes with the letter before it, and what an emoji ends with goes with the emoji.
+func TestWordBefore(t *testing.T) {
+	for in, want := range map[string]string{"a fo": "fo", "a be\u0301": "be\u0301", "a ❤️": "", "a ❤️fo": "fo", "a.": ""} {
+		if got := in[wordBefore(in):]; got != want {
+			t.Errorf("the word before the end of %q is %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestSnippets(t *testing.T) {
 	e := newTest(t, "\t#[x|]#\n")
 	e.Resize(100, 30)

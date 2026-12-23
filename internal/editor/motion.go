@@ -43,7 +43,7 @@ type wordMotion struct {
 // of r. Only the last of the words is in it. At the end of the text there is
 // nowhere to go, and r stays as it is.
 func moveWord(t text.Rope, r edit.Range, m wordMotion, n int) edit.Range {
-	w := wordWalk{t, m}
+	w := &wordWalk{t: t, m: m, back: t.Back()}
 	if _, size := w.ahead(r.Head); size == 0 {
 		return r
 	}
@@ -66,46 +66,57 @@ func moveWord(t text.Rope, r edit.Range, m wordMotion, n int) edit.Range {
 // need to be written for one direction only. It reads no more than it passes,
 // as the text can be large and a motion is made with every key press.
 type wordWalk struct {
-	t text.Rope
-	m wordMotion
+	t    text.Rope
+	m    wordMotion
+	back *text.Back
+	// passed is the class of what was passed last, to get to a place.
+	passed charClass
+	to     int
 }
 
 // ahead returns the class of the character that comes after off in the direction
 // gone, and how far to go to pass it, which is 0 at the end of the text.
-func (w wordWalk) ahead(off int) (charClass, int) {
+func (w *wordWalk) ahead(off int) (charClass, int) {
 	if w.m.back {
-		c, size := w.t.RuneBefore(off)
-		return w.class(c), -size
+		from := w.back.Prev(off)
+		return classAt(w.t, from, w.m.long), from - off
 	}
-	c, size := w.t.Rune(off)
-	return w.class(c), size
+	return classAt(w.t, off, w.m.long), w.t.NextGrapheme(off) - off
 }
 
 // behind returns the class of the character that was passed to get to off, and
 // whether there is one.
-func (w wordWalk) behind(off int) (charClass, bool) {
-	read := w.t.RuneBefore
+func (w *wordWalk) behind(off int) (charClass, bool) {
 	if w.m.back {
-		read = w.t.Rune
+		return classAt(w.t, off, w.m.long), off < w.t.Len()
 	}
-	c, size := read(off)
-	return w.class(c), size > 0
+	if off > 0 && off == w.to {
+		return w.passed, true
+	}
+	return classAt(w.t, w.back.Prev(off), w.m.long), off > 0
 }
 
-func (w wordWalk) class(c rune) charClass {
-	class := classify(c)
-	if w.m.long && class == punctuation {
-		return wordChar
+// classAt returns the class of a grapheme, which its first character says: an emoji can have others
+// that are like the accents of a letter. With long a word is all that is between spaces.
+func classAt(t text.Rope, off int, long bool) charClass {
+	c, _ := t.Rune(off)
+	if class := classify(c); class != punctuation || !long {
+		return class
 	}
-	return class
+	return wordChar
 }
 
 // stop reports whether off is a place for the motion to end at: the edge of a
 // word, or of a line.
-func (w wordWalk) stop(off int) bool {
+func (w *wordWalk) stop(off int) bool {
 	passed, ok := w.behind(off)
 	next, size := w.ahead(off)
-	if !ok || size == 0 || passed == next {
+	return ok && size != 0 && w.between(passed, next)
+}
+
+// between is stop for a place between two characters, by their classes.
+func (w *wordWalk) between(passed, next charClass) bool {
+	if passed == next {
 		return false
 	}
 	if w.m.starts {
@@ -116,29 +127,32 @@ func (w wordWalk) stop(off int) bool {
 
 // skipLineEnds returns the first place from off on that is not before a line
 // ending. Words are looked for from there, so that empty lines are no stops.
-func (w wordWalk) skipLineEnds(off int) int {
+func (w *wordWalk) skipLineEnds(off int) int {
 	for {
 		class, size := w.ahead(off)
 		if size == 0 || class != endOfLine {
 			return off
 		}
 		off += size
+		w.passed, w.to = class, off
 	}
 }
 
 // nextStop returns the nearest stop after off, or the end of the text.
-func (w wordWalk) nextStop(off int) int {
-	for {
-		_, size := w.ahead(off)
+func (w *wordWalk) nextStop(off int) int {
+	class, size := w.ahead(off)
+	for size != 0 {
 		off += size
-		if size == 0 || w.stop(off) {
-			return off
+		w.passed, w.to = class, off
+		if class, size = w.ahead(off); w.between(w.passed, class) {
+			break
 		}
 	}
+	return off
 }
 
 // step returns the range after one more motion.
-func (w wordWalk) step(r edit.Range) edit.Range {
+func (w *wordWalk) step(r edit.Range) edit.Range {
 	from := w.skipLineEnds(r.Head)
 	if w.startsAfresh(from) {
 		r.Anchor = from
@@ -150,7 +164,7 @@ func (w wordWalk) step(r edit.Range) edit.Range {
 // startsAfresh reports whether a motion from off selects from there on, and
 // leaves out what was selected before. It does not in the middle of a word, the
 // first part of which is to stay selected.
-func (w wordWalk) startsAfresh(off int) bool {
+func (w *wordWalk) startsAfresh(off int) bool {
 	passed, ok := w.behind(off)
 	if ok && passed == endOfLine {
 		return true

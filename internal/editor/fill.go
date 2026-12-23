@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/snippet"
@@ -244,9 +245,11 @@ func sameBefore(t text.Rope, at int, s string) int {
 	return at
 }
 
-// wordBefore returns where the word begins that a text ends in.
+// wordBefore returns where the word begins that a text ends in. A mark goes with what is before it,
+// which can be an emoji.
 func wordBefore(s string) int {
-	return len(strings.TrimRightFunc(s, func(c rune) bool { return classify(c) == wordChar }))
+	word := s[len(strings.TrimRightFunc(s, func(c rune) bool { return classify(c) == wordChar })):]
+	return len(s) - len(strings.TrimLeftFunc(word, unicode.IsMark))
 }
 
 // fitText gives a text the line ends and the indentation of the document, and

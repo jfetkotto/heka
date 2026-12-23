@@ -2,7 +2,6 @@ package editor
 
 import (
 	"strings"
-	"unicode/utf8"
 
 	"github.com/jfetkotto/heka/internal/term"
 	"github.com/jfetkotto/heka/internal/text"
@@ -179,15 +178,15 @@ func (p *Prompt) recall(e *Editor, by int) {
 // wordStart returns the offset of the start of the word before at, skipping
 // the spaces between them.
 func wordStart(s string, at int) int {
-	class := space
+	t := text.New(s)
+	class, back := space, t.Back()
 	for at > 0 {
-		c, n := utf8.DecodeLastRuneInString(s[:at])
-		got := classify(c)
+		from := back.Prev(at)
+		got := classAt(t, from, false)
 		if class != space && got != class {
 			break
 		}
-		class = got
-		at -= n
+		class, at = got, from
 	}
 	return at
 }

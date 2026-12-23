@@ -398,34 +398,31 @@ func boundary(t text.Rope, off int) int {
 // wordAt returns the word at an offset, with the spaces next to it if around.
 func wordAt(t text.Rope, at int, long, around bool) (edit.Range, bool) {
 	line := t.Line(at)
-	start := t.LineStart(line)
-	s := t.Text(start, t.LineEnd(line))
-	class := func(c rune) charClass {
-		k := classify(c)
-		if long && k == punctuation {
-			return wordChar
+	start, end := t.LineStart(line), t.LineEnd(line)
+	class := classAt(t, at, long)
+	if at >= end || class == space {
+		return edit.Range{}, false
+	}
+	from, to, back := at, t.NextGrapheme(at), t.Back()
+	for from > start {
+		before := back.Prev(from)
+		if classAt(t, before, long) != class {
+			break
 		}
-		return k
+		from = before
 	}
-	at -= start
-	if at >= len(s) {
-		return edit.Range{}, false
+	for to < end && classAt(t, to, long) == class {
+		to = t.NextGrapheme(to)
 	}
-	c, size := utf8.DecodeRuneInString(s[at:])
-	if class(c) == space {
-		return edit.Range{}, false
-	}
-	same := func(d rune) bool { return class(d) == class(c) }
-	from := len(strings.TrimRightFunc(s[:at], same))
-	to := len(s) - len(strings.TrimLeftFunc(s[at+size:], same))
 	if around {
-		if rest := strings.TrimLeft(s[to:], " \t"); len(rest) < len(s)-to {
-			to = len(s) - len(rest)
-		} else if left := len(strings.TrimRight(s[:from], " \t")); left > 0 {
-			from = left
+		after, before := t.Text(to, end), t.Text(start, from)
+		if n := len(after) - len(strings.TrimLeft(after, " \t")); n > 0 {
+			to += n
+		} else if left := len(strings.TrimRight(before, " \t")); left > 0 {
+			from = start + left
 		}
 	}
-	return edit.Range{Anchor: start + from, Head: start + to}, true
+	return edit.Range{Anchor: from, Head: to}, true
 }
 
 // paragraphAt returns the paragraph that r is in, and n-1 after it, with the
