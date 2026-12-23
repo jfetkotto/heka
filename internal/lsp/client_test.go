@@ -3,6 +3,7 @@ package lsp_test
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -199,7 +200,7 @@ func TestPositions(t *testing.T) {
 	}
 	// What servers send can be outside the text.
 	for _, enc := range []lsp.Encoding{lsp.UTF16, lsp.UTF8} {
-		for p, want := range map[lsp.Position]int{{Line: 9}: 11, {Line: 1, Character: 99}: 10, {Line: -1, Character: 3}: 0, {Line: 1, Character: -1}: 8} {
+		for p, want := range map[lsp.Position]int{{Line: 9}: 11, {Line: 1, Character: 99}: 10, {Line: 1, Character: math.MaxInt}: 10, {Line: -1, Character: 3}: 0, {Line: 1, Character: -1}: 8} {
 			if got := enc.Offset(doc, p); got != want {
 				t.Errorf("%v is %d, want %d", p, got, want)
 			}

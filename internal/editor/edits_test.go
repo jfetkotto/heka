@@ -72,6 +72,13 @@ func TestRename(t *testing.T) {
 	}
 	feed(t, e, "<ret>")
 	wantStatus(t, e, "the name stays")
+	answer(s, "textDocument/prepareRename", rng(0, 7, 4)) // ends before it starts
+	asked(t, e, "<space>r")
+	if line, _ := e.Prompt().Line(); line != "two" {
+		t.Errorf("the prompt has %q", line)
+	}
+	feed(t, e, "<esc>")
+	answer(s, "textDocument/prepareRename", rng(0, 0, 3))
 	asked(t, e, "<space>r")
 	asked(t, e, "<C-u>three<ret>")
 	wantStatus(t, e, "one is now three: 3 changes in 2 files, which :wa writes")

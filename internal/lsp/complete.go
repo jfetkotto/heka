@@ -102,6 +102,9 @@ func ParseCompletions(data json.RawMessage) (items []Completion, incomplete bool
 		return nil, false, err
 	}
 	for _, raw := range list.Items {
+		if string(raw) == "null" {
+			continue // there is nothing to put in, nor to add the data of the list to
+		}
 		c, err := parseCompletion(raw, list.Defaults)
 		if err != nil {
 			return nil, false, err

@@ -224,14 +224,15 @@ func (e Encoding) Offset(t text.Rope, p Position) int {
 		return t.Len()
 	}
 	start, end := t.LineStart(p.Line), t.LineEnd(p.Line)
+	char := min(max(p.Character, 0), end-start) // before it is added to anything, as some send the largest number there is
 	if e == UTF8 {
-		off := min(start+max(p.Character, 0), end)
+		off := start + char
 		for off > start && off < t.Len() && !utf8.RuneStart(t.Byte(off)) {
 			off--
 		}
 		return off
 	}
-	units := t.UTF16(start) + max(p.Character, 0)
+	units := t.UTF16(start) + char
 	if units >= t.UTF16(end) {
 		return end
 	}

@@ -346,14 +346,14 @@ func (e *Editor) renameSymbol() {
 		e.fail(err)
 		return
 	}
-	d, at := e.view.doc, e.cursor(e.view)
+	t, at := e.view.doc.text, e.cursor(e.view) // also for the answer, which is about this text
 	if !s.client.Prepares("renameProvider") {
-		from, to := nameAt(d.text, at)
+		from, to := nameAt(t, at)
 		if from == to {
 			e.say("there is no name here")
 			return
 		}
-		e.promptRename(d.text.Text(from, to))
+		e.promptRename(t.Text(from, to))
 		return
 	}
 	e.ask(question{method: "prepareRename", provider: "rename", what: what, read: func(s *server, answer json.RawMessage) (func(*Editor), error) {
@@ -368,11 +368,12 @@ func (e *Editor) renameSymbol() {
 			}
 			name := can.Name
 			if name == "" {
-				from, to := nameAt(d.text, at)
+				from, to := nameAt(t, at)
 				if can.Range != nil {
-					from, to = s.client.Encoding().Offset(d.text, can.Range.Start), s.client.Encoding().Offset(d.text, can.Range.End)
+					enc := s.client.Encoding()
+					from, to = enc.Offset(t, can.Range.Start), enc.Offset(t, can.Range.End)
 				}
-				name = d.text.Text(from, to)
+				name = t.Text(min(from, to), max(from, to))
 			}
 			e.promptRename(name)
 		}, nil
