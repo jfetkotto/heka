@@ -87,7 +87,7 @@ func (c capabilities) with(all []registration, languages []string) *capabilities
 			}
 			var o featureOptions
 			if json.Unmarshal(r.Options, &o) == nil {
-				c.options[name] = o
+				c.options[name] = c.options[name].and(o)
 			}
 		}
 	}
@@ -123,12 +123,39 @@ func (c *Client) unregister(params json.RawMessage) error {
 }
 
 func (c *Client) changeRegistered(f func([]registration) []registration) {
+	c.capsMu.Lock()
 	was := c.can().openClose
-	c.registered = f(c.registered) // only ever called by the one that reads messages
-	c.now.Store(c.caps.with(c.registered, c.server.Languages))
+	c.registered = f(c.registered)
+	known := c.caps != nil
+	c.publish()
+	is := c.can().openClose
+	c.capsMu.Unlock()
+	if !known {
+		return // it counts once the server has answered, and nobody asks it anything before
+	}
 	c.watch()
 	if c.events.Registered != nil && !c.isStopping() {
-		c.events.Registered(!was && c.can().openClose)
+		c.events.Registered(!was && is)
+	}
+}
+
+// takeCapabilities reads the answer to initialize.
+func (c *Client) takeCapabilities(result json.RawMessage) error {
+	caps, err := parseCapabilities(result)
+	if err != nil {
+		return err
+	}
+	c.capsMu.Lock()
+	defer c.capsMu.Unlock()
+	c.caps = &caps
+	c.publish()
+	return nil
+}
+
+// publish has can return what is known by now. capsMu is held.
+func (c *Client) publish() {
+	if c.caps != nil {
+		c.now.Store(c.caps.with(c.registered, c.server.Languages))
 	}
 }
 

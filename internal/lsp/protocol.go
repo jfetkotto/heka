@@ -3,6 +3,7 @@ package lsp
 import (
 	"encoding/json"
 	"net/url"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -98,6 +99,26 @@ type featureOptions struct {
 	More    []string `json:"moreTriggerCharacter"`
 	Resolve bool     `json:"resolveProvider"`
 	Prepare bool     `json:"prepareProvider"`
+}
+
+// and returns what a server can do that has said both: it can register a method more than
+// once, and each time only with what is new.
+func (o featureOptions) and(p featureOptions) featureOptions {
+	out := featureOptions{
+		Triggers: slices.Concat(o.Triggers, p.Triggers),
+		Commit:   slices.Concat(o.Commit, p.Commit),
+		Commands: slices.Concat(o.Commands, p.Commands),
+		First:    o.First,
+		More:     slices.Concat(o.More, p.More),
+		Resolve:  o.Resolve || p.Resolve,
+		Prepare:  o.Prepare || p.Prepare,
+	}
+	if out.First == "" {
+		out.First = p.First
+	} else if p.First != "" {
+		out.More = append(out.More, p.First)
+	}
+	return out
 }
 
 // parseCapabilities reads the reply to initialize.

@@ -81,12 +81,14 @@ type Client struct {
 
 	cmd  *exec.Cmd
 	conn *jsonrpc2.Conn
-	caps capabilities // as it said to begin with
-	// now is that with what it has registered since. Only the goroutine that reads
-	// messages changes these.
-	now        atomic.Pointer[capabilities]
+	// now is what it can do, and nil until it has said so.
+	now atomic.Pointer[capabilities]
+	// What now is made of: what it said to begin with, and what it has registered since. The
+	// two come on different goroutines, and in any order.
+	capsMu     sync.Mutex
+	caps       *capabilities // nil until it has answered
 	registered []registration
-	watching   chan []watcher // nil until it has files to watch
+	watching   chan []watcher // nil until it has files to watch, and for watch alone to send on
 	look       chan struct{}
 	settings   atomic.Pointer[map[string]any]
 	stopping   chan struct{}
@@ -428,7 +430,7 @@ func (c *Client) initialize() {
 	}
 	c.Call(context.Background(), "initialize", params, func(result json.RawMessage, err error) {
 		if err == nil {
-			c.caps, err = parseCapabilities(result)
+			err = c.takeCapabilities(result)
 		}
 		if err != nil {
 			if !errors.Is(err, jsonrpc2.ErrClosed) {
@@ -437,11 +439,11 @@ func (c *Client) initialize() {
 			}
 			return
 		}
-		c.now.Store(c.caps.with(nil, nil))
 		c.Notify("initialized", struct{}{})
 		if len(c.server.Settings) > 0 {
 			c.Configure(c.server.Settings) // some do not look at what they begin with
 		}
+		c.watch() // what it may have registered before
 		if !c.isStopping() {
 			c.events.Ready()
 		}

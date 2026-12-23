@@ -103,6 +103,8 @@ func (c *Client) watchers(r registration) (out []watcher) {
 
 // watch begins to look at files, or at others than before, if a server wants to.
 func (c *Client) watch() {
+	c.capsMu.Lock()
+	defer c.capsMu.Unlock()
 	var all []watcher
 	for _, r := range c.registered {
 		if r.Method == "workspace/didChangeWatchedFiles" {
