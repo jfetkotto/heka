@@ -46,6 +46,7 @@ type Completion struct {
 type completionList struct {
 	s          *server
 	version    int // of the document that it was asked for
+	tried      int // the last one that the server was asked for, which could have failed
 	incomplete bool
 	items      []*CompletionItem
 }
@@ -179,7 +180,7 @@ func (e *Editor) askCompletion(c *Completion, s *server) {
 		"position":     s.client.Encoding().Position(d.text, c.view.sel.Primary().Head),
 		"context":      about,
 	}
-	list := &completionList{s: s, version: d.version}
+	list := &completionList{s: s, version: d.version, tried: d.version}
 	c.waiting++
 	send := e.sender(c.ctx)
 	s.client.Call(c.ctx, "textDocument/completion", params, func(answer json.RawMessage, err error) {
@@ -204,6 +205,11 @@ func (m completed) apply(e *Editor) {
 		if c.asked {
 			e.fail(m.err)
 		}
+		for _, l := range c.lists {
+			if l.s == m.list.s {
+				l.tried = m.list.version // or it would be asked for ever
+			}
+		}
 	} else {
 		c.lists = slices.DeleteFunc(c.lists, func(l *completionList) bool { return l.s == m.list.s })
 		c.lists = append(c.lists, m.list)
@@ -221,7 +227,7 @@ func (e *Editor) refreshCompletion() {
 		return
 	}
 	for _, l := range c.lists {
-		if l.incomplete && l.version != c.doc.version {
+		if l.incomplete && l.tried != c.doc.version {
 			c.trigger = "" // there is more than that by now
 			e.askCompletion(c, l.s)
 		}

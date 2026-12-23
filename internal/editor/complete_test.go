@@ -527,3 +527,30 @@ func TestCompletePostfix(t *testing.T) {
 		wantDoc(t, e, c.want)
 	}
 }
+
+// A server that has more than it gave, and then fails, is asked once for each key.
+func TestCompletionFails(t *testing.T) {
+	project(t, "go.mod=", "a.go=top\n")
+	e := withServers(t, testServer())
+	e.options.Completion = allHelp
+	e.Resize(100, 30)
+	feed(t, e, ":open a.go<ret>")
+	until(t, e, "ready", allReady(e))
+	s := e.view.doc.servers[0]
+	const completion = "textDocument/completion"
+	answer(s, completion, `{"isIncomplete":true,"items":[{"label":"foobar"}]}`)
+	typing(t, e, "ofo")
+	answer(s, completion, `"no list"`)
+	var before, after map[string]int
+	ask(t, s, "test/counts", nil, &before)
+	typing(t, e, "o")
+	typing(t, e, "b")
+	wantMenu(t, e, "foobar")
+	ask(t, s, "test/counts", nil, &after)
+	if n := after[completion] - before[completion]; n != 2 {
+		t.Errorf("it is asked %d times for two keys", n)
+	}
+	answer(s, completion, `{"isIncomplete":true,"items":[{"label":"foobaz"}]}`)
+	typing(t, e, "a")
+	wantMenu(t, e, "foobaz")
+}
