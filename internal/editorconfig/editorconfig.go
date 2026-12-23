@@ -20,8 +20,9 @@ import (
 const Name = ".editorconfig"
 
 const (
-	maxFile   = 1 << 20 // bytes, as nobody writes more by hand
-	maxIndent = 64      // columns
+	maxFile    = 1 << 20 // bytes, as nobody writes more by hand
+	maxPattern = 4096    // bytes, as other programs that read these files have it
+	maxIndent  = 64      // columns
 )
 
 // Config is what applies to one file. What is not said is empty, 0 or nil.
@@ -131,6 +132,10 @@ func parse(s, path string) (*file, error) {
 			end := strings.LastIndexByte(line, ']')
 			if rest := strings.TrimSpace(line[end+1:]); end < 2 || rest != "" && rest[0] != '#' && rest[0] != ';' {
 				bad, skip = append(bad, fmt.Errorf("%s: a section is a pattern in brackets, as in [*.c]", at)), true
+				continue
+			}
+			if end-1 > maxPattern {
+				bad, skip = append(bad, fmt.Errorf("%s: a pattern has no more than %d bytes", at, maxPattern)), true
 				continue
 			}
 			p, err := compile(line[1:end])
@@ -267,6 +272,7 @@ func compile(glob string) (*regexp.Regexp, error) {
 	} else if !strings.Contains(glob, "/") {
 		out.WriteString("(?:.*/)?")
 	}
+	choices := choicesIn(glob)
 	var closes []bool // for each { that is open, whether it is for a choice
 	for i := 0; i < len(glob); i++ {
 		rest := glob[i:]
@@ -313,7 +319,7 @@ func compile(glob string) (*regexp.Regexp, error) {
 				i += len(m[0]) - 1
 				break
 			}
-			choice, closed := choices(rest)
+			choice, closed := choices[i]
 			if !closed {
 				out.WriteString(`\{`)
 				break
@@ -410,23 +416,29 @@ func literal(out *strings.Builder, s string) int {
 	return len(s)
 }
 
-// choices reports whether the braces that s starts with have a comma of their own, without which
-// they stand for themselves, and whether they are closed.
-func choices(s string) (choice, closed bool) {
-	depth := 0
-	for i := 0; i < len(s); i++ {
-		switch s[i] {
-		case '\\':
+// choicesIn finds the braces that are closed, by where they open, and whether they have a comma
+// of their own, without which they stand for themselves. It looks at all of them at once: to
+// look for the end of each by itself would take ever longer the more of them are open.
+func choicesIn(glob string) map[int]bool {
+	closed := map[int]bool{}
+	type brace struct {
+		at    int
+		comma bool
+	}
+	var open []brace
+	for i := 0; i < len(glob); i++ {
+		switch n := len(open) - 1; {
+		case glob[i] == '\\':
 			i++
-		case '{':
-			depth++
-		case ',':
-			choice = choice || depth == 1
-		case '}':
-			if depth--; depth == 0 {
-				return choice, true
-			}
+		case glob[i] == '{':
+			open = append(open, brace{at: i})
+		case n < 0:
+		case glob[i] == ',':
+			open[n].comma = true
+		case glob[i] == '}':
+			closed[open[n].at] = open[n].comma
+			open = open[:n]
 		}
 	}
-	return false, false
+	return closed
 }

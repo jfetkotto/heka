@@ -65,6 +65,50 @@ func TestPatterns(t *testing.T) {
 	}
 }
 
+// What is found of all braces at once is what looking at each by itself gives.
+func TestChoices(t *testing.T) {
+	alone := func(s string) (choice, closed bool) {
+		depth := 0
+		for i := 0; i < len(s); i++ {
+			switch s[i] {
+			case '\\':
+				i++
+			case '{':
+				depth++
+			case ',':
+				choice = choice || depth == 1
+			case '}':
+				if depth--; depth == 0 {
+					return choice, true
+				}
+			}
+		}
+		return false, false
+	}
+	r := rand.New(rand.NewPCG(1, 2))
+	for range 20_000 {
+		var s strings.Builder
+		for range r.IntN(16) {
+			s.WriteByte(`{{{}}},,\ab`[r.IntN(11)])
+		}
+		glob := s.String()
+		found := choicesIn(glob)
+		for i := 0; i < len(glob); i++ {
+			if glob[i] == '\\' {
+				i++
+				continue
+			}
+			if glob[i] != '{' {
+				continue
+			}
+			want, end := alone(glob[i:])
+			if got, ok := found[i]; got != want || ok != end {
+				t.Fatalf("the brace at %d of %s is a choice: %v, closed: %v, want %v and %v", i, glob, got, ok, want, end)
+			}
+		}
+	}
+}
+
 func TestBetween(t *testing.T) {
 	r := rand.New(rand.NewPCG(1, 2))
 	for range 300 {
@@ -122,23 +166,24 @@ func TestFor(t *testing.T) {
 // What makes no sense is told with its line, and the rest counts.
 func TestMistakes(t *testing.T) {
 	for in, want := range map[string]string{
-		"root = true\n[*\nindent_size = 3\n[*]\nindent_style = tab\n":                ":2: a section is",
-		"root = true\nwhat\n[*]\nindent_style = tab\n":                               ":2: this is neither",
-		"root = true\n[*]\nindent_style = tab\nindent_size = many\n":                 ":4: indent_size is a number",
-		"root = true\n[*]\nindent_style = tab\ntab_width = 0\n":                      ":4: tab_width is a number",
-		"root = true\n[*]\nindent_style = tab\nend_of_line = cr\n":                   ":4: end_of_line is lf or crlf",
-		"root = true\n[*]\nindent_style = tab\nmax_line_length = long\n":             ":4: max_line_length is a number from 1, or off",
-		"root = true\n[*]\nindent_style = tab\ncharset = klingon\n":                  ":4: charset is",
-		"root = true\n[*]\nindent_style = tab\ntrim_trailing_whitespace = perhaps\n": ":4: trim_trailing_whitespace is true or false",
+		"root = true\n[*\nindent_size = 3\n[*]\nindent_style = tab\n":                                   ":2: a section is",
+		"root = true\nwhat\n[*]\nindent_style = tab\n":                                                  ":2: this is neither",
+		"root = true\n[*]\nindent_style = tab\nindent_size = many\n":                                    ":4: indent_size is a number",
+		"root = true\n[*]\nindent_style = tab\ntab_width = 0\n":                                         ":4: tab_width is a number",
+		"root = true\n[*]\nindent_style = tab\nend_of_line = cr\n":                                      ":4: end_of_line is lf or crlf",
+		"root = true\n[*]\nindent_style = tab\nmax_line_length = long\n":                                ":4: max_line_length is a number from 1, or off",
+		"root = true\n[*]\nindent_style = tab\ncharset = klingon\n":                                     ":4: charset is",
+		"root = true\n[*]\nindent_style = tab\ntrim_trailing_whitespace = perhaps\n":                    ":4: trim_trailing_whitespace is true or false",
+		"root = true\n[*" + strings.Repeat("{", 4096) + "]\nindent_size = 3\n[*]\nindent_style = tab\n": ":2: a pattern has no more than 4096 bytes",
 	} {
 		path := filepath.Join(t.TempDir(), Name)
 		write(t, path, in)
 		c, err := For(filepath.Join(filepath.Dir(path), "a.c"))
 		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%q has the error %v, want one with %q", in, err, want)
+			t.Errorf("%.80q has the error %v, want one with %q", in, err, want)
 		}
 		if c.Style != "tab" || c.Size != 0 {
-			t.Errorf("%q has %+v", in, c)
+			t.Errorf("%.80q has %+v", in, c)
 		}
 	}
 }
