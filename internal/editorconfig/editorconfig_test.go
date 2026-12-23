@@ -1,8 +1,11 @@
 package editorconfig
 
 import (
+	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -31,6 +34,10 @@ func TestPatterns(t *testing.T) {
 		{"f{-2..2}", "f-2 f0 f2", "f-3 f3"},
 		{"f{3..1}", "f2", "f4"},
 		{"{a,f{1..3}}", "a f2", "f4 f"},
+		{"f{1..3}*", "f1 f12 f3x", "f0 f4 f"},
+		{"{1..3}{1..3}", "11 23", "1 14 41 111"},
+		{"f{8..12}{,x}", "f8 f9x f08 f+12", "f7 f13 f1 f-8"},
+		{"f{-9223372036854775808..9223372036854775807}", "f0 f-9223372036854775808", "f9223372036854775808 f-9223372036854775809"},
 		{`\*.c`, "*.c", "a.c"},
 		{`a\{b,c\}`, "a{b,c}", "ab"},
 		{"é*", "éa", "ea"},
@@ -55,6 +62,21 @@ func TestPatterns(t *testing.T) {
 	}
 	if _, err := compile("{1..99999999999999999999}"); err == nil {
 		t.Error("the number is too large")
+	}
+}
+
+func TestBetween(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2))
+	for range 300 {
+		size := []int{3, 20, 300, 20000}[r.IntN(4)]
+		a, b := r.IntN(2*size)-size, r.IntN(2*size)-size
+		a, b = min(a, b), max(a, b)
+		re := regexp.MustCompile("^" + between(a, b) + "$")
+		for _, n := range []int{a - 1, a, a + 1, b - 1, b, b + 1, 0, -a, -b, 10 * a, a / 10, r.IntN(2*size) - size} {
+			if got, want := re.MatchString(strconv.Itoa(n)), a <= n && n <= b; got != want {
+				t.Fatalf("%d from %d to %d: %v, by %s", n, a, b, got, re)
+			}
+		}
 	}
 }
 
