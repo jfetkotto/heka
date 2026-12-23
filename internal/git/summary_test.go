@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"testing"
+	"time"
 )
 
 func TestSummary(t *testing.T) {
@@ -29,6 +30,26 @@ func TestSummary(t *testing.T) {
 	want("clean", Summary{})
 	put(t, "a", "1\nx\n3\n4\n")
 	want("changed", Summary{Added: 2, Removed: 1, Dirty: true})
+
+	// It does not write the index, which another git could be about to do, if a file is only newer.
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(".gitignore", old, old); err != nil {
+		t.Fatal(err)
+	}
+	was, err := os.Stat(".git/index")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want("changed, and one only written again", Summary{Added: 2, Removed: 1, Dirty: true})
+	if now, err := os.Stat(".git/index"); err != nil || !os.SameFile(was, now) {
+		t.Errorf("the index was written: %v", err)
+	}
+	put(t, "HEAD", "x\n")
+	want("a file with the name of the last commit", Summary{Added: 2, Removed: 1, Dirty: true})
+	if err := os.Remove("HEAD"); err != nil {
+		t.Fatal(err)
+	}
+
 	sh(t, "add", "a")
 	want("staged", Summary{Added: 2, Removed: 1, Dirty: true})
 	put(t, "a", "1\nx\n3\n4\n5\n")
