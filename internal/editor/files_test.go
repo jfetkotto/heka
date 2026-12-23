@@ -526,3 +526,36 @@ func TestWriteAllThatCanBe(t *testing.T) {
 		t.Error("it quits with changes that are not written")
 	}
 }
+
+// Two documents of one file would write over each other, so there is never a second one.
+func TestSaveAsOpenFile(t *testing.T) {
+	for _, c := range []struct{ open, keys, want string }{
+		{"b", ":w! b<ret>", "b is open"},
+		{"b", ":w b<ret>", "b is open"},
+		{"b", ":w! link<ret>", "b is open"}, // which leads to it
+		{"new", ":w new<ret>", "new is open"},
+	} {
+		project(t, "a=a\n", "b=b\n")
+		if err := os.Symlink("b", "link"); err != nil {
+			t.Fatal(err)
+		}
+		e := openTest(t, c.open)
+		feed(t, e, "ix<esc>:open a<ret>"+c.keys)
+		wantError(t, e, c.want)
+		if got := e.view.doc.Name(); got != "a" || len(e.docs) != 2 {
+			t.Errorf("after %s it is %s, of %d documents", c.keys, got, len(e.docs))
+		}
+		wantFile(t, "b", "b\n")
+		if _, err := os.Lstat("new"); err == nil {
+			t.Errorf("%s has written it", c.keys)
+		}
+	}
+	// Its own file is none of another document.
+	project(t, "a=a\n")
+	if err := os.Symlink("a", "link"); err != nil {
+		t.Fatal(err)
+	}
+	e := openTest(t, "a")
+	feed(t, e, "ix<esc>:w! link<ret>")
+	wantFile(t, "a", "xa\n")
+}
