@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	ts "github.com/odvcencio/gotreesitter"
@@ -22,6 +23,9 @@ type Tree struct {
 	tree *ts.Tree
 	// inner are the parts that are in a language of their own, in order.
 	inner []layer
+
+	wholeOnce sync.Once
+	whole     *wholeSpans
 }
 
 type layer struct {
@@ -52,7 +56,8 @@ func (l *Language) Parse(t text.Rope, old *Tree, since edit.ChangeSet) *Tree {
 	tree := l.parse([]byte(t.String()), prior, old)
 	if tree != nil {
 		// The first use of a query takes a while for the larger grammars. That
-		// is better done here than where the result is drawn.
+		// is better done here than where the result is drawn, as is what has to be
+		// looked for in all of the text.
 		tree.Spans(0, min(len(tree.src), 200))
 	}
 	return tree
@@ -206,29 +211,14 @@ func (t *Tree) Spans(from, to int) (out []Span) {
 }
 
 func (t *Tree) own(from, to int) []Span {
-	q := t.gram.highlights
-	if q == nil || from >= to {
+	if t.gram.highlights == nil || from >= to {
 		return nil
 	}
-	type capture struct {
-		Span
-		pattern int
-	}
 	var all []capture
-	cur := q.Exec(t.tree.RootNode(), t.gram.lang, t.src)
-	cur.SetByteRange(uint32(from), uint32(to))
-	for {
-		m, ok := cur.NextMatch()
-		if !ok {
-			break
-		}
-		for _, c := range m.Captures {
-			a, b := c.ByteRange()
-			s := Span{int(a), int(b), c.Name}
-			if s.From < to && s.To > from && !strings.HasPrefix(s.Scope, "_") {
-				all = append(all, capture{s, m.PatternIndex})
-			}
-		}
+	if t.gram.near.query == nil {
+		all = t.captures(part{query: t.gram.highlights}, from, to)
+	} else {
+		all = append(t.captures(t.gram.near, from, to), t.wholeCaptures().in(from, to)...)
 	}
 	// What is inside goes over what it is in.
 	slices.SortStableFunc(all, func(a, b capture) int {
