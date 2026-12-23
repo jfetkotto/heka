@@ -58,14 +58,32 @@ func (m gitDone) apply(e *Editor) {
 	}
 }
 
-// finishGit waits for what git was given to do, but not for ever.
-func (e *Editor) finishGit() {
+// gitBusy reports whether git has yet to finish what it was given, be it by a key or typed.
+func (e *Editor) gitBusy() bool {
 	if e.gitLast == nil {
-		return
+		return false
 	}
 	select {
 	case <-e.gitLast:
-	case <-time.After(5 * time.Second):
+		return false
+	default:
+		return true
+	}
+}
+
+// busyLimit is how long to wait for that. What keys ask for is short, but a push is not.
+const busyLimit = 5 * time.Second
+
+// finishGit waits for what git was given to do, but not for ever.
+func (e *Editor) finishGit() { waitGit(e.gitLast, busyLimit) }
+
+func waitGit(last <-chan struct{}, limit time.Duration) {
+	if last == nil {
+		return
+	}
+	select {
+	case <-last:
+	case <-time.After(limit):
 	}
 }
 

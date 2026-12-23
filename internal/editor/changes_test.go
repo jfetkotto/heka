@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 )
 
 // changesShown returns the rows of the picker of changes, after it has all of them.
@@ -158,6 +159,30 @@ func TestCommit(t *testing.T) {
 	feed(t, e, "u:wq<ret>")
 	committing(t, e)
 	wantStatus(t, e, " x")
+}
+
+// The message shows all that is committed, also what the keys right before it stage.
+func TestCommitRightAfterStage(t *testing.T) {
+	for _, keys := range []string{"5G gs gc", " gg<down><A-s><A-c>", ":git add a<ret> gc"} {
+		repository(t, "a=1\n2\n3\n4\n5\n")
+		writeTestFile(t, "a", "x\n2\n3\n4\ny\n", 0o644)
+		e := gitTest(t, "a")
+		e.Resize(100, 40)
+		gitKeys(t, e, "gg gs")
+		if list, rest, ok := strings.Cut(keys, "<down>"); ok {
+			feed(t, e, list)
+			wantListed(t, e, ">a:1 staged  +1 -1", "a:5 +1 -1")
+			keys = "<down>" + rest
+		}
+		busy := make(chan struct{})
+		e.gitLast = busy
+		time.AfterFunc(100*time.Millisecond, func() { close(busy) })
+		feed(t, e, keys)
+		writing(t, e)
+		if s := e.view.doc.text.String(); !strings.Contains(s, "\n+x\n") || !strings.Contains(s, "\n+y\n") {
+			t.Errorf("after %s the message begins as\n%s", keys, s)
+		}
+	}
 }
 
 func TestCommitHook(t *testing.T) {

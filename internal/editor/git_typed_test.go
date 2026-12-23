@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -200,6 +201,37 @@ func TestTypedGitAfterCd(t *testing.T) {
 		wantDir(t, filepath.Join(top, "other"))
 		wantFile(t, filepath.Join(top, "a"), "one\n")
 		wantFile(t, filepath.Join(top, "other", "a"), "changed\n")
+	}
+}
+
+// Keys can give git more to do while a command waits for the terminal.
+func TestTerminalAfterGit(t *testing.T) {
+	repository(t, "a=1\n")
+	e := gitTest(t, "a")
+	first, second := make(chan struct{}), make(chan struct{})
+	e.gitLast = first
+	feed(t, e, ":git! status<ret>")
+	e.gitDo(func(context.Context) (string, error) { <-second; return "staged", nil })
+	close(first)
+	for late := time.After(200 * time.Millisecond); late != nil; {
+		select {
+		case m := <-e.messages:
+			e.Handle(m)
+		case <-late:
+			late = nil
+		}
+		if e.terminalRun != nil {
+			t.Fatal("it has the terminal while git changes the index")
+		}
+	}
+	close(second)
+	until(t, e, "its turn", func() bool { return e.TakeTerminalRun() != nil })
+
+	e.gitLast = make(chan struct{})
+	forTerminal{by: time.Now()}.apply(e)
+	wantError(t, e, "git is still busy")
+	if e.toTerminal || e.TakeTerminalRun() != nil {
+		t.Error("it waits for longer")
 	}
 }
 

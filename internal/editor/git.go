@@ -394,18 +394,7 @@ func (e *Editor) resetHunks() error {
 
 // gitChanging reports whether git is busy with what gitDo was given.
 func (e *Editor) gitChanging() bool {
-	if e.gitGiven > 0 {
-		return true // or what it did is not known here yet
-	}
-	if e.gitLast == nil {
-		return false
-	}
-	select {
-	case <-e.gitLast:
-		return false
-	default:
-		return true
-	}
+	return e.gitGiven > 0 || e.gitBusy() // or what it did is not known here yet
 }
 
 // toReset is what the index has by the time that hunks can be put back to it.
