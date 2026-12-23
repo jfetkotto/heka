@@ -1,11 +1,13 @@
 package editor
 
 import (
+	"fmt"
 	"os"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestTemplate(t *testing.T) {
@@ -222,4 +224,24 @@ func TestReplaceOpenByLink(t *testing.T) {
 	if got := onDisk(t, "a"); got != "bar bar\n" || len(e.docs) != 1 {
 		t.Errorf("a has %q, and %d files are open", got, len(e.docs))
 	}
+}
+
+// Whether a file is open is found out for all of them at once.
+func TestReplaceInManyFiles(t *testing.T) {
+	const n = 4000
+	var files []string
+	for i := range n {
+		files = append(files, fmt.Sprintf("f%d=foo\n", i))
+	}
+	project(t, files...)
+	e := openTest(t)
+	e.Resize(120, 30)
+	feed(t, e, ":replace foo bar<ret>")
+	until(t, e, "listed", func() bool { return !e.picker.loading })
+	began := time.Now()
+	feed(t, e, "<ret>")
+	if took := time.Since(began); took > 5*time.Second {
+		t.Errorf("it takes %v", took)
+	}
+	wantStatus(t, e, "4000 matches replaced in 4000 files")
 }

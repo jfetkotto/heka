@@ -371,6 +371,7 @@ func (r *replacing) diff(item int) (out []DiffLine) {
 func (e *Editor) replaceAll(r *replacing) error {
 	done, files, stale := 0, 0, 0
 	var first error
+	opened := e.opened() // before there are as many as this opens
 	for i := 0; i < len(r.hits); {
 		path := r.hits[i].Path
 		var hits []picker.Hit
@@ -382,7 +383,7 @@ func (e *Editor) replaceAll(r *replacing) error {
 		if len(hits) == 0 {
 			continue
 		}
-		n, skipped, err := e.replaceIn(r, filepath.Join(r.dir, path), hits)
+		n, skipped, err := e.replaceIn(r, opened(filepath.Join(r.dir, path)), hits)
 		if err != nil && first == nil {
 			first = fmt.Errorf("%s: %w", path, err)
 		}
@@ -418,9 +419,9 @@ func number(n int, one, more string) string {
 	return fmt.Sprintf("%d %s", n, more)
 }
 
-// replaceIn makes the changes to a file. stale is how many lines are not as they were found.
+// replaceIn makes the changes to a file, by the path that it is open by if it is. stale is how many
+// lines are not as they were found.
 func (e *Editor) replaceIn(r *replacing, path string, hits []picker.Hit) (done, stale int, err error) {
-	path = e.asOpened(path)
 	d, _ := e.docOrPath(path)
 	fresh := d == nil
 	if fresh {
