@@ -65,8 +65,19 @@ func (r Rope) PrevGrapheme(off int) int {
 	if off == 0 {
 		return 0
 	}
-	// Graphemes can only be found going forwards, so go back to a place that
-	// is certain to be a boundary.
+	at := r.boundaryBefore(off)
+	for {
+		next := r.NextGrapheme(at)
+		if next >= off {
+			return at
+		}
+		at = next
+	}
+}
+
+// boundaryBefore returns a place before off that is certain to be between two graphemes, or 0.
+// They can only be found going forwards, from there.
+func (r Rope) boundaryBefore(off int) int {
 	s, start := r.Chunk(off - 1)
 	c, size := utf8.DecodeLastRuneInString(s[:off-start])
 	at := off - size
@@ -80,13 +91,40 @@ func (r Rope) PrevGrapheme(off int) int {
 		}
 		c, at = before, at-size
 	}
-	for {
-		next := r.NextGrapheme(at)
-		if next >= off {
-			return at
-		}
-		at = next
+	return at
+}
+
+// Back goes back over the graphemes of a text. PrevGrapheme can have to go a long way for each, as
+// to the first of a row of emoji. This remembers those that it came by.
+type Back struct {
+	t      Rope
+	starts []int // of the graphemes before end, each next to the one before it
+	end    int
+}
+
+// Back returns one, which can begin anywhere.
+func (r Rope) Back() *Back { return &Back{t: r} }
+
+// Prev is PrevGrapheme.
+func (b *Back) Prev(off int) int {
+	b.t.check(off, off)
+	if off == 0 {
+		return 0
 	}
+	if off > b.end {
+		b.starts = b.starts[:0]
+	}
+	n := len(b.starts)
+	for n > 0 && b.starts[n-1] >= off {
+		n--
+	}
+	b.starts, b.end = b.starts[:n], off
+	if n == 0 {
+		for at := b.t.boundaryBefore(off); at < off; at = b.t.NextGrapheme(at) {
+			b.starts = append(b.starts, at)
+		}
+	}
+	return b.starts[len(b.starts)-1]
 }
 
 // Apart reports whether two characters that come one after the other are certain to be in
