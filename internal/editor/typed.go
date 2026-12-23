@@ -471,16 +471,23 @@ func (e *Editor) save(d *Document, force bool) error {
 	return nil
 }
 
+// writeAll writes all it can: a file that cannot be written is no reason to leave out others.
 func (e *Editor) writeAll(force bool) error {
 	n, not := 0, ""
-	for _, d := range e.docs {
-		if d.Modified() {
-			if err := e.save(d, force); err != nil {
-				return fmt.Errorf("%s: %w", d.Name(), err)
-			}
-			n++
-			not = cmp.Or(not, e.butNotFormatted())
+	var failed []string
+	for _, d := range slices.Clone(e.docs) { // a server can open more while it is asked
+		if !d.Modified() {
+			continue
 		}
+		if err := e.save(d, force); err != nil {
+			failed = append(failed, d.Name()+": "+err.Error())
+			continue
+		}
+		n++
+		not = cmp.Or(not, e.butNotFormatted())
+	}
+	if len(failed) > 0 {
+		return fmt.Errorf("%d file(s) written, but not %s", n, strings.Join(failed, "; "))
 	}
 	e.say("%d file(s) written%s", n, not)
 	return nil
