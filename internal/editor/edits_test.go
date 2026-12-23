@@ -441,3 +441,98 @@ func TestRealWatch(t *testing.T) {
 	}
 	until(t, e, "found", func() bool { return strings.Contains(foundIn(d), "undefined: F") })
 }
+
+// The user goes on with the text until there is a time for the question whether something
+// may be deleted, and can have changed it by then.
+func TestEditsAfterQuestion(t *testing.T) {
+	for _, c := range []struct{ name, keys, want string }{
+		{"text", "ixyz<esc>", "a.go: the text has changed meanwhile"},
+		{"deleted", "i<esc>:open c.go<ret>ix<esc>", "c.go has changes that are not written"},
+		{"closed", "i<esc>:bc<ret>", "a.go: the text has changed meanwhile"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			project(t, "go.mod=", "a.go=one\ntwo\n", "c.go=c\n")
+			e := withServers(t, testServer())
+			e.Resize(100, 30)
+			feed(t, e, ":open a.go<ret>")
+			until(t, e, "ready", allReady(e))
+			s := e.view.doc.servers[0]
+			s.commands = 1
+			e.prompt = &Prompt{} // which the question waits for
+			serverDoes(s, "ask", "workspace/applyEdit", fmt.Sprintf(`{"edit":{"documentChanges":[{"textDocument":{"uri":%q},"edits":[%s]},{"kind":"delete","uri":%q}]}}`,
+				uriOf(t, "a.go"), textEdit(1, 0, 3, "2"), uriOf(t, "c.go")))
+			until(t, e, "asked", func() bool { return len(e.questions) > 0 })
+			q := e.questions
+			e.prompt, e.questions = nil, nil
+			feed(t, e, c.keys)
+			e.questions = q
+			e.askNext()
+			feed(t, e, "<down><ret>")
+			wantStatus(t, e, c.want)
+			if _, err := os.Stat("c.go"); err != nil {
+				t.Error("it is deleted all the same")
+			}
+			if s := docText(e, t, "a.go"); strings.Contains(s, "2") {
+				t.Errorf("a part of it is done: %q", s)
+			}
+		})
+	}
+}
+
+func TestEditsOfHex(t *testing.T) {
+	project(t, "go.mod=", "a.go=one\n", "b.go=one two three four five\n", "c.go=\x00\x01one\n")
+	e := withServers(t, testServer())
+	e.Resize(100, 30)
+	feed(t, e, ":open b.go<ret>:xxd<ret>")
+	dump := docText(e, t, "b.go")
+	feed(t, e, ":open a.go<ret>")
+	until(t, e, "ready", allReady(e))
+	s := e.view.doc.servers[0]
+	answer(s, "textDocument/prepareRename", rng(0, 0, 3))
+	for _, name := range []string{"b.go", "c.go"} {
+		answer(s, "textDocument/rename", fmt.Sprintf(`{"changes":{%q:[%s],%q:[%s]}}`, uriOf(t, name), textEdit(0, 10, 14, "beef"), uriOf(t, "a.go"), textEdit(0, 0, 3, "beef")))
+		asked(t, e, "<space>r")
+		asked(t, e, "<C-u>beef<ret>")
+		wantStatus(t, e, name+" is shown in hex")
+	}
+	if got := docText(e, t, "b.go"); got != dump {
+		t.Errorf("the dump is now\n%s", got)
+	}
+	if got := docText(e, t, "a.go"); got != "one\n" {
+		t.Errorf("a part of it is done: %q", got)
+	}
+}
+
+func TestReversedEdit(t *testing.T) {
+	e := newTest(t, "#[|]#one\ntwo\n")
+	edits := []lsp.TextEdit{{Range: lsp.Range{Start: lsp.Position{Character: 3}}, Text: "x"}}
+	if _, err := e.view.doc.changeOf(lsp.UTF16, nil, edits); err == nil {
+		t.Error("a range that ends before it starts is taken")
+	}
+}
+
+// The command of an action goes with its edit, and is not run without it.
+func TestActionAfterQuestion(t *testing.T) {
+	project(t, "go.mod=", "a.go=one\n", "c.go=c\n")
+	e := withServers(t, testServer())
+	e.Resize(100, 30)
+	feed(t, e, ":open a.go<ret>")
+	until(t, e, "ready", allReady(e))
+	s := e.view.doc.servers[0]
+	a, err := lsp.ParseAction([]byte(fmt.Sprintf(`{"title":"x","edit":{"documentChanges":[{"kind":"delete","uri":%q}]},"command":{"title":"x","command":"test/do"}}`, uriOf(t, "c.go"))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		keys string
+		runs int
+	}{{"<ret>", 0}, {"<down><ret>", 1}} {
+		e.doAction(s, a, e.versions())
+		if e.settle(); e.Picker() == nil || s.commands != 0 {
+			t.Fatalf("it does not wait for the answer, with %d command(s) sent", s.commands)
+		}
+		if feed(t, e, c.keys); s.commands != c.runs {
+			t.Errorf("after %s there are %d command(s), want %d", c.keys, s.commands, c.runs)
+		}
+	}
+}

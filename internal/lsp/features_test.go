@@ -162,3 +162,26 @@ func TestCompletionDefaults(t *testing.T) {
 		t.Errorf("got %+v, %v", got, err)
 	}
 }
+
+// Edits of one file are made together, but not across something that is done to the file.
+func TestEditsInOrder(t *testing.T) {
+	const edit = `{"textDocument":{"uri":"file:///d/a"},"edits":[{"range":{},"newText":"x"}]}`
+	for _, c := range []struct{ between, want string }{
+		{`{"kind":"create","uri":"file:///d/b"}`, " /d/a 2, create /d/b 0"},
+		{`{"kind":"rename","oldUri":"file:///d/a","newUri":"file:///d/b"}`, " /d/a 1, rename /d/a 0,  /d/a 1"},
+		{`{"kind":"rename","oldUri":"file:///d/b","newUri":"file:///d/a"}`, " /d/a 1, rename /d/b 0,  /d/a 1"},
+		{`{"kind":"delete","uri":"file:///d"}`, " /d/a 1, delete /d 0,  /d/a 1"},
+	} {
+		files, err := lsp.ParseWorkspaceEdit([]byte(`{"documentChanges":[` + edit + `,` + c.between + `,` + edit + `]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, f := range files {
+			got = append(got, fmt.Sprintf("%s %s %d", f.Op, f.Path, len(f.Edits)))
+		}
+		if s := strings.Join(got, ", "); s != c.want {
+			t.Errorf("with %s between: %s, want %s", c.between, s, c.want)
+		}
+	}
+}
