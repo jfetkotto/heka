@@ -2,6 +2,7 @@ package editor
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -17,10 +18,8 @@ func (e *Editor) restore(d *Document) {
 	if e.store == nil {
 		return
 	}
-	found := e.store.Load(d.path)
-	d.found = found
-	lost := found.Lost
-	last := found.Last
+	d.found = e.store.Load(d.path)
+	lost, last := d.found.Lost, d.found.Last
 	if ownState(d.path) {
 		last = nil
 	}
@@ -34,12 +33,9 @@ func (e *Editor) restore(d *Document) {
 	if len(lost) > 0 && lost[0].History.Len() > 0 && (base == nil || lost[0].Time.After(base.Time)) {
 		base, lost = lost[0], lost[1:]
 		if base.History.Modified() {
-			d.unsaved = &unsaved{base.History.At(), d.encoding}
-			if enc, _, _, ok := keptEncodings(base); ok {
-				d.unsaved.in = enc
-			}
+			d.unsaved = []unsaved{{step: base.History.At(), in: d.encodingOf(base), from: base}}
 		} else {
-			d.unsaved = d.lostEncoding(base)
+			e.offerEncoding(d, base)
 		}
 	}
 
@@ -75,44 +71,51 @@ func (e *Editor) restore(d *Document) {
 		d.sel, d.top = edit.Selection{}, 0
 	}
 
-	// Anything else that was lost becomes a branch of its own. The newest
-	// comes last, so that it is the one to recover.
-	inBase := d.unsaved != nil // newer than the rest
+	// Anything else that was lost becomes a branch of its own, unless it is one already: it is
+	// found each time until the user has decided about it. The newest comes last.
+	newer := d.unsaved
+	d.unsaved = nil
 	for _, f := range slices.Backward(lost) {
 		c := changeTo(disk, f.Text)
 		if c.Empty() {
-			if in := d.lostEncoding(f); in != nil && !inBase {
-				d.unsaved = in
-			}
+			e.offerEncoding(d, f)
 			continue
 		}
-		d.history.Record(e.now(), disk, c, d.sel, d.sel.Map(c))
-		enc, _, _, known := keptEncodings(f)
-		if !known {
-			enc = d.encoding
+		in, step, there := d.encodingOf(f), 0, false
+		if base != nil {
+			step, there = base.StepOf(f)
 		}
-		if !enc.Same(d.encoding) {
-			d.switches = append(d.switches, encodingSwitch{d.history.At(), d.encoding, enc})
+		if !there {
+			d.history.Record(e.now(), disk, c, d.sel, d.sel.Map(c))
+			step = d.history.At()
+			if !in.Same(d.encoding) {
+				d.switches = append(d.switches, encodingSwitch{step, d.encoding, in})
+			}
+			d.history.GotoSaved()
 		}
-		if !inBase {
-			d.unsaved = &unsaved{d.history.At(), enc}
-		}
-		d.history.GotoSaved()
+		d.unsaved = append(d.unsaved, unsaved{step: step, in: in, from: f})
 	}
-	if d.unsaved == nil {
-		e.store.Drop(found)
-		d.found.Lost = nil
-	}
+	slices.Reverse(d.unsaved)
+	d.unsaved = append(newer, d.unsaved...)
 }
 
-// lostEncoding returns what was lost if that is only which encoding a file was to be written
-// in, or nil.
-func (d *Document) lostEncoding(f *state.File) *unsaved {
+// encodingOf returns what a document was to be written in when it was kept.
+func (d *Document) encodingOf(f *state.File) charset.Encoding {
+	if enc, _, _, ok := keptEncodings(f); ok {
+		return enc
+	}
+	return d.encoding
+}
+
+// offerEncoding has the user recover which encoding a file was to be written in, for what was
+// lost with the same text. If that is as it is now there is nothing to recover from it.
+func (e *Editor) offerEncoding(d *Document, f *state.File) {
 	enc, encoded, _, ok := keptEncodings(f)
 	if !ok || enc.Same(encoded) || enc.Same(d.encoding) {
-		return nil
+		e.store.Drop(f)
+		return
 	}
-	return &unsaved{-1, enc}
+	d.unsaved = append(d.unsaved, unsaved{step: -1, in: enc, from: f})
 }
 
 // setLast notes where the cursor was, and puts it there.
@@ -135,12 +138,18 @@ func changeTo(a, b text.Rope) edit.ChangeSet {
 func ownState(path string) bool { return strings.Contains(path, "/.git/") }
 
 func (e *Editor) sayFound(d *Document) {
-	if d.unsaved != nil {
-		e.say("unsaved changes from %s were found: see :recover", d.found.Lost[0].Time.Format("2 Jan 15:04"))
-	} else if d.found.Elsewhere {
+	switch n := len(d.unsaved); {
+	case n > 1:
+		e.say("unsaved changes from %s were found, and %d older: :recover takes, :recover! drops them", d.unsaved[0].when(), n-1)
+	case n == 1:
+		e.say("unsaved changes from %s were found: :recover takes, :recover! drops them", d.unsaved[0].when())
+	case d.found.Elsewhere:
 		e.say("%s is being changed in another heka", d.Name())
 	}
+	d.told = true
 }
+
+func (u unsaved) when() string { return u.from.Time.Format("2 Jan 15:04") }
 
 // RestoreScratch looks for a document without a file that was lost.
 func (e *Editor) RestoreScratch() {
@@ -154,18 +163,30 @@ func (e *Editor) RestoreScratch() {
 	e.sayFound(d)
 }
 
-func (e *Editor) recover() error {
+// recover goes to what was lost, the newest first. With drop the user does not want it: then
+// what there is of it in the undo tree is all that stays.
+func (e *Editor) recover(_ string, drop bool) error {
 	d := e.view.doc
-	if d.unsaved == nil {
+	if len(d.unsaved) == 0 {
 		return errors.New("there is nothing to recover")
+	}
+	if drop {
+		for _, u := range d.unsaved {
+			if !u.foreign {
+				e.store.Drop(u.from)
+			}
+		}
+		d.unsaved = nil
+		e.say("dropped: only the undo tree still has it")
+		return nil
 	}
 	if d.hex != nil {
 		if err := e.showText(d); err != nil {
 			return err
 		}
 	}
-	lost := d.unsaved
-	d.unsaved = nil
+	lost := d.unsaved[0]
+	d.unsaved = d.unsaved[1:]
 	if lost.step >= 0 {
 		if t, ok := d.history.Goto(lost.step); ok {
 			e.put(t)
@@ -173,30 +194,43 @@ func (e *Editor) recover() error {
 	}
 	// Not only by the steps, as the user can have chosen another one in between.
 	d.encoding = lost.in
-	if e.store != nil {
-		d.recovered, d.found = d.found, state.Found{} // which goes once this is kept as well
-		if d.Modified() {
-			e.KeepRecovery()
-		} else {
-			e.dropRecovered(d)
-		}
+	if !lost.foreign {
+		d.recovered = append(d.recovered, lost.from) // which goes once this is kept as well
 	}
+	if d.Modified() {
+		e.KeepRecovery()
+	} else {
+		e.dropRecovered(d)
+	}
+	said := "recovered: :w writes it, and u goes back"
 	if lost.step < 0 {
-		e.say("recovered: :w writes the file in %s", lost.in)
-		return nil
+		said = fmt.Sprintf("recovered: :w writes the file in %s", lost.in)
 	}
-	e.say("recovered: :w writes it, and u goes back")
+	if len(d.unsaved) > 0 {
+		said += fmt.Sprintf("; :recover goes on to the one from %s", d.unsaved[0].when())
+	}
+	e.say("%s", said)
 	return nil
 }
 
 // dropRecovered removes what was recovered, as the user has gone on from there.
 func (e *Editor) dropRecovered(d *Document) {
-	e.store.Drop(d.recovered)
-	d.recovered = state.Found{}
+	e.store.Drop(d.recovered...)
+	d.recovered = nil
 }
 
 // file returns the state of a document.
 func (e *Editor) file(d *Document, full bool) *state.File {
+	f := e.fileNow(d, full)
+	for _, u := range d.unsaved {
+		if full && u.step >= 0 {
+			f.Has(u.from, u.step)
+		}
+	}
+	return f
+}
+
+func (e *Editor) fileNow(d *Document, full bool) *state.File {
 	if d.hex != nil {
 		return e.hexFile(d, full)
 	}
@@ -253,35 +287,19 @@ func keptEncodings(f *state.File) (enc, encoded charset.Encoding, switches []enc
 }
 
 // keep keeps the state of a document that was written or is being closed. What was lost and
-// not recovered is in its history, and stays by itself if that is not kept.
+// not recovered yet stays as it is, for the user to decide about it later.
 func (e *Editor) keep(d *Document) {
 	if e.store == nil {
 		return
 	}
 	if d.path != "" && !ownState(d.path) && (d.disk.exists || d.history.Len() > 0) {
-		full := e.options.PersistentUndo && d.history.Len() > 0
-		e.store.Save(e.file(d, full), d.found)
-		if full {
-			d.found, d.unsaved = state.Found{}, nil
-		}
+		e.store.Save(e.file(d, e.options.PersistentUndo && d.history.Len() > 0))
 	}
 	if !d.Modified() {
 		e.keepMarks(d)
 	}
 	e.forget(d)
 	e.dropRecovered(d)
-}
-
-// keepLast is keep for a document that is closed. If there are changes to
-// recover that nothing was done about, they stay for the next time.
-func (e *Editor) keepLast(d *Document) {
-	if e.store == nil || d.unsaved != nil {
-		if e.store != nil {
-			e.forget(d)
-		}
-		return
-	}
-	e.keep(d)
 }
 
 func (e *Editor) forget(d *Document) {
@@ -317,7 +335,7 @@ func (e *Editor) KeepRecovery() (asked bool) {
 		case !e.isKept(d) && d.history.Fits(d.text.Len()):
 			// It may not fit if this is the last thing done in a panic. Then
 			// what was written before is better.
-			e.store.Recovery(d.id, e.file(d, true), d.recovered)
+			e.store.Recovery(d.id, e.file(d, true), d.recovered...)
 			now := d.toKeep()
 			d.kept, asked = &now, true
 		}
@@ -341,9 +359,9 @@ func (e *Editor) Close() {
 	e.KeepSession()
 	for _, d := range e.docs {
 		if d != e.view.doc {
-			e.keepLast(d)
+			e.keep(d)
 		}
 	}
-	e.keepLast(e.view.doc) // so that it is the most recent
+	e.keep(e.view.doc) // so that it is the most recent
 	e.registers.finish()
 }

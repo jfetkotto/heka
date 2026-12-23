@@ -131,7 +131,7 @@ func init() {
 		{[]string{"git-stop"}, "Stop running git command", false, func(e *Editor, _ string, _ bool) error { return e.stopGit() }},
 		{[]string{"registers", "reg"}, "Show registers", false, func(e *Editor, _ string, _ bool) error { e.pickRegister(); return nil }},
 		{[]string{"tutorial"}, "Open the tutorial", false, func(e *Editor, _ string, _ bool) error { return e.openTutorial() }},
-		{[]string{"recover"}, "Recover unsaved changes from last session", false, func(e *Editor, _ string, _ bool) error { return e.recover() }},
+		{[]string{"recover"}, "Recover unsaved changes from last session (!: drop them)", true, (*Editor).recover},
 		{[]string{"buffer-next", "bn"}, "Next buffer", false, func(e *Editor, _ string, _ bool) error { e.cycle(1); return nil }},
 		{[]string{"buffer-previous", "bp"}, "Previous buffer", false, func(e *Editor, _ string, _ bool) error { e.cycle(-1); return nil }},
 		{[]string{"buffer-close", "bc"}, "Close buffer", true, func(e *Editor, _ string, force bool) error { return e.closeBuffer(force) }},
@@ -403,6 +403,9 @@ func (e *Editor) write(arg string, force bool) error {
 				return err
 			}
 			d.fixed = false // it is a file now
+			for i := range d.unsaved {
+				d.unsaved[i].foreign = true
+			}
 			return nil
 		}
 	}
@@ -578,7 +581,7 @@ func (e *Editor) close(d *Document) {
 	if len(e.docs) == 1 {
 		e.docs = append(e.docs, newDocument())
 	}
-	e.keepLast(d)
+	e.keep(d)
 	i := slices.Index(e.docs, d)
 	next := e.docs[(i+1)%len(e.docs)]
 	if slices.Contains(e.docs, e.last) && e.last != d {

@@ -356,7 +356,7 @@ func (e *Editor) openBehind(d *Document, home string) {
 
 func (e *Editor) sayOpened(d *Document) {
 	switch {
-	case d.unsaved != nil || d.found.Elsewhere:
+	case len(d.unsaved) > 0 || d.found.Elsewhere:
 		e.sayFound(d)
 	case !d.disk.exists:
 		e.say("%s is a new file", d.Name())
@@ -381,6 +381,9 @@ func (e *Editor) show(d *Document) {
 	}
 	e.showIn(e.view, d)
 	e.mode = Normal
+	if len(d.unsaved) > 0 && !d.told { // it was opened without being shown
+		e.sayFound(d)
+	}
 }
 
 func (e *Editor) showIn(v *View, d *Document) {
