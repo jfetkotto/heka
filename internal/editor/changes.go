@@ -31,6 +31,7 @@ type gitRow struct {
 	staged bool
 	hunk   *diff.Hunk // or nil if it is all of the file
 	what   string     // what has become of it then
+	mode   string     // what the index is to take if it is only about that
 	line   int        // where that is in the text
 	lines  []DiffLine
 	choose bool // whether a side can only be taken as a whole
@@ -45,6 +46,8 @@ func (r *gitRow) key() string {
 		if r.staged {
 			at = r.hunk.A // and this is in the last commit
 		}
+	} else if r.mode != "" {
+		at = -2
 	}
 	return fmt.Sprint(r.staged, " ", at, " ", r.file.Path)
 }
@@ -222,6 +225,15 @@ func rowsFor(ctx context.Context, f *git.File, t text.Rope, open, detail bool) (
 	if f.Conflict {
 		return []*gitRow{conflictRow(ctx, f, t, detail || open)}
 	}
+	// mode is for one that differs, which the lines do not say. to is what the index then has.
+	mode := func(staged bool, now, to string) {
+		what, about := "now executable", "It can be run, which it could not before."
+		if now != "100755" {
+			what, about = "no longer executable", "It cannot be run any more."
+		}
+		whole(staged, what, note(about))
+		out[len(out)-1].mode = to
+	}
 	nothing := note("There is nothing to show of it.")
 	if detail = detail && f.Lines(); detail {
 		if err := f.Load(ctx); err != nil {
@@ -243,13 +255,18 @@ func rowsFor(ctx context.Context, f *git.File, t text.Rope, open, detail bool) (
 		whole(true, "new", all(DiffAdded, x.index))
 	case !f.Index.Exists():
 		whole(true, "deleted", all(DiffRemoved, x.head))
-	case !detail || f.Head.ID == f.Index.ID:
+	case !detail:
 		whole(true, "changed", nothing)
+	case f.Head.ID == f.Index.ID:
+		mode(true, f.Index.Mode, f.Head.Mode)
 	default:
 		open := diff.Hunks(x.index, x.now)
 		for _, h := range stagedHunks(x, open) {
 			first, _ := hunkLines(h.first, h.end)
 			out = append(out, &gitRow{file: f, text: t, staged: true, hunk: &h.Hunk, line: first, lines: hunkDiff(x.head, x.index, h.Hunk)})
+		}
+		if f.Head.Mode != f.Index.Mode {
+			mode(true, f.Index.Mode, f.Head.Mode)
 		}
 	}
 
@@ -269,7 +286,9 @@ func rowsFor(ctx context.Context, f *git.File, t text.Rope, open, detail bool) (
 			first, _ := hunkLines(h.B, h.BEnd)
 			out = append(out, &gitRow{file: f, text: t, hunk: &h, line: first, lines: hunkDiff(x.index, x.now, h)})
 		}
-		if len(hunks) == 0 && f.Head == f.Index && !open {
+		if f.ModeChanged() {
+			mode(false, f.Mode, f.Mode)
+		} else if len(hunks) == 0 && f.Head == f.Index && !open {
 			whole(false, "changed", note("Its lines are the same, but not what else git keeps of it."))
 		}
 	}
@@ -441,10 +460,18 @@ var errMoved = errors.New("this has changed meanwhile: look again")
 // move stages what a row is about, or unstages it if it is staged.
 func (r *gitRow) move(ctx context.Context, whole bool) (string, error) {
 	f := r.file
-	if r.hunk != nil && !whole {
+	if !whole && (r.hunk != nil || r.mode != "") {
 		now, err := git.Read(ctx, f.Name(), nil)
-		if err != nil {
+		switch {
+		case err != nil:
 			return "", err
+		case r.mode == "":
+		case !now.Index.Exists():
+			return "", errMoved
+		case r.staged:
+			return "the mode of " + f.Path + " unstaged", now.StageMode(ctx, r.mode)
+		default:
+			return "the mode of " + f.Path + " staged", now.StageMode(ctx, r.mode)
 		}
 		if now.Index.ID != f.Index.ID || now.Head.ID != f.Head.ID {
 			return "", errMoved
@@ -468,8 +495,8 @@ func (r *gitRow) move(ctx context.Context, whole bool) (string, error) {
 			}
 		}
 	}
-	if r.hunk != nil { // as it is in the editor, which can be another text
-		return "all of " + f.Path + " staged", f.Stage(ctx, r.text.String())
+	if r.hunk != nil || r.mode != "" { // as it is in the editor, which can be another text
+		return "all of " + f.Path + " staged", f.StageWhole(ctx, r.text.String())
 	}
 	if err := f.Add(ctx); err != nil || !f.Conflict {
 		return "all of " + f.Path + " staged", err

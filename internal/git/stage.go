@@ -20,6 +20,22 @@ func (f *File) Stage(ctx context.Context, text string) error {
 	return f.take(ctx, text)
 }
 
+// StageWhole is Stage for all there is of a file that Status returned, which its mode is a part of.
+func (f *File) StageWhole(ctx context.Context, text string) error {
+	now := *f
+	if f.ModeChanged() {
+		now.Index.Mode = f.Mode
+	}
+	return now.Stage(ctx, text)
+}
+
+// StageMode has the index take only a mode for a file that is in it, and leaves its text as it
+// is there. With --chmod git would take that from the disk as well.
+func (f *File) StageMode(ctx context.Context, mode string) error {
+	_, err := run(ctx, f.Repo.Root, "", "update-index", "--cacheinfo", mode+","+f.Index.ID+","+f.Path)
+	return err
+}
+
 func (f *File) take(ctx context.Context, text string) error {
 	if err := f.Repo.filtered(ctx, f.Path); err != nil {
 		return err

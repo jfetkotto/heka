@@ -34,7 +34,7 @@ func (r *Repo) Status(ctx context.Context) ([]*File, error) {
 			if len(p) < 8 || len(p[0]) != 2 {
 				return nil, errors.New("git status says something unexpected")
 			}
-			f.Head, f.Index, f.Path = entry(p[2], p[5]), entry(p[3], p[6]), p[7]
+			f.Head, f.Index, f.Mode, f.Path = entry(p[2], p[5]), entry(p[3], p[6]), p[4], p[7]
 			f.Staged, f.OnDisk = p[0][0], p[0][1]
 		case "u": // XY sub m1 m2 m3 mW h1 h2 h3 path
 			p := strings.SplitN(rest, " ", 10)
@@ -60,6 +60,13 @@ func (f *File) Lines() bool {
 		}
 	}
 	return true
+}
+
+// ModeChanged reports whether the file that Status returned can be run on disk and not in the
+// index, or the other way round.
+func (f *File) ModeChanged() bool {
+	const file = "100"
+	return f.Mode != f.Index.Mode && strings.HasPrefix(f.Mode, file) && strings.HasPrefix(f.Index.Mode, file)
 }
 
 // Load reads the texts of a file that Status returned.
