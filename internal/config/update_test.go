@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -168,6 +169,36 @@ func TestUpdateFinds(t *testing.T) {
 	}
 	if !isIn(in, out) || !slices.Contains(u.Added, "editor.statusline.a") {
 		t.Errorf("the rest is not added:\n%s", out)
+	}
+}
+
+// What is wrong is told by the line that it is on now, and not by where it would be once everything
+// is added.
+func TestCheckLines(t *testing.T) {
+	dir := t.TempDir()
+	for in, want := range map[string]string{
+		"# mine\n[editor]\nauto-pairs = false\nauto-pear = true\n":      "4 editor.auto-pear",
+		"[editor]\n[editor.git]\ngutter = false\n[editor.gti]\nx = 1\n": "4 editor.gti",
+		"[editor]\nrulers.show = true\nscrolloff = 'far'\n":             "3: ",
+	} {
+		path := filepath.Join(dir, "config.toml")
+		if err := os.WriteFile(path, []byte(in), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		u, err := Check(dir, "config.toml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := fmt.Sprint(u.Invalid)
+		if len(u.Unknown) == 1 {
+			got = fmt.Sprint(u.Unknown[0].Line, " ", u.Unknown[0].Name)
+		}
+		if !strings.HasPrefix(got, want) || len(u.Added) == 0 {
+			t.Errorf("%q gives %q, want %q, and would add %d settings", in, got, want, len(u.Added))
+		}
+		if data, _ := os.ReadFile(path); string(data) != in {
+			t.Errorf("looking at it changed it to %q", data)
+		}
 	}
 }
 

@@ -129,6 +129,9 @@ func inspect(dir, file string, write bool) (Updated, error) {
 			return u, err
 		}
 	}
+	if !write {
+		text = string(data) // as what is wrong is told by its line
+	}
 	u.look(file, []byte(text))
 	return u, nil
 }
