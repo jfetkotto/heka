@@ -5,6 +5,7 @@ package term
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -62,9 +63,16 @@ var leaveModes = ansi.PopKittyKeyboard(1) +
 // Open takes over the terminal. Close must be called to give it back, also
 // after a panic.
 func Open() (*Terminal, error) {
+	if !IsTerminal(os.Stdout) {
+		return nil, errors.New("there is no terminal to draw on: the output goes somewhere else")
+	}
+	keys, err := openKeys()
+	if err != nil {
+		return nil, err
+	}
 	env := os.Environ()
 	out := compatTerminal{os.Stdout}
-	in, err := newInput(os.Stdin)
+	in, err := newInput(keys)
 	if err != nil {
 		return nil, err
 	}
