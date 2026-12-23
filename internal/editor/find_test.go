@@ -58,14 +58,18 @@ func BenchmarkSelectInLargeText(b *testing.B) {
 	}
 }
 
-// Columns skip over runs of plain characters, and have to come out the same.
+// Columns skip over runs of plain characters, and those of a document go on from marks. They have to
+// come out the same.
 func TestColumnsOfRuns(t *testing.T) {
 	r := rand.New(rand.NewPCG(3, 4))
 	for range 60 {
 		tab := []int{2, 3, 4, 8}[r.IntN(4)]
-		s := pieces(r, 400, "plain text ", "x", "\t", "漢", "e\u0301", "\u0301", "\xff", "\x01", "👩‍👩‍👧")
+		s := pieces(r, 250, "plain text ", "x", "\t", "漢", "e\u0301", "\u0301", "\xff", "\x01", "👩‍👩‍👧")
 		rope := text.New("first\n" + s + "\nlast")
 		start, end := rope.LineStart(1), rope.LineEnd(1)
+		d := &Document{text: rope, tab: tab}
+		type place struct{ at, col, wide int }
+		var places []place
 		col := 0
 		for at := start; at < end; {
 			next := rope.NextGrapheme(at)
@@ -73,12 +77,24 @@ func TestColumnsOfRuns(t *testing.T) {
 			if got := Column(rope, at, tab); got != col {
 				t.Fatalf("column of %d is %d, want %d in %q", at-start, got, col, s)
 			}
-			if w > 0 {
-				if got, c := AtColumn(rope, 1, col+w-1, tab); got != at || c != col {
-					t.Fatalf("at column %d is %d (%d), want %d (%d) in %q", col+w-1, got-start, c, at-start, col, s)
-				}
-			}
+			places = append(places, place{at, col, w})
 			at, col = next, col+w
+		}
+		r.Shuffle(len(places), func(i, j int) { places[i], places[j] = places[j], places[i] })
+		for _, p := range places {
+			if got := d.Column(p.at); got != p.col {
+				t.Fatalf("column of %d in a document is %d, want %d in %q", p.at-start, got, p.col, s)
+			}
+			if p.wide == 0 {
+				continue
+			}
+			want := p.col + p.wide - 1
+			if got, c := d.AtColumn(1, want); got != p.at || c != p.col || atColumn(rope, 1, want, tab) != p.at {
+				t.Fatalf("at column %d is %d (%d), want %d (%d) in %q", want, got-start, c, p.at-start, p.col, s)
+			}
+		}
+		if got, c := d.AtColumn(1, col+5); got != end || c != col || d.Column(end) != col {
+			t.Fatalf("the end is at %d (%d), want %d (%d) in %q", got-start, c, end-start, col, s)
 		}
 	}
 }

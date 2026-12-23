@@ -92,7 +92,8 @@ func CellWidth(grapheme string, col, tab int) int {
 	return term.Width(grapheme)
 }
 
-// Column returns the display column of off in its line, with tabs so wide.
+// Column returns the display column of off in its line, with tabs so wide. For the text of a
+// document its own method is quicker.
 func Column(t text.Rope, off, tab int) int {
 	return columnFrom(t, t.LineStart(t.Line(off)), off, 0, tab)
 }
@@ -120,13 +121,14 @@ func plainRun(t text.Rope, at, end int) int {
 // atColumn returns the start of the grapheme that a display column of a line
 // is in, or the end of the line if it is shorter.
 func atColumn(t text.Rope, line, want, tab int) int {
-	at, _ := AtColumn(t, line, want, tab)
+	at, _ := atColumnFrom(t, mark{at: t.LineStart(line)}, t.LineEnd(line), want, tab)
 	return at
 }
 
-// AtColumn is atColumn, and returns the column that the grapheme starts in as well.
-func AtColumn(t text.Rope, line, want, tab int) (at, col int) {
-	at, end := t.LineStart(line), t.LineEnd(line)
+// atColumnFrom is atColumn from a place on that is not past it, and returns the column that the
+// grapheme starts in as well.
+func atColumnFrom(t text.Rope, m mark, end, want, tab int) (at, col int) {
+	at, col = m.at, m.col
 	for at < end {
 		if n := min(plainRun(t, at, end), want-col); n > 0 {
 			at, col = at+n, col+n
@@ -228,13 +230,13 @@ func (e *Editor) moveLines(v *View, lines int) {
 	if len(goals) != len(ranges) || v.goalsInRows {
 		goals = make([]int, len(ranges))
 		for i, r := range ranges {
-			goals[i] = Column(t, e.headOf(t, r), v.doc.TabWidth())
+			goals[i] = v.doc.Column(e.headOf(t, r))
 		}
 	}
 	i := 0
 	sel := v.sel.Transform(func(r edit.Range) edit.Range {
 		line := v.step(t.Line(e.headOf(t, r)), lines)
-		to := atColumn(t, line, goals[i], v.doc.TabWidth())
+		to := v.doc.atColumn(line, goals[i])
 		i++
 		return e.moveTo(t, r, to)
 	})

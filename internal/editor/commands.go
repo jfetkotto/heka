@@ -628,24 +628,24 @@ func (e *Editor) splitEach(f func(edit.Range) []edit.Range) bool {
 // that is long enough for it.
 func (e *Editor) copySelection(step int) {
 	v := e.view
-	t, tab := v.doc.text, v.doc.TabWidth()
+	d, t := v.doc, v.doc.text
 	// copied returns the copy of a range, if there is room for one.
 	copied := func(r edit.Range) (edit.Range, bool) {
 		first, last := lines(t, r)
 		if first != last {
 			return r, false // a selection of several lines has no copy to make
 		}
-		from := Column(t, r.From(), tab)
+		from := d.Column(r.From())
 		to := from
 		if !r.Empty() {
-			to = Column(t, t.PrevGrapheme(r.To()), tab)
+			to = d.Column(t.PrevGrapheme(r.To()))
 		}
 		for line := first + step; line >= 0 && line <= lastLine(t); line += step {
-			a, b := atColumn(t, line, from, tab), atColumn(t, line, to, tab)
-			if Column(t, a, tab) != from && t.LineEnd(line) == a {
+			a, b := d.atColumn(line, from), d.atColumn(line, to)
+			if d.Column(a) != from && t.LineEnd(line) == a {
 				continue
 			}
-			if t.LineEnd(line) == b && Column(t, b, tab) != to {
+			if t.LineEnd(line) == b && d.Column(b) != to {
 				continue
 			}
 			return directed(edit.Range{Anchor: a, Head: t.NextGrapheme(b)}, r), true

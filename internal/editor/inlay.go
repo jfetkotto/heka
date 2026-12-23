@@ -124,7 +124,7 @@ func (d *Document) lineHints(line int) []InlayHint {
 // shownColumn returns the column that off has on the screen, if that were wide
 // enough. Column is the one that it has in the text.
 func (d *Document) shownColumn(off int) int {
-	col := Column(d.text, off, d.TabWidth())
+	col := d.Column(off)
 	for _, h := range d.lineHints(d.text.Line(off)) {
 		if h.At <= off {
 			col += h.Width
@@ -137,7 +137,7 @@ func (d *Document) shownColumn(off int) int {
 // that stands before.
 func (d *Document) atShownColumn(line, want int) int {
 	for _, h := range d.lineHints(line) {
-		col := Column(d.text, h.At, d.TabWidth())
+		col := d.Column(h.At)
 		if want < col {
 			break
 		}
@@ -146,7 +146,7 @@ func (d *Document) atShownColumn(line, want int) int {
 		}
 		want -= h.Width
 	}
-	return atColumn(d.text, line, want, d.TabWidth())
+	return d.atColumn(line, want)
 }
 
 func (e *Editor) toggleInlayHints() {
