@@ -192,6 +192,8 @@ func (e *Editor) structure() *syntax.Tree {
 	case tree != nil:
 	case d.syntax.lang != nil && d.text.Len() > syntax.MaxSize:
 		e.say("this file is too large to look at its syntax (more than %d MB)", syntax.MaxSize>>20)
+	case d.syntax.none, d.syntax.slow:
+		e.say("the syntax of this file could not be made out")
 	default:
 		e.say("the syntax of this file is not known")
 	}

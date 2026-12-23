@@ -120,6 +120,47 @@ func TestStructureWaits(t *testing.T) {
 	}
 }
 
+// The parser gives up on some texts, which can take it long. They are not parsed again for each
+// command, and the next text is not waited for either.
+func TestStructureWithoutTree(t *testing.T) {
+	e := newTestIn(t, "go", "package a\nfunc f() {\n\tx(#[1|]#)\n}\n")
+	d := e.view.doc
+	parsing := func() { // which nothing comes of until it is sent
+		d.syntax.tree, d.syntax.parsing, d.syntax.asked = nil, true, d.version
+		d.syntax.sinceAsked, d.syntax.result = unchanged(d.text.Len()), make(chan *syntax.Tree, 1)
+	}
+	parsing()
+	parsed{d, d.syntax.result, nil, time.Millisecond}.apply(e)
+	if d.structure() != nil {
+		t.Error("the same text was parsed again")
+	}
+	feed(t, e, "i2<esc>")
+	if d.structure() == nil {
+		t.Error("another text was not parsed")
+	}
+	waitParsed(t, e)
+
+	parsing()
+	parsed{d, d.syntax.result, nil, time.Minute}.apply(e)
+	feed(t, e, "<A-o>")
+	wantStatus(t, e, "could not be made out")
+	feed(t, e, "i3<esc>")
+	parsing()
+	if d.structure() != nil {
+		t.Error("there is a tree")
+	}
+	tree := d.syntax.lang.Parse(d.text, nil, edit.ChangeSet{})
+	d.syntax.result <- tree
+	if d.structure() != tree {
+		t.Error("the tree is there and was not taken")
+	}
+	parsed{d, d.syntax.result, tree, time.Minute}.apply(e)
+	feed(t, e, "i4<esc>")
+	if d.structure() == nil {
+		t.Error("the text was not parsed, and the one before could be")
+	}
+}
+
 // What was being parsed when the file got another name is not taken for what was asked after.
 func TestStaleParse(t *testing.T) {
 	project(t, "a.go=package a\n")
@@ -127,7 +168,7 @@ func TestStaleParse(t *testing.T) {
 	d := e.view.doc
 	until(t, e, "parsed", func() bool { return !d.syntax.parsing })
 	feed(t, e, "i// one<ret><esc>")
-	old := parsed{d, d.syntax.result, d.syntax.lang.Parse(d.text, nil, edit.ChangeSet{})}
+	old := parsed{d, d.syntax.result, d.syntax.lang.Parse(d.text, nil, edit.ChangeSet{}), 0}
 	feed(t, e, "ggOvar x = \"abcdefgh\"<esc>:move b.go<ret>")
 	if !d.syntax.parsing {
 		t.Fatal("it is not parsed again")
