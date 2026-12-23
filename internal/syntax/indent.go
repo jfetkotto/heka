@@ -42,7 +42,7 @@ var layouts = map[string]*layout{
 	"systemverilog": {
 		comment: "//", blockComment: [2]string{"/*", "*/"}, quotes: "\"", brackets: "(){}[]",
 		opens: strings.Fields(`begin module macromodule interface program package class function task generate
-			case casez casex randcase fork covergroup property sequence clocking specify checker config primitive table`),
+			case casez casex randcase fork covergroup property sequence randsequence clocking specify checker config primitive table`),
 		closes: strings.Fields(`end endmodule endinterface endprogram endpackage endclass endfunction endtask endgenerate
 			endcase join join_any join_none endgroup endproperty endsequence endclocking endspecify endchecker endconfig
 			endprimitive endtable`),
@@ -135,6 +135,30 @@ func (y *layout) scan(s string) []bracket {
 	return out
 }
 
+// onlyNames reports whether a word that opens something in SystemVerilog does not do so here, going
+// by the word last, the character before it and what is after it: it can be the type of a port, or
+// in a modport, or say which clocking block is the default or how a covergroup is sampled.
+func onlyNames(w, last string, before rune, after string) bool {
+	ends := ",)"
+	switch w {
+	case "class":
+		return last == "interface" // which has opened it
+	case "function":
+		return last == "with" && unicode.IsSpace(before) // in Lua it can be a call of with
+	case "interface":
+		if last == "virtual" || strings.HasPrefix(after, ".") {
+			return true
+		}
+	case "clocking":
+		ends = ",);"
+	default:
+		return false
+	}
+	name := strings.TrimLeft(after, " \t")
+	next := strings.TrimLeft(strings.TrimLeftFunc(name, wordRune), " \t")
+	return next != "" && strings.IndexByte(ends, next[0]) >= 0
+}
+
 // read also returns where a comment starts that goes on to the end of the line.
 func (y *layout) read(s string) (out []bracket, end int) {
 	blocked := false // by a word in unless
@@ -176,7 +200,7 @@ func (y *layout) read(s string) (out []bracket, end int) {
 				break
 			}
 			opens := slices.Contains(y.opens, w) && (!blocked || slices.Contains(y.always, w)) &&
-				(w != "interface" || last != "virtual")
+				!onlyNames(w, last, before, rest[size:])
 			closes := slices.Contains(y.closes, w)
 			if closes {
 				out = append(out, bracket{i, i + size, false})
