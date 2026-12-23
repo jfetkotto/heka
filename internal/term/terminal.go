@@ -106,7 +106,7 @@ func (t *Terminal) pump() {
 				t.graphemes.Store(m.Value.IsSet() || m.Value == ansi.ModeReset)
 				continue
 			}
-			out, ok := translate(ev)
+			out, ok := t.input.event(ev)
 			if graphics.update(ev) {
 				out, ok = GraphicsEvent(graphics.Graphics), true
 			}
