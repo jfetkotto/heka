@@ -136,6 +136,14 @@ func (c ChangeSet) OldLen() int { return c.oldLen }
 // NewLen returns the length of the text after the change.
 func (c ChangeSet) NewLen() int { return c.newLen }
 
+// Added returns how many bytes the change puts in.
+func (c ChangeSet) Added() (n int) {
+	for _, o := range c.ops {
+		n += len(o.text)
+	}
+	return n
+}
+
 // Empty reports whether the change does nothing.
 func (c ChangeSet) Empty() bool {
 	return len(c.ops) == 0 || len(c.ops) == 1 && c.ops[0].kind == keep

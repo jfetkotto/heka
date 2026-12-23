@@ -157,6 +157,7 @@ func (d *Document) change(c edit.ChangeSet) {
 	d.folded.change(d.text, c)
 	old := d.text
 	d.text = c.Apply(old)
+	d.columns.change(old, d.text, c)
 	d.syntax.change(c)
 	d.git.change(c)
 	for _, u := range d.upkeep {

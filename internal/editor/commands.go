@@ -715,13 +715,32 @@ func (e *Editor) copySelection(step int) {
 // not take all the memory there is.
 const maxAdded = 64 << 20
 
+var errTooMuch = fmt.Errorf("that would add more than %d MB", maxAdded>>20)
+
 // tooMuch reports whether so many times a number of bytes are more than that, and says so.
 func (e *Editor) tooMuch(times, bytes int) bool {
 	if bytes == 0 || times <= maxAdded/bytes {
 		return false
 	}
-	e.fail(fmt.Errorf("%d times is too much: that would add more than %d MB", times, maxAdded>>20))
+	err := errTooMuch
+	if times > 1 {
+		err = fmt.Errorf("%d times is too much: %w", times, err)
+	}
+	e.fail(err)
 	return true
+}
+
+// fits reports whether one of some values can go in at each selection so many times, and says so
+// if not. The last of them goes in again if there are more selections. If each goes in once at
+// most it always fits, however long they are: that much was there before.
+func (e *Editor) fits(values []string, times int) bool {
+	n, size := e.view.sel.Len(), 0
+	for _, s := range values[:min(n, len(values))] {
+		size += len(s)
+	}
+	again := max(n-len(values), 0)
+	size += again * len(values[len(values)-1])
+	return again == 0 && times == 1 || !e.tooMuch(times, size)
 }
 
 func (e *Editor) trim() {
@@ -871,11 +890,7 @@ func (e *Editor) paste(values []string, where pastePlace) {
 	if h := e.view.doc.hex; h != nil { // where the end of a line can be a byte as any other
 		byLine = byLine && !slices.ContainsFunc(values, func(s string) bool { return !isDump(h.layout, s) })
 	}
-	size := 0
-	for i := range e.view.sel.Ranges() {
-		size += len(values[min(i, len(values)-1)])
-	}
-	if n > 1 && e.tooMuch(n, size) {
+	if !e.fits(values, n) {
 		return
 	}
 	e.change(func(i int, r edit.Range) (edit.Change, func(int) edit.Range) {
@@ -1085,6 +1100,9 @@ func (e *Editor) insertText(s string) { e.insertEach([]string{s}) }
 // insertEach puts one value in at each cursor, and the last of them at any
 // that are left.
 func (e *Editor) insertEach(values []string) {
+	if !e.fits(values, 1) {
+		return
+	}
 	if d := e.view.doc; d.hex == nil {
 		values = slices.Clone(values) // which can be those of a register
 		for i, s := range values {

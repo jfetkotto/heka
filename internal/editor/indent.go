@@ -20,10 +20,24 @@ func (d *Document) indentAfter(at int) string {
 // indentBelow returns the indentation of a new line after a whole one, going
 // by the one before if it is empty.
 func (d *Document) indentBelow(line int) string {
-	for line > 0 && blank(d.text, line) && d.syntax.lang != nil {
-		line--
+	end := d.text.LineEnd(line)
+	if d.syntax.lang != nil {
+		end = d.text.LineEnd(d.text.Line(lastInk(d.text, end)))
 	}
-	return d.indentAfter(d.text.LineEnd(line))
+	return d.indentAfter(end)
+}
+
+// lastInk returns where the last character before an offset ends that is no space, or 0. To look
+// at each line in turn takes long if very many of them are empty, as while o is repeated.
+func lastInk(t text.Rope, at int) int {
+	for at > 0 {
+		s, start := t.Chunk(at - 1)
+		if s = strings.TrimRight(s[:at-start], " \t\r\n"); s != "" {
+			return start + len(s)
+		}
+		at = start
+	}
+	return 0
 }
 
 // indentAbove returns the indentation of a new line before another.

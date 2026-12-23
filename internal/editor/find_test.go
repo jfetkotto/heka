@@ -99,6 +99,36 @@ func TestColumnsOfRuns(t *testing.T) {
 	}
 }
 
+// Those marks that are kept when the text changes have to be right for what it is then.
+func TestColumnsAfterChanges(t *testing.T) {
+	r := rand.New(rand.NewPCG(5, 6))
+	parts := []string{"plain text ", "x", "\t", "漢", "e\u0301", "\u0301", "\xff", "\x01", "👩‍👩‍👧", "\u200d", "👧", "\n"}
+	for range 40 {
+		d := newDocument()
+		d.text, d.tab = text.New("first\n"+pieces(r, 400, parts[:9]...)+"\nlast"), []int{2, 3, 4, 8}[r.IntN(4)]
+		for range 30 {
+			for range 5 {
+				at := boundary(d.text, r.IntN(d.text.Len()+1))
+				if got, want := d.Column(at), Column(d.text, at, d.tab); got != want {
+					t.Fatalf("column of %d is %d, want %d in %q", at, got, want, d.text)
+				}
+			}
+			var changes []edit.Change
+			for at := 0; len(changes) < 1+r.IntN(3); {
+				from := boundary(d.text, min(at+r.IntN(2000), d.text.Len()))
+				to := boundary(d.text, min(from+r.IntN(30), d.text.Len()))
+				changes = append(changes, edit.Change{From: from, To: to, Text: pieces(r, r.IntN(20), parts...)})
+				at = to
+			}
+			c, err := edit.NewChangeSet(d.text.Len(), changes...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			d.change(c)
+		}
+	}
+}
+
 func TestMayConflict(t *testing.T) {
 	for _, n := range []int{0, 1, 500, 1021, 1022, 1023, 1024, 4090, 100_000} {
 		before := strings.Repeat("x", n) + "\n"

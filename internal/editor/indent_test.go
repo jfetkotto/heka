@@ -1,6 +1,12 @@
 package editor
 
-import "testing"
+import (
+	"math/rand/v2"
+	"strings"
+	"testing"
+
+	"github.com/jfetkotto/heka/internal/text"
+)
 
 func TestTypeIndented(t *testing.T) {
 	for _, c := range []struct{ name, lang, in, keys, want string }{
@@ -33,5 +39,23 @@ func TestTypeIndented(t *testing.T) {
 				t.Errorf("%s gives\n%s\nwant\n%s", c.keys, got, c.want)
 			}
 		})
+	}
+}
+
+// It has to be the line that is found by looking at each before it in turn.
+func TestLastInk(t *testing.T) {
+	r := rand.New(rand.NewPCG(7, 8))
+	for range 200 {
+		rope := text.New(pieces(r, r.IntN(15), " ", "\t", "\n", "\r\n", strings.Repeat("\n", 700), "x", "é"))
+		for range 5 {
+			line := r.IntN(rope.Lines())
+			want := line
+			for want > 0 && blank(rope, want) {
+				want--
+			}
+			if got := rope.Line(lastInk(rope, rope.LineEnd(line))); got != want {
+				t.Fatalf("before line %d the last text is in %d, want %d in %q", line, got, want, rope)
+			}
+		}
 	}
 }

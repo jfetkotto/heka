@@ -58,6 +58,14 @@ func (e *Editor) alignSelections() error {
 		}
 	}
 
+	all := 0
+	for _, n := range spaces {
+		all += n
+	}
+	if all > maxAdded {
+		return errTooMuch // one of the lines is very long
+	}
+
 	var changes []edit.Change
 	after := make([]edit.Range, len(ranges))
 	by := 0

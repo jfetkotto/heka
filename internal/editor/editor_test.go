@@ -2,6 +2,7 @@ package editor
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -602,6 +603,37 @@ func TestKeymapCommandsAreUsed(t *testing.T) {
 }
 
 // What was copied somewhere else gets the line ends of the text that it goes in.
+// No key adds far more than there was, also without a count.
+func TestTooMuchAdded(t *testing.T) {
+	long := strings.Repeat("y", 1<<20)
+	places := "#[" + long + "|]#" + strings.Repeat("x\n", 100)
+	for _, c := range []struct{ name, in, keys string }{
+		{"with a count", "#[" + long + "|]#\n", "y100p"},
+		{"at many places", places, "y%sx<ret>p"},
+		{"in place of many", places, "y%sx<ret>R"},
+		{"a register while typing", places, "y%sx<ret>i<C-r>\""},
+		{"align with a long line", "#[|]#" + strings.Repeat("x =\n", 100) + long + " =\n", "%s=<ret>&"},
+		{"a long indentation", "#[" + strings.Repeat(" ", 1<<20) + "a" + strings.Repeat(" b", 100) + "|]#\n", "gq"},
+	} {
+		e := newTest(t, c.in)
+		was := e.view.doc.text
+		feed(t, e, c.keys)
+		wantError(t, e, "more than 64 MB")
+		if e.view.doc.text != was {
+			t.Errorf("%s: the text has changed, by %d bytes", c.name, e.view.doc.text.Len()-was.Len())
+		}
+	}
+
+	// What was yanked can always go in as it was.
+	e, half := newTest(t, "#[x|]#x\nx\n"), strings.Repeat("y", maxAdded/2+1)
+	feed(t, e, "%sx<ret>")
+	for n, want := range map[int]bool{1: false, 2: false, 3: true, 4: true} {
+		if got := e.fits(slices.Repeat([]string{half}, n), 1); got != want {
+			t.Errorf("%d values that are long can go in at 3 places: %v, want %v", n, got, want)
+		}
+	}
+}
+
 func TestPasteLineEnds(t *testing.T) {
 	for _, c := range []struct{ name, in, clip, keys, want string }{
 		{"after", "#[a|]#\nb\n", "x\r\ny\r\n", `"+p`, "a\nx\ny\nb\n"},

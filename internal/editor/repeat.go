@@ -37,7 +37,8 @@ type repeats struct {
 
 	playing   []rune // the macros being played, the inner ones last
 	repeating bool
-	left      int // how many more inputs can be played
+	left      int // how many more inputs can be played for the key that was typed
+	added     int // how many bytes were put in for that key
 }
 
 const macroRegister = '@'
@@ -66,6 +67,7 @@ func (e *Editor) HandlePaste(s string) { e.handle(input{paste: s, pasted: true})
 
 func (e *Editor) handle(in input) {
 	e.inputs++
+	e.repeats.left, e.repeats.added = maxPlayed, 0
 	if !in.pasted && in.accept == nil {
 		a, done := e.menuKey(in.key)
 		if a != nil {
@@ -122,16 +124,16 @@ func (e *Editor) take(in input) {
 // comes after that was not meant for where things then are.
 func (e *Editor) play(inputs []input, n int) {
 	r := &e.repeats
-	if len(r.playing) <= 1 {
-		r.left = maxPlayed
-	}
 	// The command that asked for this is done as far as keys are concerned.
 	e.node, e.pending, e.count = nil, nil, 0
 	for range n {
 		for _, in := range inputs {
-			if r.left--; r.left < 0 {
+			switch r.left--; {
+			case r.left < 0:
 				e.fail(fmt.Errorf("stopped after %d keys", maxPlayed))
-			} else {
+			case r.added > maxAdded:
+				e.fail(fmt.Errorf("stopped after more than %d MB were added", maxAdded>>20))
+			default:
 				e.do(in)
 			}
 			if e.statusErr {
@@ -148,14 +150,8 @@ func (e *Editor) repeatChange() {
 		e.say("there is no change to repeat")
 		return
 	}
-	left := r.left
 	r.repeating = true
-	defer func() {
-		r.repeating = false
-		if len(r.playing) > 0 {
-			r.left = min(r.left, left)
-		}
-	}()
+	defer func() { r.repeating = false }()
 	e.play(r.last, e.times())
 }
 

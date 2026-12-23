@@ -80,7 +80,14 @@ func (e *Editor) reflow(width int) error {
 		}
 		return errors.New("there is no text here to reflow")
 	}
-	if len(f.changes) == 0 {
+	added := 0
+	for _, c := range f.changes {
+		added += len(c.Text)
+	}
+	switch {
+	case added > maxAdded:
+		return errTooMuch // there is a very long indentation in front of many words
+	case len(f.changes) == 0:
 		e.say("it is as wide as %d columns allow already", width)
 		return nil
 	}
@@ -350,7 +357,7 @@ func (f *reflower) flush() {
 	if len(p.words) == 0 {
 		return
 	}
-	hang := f.columns(p.hang, 0)
+	next, hang := f.d.eol+p.hang, f.columns(p.hang, 0)
 	col := f.columns(p.first, 0)
 	for i := 0; i < len(p.words); {
 		// A word that cannot start a line goes with the one before it.
@@ -367,7 +374,7 @@ func (f *reflower) flush() {
 		if i > 0 {
 			between = " "
 			if col++; col+width > f.width {
-				between, col = f.d.eol+p.hang, hang
+				between, col = next, hang
 			}
 			f.put(p.words[i-1].To(), p.words[i].From(), between)
 		}
