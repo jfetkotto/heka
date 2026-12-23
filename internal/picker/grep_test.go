@@ -1,6 +1,7 @@
 package picker
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -145,6 +146,136 @@ func TestSearchKeep(t *testing.T) {
 		s.Keep = func(Hit) bool { return true }
 		if got, err := run(t, s); len(got) != maxHits || err != errEnough {
 			t.Errorf("%d hits, %v", len(got), err)
+		}
+	})
+}
+
+// The search looks at what is listed, whatever rules rg has of its own.
+func TestSearchWhatIsListed(t *testing.T) {
+	for k, v := range map[string]string{"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_AUTHOR_NAME": "Ann", "GIT_AUTHOR_EMAIL": "a@example.com", "GIT_COMMITTER_NAME": "Ann", "GIT_COMMITTER_EMAIL": "a@example.com"} {
+		t.Setenv(k, v)
+	}
+	repository := func(t *testing.T, dir string, add ...string) {
+		runGit(t, dir, "init", "-q")
+		runGit(t, dir, append([]string{"add", "-f"}, add...)...)
+		runGit(t, dir, "commit", "-qm", "x")
+	}
+	// many has more names than one rg can get.
+	var many []string
+	for i := range 1000 {
+		many = append(many, fmt.Sprintf("out/%s/%03d", strings.Repeat("d", 200), i))
+	}
+	for name, c := range map[string]struct {
+		setup func(t *testing.T, dir string)
+		want  []string
+	}{
+		"tracked though ignored": {func(t *testing.T, dir string) {
+			write(t, dir, ".gitignore=out/\n*.log\n", "a=it", "out/run=it", "x.log=it", "y.log=it", "bin.log=it\x00")
+			repository(t, dir, "a", "out/run", "x.log", "bin.log")
+		}, []string{"a", "bin.log", "out/run", "x.log"}},
+		"many of them": {func(t *testing.T, dir string) {
+			write(t, dir, ".gitignore=out/\n")
+			for _, f := range many {
+				write(t, dir, f+"=it")
+			}
+			repository(t, dir, "out")
+		}, many},
+		"in .ignore": {func(t *testing.T, dir string) {
+			write(t, dir, ".ignore=lib/\n", ".rgignore=b\n", "a=it", "b=it", "lib/c=it")
+			repository(t, dir, ".")
+		}, []string{"a", "b", "lib/c"}},
+		"hidden in a repository": {func(t *testing.T, dir string) {
+			write(t, dir, "one/.github/ci=it", "one/a=it", ".hidden=it", "b=it")
+			repository(t, filepath.Join(dir, "one"), "a")
+		}, []string{"b", "one/.github/ci", "one/a"}},
+		"in a submodule": {func(t *testing.T, dir string) {
+			write(t, dir, "sub/.gitignore=*.o\n", "sub/a=it", "sub/gone=it", "sub/x.o=it", "sub/y.o=it", "b=it", "none/c=it")
+			for _, sub := range []string{"sub", "none"} {
+				repository(t, filepath.Join(dir, sub), ".")
+			}
+			runGit(t, filepath.Join(dir, "sub"), "rm", "-q", "--cached", "y.o")
+			repository(t, dir, ".")
+			write(t, dir, "sub/new=it")
+			if err := errors.Join(os.Remove(filepath.Join(dir, "sub/gone")), os.RemoveAll(filepath.Join(dir, "none"))); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(filepath.Join(dir, "none"), 0o755); err != nil { // as one that was not fetched
+				t.Fatal(err)
+			}
+		}, []string{"b", "sub/a", "sub/new", "sub/x.o"}},
+		"not on the disk": {func(t *testing.T, dir string) {
+			write(t, dir, "a/x=it", "b/y=it", "c/z=it", "d/w=it")
+			repository(t, dir, ".")
+			runGit(t, dir, "sparse-checkout", "set", "a", "c", "d")
+			if err := os.Remove(filepath.Join(dir, "c/z")); err != nil {
+				t.Fatal(err)
+			}
+			// What a link has in the place of a directory is there only for those that follow it.
+			if err := os.Rename(filepath.Join(dir, "d"), filepath.Join(t.TempDir(), "d")); err != nil {
+				t.Fatal(err)
+			}
+			link(t, "a", filepath.Join(dir, "d"))
+		}, []string{"a/x"}},
+		"in another case": {func(t *testing.T, dir string) {
+			write(t, dir, "readme=it", "a=it")
+			repository(t, dir, ".")
+			if err := os.Rename(filepath.Join(dir, "readme"), filepath.Join(dir, "README")); err != nil {
+				t.Fatal(err)
+			}
+		}, nil}, // which goes by the disk
+	} {
+		t.Run(name, func(t *testing.T) {
+			both(t, func(t *testing.T) {
+				dir := t.TempDir()
+				c.setup(t, dir)
+				var got, listed []string
+				if err := Files(t.Context(), dir, Exclude{}, "", false, func(f []string) { listed = append(listed, f...) }); err != nil {
+					t.Fatal(err)
+				}
+				hits, err := run(t, Search{Dir: dir, Pattern: "it"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, h := range hits {
+					got = append(got, strings.TrimSuffix(h, ":0:[it]"))
+				}
+				if c.want == nil {
+					if len(got) != 2 || len(listed) != 2 {
+						t.Errorf("it finds %q, and lists %q", got, listed)
+					}
+					return
+				}
+				listed = slices.DeleteFunc(listed, func(f string) bool {
+					info, err := os.Lstat(filepath.Join(dir, f))
+					return strings.HasSuffix(f, "ignore") || err == nil && !info.Mode().IsRegular()
+				})
+				if !slices.Equal(listed, c.want) {
+					t.Errorf("it lists %.300q, want %.300q", listed, c.want)
+				}
+				if want := slices.DeleteFunc(slices.Clone(c.want), func(f string) bool { return f == "bin.log" }); !slices.Equal(got, want) {
+					t.Errorf("it finds %d: %.300q, want %.300q", len(got), got, want)
+				}
+			})
+		})
+	}
+}
+
+// What git ignores is not searched for being open with changes, but what is not written yet is.
+func TestSearchOpen(t *testing.T) {
+	both(t, func(t *testing.T) {
+		dir := t.TempDir()
+		runGit(t, dir, "init", "-q")
+		write(t, dir, ".gitignore=*.log\n", "a=it", "x.log=it", "y.log=it")
+		runGit(t, dir, "add", "-f", "a", "y.log")
+		open := map[string]text.Rope{}
+		for _, f := range []string{"a", "x.log", "y.log", "new"} {
+			open[f] = text.New("now it")
+		}
+		for _, links := range []bool{false, true} {
+			got, err := run(t, Search{Dir: dir, Pattern: "it", Instead: open, Links: links})
+			if want := []string{"a:0:now [it]", "new:0:now [it]", "y.log:0:now [it]"}; err != nil || !slices.Equal(got, want) {
+				t.Errorf("it finds %q, %v, want %q", got, err, want)
+			}
 		}
 	})
 }
