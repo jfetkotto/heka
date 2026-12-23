@@ -334,8 +334,9 @@ func (e *Editor) objectFor(c rune, around bool, n int) func(text.Rope, edit.Rang
 		e.say("%q is not an object", c)
 		return nil
 	}
+	pairs := e.pairs()
 	return func(t text.Rope, r edit.Range) (edit.Range, bool) {
-		p, ok := pairAround(t, r, c, n)
+		p, ok := pairs.around(r, c, n)
 		if around {
 			return edit.Range{Anchor: p.From(), Head: p.To()}, ok
 		}
@@ -469,137 +470,11 @@ func isPair(c rune) bool {
 	return a != b || strings.ContainsRune(quotes, c)
 }
 
-// pairAround returns the nth smallest pair of a character that has r in it,
-// with both of its ends. For 'm' it is any pair, but not that of < and >, as
-// they mostly stand for something else.
-func pairAround(t text.Rope, r edit.Range, c rune, n int) (edit.Range, bool) {
-	if c != 'm' {
-		a, b := pairOf(c)
-		if a != b {
-			return bracketsAround(t, r, a, b, n)
-		}
-		return quotesAround(t, r, c)
-	}
-	var all []edit.Range
-	for _, c := range "([{" {
-		for i := range n {
-			if p, ok := bracketsAround(t, r, c, brackets[c], i+1); ok {
-				all = append(all, p)
-			}
-		}
-	}
-	for _, c := range quotes {
-		if p, ok := quotesAround(t, r, c); ok && t.Line(p.From()) == t.Line(p.To()) {
-			all = append(all, p)
-		}
-	}
-	if len(all) < n {
-		return edit.Range{}, false
-	}
-	slices.SortFunc(all, func(a, b edit.Range) int { return cmp.Compare(a.Len(), b.Len()) })
-	return all[n-1], true
-}
-
-// maxPair is how far a bracket is looked for, to either side.
-const maxPair = 1 << 20
-
-func bracketsAround(t text.Rope, r edit.Range, opening, closing rune, n int) (edit.Range, bool) {
-	from, to := r.From(), r.To()
-	// With only a bracket selected, it is its pair that is meant.
-	if t.NextGrapheme(from) >= to && from < t.Len() {
-		switch c, _ := t.Rune(from); c {
-		case opening:
-			from, to = t.NextGrapheme(from), t.NextGrapheme(from)
-		case closing:
-			to = from
-		}
-	}
-	depth, at := n, from
-	for depth > 0 {
-		if at == 0 || from-at > maxPair {
-			return edit.Range{}, false
-		}
-		c, size := t.RuneBefore(at)
-		at -= size
-		switch c {
-		case opening:
-			depth--
-		case closing:
-			depth++
-		}
-	}
-	start := at
-	// From the start of the pair, so as to get the end that goes with it even
-	// if brackets do not balance in r.
-	depth = 0
-	for at < t.Len() && at-to < maxPair {
-		c, size := t.Rune(at)
-		at += size
-		switch c {
-		case opening:
-			depth++
-		case closing:
-			depth--
-		}
-		if depth == 0 {
-			return edit.Range{Anchor: start, Head: at}, at >= to
-		}
-	}
-	return edit.Range{}, false
-}
-
-// quotesAround returns the quoted text that has r in it. What opens and what
-// closes looks the same, so they are counted from the start of the line. Only
-// if that gives nothing are they looked for further away.
-func quotesAround(t text.Rope, r edit.Range, quote rune) (edit.Range, bool) {
-	line := t.Line(r.From())
-	start, end := t.LineStart(line), t.LineEnd(line)
-	open, escaped, seen := -1, false, false
-	for at := start; at < end; {
-		c, size := t.Rune(at)
-		switch {
-		case escaped:
-			escaped = false
-		case c == '\\':
-			escaped = open >= 0
-		case c != quote:
-		case open < 0:
-			open, seen = at, true
-		default:
-			if open <= r.From() && at+size >= r.To() {
-				return edit.Range{Anchor: open, Head: at + size}, true
-			}
-			open = -1
-		}
-		at += size
-	}
-	if seen && open < 0 {
-		return edit.Range{}, false // all are closed, so r is between two
-	}
-	from, to := r.From(), r.To()
-	for {
-		if from == 0 || r.From()-from > maxPair {
-			return edit.Range{}, false
-		}
-		c, size := t.RuneBefore(from)
-		if from -= size; c == quote {
-			break
-		}
-	}
-	for to < t.Len() && to-r.To() < maxPair {
-		c, size := t.Rune(to)
-		if to += size; c == quote {
-			return edit.Range{Anchor: from, Head: to}, true
-		}
-	}
-	return edit.Range{}, false
-}
-
 // matchBracket goes to the other end of the pair that the cursor is on, or
 // else to the end of the one it is in. With a known syntax, words such as
 // begin and end are pairs as well.
 func (e *Editor) matchBracket() {
-	tree := e.view.doc.structure()
+	tree, pairs := e.view.doc.structure(), e.pairs()
 	e.transform(func(t text.Rope, r edit.Range) edit.Range {
 		cur := r.Cursor(t)
 		if tree != nil {
@@ -609,10 +484,10 @@ func (e *Editor) matchBracket() {
 		}
 		p, ok := edit.Range{}, false
 		if c, _ := t.Rune(min(cur, t.Len())); isPair(c) {
-			p, ok = pairAround(t, edit.Range{Anchor: cur, Head: t.NextGrapheme(cur)}, c, 1)
+			p, ok = pairs.around(edit.Range{Anchor: cur, Head: t.NextGrapheme(cur)}, c, 1)
 		}
 		if !ok {
-			p, ok = pairAround(t, edit.Range{Anchor: cur, Head: t.NextGrapheme(cur)}, 'm', 1)
+			p, ok = pairs.around(edit.Range{Anchor: cur, Head: t.NextGrapheme(cur)}, 'm', 1)
 		}
 		if !ok {
 			return r
