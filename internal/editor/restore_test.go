@@ -140,6 +140,35 @@ func TestPersistentUndo(t *testing.T) {
 }
 
 // What :q! gives up can still be had back.
+// To look at the bytes, and to close or write the file there, leaves the history of the text.
+func TestPersistentUndoInHex(t *testing.T) {
+	for _, keys := range []string{":xxd<ret>:q<ret>", ":xxd<ret>:w<ret>"} {
+		dir, file := setup(t, "one\n")
+		s := start(t, dir, allOn, file)
+		feed(t, s.Editor, "ix<esc>:w<ret>"+keys)
+		s.close()
+		s = start(t, dir, allOn, file)
+		feed(t, s.Editor, "u")
+		if got := s.view.doc.text.String(); got != "one\n" {
+			t.Errorf("after %s undo leads to %q", keys, got)
+		}
+		s.close()
+	}
+
+	// What is no text is never shown as one.
+	dir, file := setup(t, "a\x00b\n")
+	s := start(t, dir, allOn, file)
+	feed(t, s.Editor, "lr2:w<ret>")
+	s.close()
+	for range 2 {
+		s = start(t, dir, allOn, file)
+		if n := s.view.doc.hex.side.history.Len(); n != 1 {
+			t.Errorf("there are %d steps to undo, want 1", n)
+		}
+		s.close()
+	}
+}
+
 func TestRedoWhatWasDiscarded(t *testing.T) {
 	dir, file := setup(t, "one\n")
 	s := start(t, dir, allOn, file)

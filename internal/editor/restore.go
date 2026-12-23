@@ -292,14 +292,24 @@ func (e *Editor) keep(d *Document) {
 	if e.store == nil {
 		return
 	}
-	if d.path != "" && !ownState(d.path) && (d.disk.exists || d.history.Len() > 0) {
-		e.store.Save(e.file(d, e.options.PersistentUndo && d.history.Len() > 0))
+	if steps := e.textSteps(d); d.path != "" && !ownState(d.path) && (d.disk.exists || steps > 0) {
+		e.store.Save(e.file(d, e.options.PersistentUndo && steps > 0))
 	}
 	if !d.Modified() {
 		e.keepMarks(d)
 	}
 	e.forget(d)
 	e.dropRecovered(d)
+}
+
+// textSteps returns how many changes the history of a document has. While it shows bytes that of
+// the dump is another one, and none that is kept.
+func (e *Editor) textSteps(d *Document) int {
+	if d.hex == nil {
+		return d.history.Len()
+	}
+	side, _ := e.synced(d)
+	return side.history.Len()
 }
 
 func (e *Editor) forget(d *Document) {
