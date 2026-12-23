@@ -317,10 +317,12 @@ func (e *Editor) Open(path string) error {
 	if err != nil {
 		return err
 	}
-	// The empty document there was to begin with has served its purpose.
-	if len(e.docs) == 1 && e.docs[0].path == "" && e.docs[0].text.Len() == 0 && !e.docs[0].Modified() {
-		e.leavePlaces(e.docs[0])
-		e.docs = nil
+	// The empty document there was to begin with has served its purpose once no other view has
+	// it: what is typed there would be in a document that is not open.
+	e.leavePanels()
+	if first := e.docs[0]; first.path == "" && !first.fixed && first.text.Len() == 0 && !first.Modified() && !e.isElsewhere(first) {
+		e.leavePlaces(first)
+		e.docs = slices.Delete(e.docs, 0, 1)
 	}
 	e.docs = append(e.docs, d)
 	e.configure(d)
