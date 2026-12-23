@@ -1,6 +1,7 @@
 package syntax
 
 import (
+	"bytes"
 	"cmp"
 	"slices"
 	"sort"
@@ -21,6 +22,7 @@ type Tree struct {
 	gram *grammar
 	src  []byte
 	tree *ts.Tree
+	long bool // whether it was made with gram.long
 	// inner are the parts that are in a language of their own, in order.
 	inner []layer
 
@@ -76,11 +78,17 @@ func (l *Language) parse(src []byte, prior *ts.Tree, old *Tree, depth int) (out 
 	if g == nil {
 		return nil
 	}
-	p := ts.NewParser(g.lang)
+	lang, long := g.lang, g.long != nil && bytes.Count(src, []byte("\n")) > manyLines
+	if long {
+		if lang = g.long(); lang == nil {
+			return nil
+		}
+	}
+	p := ts.NewParser(lang)
 	p.SetTimeoutMicros(uint64(parseLimit.Microseconds()))
 	var tree *ts.Tree
 	var err error
-	if prior != nil {
+	if prior != nil && !long && !old.long {
 		tree, err = p.ParseIncremental(src, prior)
 	} else {
 		tree, err = p.Parse(src)
@@ -88,7 +96,7 @@ func (l *Language) parse(src []byte, prior *ts.Tree, old *Tree, depth int) (out 
 	if err != nil || tree == nil || tree.RootNode() == nil || tree.ParseStopReason() == ts.ParseStopTimeout {
 		return nil
 	}
-	t := &Tree{lang: l, gram: g, src: src, tree: tree}
+	t := &Tree{lang: l, gram: g, src: src, tree: tree, long: long}
 	if depth < maxLayers {
 		t.parseInner(old, depth+1)
 	}
