@@ -71,6 +71,7 @@ func (r *gitRow) detail() string {
 type changesView struct {
 	dir    string
 	picker *Picker
+	run    int // of listChanges: an answer to another one is out of date
 	rows   []*gitRow
 	// want are the keys of rows to choose when the list comes, the best first.
 	want []string
@@ -113,8 +114,9 @@ func (e *Editor) pickChange() {
 func (e *Editor) listChanges(c *changesView) {
 	p := c.picker
 	p.stop()
-	ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
+	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel, p.loading = cancel, true
+	c.run++
 	open := map[string]text.Rope{}
 	for _, d := range e.docs {
 		if d.path == "" || !d.Modified() {
@@ -126,10 +128,12 @@ func (e *Editor) listChanges(c *changesView) {
 		}
 		open[path] = d.fileText()
 	}
-	send, dir := e.sender(ctx), c.dir
+	send, dir, run := e.sender(ctx), c.dir, c.run
 	worker.Go(func() {
-		rows, err := changesIn(ctx, dir, open)
-		send(changesListed{c, rows, err})
+		limited, cancel := context.WithTimeout(ctx, gitLimit) // of which there is still to be said that it was reached
+		defer cancel()
+		rows, err := changesIn(limited, dir, open)
+		send(changesListed{c, run, rows, err})
 	})
 }
 
@@ -325,6 +329,7 @@ func addLines(out []DiffLine, kind DiffKind, lines []string, from, to int) []Dif
 
 type changesListed struct {
 	c    *changesView
+	run  int
 	rows []*gitRow
 	err  error
 }
@@ -332,7 +337,7 @@ type changesListed struct {
 func (m changesListed) apply(e *Editor) {
 	c := m.c
 	p := c.picker
-	if e.picker != p {
+	if e.picker != p || c.run != m.run {
 		return
 	}
 	p.stop()

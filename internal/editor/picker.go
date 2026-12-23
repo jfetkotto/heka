@@ -383,6 +383,9 @@ func (p *Picker) stop() {
 func (e *Editor) sender(ctx context.Context) func(Message) {
 	messages := e.messages
 	return func(m Message) {
+		if ctx.Err() != nil {
+			return // or it could still be sent, as there mostly is room for it
+		}
 		select {
 		case messages <- m:
 		case <-ctx.Done():

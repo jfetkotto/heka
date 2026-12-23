@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"strings"
@@ -345,5 +346,35 @@ func TestCommitOtherEncoding(t *testing.T) {
 	committing(t, e)
 	if got := runGit(t, "log", "-1", "--format=%B"); got != "résumé\n\n" {
 		t.Errorf("the message is %q", got)
+	}
+}
+
+// An answer that was on its way when the list was asked for again is of what was.
+func TestChangesListedLate(t *testing.T) {
+	repository(t, "a=1\n2\n")
+	writeTestFile(t, "a", "1\nx\n", 0o644)
+	e := gitTest(t, "a")
+	feed(t, e, " gg")
+	wantListed(t, e, ">a:2 +1 -1")
+	c := e.picker.changes
+	late := changesListed{c: c, run: c.run}
+	e.listChanges(c)
+	e.Handle(late)
+	if e.picker == nil || !e.picker.loading {
+		t.Fatal("the answer to the question before that counts")
+	}
+	wantListed(t, e, ">a:2 +1 -1")
+}
+
+func TestSenderEnds(t *testing.T) {
+	e := newTest(t, "#[a|]#")
+	ctx, cancel := context.WithCancel(t.Context())
+	send := e.sender(ctx)
+	cancel()
+	for range 20 {
+		send(changesListed{})
+	}
+	if n := len(e.messages); n > 0 {
+		t.Errorf("%d are sent all the same", n)
 	}
 }
