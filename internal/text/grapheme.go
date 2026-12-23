@@ -67,9 +67,18 @@ func (r Rope) PrevGrapheme(off int) int {
 	}
 	// Graphemes can only be found going forwards, so go back to a place that
 	// is certain to be a boundary.
-	at := off - 1
-	for at > 0 && !r.surelyBoundary(at) {
-		at--
+	s, start := r.Chunk(off - 1)
+	c, size := utf8.DecodeLastRuneInString(s[:off-start])
+	at := off - size
+	for at > 0 {
+		if at == start {
+			s, start = r.Chunk(at - 1)
+		}
+		before, size := utf8.DecodeLastRuneInString(s[:at-start])
+		if before == '\n' || Apart(before, c) {
+			break
+		}
+		c, at = before, at-size
 	}
 	for {
 		next := r.NextGrapheme(at)
@@ -80,9 +89,24 @@ func (r Rope) PrevGrapheme(off int) int {
 	}
 }
 
-// surelyBoundary reports whether off is after a newline, or between two ASCII
-// characters other than inside "\r\n". Every such place is a grapheme boundary.
-func (r Rope) surelyBoundary(off int) bool {
-	a, b := r.Byte(off-1), r.Byte(off)
-	return a == '\n' || a < utf8.RuneSelf && b < utf8.RuneSelf && (a != '\r' || b != '\n')
+// Apart reports whether two characters that come one after the other are certain to be in
+// different graphemes. It does not know of all that are, but of most in texts.
+func Apart(a, b rune) bool { return plain(a) && plain(b) && (a != '\r' || b != '\n') }
+
+// plain reports whether a character neither joins what is before it nor what is after it, but
+// for those that are only there to join others.
+func plain(c rune) bool {
+	switch {
+	case c < utf8.RuneSelf:
+		return true
+	case c < 0x3000:
+		return c >= 0xc0 && c < 0x300 || // Latin
+			c >= 0x370 && c < 0x483 || c >= 0x48a && c < 0x530 || // Greek and Cyrillic
+			c >= 0x621 && c < 0x64b // Arabic
+	case c < 0xac00:
+		return c < 0x302a || c >= 0x3041 && c < 0x3097 || c >= 0x30a0 && c < 0x3100 || // kana
+			c >= 0x3400 && c < 0x4dc0 || c >= 0x4e00 && c < 0xa000 // Han
+	}
+	// Hangul that is written as whole syllables, and what is as wide as those.
+	return c < 0xd7a4 || c >= 0xff01 && c < 0xff61
 }
