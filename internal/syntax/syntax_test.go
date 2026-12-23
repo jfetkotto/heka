@@ -301,3 +301,27 @@ func BenchmarkLookup(b *testing.B) {
 		Lookup("no-such-language")
 	}
 }
+
+// The arguments of a macro of Rust are a language of their own, which has Rust in it again.
+func TestLayersInLayers(t *testing.T) {
+	var layers func(t *Tree) int
+	layers = func(t *Tree) int {
+		most := 0
+		for _, l := range t.inner {
+			most = max(most, layers(l.tree))
+		}
+		return most + 1
+	}
+	nested := func(n int) (*Tree, string) {
+		s := "fn main() { let x = " + strings.Repeat(`format!("{}", `, n) + "'x'" + strings.Repeat(")", n) + "; }\n"
+		return Lookup("rust").Parse(text.New(s), nil, edit.ChangeSet{}), s
+	}
+	tree, s := nested(3)
+	at := strings.Index(s, "'x'")
+	if !slices.ContainsFunc(tree.Spans(at, at+3), func(s Span) bool { return s.Scope == "constant.character" }) {
+		t.Errorf("what is in three of them is %v", tree.Spans(at, at+3))
+	}
+	if tree, _ := nested(100); layers(tree) != maxLayers+1 {
+		t.Errorf("100 of them are %d layers", layers(tree))
+	}
+}
