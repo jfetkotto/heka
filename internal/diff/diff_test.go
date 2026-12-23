@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestHunks(t *testing.T) {
@@ -56,6 +57,29 @@ func TestHunksApply(t *testing.T) {
 		half := Lines(Apply(a, b, some1))
 		if got := Apply(half, b, Hunks(half, b)); got != strings.Join(b, "") {
 			t.Fatalf("with some of %v it ends as %q", hunks, got)
+		}
+	}
+}
+
+// Every line but one is there twice here, and each that is taken out leaves one more that is there
+// once. All the rest would be gone through again for each of them.
+func TestHunksOfChain(t *testing.T) {
+	for _, n := range []int{500, 20_000} {
+		var a, b []string
+		for i := range n {
+			a = append(a, fmt.Sprintf("%d\n", i+1), fmt.Sprintf("%d\n", i))
+			b = append(b, fmt.Sprintf("new %d\n", i), fmt.Sprintf("%d\n", i))
+		}
+		began := time.Now()
+		hunks := Hunks(a, b)
+		if took := time.Since(began); took > 5*time.Second {
+			t.Errorf("%d lines take %v", 2*n, took)
+		}
+		if n == 500 && len(hunks) != n {
+			t.Errorf("there are %d hunks for %d lines that are others", len(hunks), n)
+		}
+		if Apply(a, b, hunks) != strings.Join(b, "") {
+			t.Errorf("the hunks for %d lines do not make the other text", 2*n)
 		}
 	}
 }

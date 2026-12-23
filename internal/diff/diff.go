@@ -46,6 +46,14 @@ func Apply(a, b []string, hunks []Hunk) string {
 // out would say no more than that all of it is different.
 const maxEdits = 2000
 
+// usualDepth is how many times a part is parted again in any text that people write. There are
+// some where each time takes off one line only, and beyond that depth no more than maxDeeper
+// lines are looked at for it, all together.
+const (
+	usualDepth = 20
+	maxDeeper  = 2_000_000
+)
+
 // Hunks returns what makes b of a, in order. There is always a line that is the same
 // between two of them.
 func Hunks(a, b []string) []Hunk {
@@ -63,13 +71,14 @@ func Hunks(a, b []string) []Hunk {
 		return out
 	}
 	c := comparison{a: number(a), b: number(b)}
-	c.compare(0, len(a), 0, len(b))
+	c.compare(0, len(a), 0, len(b), 0)
 	return c.out
 }
 
 type comparison struct {
-	a, b []int
-	out  []Hunk
+	a, b   []int
+	out    []Hunk
+	deeper int // how many lines were looked at beyond the usual depth
 }
 
 func (c *comparison) add(h Hunk) {
@@ -86,7 +95,7 @@ func (c *comparison) add(h Hunk) {
 // compare adds the hunks of a part. Lines that are there once on both sides are the
 // best to go by, as a brace or an empty line is like any other: only what is between
 // those is compared line by line.
-func (c *comparison) compare(a, aEnd, b, bEnd int) {
+func (c *comparison) compare(a, aEnd, b, bEnd, depth int) {
 	for a < aEnd && b < bEnd && c.a[a] == c.b[b] {
 		a, b = a+1, b+1
 	}
@@ -97,7 +106,13 @@ func (c *comparison) compare(a, aEnd, b, bEnd int) {
 		c.add(Hunk{a, aEnd, b, bEnd})
 		return
 	}
-	anchors := c.anchors(a, aEnd, b, bEnd)
+	if depth > usualDepth {
+		c.deeper += aEnd - a + bEnd - b
+	}
+	var anchors [][2]int
+	if c.deeper <= maxDeeper || depth <= usualDepth {
+		anchors = c.anchors(a, aEnd, b, bEnd)
+	}
 	if len(anchors) == 0 {
 		c.shortest(a, aEnd, b, bEnd)
 		return
@@ -106,10 +121,10 @@ func (c *comparison) compare(a, aEnd, b, bEnd int) {
 		if p[0] < a {
 			continue // the end of the part before went past it
 		}
-		c.compare(a, p[0], b, p[1])
+		c.compare(a, p[0], b, p[1], depth+1)
 		a, b = p[0]+1, p[1]+1
 	}
-	c.compare(a, aEnd, b, bEnd)
+	c.compare(a, aEnd, b, bEnd, depth+1)
 }
 
 // anchors returns the most lines that are there once on both sides, in the same order.
