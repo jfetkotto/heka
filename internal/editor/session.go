@@ -239,11 +239,11 @@ func (e *Editor) closeAll() {
 	last := e.view.doc
 	for _, d := range e.docs {
 		if d != last {
-			e.keepLast(d)
+			e.keep(d)
 		}
 	}
 	if slices.Contains(e.docs, last) {
-		e.keepLast(last) // so that it is the most recent
+		e.keep(last) // so that it is the most recent
 	}
 	for _, d := range e.docs {
 		e.leavePlaces(d)
@@ -373,7 +373,7 @@ func (e *Editor) sayRestored(s *state.Session, gone int) {
 	}
 	var unsaved []string
 	for _, d := range e.docs {
-		if d.unsaved != nil {
+		if len(d.unsaved) > 0 {
 			unsaved = append(unsaved, d.Name())
 		}
 	}

@@ -210,6 +210,11 @@ func (e *Editor) movedFile(from, to string) {
 		e.configure(d)
 		e.parse(d)
 		e.attach(d)
+		for _, u := range d.unsaved {
+			if !u.foreign {
+				e.store.Move(d.path, u.from)
+			}
+		}
 		if !d.Modified() {
 			e.keep(d) // its history goes by the path
 		}

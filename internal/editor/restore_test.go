@@ -270,6 +270,194 @@ func TestTwoLost(t *testing.T) {
 	s.close()
 }
 
+// What was lost stays until the user has decided about it, whatever is written before that.
+func TestRecoverAfterWriting(t *testing.T) {
+	for _, o := range []Options{allOn, {}} {
+		lose := func(t *testing.T) (dir, file string) {
+			dir, file = setup(t, "one\n")
+			s := start(t, dir, o, file)
+			feed(t, s.Editor, "ilost <esc>")
+			s.crash()
+			return dir, file
+		}
+		t.Run("the file", func(t *testing.T) {
+			dir, file := lose(t)
+			for i := range 4 {
+				s := start(t, dir, o, file)
+				s.says(":recover")
+				want := i + 1 // what was lost, and an x for each time
+				if !o.PersistentUndo {
+					want = min(want, 2) // and what is on the disk by now
+				}
+				if n := s.view.doc.history.Len(); n != want {
+					t.Errorf("the history has %d steps, want %d", n, want)
+				}
+				feed(t, s.Editor, "ix<esc>:w<ret>")
+				s.close()
+			}
+			s := start(t, dir, o, file)
+			feed(t, s.Editor, "iy<esc>:w<ret>:recover<ret>")
+			s.says("recovered")
+			s.want("lost one\n", true)
+			feed(t, s.Editor, ":w<ret>")
+			s.close()
+			s = start(t, dir, o, file)
+			s.want("lost one\n", false)
+			s.says("")
+			if n := recoveryFiles(t, s, dir); n != 0 {
+				t.Errorf("%d files are left", n)
+			}
+			s.close()
+		})
+		t.Run("a copy", func(t *testing.T) {
+			dir, file := lose(t)
+			s := start(t, dir, o, file)
+			feed(t, s.Editor, ":w "+file+"2<ret>:recover<ret>")
+			s.want("lost one\n", true) // it can be had here as well
+			feed(t, s.Editor, ":w<ret>")
+			wantFile(t, file, "one\n")
+			wantFile(t, file+"2", "lost one\n")
+			s.close()
+			s = start(t, dir, o, file+"2")
+			s.says("")
+			s.close()
+			s = start(t, dir, o, file)
+			feed(t, s.Editor, ":w "+file+"3<ret>:recover!<ret>")
+			s.close()
+			s = start(t, dir, o, file)
+			s.says(":recover")
+			feed(t, s.Editor, ":recover<ret>")
+			s.want("lost one\n", true)
+			s.close()
+		})
+		t.Run("another name", func(t *testing.T) {
+			dir, file := lose(t)
+			s := start(t, dir, o, file)
+			feed(t, s.Editor, ":move "+file+"2<ret>")
+			s.close()
+			for i := range 2 {
+				s = start(t, dir, o, file+"2")
+				s.says(":recover")
+				if n := s.view.doc.history.Len(); n != 1 {
+					t.Errorf("the history has %d steps", n)
+				}
+				if i == 0 {
+					s.close()
+				}
+			}
+			feed(t, s.Editor, ":recover<ret>:w<ret>")
+			wantFile(t, file+"2", "lost one\n")
+			if n := recoveryFiles(t, s, dir); n != 0 {
+				t.Errorf("%d files are left", n)
+			}
+			s.close()
+		})
+		t.Run("not wanted", func(t *testing.T) {
+			dir, file := lose(t)
+			s := start(t, dir, o, file)
+			feed(t, s.Editor, ":recover!<ret>")
+			s.says("dropped")
+			s.want("one\n", false)
+			feed(t, s.Editor, ":recover<ret>")
+			wantError(t, s.Editor, "nothing to recover")
+			feed(t, s.Editor, "U")
+			s.want("lost one\n", true)
+			s.close()
+			s = start(t, dir, o, file)
+			s.want("one\n", false)
+			s.says("")
+			s.close()
+		})
+	}
+}
+
+// A file can be opened for a change to it, and not shown. When it is, the user is told.
+func TestRecoverOpenedBehind(t *testing.T) {
+	project(t, "a=a\n", "b=foo\n")
+	dir := t.TempDir()
+	s := start(t, dir, allOn, "b")
+	feed(t, s.Editor, "ilost <esc>")
+	s.crash()
+	s = start(t, dir, allOn, "a")
+	s.Resize(120, 30)
+	feed(t, s.Editor, ":replace foo bar<ret>")
+	until(t, s.Editor, "listed", func() bool { return !s.picker.loading })
+	feed(t, s.Editor, "<ret>:wa<ret>")
+	wantFile(t, "b", "bar\n")
+	feed(t, s.Editor, ":open b<ret>")
+	s.says(":recover")
+	feed(t, s.Editor, ":open a<ret>:open b<ret>")
+	s.says("") // once
+	feed(t, s.Editor, ":recover<ret>")
+	s.want("lost foo\n", true)
+	s.close()
+}
+
+// Of two versions one is taken, and the other stays until that is decided about as well, also
+// where the history does not outlast the session.
+func TestRecoverOneOfTwo(t *testing.T) {
+	large := strings.Repeat("some line of it\n", 33<<20/16)
+	for _, c := range []struct {
+		name, text string
+		o          Options
+		crash      bool
+	}{
+		{"with undo", "one\n", allOn, false}, {"with undo, and a crash", "one\n", allOn, true}, {"without undo", "one\n", Options{}, false},
+		{"without undo, and a crash", "one\n", Options{}, true}, {"large", large, allOn, false}, {"large, and a crash", large, allOn, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir, file := setup(t, c.text)
+			a, b := start(t, dir, c.o, file), start(t, dir, c.o, file)
+			now := time.Now()
+			a.now = func() time.Time { return now.Add(-2 * time.Hour) }
+			b.now = func() time.Time { return now.Add(-time.Hour) }
+			feed(t, a.Editor, "iolder <esc>")
+			feed(t, b.Editor, "inewer <esc>")
+			a.crash()
+			b.crash()
+			begins := func(s session, want string) {
+				t.Helper()
+				if got := s.view.doc.text.Text(0, len(want)); got != want {
+					t.Errorf("it begins with %q, want %q", got, want)
+				}
+			}
+
+			s := start(t, dir, c.o, file)
+			s.says("and 1 older")
+			feed(t, s.Editor, ":recover<ret>")
+			begins(s, "newer ")
+			s.says(":recover goes on to the one from")
+			if c.crash {
+				s.crash()
+				s = start(t, dir, c.o, file)
+				feed(t, s.Editor, ":recover<ret>")
+				begins(s, "newer ")
+			}
+			for range 2 { // of the large file each version is there by itself until it is written
+				if len(s.view.doc.unsaved) > 1 {
+					feed(t, s.Editor, ":recover<ret>")
+				}
+			}
+			feed(t, s.Editor, ":w<ret>")
+			s.close()
+
+			s = start(t, dir, c.o, file)
+			s.says(":recover takes")
+			feed(t, s.Editor, ":recover<ret>")
+			begins(s, "older ")
+			feed(t, s.Editor, ":w<ret>")
+			if n := recoveryFiles(t, s, dir); n != 0 {
+				t.Errorf("%d files are left", n)
+			}
+			s.close()
+			s = start(t, dir, c.o, file)
+			s.says("")
+			begins(s, "older ")
+			s.close()
+		})
+	}
+}
+
 func TestRecoverScratch(t *testing.T) {
 	dir := t.TempDir()
 	s := start(t, dir, allOn)

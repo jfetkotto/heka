@@ -78,17 +78,23 @@ type Document struct {
 	last    edit.Selection // where the cursor was when the file was last closed
 	hasLast bool
 	visited *visited    // the change that was gone to last, or nil
-	found   state.Found // what is yet to be dealt with of what was found
-	unsaved *unsaved    // what :recover goes to, or nil
+	found   state.Found // what there was of it when it was opened
+	unsaved []unsaved   // what :recover goes to, one after the other, the newest first
+	told    bool        // whether the user knows of them
 	kept    *keptState  // what the recovery file is to have, or nil
 	// recovered is what the user has recovered, whose files go once it is kept again.
-	recovered state.Found
+	recovered []*state.File
 }
 
-// unsaved is what was lost of a document.
+// unsaved is a version of a document that was lost, as a session ended without writing it. It
+// stays on the disk until the user has recovered it, or has said not to want it.
 type unsaved struct {
 	step int // the revision, or -1 if the text is as it was and only the encoding was changed
 	in   charset.Encoding
+	from *state.File
+	// foreign is set once the document is written by another name: then it can be recovered to
+	// that, but is still there for the file that it was lost of.
+	foreign bool
 }
 
 // keptState tells the states of a document apart that are to be recovered in another way.

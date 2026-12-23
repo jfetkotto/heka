@@ -50,6 +50,28 @@ type File struct {
 	// history that was saved is in on disk. Both are "" in files of older versions.
 	Encoding, Encoded string
 	Switches          []Switch
+
+	others []other
+	name   string // of the file in the store that has it, if it is one of Found.Lost
+}
+
+// other is a step in the history that has what another session lost, by the name of its file.
+type other struct {
+	name string
+	step int
+}
+
+// Has notes that a step in the history has what another session lost, and that this can still
+// be recovered by itself. Whoever finds both knows then that they are the same.
+func (f *File) Has(lost *File, step int) { f.others = append(f.others, other{lost.name, step}) }
+
+// StepOf returns the step in the history that has what another session lost, if there is one.
+func (f *File) StepOf(lost *File) (step int, ok bool) {
+	i := slices.IndexFunc(f.others, func(o other) bool { return o.name == lost.name && o.step <= f.History.Len() })
+	if i < 0 {
+		return 0, false
+	}
+	return f.others[i].step, true
 }
 
 // Switch is a step in the history with which the encoding changed.
@@ -135,15 +157,20 @@ func (f *File) encode(must bool) (data []byte, whole bool, err error) {
 		str := func(s string) { b = append(binary.AppendUvarint(b, uint64(len(s))), s...) }
 		str(f.Encoding)
 		str(f.Encoded)
-		switches := f.Switches
+		switches, others := f.Switches, f.others
 		if !whole {
-			switches = nil // there are no steps for them
+			switches, others = nil, nil // there are no steps for them
 		}
 		b = binary.AppendUvarint(b, uint64(len(switches)))
 		for _, x := range switches {
 			b = binary.AppendUvarint(b, uint64(x.Step))
 			str(x.From)
 			str(x.To)
+		}
+		b = binary.AppendUvarint(b, uint64(len(others)))
+		for _, x := range others {
+			b = binary.AppendUvarint(b, uint64(x.step))
+			str(x.name)
 		}
 	}
 
@@ -247,6 +274,14 @@ func decode(data []byte) (*File, error) {
 		f.Switches = append(f.Switches, Switch{number(), str(), str()})
 		if bad {
 			break
+		}
+	}
+	if !bad && len(b) > 0 { // or it is from before there were any
+		for range number() {
+			f.others = append(f.others, other{step: number(), name: str()})
+			if bad {
+				break
+			}
 		}
 	}
 	if bad {
@@ -358,24 +393,20 @@ func key(path string) string {
 	return hex.EncodeToString(sum[:16])
 }
 
-// Save keeps the state of a file. f must not be changed afterwards. What was lost is in its
-// history, so the files of that are removed, but only once all of the history is written.
-func (s *Store) Save(f *File, lost Found) {
-	s.jobs <- func() {
-		if whole, ok := s.write(filepath.Join("files", key(f.Path)), f, false); ok && whole {
-			s.remove(lost)
-		}
-	}
+// Save keeps the state of a file. f must not be changed afterwards.
+func (s *Store) Save(f *File) {
+	s.jobs <- func() { s.write(filepath.Join("files", key(f.Path)), f, false) }
 }
 
 // Recovery keeps the state of a document that has changes which are not
-// written. id tells the documents of this session apart. The files of lost, which were
-// recovered to that document, are removed once it is written.
-func (s *Store) Recovery(id int, f *File, lost Found) {
+// written. id tells the documents of this session apart. What was recovered to that document is
+// removed once all of its history is written, which has it even if the text goes on from there.
+func (s *Store) Recovery(id int, f *File, recovered ...*File) {
+	names := namesOf(recovered)
 	s.jobs <- func() {
-		ok := s.recovery(id, f)
-		if ok {
-			s.remove(lost)
+		whole, ok := s.recovery(id, f)
+		if ok && whole {
+			s.remove(names)
 		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -390,22 +421,23 @@ func (s *Store) Failed(id int) bool {
 	return s.failed[id]
 }
 
-func (s *Store) recovery(id int, f *File) bool {
+// recovery returns what write does.
+func (s *Store) recovery(id int, f *File) (whole, ok bool) {
 	if s.lock == nil {
 		if err := s.begin(); err != nil {
 			s.fail(err)
-			return false
+			return false, false
 		}
 	}
 	name := filepath.Join("recovery", key(f.Path)+"-"+s.session+"-"+hex.EncodeToString(binary.AppendUvarint(nil, uint64(id))))
-	if _, ok := s.write(name, f, true); !ok {
-		return false
+	if whole, ok = s.write(name, f, true); !ok {
+		return false, false
 	}
 	if old := s.names[id]; old != "" && old != name {
 		os.Remove(filepath.Join(s.dir, old)) // it has another path now
 	}
 	s.names[id] = name
-	return true
+	return whole, true
 }
 
 // Forget removes what Recovery kept.
@@ -507,8 +539,6 @@ type Found struct {
 	Lost []*File
 	// Elsewhere is set if a session that is running has changes to it.
 	Elsewhere bool
-
-	names []string // the files that Lost came from
 }
 
 // Load returns what is kept about a path.
@@ -534,8 +564,8 @@ func (s *Store) Load(path string) Found {
 			}
 			name := filepath.Join("recovery", e.Name())
 			if f := s.read(name); f != nil && f.Full {
+				f.name = name
 				out.Lost = append(out.Lost, f)
-				out.names = append(out.names, name)
 			}
 		}
 		slices.SortFunc(out.Lost, func(a, b *File) int { return b.Time.Compare(a.Time) })
@@ -544,16 +574,39 @@ func (s *Store) Load(path string) Found {
 	return out
 }
 
-// Drop removes the files that Lost came from, once nobody can want the changes in them. If
-// they are to be kept in some other way, see Save and Recovery.
-func (s *Store) Drop(f Found) {
-	if len(f.names) > 0 {
-		s.jobs <- func() { s.remove(f) }
+// Drop removes what was lost, once nobody can want it any more.
+func (s *Store) Drop(lost ...*File) {
+	if names := namesOf(lost); len(names) > 0 {
+		s.jobs <- func() { s.remove(names) }
 	}
 }
 
-func (s *Store) remove(f Found) {
-	for _, name := range f.names {
+// Move has what was lost found by another path, as the file that it is of has that now.
+func (s *Store) Move(path string, lost ...*File) {
+	k := key(path)
+	for _, f := range lost {
+		from := f.name
+		_, id, _ := strings.Cut(filepath.Base(from), "-")
+		f.name = filepath.Join("recovery", k+"-"+id)
+		to := f.name
+		s.jobs <- func() {
+			if err := os.Rename(filepath.Join(s.dir, from), filepath.Join(s.dir, to)); err != nil && !errors.Is(err, os.ErrNotExist) {
+				s.fail(err)
+			}
+		}
+	}
+}
+
+// namesOf returns the files that some of Found.Lost came from.
+func namesOf(lost []*File) (names []string) {
+	for _, f := range lost {
+		names = append(names, f.name)
+	}
+	return names
+}
+
+func (s *Store) remove(names []string) {
+	for _, name := range names {
 		os.Remove(filepath.Join(s.dir, name))
 	}
 }
