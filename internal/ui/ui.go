@@ -79,6 +79,7 @@ func RunWith(open func(*editor.Editor) error) (err error) {
 	var ed *editor.Editor
 	defer func() {
 		if ed != nil {
+			ed.StopShell()
 			ed.StopServers()
 		}
 	}()

@@ -127,6 +127,7 @@ func init() {
 		{[]string{"delete"}, "Delete file from disk", true, (*Editor).deleteFile},
 		{[]string{"diff"}, "Compare two files or versions (nothing: the last ones)", false, func(e *Editor, arg string, _ bool) error { return e.typedDiff(arg) }},
 		{[]string{"git"}, "Run git command (no command: show changes, !: in the terminal)", true, func(e *Editor, arg string, force bool) error { return e.typedGit(arg, force) }},
+		{[]string{"shell-stop"}, "Stop running shell command", false, func(e *Editor, _ string, _ bool) error { return e.stopShell() }},
 		{[]string{"git-stop"}, "Stop running git command", false, func(e *Editor, _ string, _ bool) error { return e.stopGit() }},
 		{[]string{"registers", "reg"}, "Show registers", false, func(e *Editor, _ string, _ bool) error { e.pickRegister(); return nil }},
 		{[]string{"tutorial"}, "Open the tutorial", false, func(e *Editor, _ string, _ bool) error { return e.openTutorial() }},
