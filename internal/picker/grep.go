@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/jfetkotto/heka/internal/charset"
+	"github.com/jfetkotto/heka/internal/text"
 	"github.com/jfetkotto/heka/internal/worker"
 )
 
@@ -47,7 +48,7 @@ type Search struct {
 	IgnoreCase bool
 	// Instead has text to search in place of what is in some files, by path:
 	// those that were changed and not written.
-	Instead map[string]string
+	Instead map[string]text.Rope
 	Exclude Exclude // of the project that Dir is the top of
 	Links   bool    // whether to search what links lead to
 	// Keep says which of the lines that the pattern finds count, or is nil if all do. Only
@@ -76,9 +77,9 @@ func (s Search) Run(ctx context.Context, found func([]Hit)) error {
 	defer stop()
 	c := &collector{found: found, keep: s.Keep, stop: stop, last: time.Now()}
 	out := s.Exclude.matcher("")
-	for path, text := range s.Instead {
+	for path, t := range s.Instead {
 		if !out(path, false) {
-			c.add(searchText(re, path, text, s.most())...)
+			c.add(searchText(re, path, t.String(), s.most())...)
 		}
 	}
 	if rg, err := exec.LookPath("rg"); err == nil {

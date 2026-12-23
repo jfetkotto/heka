@@ -151,19 +151,17 @@ func (e *Editor) deleteRows() {
 			e.fail(err)
 			return
 		}
-		var names []string
+		var paths []string
 		for _, r := range rows {
-			if err := e.deletePath(r.path); err != nil {
-				e.fail(err)
-				e.outdateExplorer()
-				return
-			}
-			names = append(names, oneLine(r.Name))
+			paths = append(paths, r.path)
 		}
-		if len(names) == 1 {
-			e.say("%s is deleted", names[0])
-		} else {
-			e.say("%d deleted", len(names))
+		said := oneLine(rows[0].Name) + " is deleted"
+		if len(rows) > 1 {
+			said = fmt.Sprintf("%d deleted", len(rows))
+		}
+		if err := e.deletePaths(paths, said); err != nil {
+			e.fail(err)
+			e.outdateExplorer()
 		}
 	}})
 }

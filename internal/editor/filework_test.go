@@ -3,7 +3,9 @@ package editor
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
 func abs(t *testing.T, path string) string {
@@ -72,15 +74,70 @@ func TestCreateAndDeletePath(t *testing.T) {
 	wantFile(t, "dir/a", "a\n")
 
 	os.Symlink("../out", "dir/link")
-	if err := e.deletePath(abs(t, "dir/link")); err != nil {
+	if err := e.deletePath(abs(t, "dir/link"), ""); err != nil {
 		t.Error(err)
 	}
 	os.Symlink("../out", "dir/link")
-	if err := e.deletePath(abs(t, "dir")); err != nil || isDir("dir") {
-		t.Errorf("the directory stays: %v", err)
+	if err := e.deletePath(abs(t, "dir"), "it is gone"); err != nil {
+		t.Error(err)
+	}
+	until(t, e, "gone", func() bool { s, _ := e.Status(); return s == "it is gone" })
+	if isDir("dir") {
+		t.Error("the directory stays")
 	}
 	wantFile(t, "out/keep", "1\n")
 	if len(e.docs) != 1 || e.docs[0].path != "" {
 		t.Errorf("%d documents are left open", len(e.docs))
+	}
+}
+
+// What is typed while a directory is being deleted is not lost with it.
+func TestTypedWhileDeleting(t *testing.T) {
+	project(t, "dir/a=a\n", "dir/b=b\n")
+	e := openTest(t, "dir/b", "dir/a")
+	if err := e.deletePaths([]string{abs(t, "dir"), abs(t, "dir/a")}, "it is gone"); err != nil {
+		t.Fatal(err)
+	}
+	feed(t, e, "ix<esc>")
+	until(t, e, "gone", func() bool { s, _ := e.Status(); return strings.HasPrefix(s, "it is gone") })
+	wantError(t, e, "changes that are not written")
+	if len(e.docs) != 1 || e.view.doc.text.String() != "xa\n" || isDir("dir") {
+		t.Errorf("%d documents, with %q", len(e.docs), e.view.doc.text.String())
+	}
+}
+
+type toldMeanwhile func(e *Editor)
+
+func (f toldMeanwhile) apply(e *Editor) { f(e) }
+
+// Messages are taken in while a program lays out a text, and it does not undo what they change.
+func TestFormatterMeanwhile(t *testing.T) {
+	e := newTest(t, "#[a|]#b\n")
+	e.options.Languages = map[string]LanguageOptions{"": {Formatter: []string{"sh", "-c", "while ! [ -e seen ]; do sleep 0.01; done; tr b c"}}}
+	t.Chdir(t.TempDir())
+	e.messages <- toldMeanwhile(func(*Editor) { writeTestFile(t, "seen", "", 0o644) })
+	if err := e.format(e.view.doc, 10*time.Second); err != nil {
+		t.Error(err)
+	}
+	wantDoc(t, e, "ac\n")
+	os.Remove("seen")
+	e.messages <- toldMeanwhile(func(e *Editor) {
+		feed(t, e, "rx")
+		writeTestFile(t, "seen", "", 0o644)
+	})
+	if err := e.format(e.view.doc, 10*time.Second); err != errMeanwhile {
+		t.Errorf("it gives %v", err)
+	}
+	wantDoc(t, e, "xc\n")
+}
+
+// A document that is open shows even if its file cannot be read any more.
+func TestOpenUnreadable(t *testing.T) {
+	project(t, "a=a\n", "b=b\n")
+	e := openTest(t, "a", "b")
+	os.Remove("a")
+	os.Mkdir("a", 0o755)
+	if err := e.Open("a"); err != nil || e.view.doc.path != abs(t, "a") {
+		t.Errorf("%s shows: %v", e.view.doc.path, err)
 	}
 }

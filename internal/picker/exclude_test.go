@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/jfetkotto/heka/internal/text"
 )
 
 func TestExclude(t *testing.T) {
@@ -75,7 +77,7 @@ func TestExcludeInProject(t *testing.T) {
 			return got
 		}
 		search := func() (got []string) {
-			s := Search{Dir: top, Pattern: "it", Exclude: x, Instead: map[string]string{"gen/a": "it"}}
+			s := Search{Dir: top, Pattern: "it", Exclude: x, Instead: map[string]text.Rope{"gen/a": text.New("it")}}
 			if err := s.Run(t.Context(), func(h []Hit) {
 				for _, h := range h {
 					got = append(got, h.Path)

@@ -38,7 +38,7 @@ func calm(t *testing.T, e *Editor) {
 				return false
 			}
 		}
-		if len(e.messages) > 0 {
+		if len(e.messages) > 0 || e.status == "deleting…" {
 			return false
 		}
 		for _, d := range e.explorer.dirs {

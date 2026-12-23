@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jfetkotto/heka/internal/diff"
 	"github.com/jfetkotto/heka/internal/edit"
@@ -130,18 +131,44 @@ func (e *Editor) gitInTerminal(args []string) error {
 	if len(args) == 0 {
 		return errors.New("what is git to do? As in :git! rebase -i main")
 	}
-	if len(e.gitRuns) > 0 || e.committing {
+	if len(e.gitRuns) > 0 || e.committing || e.toTerminal {
 		return errors.New("git is still busy: :git-stop stops it")
 	}
 	args, err := e.withFile(args)
 	if err != nil {
 		return err
 	}
-	e.finishGit() // what it has to do is short, and this has to wait for it
-	ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
-	defer cancel()
-	e.terminalRun = &TerminalRun{git.InTerminal(git.Where(ctx, e.gitDir()), args...), "git " + args[0]}
+	e.toTerminal = true
+	before, dir, messages := e.gitLast, e.gitDir(), e.messages
+	worker.Go(func() {
+		if before != nil { // what it has to do is short, and this has to wait for it
+			select {
+			case <-before:
+			case <-time.After(5 * time.Second):
+				messages <- forTerminal{err: errors.New("git is still busy")}
+				return
+			}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
+		defer cancel()
+		messages <- forTerminal{run: &TerminalRun{git.InTerminal(git.Where(ctx, dir), args...), "git " + args[0]}}
+	})
 	return nil
+}
+
+// forTerminal is a command that can have the terminal now.
+type forTerminal struct {
+	run *TerminalRun
+	err error
+}
+
+func (m forTerminal) apply(e *Editor) {
+	e.toTerminal = false
+	if m.err != nil {
+		e.fail(m.err)
+		return
+	}
+	e.terminalRun = m.run
 }
 
 // TakeTerminalRun returns, once, the command that is to have the terminal, or nil. RanIn

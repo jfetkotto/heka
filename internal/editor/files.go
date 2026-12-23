@@ -4,12 +4,14 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/jfetkotto/heka/internal/lsp"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // beforeSave has the servers make the changes that they want in a file before it
@@ -223,43 +225,108 @@ func (e *Editor) deleteFile(_ string, force bool) error {
 	if !force {
 		return fmt.Errorf("this cannot be undone: use :delete! to delete %s", d.Name())
 	}
-	name := d.Name()
-	if err := e.deletePath(d.path); err != nil {
-		return err
-	}
-	e.say("%s is deleted", name)
-	return nil
+	return e.deletePath(d.path, d.Name()+" is deleted")
 }
 
 // deletePath deletes a file, or a directory with all in it, and closes what was open of
 // that. Of a link only the link goes.
-func (e *Editor) deletePath(path string) error {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return err
+func (e *Editor) deletePath(path, said string) error { return e.deletePaths([]string{path}, said) }
+
+// deletePaths does that for several, and then says so. A directory can have so much in it that
+// this is done on a worker, and later than when this returns.
+func (e *Editor) deletePaths(paths []string, said string) error {
+	m := deleted{said: said}
+	for _, path := range paths {
+		info, err := os.Lstat(path)
+		if err != nil {
+			return err
+		}
+		m.dirs = m.dirs || info.IsDir()
+		m.all = append(m.all, goneFile{path, info.IsDir()})
 	}
-	if err := e.willChangeFiles("delete", path, "", info.IsDir()); err != nil {
-		return err
+	for _, f := range m.all {
+		if err := e.willChangeFiles("delete", f.path, "", f.dir); err != nil {
+			return err
+		}
 	}
-	if info.IsDir() {
-		err = os.RemoveAll(path)
-	} else {
-		err = os.Remove(path)
+	if !m.dirs {
+		m.remove()
+		m.apply(e)
+		return m.err
 	}
-	if err != nil {
-		return err
-	}
-	e.closeDeleted(path)
-	e.didChangeFiles("delete", path, "", info.IsDir())
+	e.say("deleting…")
+	e.deleting.Add(1)
+	messages := e.messages
+	worker.Go(func() {
+		func() {
+			defer e.deleting.Done()
+			m.remove()
+		}()
+		messages <- m
+	})
 	return nil
 }
 
-// closeDeleted closes what was open of a file or a directory that is gone.
-func (e *Editor) closeDeleted(path string) {
+type goneFile struct {
+	path string
+	dir  bool
+}
+
+// deleted is what there was to delete.
+type deleted struct {
+	all  []goneFile
+	dirs bool // whether there are directories
+	n    int  // how many are gone, the first ones
+	err  error
+	said string
+}
+
+func (m *deleted) remove() {
+	for _, f := range m.all {
+		if f.dir {
+			m.err = os.RemoveAll(f.path)
+		} else {
+			m.err = os.Remove(f.path)
+		}
+		if m.err != nil && !errors.Is(m.err, fs.ErrNotExist) { // it can have been in one before
+			return
+		}
+		m.err = nil
+		m.n++
+	}
+}
+
+func (m deleted) apply(e *Editor) {
+	var kept []string
+	for _, f := range m.all[:m.n] {
+		// While a directory is deleted, what is open of it can be changed.
+		kept = append(kept, e.closeDeleted(f.path, m.dirs)...)
+		e.didChangeFiles("delete", f.path, "", f.dir)
+	}
+	e.outdateExplorer()
+	switch {
+	case m.err != nil:
+		e.fail(m.err)
+	case len(kept) > 0:
+		e.fail(fmt.Errorf("%s, but there are changes that are not written: %s", m.said, strings.Join(kept, ", ")))
+	default:
+		e.say("%s", m.said)
+	}
+}
+
+// closeDeleted closes what was open of a file or a directory that is gone. It returns the names
+// of those that stay, as they have changes, if there is to be any such.
+func (e *Editor) closeDeleted(path string, keep bool) (kept []string) {
 	e.outdateExplorer()
 	for _, d := range slices.Clone(e.docs) {
-		if d.path == path || below(path, d.path) {
-			e.close(d)
+		if d.path != path && !below(path, d.path) {
+			continue
 		}
+		if keep && d.Modified() {
+			kept = append(kept, d.Name())
+			continue
+		}
+		e.close(d)
 	}
+	return kept
 }

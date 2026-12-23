@@ -315,6 +315,7 @@ func (e *Editor) Close() {
 		r.stop() // the user was told of them
 	}
 	e.finishGit()
+	e.deleting.Wait() // half of a directory is of no use to anyone
 	e.KeepSession()
 	for _, d := range e.docs {
 		if d != e.view.doc {

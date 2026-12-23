@@ -216,6 +216,9 @@ func TestGitAliases(t *testing.T) {
 	feed(t, e, ":gn<ret>")
 	wantError(t, e, "no such command")
 	feed(t, e, ":gss! -b<ret>")
+	feed(t, e, ":gss!<ret>")
+	wantError(t, e, "git is still busy")
+	until(t, e, "ready", func() bool { return e.terminalRun != nil })
 	if r := e.TakeTerminalRun(); r == nil || !slices.Equal(r.Cmd.Args, []string{"git", "status", "-s", "-b"}) {
 		t.Errorf("the terminal is for %v", r)
 	} else {

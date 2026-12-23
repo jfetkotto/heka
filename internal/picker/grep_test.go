@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/jfetkotto/heka/internal/text"
 )
 
 // both runs a test with rg, and without any.
@@ -57,7 +59,7 @@ func TestSearch(t *testing.T) {
 			{Search{Pattern: "one"}, []string{".dot:0:[one]", "a.go:0:[one]", "a.go:1:Two [one]", "changed:0:[one]", "long:0:" + strings.Repeat("x", 400) + "[]", "long:1:[one]", "sub/b:0:ÿ [one]"}},
 			{Search{Pattern: "two", IgnoreCase: true}, []string{"-e:0:[two]", "a.go:1:[Two] one"}},
 			{Search{Pattern: "two"}, []string{"-e:0:[two]"}},
-			{Search{Pattern: "^th|w[o]$", Instead: map[string]string{"changed": "a\nnow\r\nthen\n"}}, []string{"-e:0:t[wo]", "a.go:2:[th]ree", "changed:2:[th]en"}},
+			{Search{Pattern: "^th|w[o]$", Instead: map[string]text.Rope{"changed": text.New("a\nnow\r\nthen\n")}}, []string{"-e:0:t[wo]", "a.go:2:[th]ree", "changed:2:[th]en"}},
 			{Search{Pattern: "-e none"}, nil},
 			{Search{Pattern: "e$"}, []string{".dot:0:on[e]", "a.go:0:on[e]", "a.go:1:Two on[e]", "a.go:2:thre[e]", "changed:0:on[e]", "long:1:on[e]", "sub/b:0:ÿ on[e]"}},
 		} {
@@ -83,7 +85,7 @@ func TestSearchKeep(t *testing.T) {
 		dir := t.TempDir()
 		write(t, dir, "many="+strings.Repeat("m\n", maxHits+5)+"m this\n")
 		s := Search{Dir: dir, Pattern: "m", Keep: func(h Hit) bool { return strings.Contains(h.Raw, "this") }}
-		for _, instead := range []map[string]string{nil, {"many": strings.Repeat("m\n", maxHits+5) + "m this\n"}} {
+		for _, instead := range []map[string]text.Rope{nil, {"many": text.New(strings.Repeat("m\n", maxHits+5) + "m this\n")}} {
 			s.Instead = instead
 			if got, err := run(t, s); len(got) != 1 || err != nil {
 				t.Errorf("%d hits, %v", len(got), err)
