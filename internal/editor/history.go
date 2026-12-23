@@ -12,6 +12,7 @@ import (
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/git"
 	"github.com/jfetkotto/heka/internal/text"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // maxMessage is how many lines of a message to show above what a commit did.
@@ -224,7 +225,7 @@ func (e *Editor) pickHistory() error {
 	}
 	e.openPicker(p)
 	send := e.sender(ctx)
-	go func() {
+	worker.Go(func() {
 		ctx, cancel := context.WithTimeout(ctx, gitLimit)
 		defer cancel()
 		var found *git.History
@@ -233,7 +234,7 @@ func (e *Editor) pickHistory() error {
 			found, err = f.History(ctx)
 		}
 		send(historyListed{h, found, err})
-	}()
+	})
 	return nil
 }
 
@@ -279,7 +280,7 @@ func (e *Editor) readCommit(h *historyView, item int) {
 	}
 	h.reading = true
 	c, messages := h.history.Commits[item], e.messages
-	go func() {
+	worker.Go(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
 		defer cancel()
 		m := commitRead{h: h, what: what}
@@ -292,7 +293,7 @@ func (e *Editor) readCommit(h *historyView, item int) {
 			m.lines = diffSince(ctx, h.history, c, h.now.String())
 		}
 		messages <- m
-	}()
+	})
 }
 
 type commitRead struct {
@@ -524,7 +525,7 @@ func (e *Editor) openCommit(h *historyView, item int, as openAs, line int) {
 	c, v, messages := h.history.Commits[item], e.view, e.messages
 	if as == openHere {
 		d, what := v.doc, h.showing(item)
-		go func() {
+		worker.Go(func() {
 			ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
 			defer cancel()
 			var m toCompare
@@ -538,10 +539,10 @@ func (e *Editor) openCommit(h *historyView, item int, as openAs, line int) {
 			}
 			m.view, m.doc = v, d
 			messages <- m
-		}()
+		})
 		return
 	}
-	go func() {
+	worker.Go(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
 		defer cancel()
 		m := commitOpened{view: v, doc: v.doc, as: as, line: line}
@@ -551,7 +552,7 @@ func (e *Editor) openCommit(h *historyView, item int, as openAs, line int) {
 		}
 		m.title = atCommit(m.name, c.ID)
 		messages <- m
-	}()
+	})
 }
 
 type commitOpened struct {

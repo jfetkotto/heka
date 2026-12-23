@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/jfetkotto/heka/internal/charset"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // Hit is a line that a search found.
@@ -156,6 +157,7 @@ func (s Search) ripgrepLinks(ctx context.Context, rg string, re *regexp.Regexp, 
 	places := make(chan linked, maxRepositories)
 	for range maxRepositories {
 		wg.Go(func() {
+			defer worker.Catch()
 			for l := range places {
 				if err := s.ripgrep(ctx, rg, re, c, l); err != nil {
 					fail(err)
@@ -308,6 +310,7 @@ func (s Search) search(ctx context.Context, re *regexp.Regexp, c *collector) err
 	var wg sync.WaitGroup
 	for range runtime.GOMAXPROCS(0) {
 		wg.Go(func() {
+			defer worker.Catch()
 			for path := range paths {
 				full := filepath.Join(s.Dir, path)
 				look := os.Lstat

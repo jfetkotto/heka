@@ -22,6 +22,7 @@ import (
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/text"
 	"github.com/jfetkotto/heka/internal/version"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // Server is how to run a language server, and what for.
@@ -140,8 +141,8 @@ func Start(s Server, root string, log *Log, events Events) (*Client, error) {
 	log.Add(s.Name, "started in %s: %s", root, strings.Join(s.Command, " "))
 	stream := jsonrpc2.NewBufferedStream(pipes{stdout, stdin}, jsonrpc2.VSCodeObjectCodec{})
 	c.conn = jsonrpc2.NewConn(context.Background(), stream, handler{c}, jsonrpc2.SetLogger(logger{c}))
-	go c.write()
-	go c.wait(stderr)
+	worker.Go(c.write)
+	worker.Go(func() { c.wait(stderr) })
 	c.initialize()
 	return c, nil
 }
@@ -307,30 +308,30 @@ func (c *Client) Encoding() Encoding { return c.can().encoding }
 // ends first, the server is told that nobody waits any more.
 func (c *Client) Call(ctx context.Context, method string, params any, reply func(json.RawMessage, error)) {
 	if !c.call(ctx, method, params, reply) {
-		go reply(nil, jsonrpc2.ErrClosed)
+		worker.Go(func() { reply(nil, jsonrpc2.ErrClosed) })
 	}
 }
 
 func (c *Client) call(ctx context.Context, method string, params any, reply func(json.RawMessage, error)) bool {
 	return c.put(message{send: func(context.Context) error {
 		if err := ctx.Err(); err != nil {
-			go reply(nil, err)
+			worker.Go(func() { reply(nil, err) })
 			return nil
 		}
 		id := jsonrpc2.ID{Num: c.lastID.Add(1)}
 		w, err := c.conn.DispatchCall(ctx, method, params, jsonrpc2.PickID(id))
 		if err != nil {
-			go reply(nil, err)
+			worker.Go(func() { reply(nil, err) })
 			return err
 		}
-		go func() {
+		worker.Go(func() {
 			var result json.RawMessage
 			err := w.Wait(ctx, &result)
 			if ctx.Err() != nil {
 				c.Notify("$/cancelRequest", map[string]any{"id": id}) // it need not go on
 			}
 			reply(result, err)
-		}()
+		})
 		return nil
 	}})
 }
@@ -540,6 +541,7 @@ func (c *Client) Close(uri string) {
 type handler struct{ c *Client }
 
 func (h handler) Handle(_ context.Context, _ *jsonrpc2.Conn, r *jsonrpc2.Request) {
+	defer worker.Catch()
 	c := h.c
 	var params json.RawMessage
 	if r.Params != nil {

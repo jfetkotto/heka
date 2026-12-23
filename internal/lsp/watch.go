@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jfetkotto/heka/internal/glob"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // Servers want to hear of files that change outside of the editor, as when a
@@ -116,7 +117,7 @@ func (c *Client) watch() {
 			return
 		}
 		c.watching = make(chan []watcher, 1)
-		go c.poll()
+		worker.Go(c.poll)
 	}
 	select {
 	case <-c.watching: // it has not looked at those, and need not

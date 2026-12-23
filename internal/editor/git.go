@@ -14,6 +14,7 @@ import (
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/git"
 	"github.com/jfetkotto/heka/internal/text"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 const (
@@ -148,7 +149,7 @@ func (e *Editor) compareGit(d *Document, read bool) {
 	g.busy, g.stale, g.due, g.since = true, false, false, unchanged(d.text.Len())
 	m := gitCompared{d: d, path: d.path, version: d.version, file: g.file, branch: g.branch}
 	t, messages := d.text, e.messages
-	go func() {
+	worker.Go(func() {
 		if read {
 			ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
 			defer cancel()
@@ -165,7 +166,7 @@ func (e *Editor) compareGit(d *Document, read bool) {
 			m.changes = gitChanges(m.file, t)
 		}
 		messages <- m
-	}()
+	})
 }
 
 type gitCompared struct {
@@ -443,7 +444,7 @@ type watchedRepo struct {
 func (e *Editor) watchGit(r *git.Repo) {
 	if e.gitWatcher == nil {
 		e.gitWatcher = &gitWatcher{repos: map[string]*watchedRepo{}, wake: make(chan struct{}, 1)}
-		go e.gitWatcher.run(e.messages)
+		worker.Go(func() { e.gitWatcher.run(e.messages) })
 	}
 	w := e.gitWatcher
 	w.mu.Lock()
@@ -500,7 +501,7 @@ func (w *gitWatcher) run(messages chan<- Message) {
 			}
 			w.mu.Unlock()
 			if start {
-				go w.sum(root, r, messages)
+				worker.Go(func() { w.sum(root, r, messages) })
 			}
 		}
 	}

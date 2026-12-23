@@ -15,6 +15,7 @@ import (
 	"github.com/jfetkotto/heka/internal/picker"
 	"github.com/jfetkotto/heka/internal/state"
 	"github.com/jfetkotto/heka/internal/term"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 const (
@@ -60,6 +61,15 @@ func RunWith(open func(*editor.Editor) error) (err error) {
 		defer store.Close()
 	}
 
+	// Raised in loop, for what is deferred here to be done after a panic elsewhere too.
+	panics := make(chan *worker.Panic, 1)
+	defer worker.Handle(func(p *worker.Panic) {
+		select {
+		case panics <- p:
+		default: // one is enough
+		}
+	})()
+
 	// After the terminal is as it was, so that nobody looks at a screen that does
 	// nothing while a server takes its time.
 	var ed *editor.Editor
@@ -104,7 +114,7 @@ func RunWith(open func(*editor.Editor) error) (err error) {
 	if cfgErr != nil {
 		ed.Fail(cfgErr)
 	}
-	return loop(t, ed, themes)
+	return loop(t, ed, themes, panics)
 }
 
 // keepSession keeps what is open when heka is ended by something else. After a panic that
@@ -218,7 +228,7 @@ func openAll(ed *editor.Editor, paths []string) error {
 	return err
 }
 
-func loop(t *term.Terminal, ed *editor.Editor, themes *themes) error {
+func loop(t *term.Terminal, ed *editor.Editor, themes *themes, panics <-chan *worker.Panic) error {
 	// SIGHUP is what a dropped connection gives.
 	end := make(chan os.Signal, 1)
 	signal.Notify(end, syscall.SIGHUP, syscall.SIGTERM)
@@ -235,6 +245,8 @@ func loop(t *term.Terminal, ed *editor.Editor, themes *themes) error {
 		select {
 		case s := <-end:
 			return fmt.Errorf("ended by a signal (%v): changes that were not written can be recovered", s)
+		case p := <-panics:
+			panic(p)
 		case ev := <-t.Events():
 			handle(t, ed, themes.look, ev)
 			if ed.Quit() {

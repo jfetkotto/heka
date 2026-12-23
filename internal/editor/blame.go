@@ -10,6 +10,7 @@ import (
 
 	"github.com/jfetkotto/heka/internal/diff"
 	"github.com/jfetkotto/heka/internal/git"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // maxBlamed is how many removed and how many added lines to show of a commit. One that
@@ -65,7 +66,7 @@ func (e *Editor) blame() error {
 	}
 	b.waiting = true
 	messages := e.messages
-	go func() {
+	worker.Go(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
 		defer cancel()
 		m := blameFound{b: b}
@@ -84,7 +85,7 @@ func (e *Editor) blame() error {
 			m.blocks = blameBlocks(m.found, time.Now())
 		}
 		messages <- m
-	}()
+	})
 	return nil
 }
 

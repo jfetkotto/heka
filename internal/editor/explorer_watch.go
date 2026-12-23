@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jfetkotto/heka/internal/git"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 const (
@@ -60,7 +61,7 @@ type repoStamp struct {
 func watchDirs(x *explorer, messages chan<- Message) *dirWatcher {
 	w := &dirWatcher{}
 	w.ctx, w.stop = context.WithCancel(context.Background())
-	go func() {
+	worker.Go(func() {
 		tick := time.NewTicker(dirWatch)
 		defer tick.Stop()
 		for {
@@ -80,7 +81,7 @@ func watchDirs(x *explorer, messages chan<- Message) *dirWatcher {
 				return
 			}
 		}
-	}()
+	})
 	return w
 }
 

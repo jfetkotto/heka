@@ -14,6 +14,7 @@ import (
 	"github.com/jfetkotto/heka/internal/picker"
 	"github.com/jfetkotto/heka/internal/syntax"
 	"github.com/jfetkotto/heka/internal/text"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // explorer is the tree of the files of a project, at the left of all else. Its text is made
@@ -542,11 +543,11 @@ func (e *Editor) readDir(path string, again bool) {
 		base = ""
 	}
 	send, exclude, w := e.sender(x.watch.ctx), e.options.Exclude, x.watch
-	go func() {
+	worker.Go(func() {
 		stamps := stampOf(path) // before it is read, for what comes after to be noticed
 		l, err := picker.List(w.ctx, path, exclude, filepath.ToSlash(base))
 		send(dirListed{x, w, path, l, err, stamps})
-	}()
+	})
 }
 
 type dirListed struct {

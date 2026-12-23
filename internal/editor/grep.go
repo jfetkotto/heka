@@ -15,6 +15,7 @@ import (
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/lsp"
 	"github.com/jfetkotto/heka/internal/picker"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // searchDelay is how long to wait for more to be typed before searching.
@@ -82,7 +83,7 @@ func (e *Editor) grep() {
 		if len(e.repeats.playing) > 0 {
 			wait = 0
 		}
-		go func() {
+		worker.Go(func() {
 			select {
 			case <-time.After(wait):
 			case <-ctx.Done():
@@ -90,7 +91,7 @@ func (e *Editor) grep() {
 			}
 			err := s.Run(ctx, func(hits []picker.Hit) { send(hitsFound{p, run, hits, false, nil}) })
 			send(hitsFound{p, run, nil, true, err})
-		}()
+		})
 	}}
 	e.openPicker(p)
 }

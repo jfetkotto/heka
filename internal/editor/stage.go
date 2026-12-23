@@ -10,6 +10,7 @@ import (
 	"github.com/jfetkotto/heka/internal/diff"
 	"github.com/jfetkotto/heka/internal/git"
 	"github.com/jfetkotto/heka/internal/text"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // gitDo has git change something, on another goroutine and after what it was given
@@ -22,7 +23,7 @@ func (e *Editor) gitDoFiles(f func(ctx context.Context) (string, error)) { e.git
 func (e *Editor) gitGive(f func(ctx context.Context) (string, error), files bool) {
 	before, done, messages := e.gitLast, make(chan struct{}), e.messages
 	e.gitLast = done
-	go func() {
+	worker.Go(func() {
 		if before != nil {
 			<-before
 		}
@@ -31,7 +32,7 @@ func (e *Editor) gitGive(f func(ctx context.Context) (string, error), files bool
 		msg, err := f(ctx)
 		close(done)
 		messages <- gitDone{msg, err, files}
-	}()
+	})
 }
 
 type gitDone struct {

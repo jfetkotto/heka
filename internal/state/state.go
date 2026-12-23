@@ -23,6 +23,7 @@ import (
 
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/text"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // File is what is kept about a file.
@@ -261,7 +262,7 @@ func Open(dir string) *Store {
 	go func() {
 		defer close(s.done)
 		for f := range s.jobs {
-			f()
+			worker.Do(f) // the next ones may be what keeps the changes
 		}
 	}()
 	s.jobs <- s.prune

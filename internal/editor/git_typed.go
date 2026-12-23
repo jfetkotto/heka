@@ -16,6 +16,7 @@ import (
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/git"
 	"github.com/jfetkotto/heka/internal/text"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // gitRun is a command that git was given, which can be waiting for others.
@@ -60,7 +61,7 @@ func (e *Editor) typedGit(line string, terminal bool) error {
 	dir, columns := e.gitDir(), max(e.view.width, 40)
 	before, done, messages := e.gitLast, make(chan struct{}), e.messages
 	e.gitLast = done
-	go func() {
+	worker.Go(func() {
 		defer stop()
 		if before != nil {
 			<-before
@@ -73,7 +74,7 @@ func (e *Editor) typedGit(line string, terminal bool) error {
 		}
 		close(done)
 		messages <- m
-	}()
+	})
 	return nil
 }
 
@@ -416,11 +417,11 @@ func (e *Editor) completeGit(w *gitWords, before []string, line string) (from in
 	if !w.asked {
 		w.asked = true
 		dir, messages, p := e.gitDir(), e.messages, e.prompt
-		go func() {
+		worker.Go(func() {
 			ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
 			defer cancel()
 			messages <- gitWordsFound{w, p, git.FindWords(ctx, dir)}
-		}()
+		})
 	}
 	if !w.known {
 		return 0, nil

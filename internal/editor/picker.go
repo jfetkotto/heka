@@ -17,6 +17,7 @@ import (
 	"github.com/jfetkotto/heka/internal/lsp"
 	"github.com/jfetkotto/heka/internal/picker"
 	"github.com/jfetkotto/heka/internal/term"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // Picker is a list to choose from, by typing some of what is wanted. Both the
@@ -488,10 +489,10 @@ func (e *Editor) pickFile(dir string) {
 	p.accept = func(item int, as openAs) error { return e.openPath(filepath.Join(dir, p.items[item]), as) }
 	e.openPicker(p)
 	send := e.sender(ctx)
-	go func() {
+	worker.Go(func() {
 		err := picker.Files(ctx, dir, exclude, base, links, func(f []string) { send(listed{p, f, false, nil}) })
 		send(listed{p, nil, true, err})
-	}()
+	})
 }
 
 // docOrPath returns the document for a file if it is open, with what was not
@@ -561,7 +562,7 @@ func (e *Editor) settlePicker() {
 	d.path = path
 	messages := e.messages
 	configured := e.options.EditorConfig
-	go func() { messages <- fetched{p, path, preview(d, configured)} }()
+	worker.Go(func() { messages <- fetched{p, path, preview(d, configured)} })
 }
 
 func (p *Picker) keep(path string, pre *Preview) {

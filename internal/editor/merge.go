@@ -13,6 +13,7 @@ import (
 	"github.com/jfetkotto/heka/internal/diff"
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/git"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // minMergeWidth is the least that each of the three columns needs to be of use.
@@ -222,7 +223,7 @@ func (e *Editor) startMerge() error {
 	if path == "" && len(list) == 0 {
 		return errNoConflicts
 	}
-	go func() {
+	worker.Go(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
 		defer cancel()
 		m := toMerge{view: v, doc: d}
@@ -253,7 +254,7 @@ func (e *Editor) startMerge() error {
 			m.err = errNoConflicts
 		}
 		messages <- m
-	}()
+	})
 	return nil
 }
 
@@ -464,7 +465,7 @@ func (e *Editor) ShowMerge(m *Merge) error {
 	}
 	messages, show := e.messages, toMerge{view: e.view, doc: d, alone: true}
 	dir, path := e.gitDir(), d.path
-	go func() {
+	worker.Go(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
 		defer cancel()
 		branch, doing := "", ""
@@ -474,7 +475,7 @@ func (e *Editor) ShowMerge(m *Merge) error {
 		ours, theirs := sideNames(list, branch, doing)
 		show.ours, show.theirs = fixedDocument(ours, path, m.ours), fixedDocument(theirs, path, m.theirs)
 		messages <- show
-	}()
+	})
 	return nil
 }
 

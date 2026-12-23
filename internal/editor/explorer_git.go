@@ -16,6 +16,7 @@ import (
 	"github.com/jfetkotto/heka/internal/diff"
 	"github.com/jfetkotto/heka/internal/git"
 	"github.com/jfetkotto/heka/internal/picker"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 // FileSign is what git has to say of a file in the explorer.
@@ -196,7 +197,7 @@ func (e *Editor) readRepo(top string, again bool) {
 	}
 	r.busy = true
 	send, w, all, repo := e.sender(x.watch.ctx), x.watch, x.watch.ctx, r.repo
-	go func() {
+	worker.Go(func() {
 		m := statusFound{x: x, watch: w, top: top, repo: repo}
 		select {
 		case statusFree <- struct{}{}:
@@ -219,7 +220,7 @@ func (e *Editor) readRepo(top string, again bool) {
 		// What takes long is not done often, or it would do little else.
 		m.due = time.Now().Add(max(gitSum, 20*time.Since(began)))
 		send(m)
-	}()
+	})
 }
 
 type statusFound struct {
