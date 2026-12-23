@@ -43,8 +43,8 @@ func TestPruneRecovery(t *testing.T) {
 	dir := t.TempDir()
 	recovery, sessions := filepath.Join(dir, "recovery"), filepath.Join(dir, "sessions")
 	a := Open(dir)
-	a.Recovery(1, sample("/x", "one", 1))
-	a.Recovery(2, sample("", "scratch", 1))
+	a.Recovery(1, sample("/x", "one", 1), Found{})
+	a.Recovery(2, sample("", "scratch", 1), Found{})
 	a.Sync()
 
 	age(t, keepFor+time.Hour, recovery, sessions)

@@ -70,22 +70,23 @@ const (
 	leftFor = 24 * time.Hour
 )
 
-// encode returns what to write. With must the text is in it whatever its
-// size.
 // What a state file has after the place of the cursor.
 const (
 	hasText = 1 << iota
 	hasFolds
 )
 
-func (f *File) encode(must bool) ([]byte, error) {
+// encode returns what to write, and whether the text and all of the history are in it. With
+// must the text is, whatever its size.
+func (f *File) encode(must bool) (data []byte, whole bool, err error) {
 	full := f.Full && (must || f.Text.Len() <= maxSize)
+	whole = full
 	var rest []byte
 	if full {
 		sel := f.Selection.Append(nil)
 		rest = f.History.Append(sel)
 		if len(rest)+f.Text.Len() > maxSize {
-			full = must
+			full, whole = must, false
 			rest = new(edit.History).Append(sel)
 		}
 	}
@@ -125,15 +126,15 @@ func (f *File) encode(must bool) ([]byte, error) {
 	out.WriteString(magic)
 	z, err := gzip.NewWriterLevel(&out, gzip.BestSpeed)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if _, err := z.Write(b); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if err := z.Close(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return out.Bytes(), nil
+	return out.Bytes(), whole, nil
 }
 
 var errFormat = errors.New("not a state file of this version of heka")
@@ -235,8 +236,9 @@ type Store struct {
 	lock    *os.File       // nil until there is something to recover
 	names   map[int]string // the recovery file of each document, if any
 
-	mu  sync.Mutex
-	err error // the first one, until it is taken
+	mu     sync.Mutex
+	err    error        // the first one, until it is taken
+	failed map[int]bool // the documents of which the last Recovery was not written
 }
 
 // DefaultDir returns the directory to keep state in.
@@ -257,7 +259,7 @@ func Open(dir string) *Store {
 		dir:   dir,
 		jobs:  make(chan func(), 64),
 		done:  make(chan struct{}),
-		names: map[int]string{},
+		names: map[int]string{}, failed: map[int]bool{},
 	}
 	go func() {
 		defer close(s.done)
@@ -318,30 +320,54 @@ func key(path string) string {
 	return hex.EncodeToString(sum[:16])
 }
 
-// Save keeps the state of a file. f must not be changed afterwards.
-func (s *Store) Save(f *File) {
-	s.jobs <- func() { s.write(filepath.Join("files", key(f.Path)), f, false) }
+// Save keeps the state of a file. f must not be changed afterwards. What was lost is in its
+// history, so the files of that are removed, but only once all of the history is written.
+func (s *Store) Save(f *File, lost Found) {
+	s.jobs <- func() {
+		if whole, ok := s.write(filepath.Join("files", key(f.Path)), f, false); ok && whole {
+			s.remove(lost)
+		}
+	}
 }
 
 // Recovery keeps the state of a document that has changes which are not
-// written. id tells the documents of this session apart.
-func (s *Store) Recovery(id int, f *File) {
+// written. id tells the documents of this session apart. The files of lost, which were
+// recovered to that document, are removed once it is written.
+func (s *Store) Recovery(id int, f *File, lost Found) {
 	s.jobs <- func() {
-		if s.lock == nil {
-			if err := s.begin(); err != nil {
-				s.fail(err)
-				return
-			}
+		ok := s.recovery(id, f)
+		if ok {
+			s.remove(lost)
 		}
-		name := filepath.Join("recovery", key(f.Path)+"-"+s.session+"-"+hex.EncodeToString(binary.AppendUvarint(nil, uint64(id))))
-		if !s.write(name, f, true) {
-			return
-		}
-		if old := s.names[id]; old != "" && old != name {
-			os.Remove(filepath.Join(s.dir, old)) // it has another path now
-		}
-		s.names[id] = name
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.failed[id] = !ok
 	}
+}
+
+// Failed reports whether what Recovery was last asked for could not be written.
+func (s *Store) Failed(id int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.failed[id]
+}
+
+func (s *Store) recovery(id int, f *File) bool {
+	if s.lock == nil {
+		if err := s.begin(); err != nil {
+			s.fail(err)
+			return false
+		}
+	}
+	name := filepath.Join("recovery", key(f.Path)+"-"+s.session+"-"+hex.EncodeToString(binary.AppendUvarint(nil, uint64(id))))
+	if _, ok := s.write(name, f, true); !ok {
+		return false
+	}
+	if old := s.names[id]; old != "" && old != name {
+		os.Remove(filepath.Join(s.dir, old)) // it has another path now
+	}
+	s.names[id] = name
+	return true
 }
 
 // Forget removes what Recovery kept.
@@ -351,6 +377,9 @@ func (s *Store) Forget(id int) {
 			os.Remove(filepath.Join(s.dir, name))
 			delete(s.names, id)
 		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.failed, id)
 	}
 }
 
@@ -389,19 +418,16 @@ func (s *Store) running(session string) bool {
 	return false
 }
 
-func (s *Store) write(name string, f *File, must bool) bool {
-	path := filepath.Join(s.dir, name)
-	err := func() error {
-		data, err := f.encode(must)
-		if err != nil {
-			return err
-		}
-		return replaceFile(path, data, must)
-	}()
+// write returns whether it is written, and if so whether all of the history is in it.
+func (s *Store) write(name string, f *File, must bool) (whole, ok bool) {
+	data, whole, err := f.encode(must)
+	if err == nil {
+		err = replaceFile(filepath.Join(s.dir, name), data, must)
+	}
 	if err != nil {
 		s.fail(err)
 	}
-	return err == nil
+	return whole, err == nil
 }
 
 // tmpPrefix is what the names of files begin with that are not finished.
@@ -480,16 +506,17 @@ func (s *Store) Load(path string) Found {
 	return out
 }
 
-// Drop removes the files that Lost came from, once the changes in them are
-// kept in some other way.
+// Drop removes the files that Lost came from, once nobody can want the changes in them. If
+// they are to be kept in some other way, see Save and Recovery.
 func (s *Store) Drop(f Found) {
-	if len(f.names) == 0 {
-		return
+	if len(f.names) > 0 {
+		s.jobs <- func() { s.remove(f) }
 	}
-	s.jobs <- func() {
-		for _, name := range f.names {
-			os.Remove(filepath.Join(s.dir, name))
-		}
+}
+
+func (s *Store) remove(f Found) {
+	for _, name := range f.names {
+		os.Remove(filepath.Join(s.dir, name))
 	}
 }
 
