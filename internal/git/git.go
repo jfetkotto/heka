@@ -104,6 +104,15 @@ func Find(ctx context.Context, dir string) (*Repo, string, error) {
 // Read returns what git has of a file. was is what it had before, or nil: texts that
 // are the same are not read again.
 func Read(ctx context.Context, path string, was *File) (*File, error) {
+	f, err := At(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	return f, f.read(ctx, was)
+}
+
+// At returns a file of which only the place in its repository is known.
+func At(ctx context.Context, path string) (*File, error) {
 	if real, err := filepath.EvalSymlinks(path); err == nil {
 		path = real
 	}
@@ -111,8 +120,7 @@ func Read(ctx context.Context, path string, was *File) (*File, error) {
 	if err != nil {
 		return nil, err
 	}
-	f := &File{Repo: repo, Path: prefix + filepath.Base(path)}
-	return f, f.read(ctx, was)
+	return &File{Repo: repo, Path: prefix + filepath.Base(path)}, nil
 }
 
 func (f *File) read(ctx context.Context, was *File) error {

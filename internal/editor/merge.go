@@ -235,16 +235,16 @@ func (e *Editor) startMerge() error {
 		case f != nil && f.Conflict && f.OneSided():
 			m.choose = f
 		case f != nil && f.Conflict:
-			s, err := f.Sides(ctx)
+			u, err := unmerged(ctx, f)
 			if m.err = err; err != nil {
 				break
 			}
-			if strings.Contains(s.Ours.Text+s.Theirs.Text, "\x00") {
+			if strings.Contains(u.Ours+u.Theirs, "\x00") {
 				m.choose = f
 				break
 			}
-			ours, theirs := sideNames(list, f.Repo.Branch(ctx), f.Repo.Doing())
-			m.ours, m.theirs = fixedDocument(ours, path, s.Ours.Text), fixedDocument(theirs, path, s.Theirs.Text)
+			ours, theirs := sideNames(diff.Conflicts(t.String(), u), f.Repo.Branch(ctx), f.Repo.Doing())
+			m.ours, m.theirs, m.unmerged = fixedDocument(ours, path, u.Ours), fixedDocument(theirs, path, u.Theirs), &u
 		case len(list) > 0: // git does not know of them, or not any more
 			lines := diff.Lines(t.String())
 			ours, theirs := sideNames(list, "", "")
@@ -304,7 +304,8 @@ type toMerge struct {
 	view         *View
 	doc          *Document
 	ours, theirs *Document
-	choose       *git.File // if there is nothing to merge by line
+	unmerged     *diff.Unmerged // if git was asked
+	choose       *git.File      // if there is nothing to merge by line
 	alone        bool
 	err          error
 }
@@ -319,6 +320,9 @@ func (m toMerge) apply(e *Editor) {
 	case m.choose != nil:
 		e.pickSide(m.choose)
 		return
+	}
+	if m.unmerged != nil {
+		m.doc.tellConflicts(*m.unmerged)
 	}
 	if need := 3*minMergeWidth + 2; e.roomForThree() < minMergeWidth {
 		e.say("the window is too narrow for ours and theirs beside it, which takes %d columns", need)
@@ -416,7 +420,10 @@ func inBlocks(list []diff.Conflict, h diff.Hunk) bool {
 }
 
 // Merge is a file with conflicts that git wants to have solved, and its two sides.
-type Merge struct{ file, ours, theirs string }
+type Merge struct {
+	file string
+	git  diff.Unmerged
+}
 
 // FindMerge looks whether there is something to merge in files. What both sides came from
 // is not needed, as the file has what git made of it.
@@ -425,7 +432,7 @@ func FindMerge(ours, theirs, file string) (*Merge, error) {
 	for _, x := range []struct {
 		path string
 		out  *string
-	}{{ours, &m.ours}, {theirs, &m.theirs}, {file, new(string)}} {
+	}{{ours, &m.git.Ours}, {theirs, &m.git.Theirs}, {file, new(string)}} {
 		data, err := os.ReadFile(x.path)
 		if err != nil {
 			return nil, err
@@ -436,6 +443,11 @@ func FindMerge(ours, theirs, file string) (*Merge, error) {
 		}
 		*x.out = s
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
+	defer cancel()
+	if f, err := git.At(ctx, file); err == nil {
+		m.git.Size = f.MarkSize(ctx)
+	}
 	return m, nil
 }
 
@@ -445,7 +457,7 @@ func (m *Merge) Solved() error {
 	if err != nil {
 		return err
 	}
-	if s, _ := charset.Decode(string(data)); diff.Marked(s) {
+	if s, _ := charset.Decode(string(data)); diff.Marked(s, m.git) {
 		return errors.New("there still are conflicts in " + m.file)
 	}
 	return nil
@@ -459,6 +471,7 @@ func (e *Editor) ShowMerge(m *Merge) error {
 	}
 	d := e.view.doc
 	e.toSolve = d
+	d.tellConflicts(m.git)
 	list := d.Conflicts()
 	if len(list) > 0 {
 		e.setSelection(e.view, edit.Select(0, edit.Point(d.text.LineStart(list[0].Start))))
@@ -473,7 +486,7 @@ func (e *Editor) ShowMerge(m *Merge) error {
 			branch, doing = r.Branch(ctx), r.Doing()
 		}
 		ours, theirs := sideNames(list, branch, doing)
-		show.ours, show.theirs = fixedDocument(ours, path, m.ours), fixedDocument(theirs, path, m.theirs)
+		show.ours, show.theirs = fixedDocument(ours, path, m.git.Ours), fixedDocument(theirs, path, m.git.Theirs)
 		messages <- show
 	})
 	return nil

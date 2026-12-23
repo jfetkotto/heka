@@ -88,6 +88,21 @@ func TestSides(t *testing.T) {
 }
 
 // If one side makes a file one to run, the solved one is as well.
+func TestMarkSize(t *testing.T) {
+	repository(t)
+	put(t, ".gitattributes", "ten conflict-marker-size=10\nset conflict-marker-size\nunset -conflict-marker-size\nodd conflict-marker-size=x\nless conflict-marker-size=-3\nsub/* conflict-marker-size=32\n")
+	for name, want := range map[string]int{"ten": 10, "set": 0, "unset": 0, "odd": 0, "less": 0, "other": 0, "sub/a b": 32} {
+		put(t, name, "a\n")
+		f, err := At(t.Context(), name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.MarkSize(t.Context()); got != want {
+			t.Errorf("%s has marks of %d, want %d", name, got, want)
+		}
+	}
+}
+
 func TestSolveMode(t *testing.T) {
 	for _, c := range []struct{ base, ours, theirs, want string }{
 		{"a", "a", "x", "x"}, {"a", "x", "a", "x"}, {"x", "a", "x", "a"}, {"", "x", "x", "x"}, {"a", "a", "a", "a"},

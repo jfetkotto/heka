@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/jfetkotto/heka/internal/charset"
-	"github.com/jfetkotto/heka/internal/diff"
 	"github.com/jfetkotto/heka/internal/git"
 	"github.com/jfetkotto/heka/internal/picker"
 	"github.com/jfetkotto/heka/internal/worker"
@@ -324,7 +323,7 @@ func (e *Editor) stageRows(unstage bool) {
 				case f.Conflict && unstage:
 					return "", fmt.Errorf("%s has conflicts, and nothing of it is staged", f.Path)
 				case f.Conflict:
-					if err := solvedOnDisk(f); err != nil {
+					if err := solvedOnDisk(ctx, f); err != nil {
 						return "", err
 					}
 				case unstage && f.Staged == '.' || !unstage && f.OnDisk == '.':
@@ -359,7 +358,7 @@ func (e *Editor) stageRows(unstage bool) {
 }
 
 // solvedOnDisk returns an error if there still is a conflict to solve in a file.
-func solvedOnDisk(f *git.File) error {
+func solvedOnDisk(ctx context.Context, f *git.File) error {
 	if f.OneSided() {
 		return fmt.Errorf("one side deleted %s: space g g asks which to take", f.Path)
 	}
@@ -367,7 +366,7 @@ func solvedOnDisk(f *git.File) error {
 	if err != nil {
 		return err
 	}
-	if s, _ := charset.Decode(string(data)); diff.Marked(s) {
+	if s, _ := charset.Decode(string(data)); stillMarked(ctx, f, s) {
 		return errors.New("there still are conflicts in " + f.Path)
 	}
 	return nil

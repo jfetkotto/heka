@@ -223,6 +223,137 @@ func TestMergeOfGit(t *testing.T) {
 }
 
 // After a rebase stops, ours is what git says, which is not what the user wrote.
+// A title can be underlined as the middle of a conflict is written. What git has of both sides
+// tells them apart, and where it says nothing no guess is taken.
+func TestMergeWithTitle(t *testing.T) {
+	const ours, theirs = "a\n\nLicense\n=======\n\nMIT\n", "a\n\nBSD\n"
+	for _, style := range []string{"merge", "diff3", "zdiff3"} {
+		repository(t, "a=a\n\nold\n")
+		runGit(t, "config", "merge.conflictStyle", style)
+		runGit(t, "checkout", "-q", "-b", "other")
+		writeTestFile(t, "a", theirs, 0o644)
+		runGit(t, "commit", "-q", "-a", "-m", "theirs")
+		runGit(t, "checkout", "-q", "main")
+		writeTestFile(t, "a", ours, 0o644)
+		runGit(t, "commit", "-q", "-a", "-m", "ours")
+		runGitFails(t, "merge", "other")
+		data, err := os.ReadFile("a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		conflicted := string(data)
+		for keys, want := range map[string]string{" go": ours, " gt": theirs, " ga": ours + "BSD\n", " gn": "a\n\n"} {
+			e := gitTest(t, "a")
+			feed(t, e, "]x"+keys)
+			wantStatus(t, e, "no conflicts left: space g s stages the file")
+			if got := e.view.doc.text.String(); got != want {
+				t.Errorf("%s: %s makes %q, want %q", style, keys, got, want)
+			}
+			feed(t, e, "u")
+			if got := e.view.doc.text.String(); got != conflicted || len(e.view.doc.Conflicts()) != 1 {
+				t.Errorf("%s: undone it is %q", style, got)
+			}
+
+			// Without git there is no telling, but all of it can go.
+			e = newTest(t, "#[|]#"+conflicted)
+			feed(t, e, "]x"+keys)
+			if keys == " gn" {
+				wantStatus(t, e, "no conflicts left")
+			} else if wantError(t, e, "could be the middle"); e.view.doc.text.String() != conflicted {
+				t.Errorf("%s: %s takes a guess: %q", style, keys, e.view.doc.text.String())
+			}
+		}
+
+		// Beside its sides, and for git mergetool.
+		e := gitTest(t, "a")
+		e.Resize(130, 20)
+		feed(t, e, " gm")
+		until(t, e, "beside its sides", func() bool { return e.view.compared != nil })
+		feed(t, e, "<C-w>h]x gp")
+		if got := e.view.compared.cols[1].doc.text.String(); got != ours {
+			t.Errorf("%s: taken from ours it is %q", style, got)
+		}
+		writeTestFile(t, "ours", ours, 0o644)
+		writeTestFile(t, "theirs", theirs, 0o644)
+		m, err := FindMerge("ours", "theirs", "a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		e = New(&fakeClipboard{}, nil, Options{})
+		e.Resize(85, 21)
+		if err := e.ShowMerge(m); err != nil {
+			t.Fatal(err)
+		}
+		feed(t, e, " go:wq<ret>")
+		if got, _ := os.ReadFile("a"); !e.quit || m.Solved() != nil || string(got) != ours {
+			t.Errorf("%s: for git it is %q: %v, %v", style, got, e.quit, m.Solved())
+		}
+	}
+
+	// Of several, those that are sure are solved, and the other is left.
+	const sure, unsure = "<<<<<<< x\n1\n=======\n2\n>>>>>>> y\n", "<<<<<<< x\n1\n=======\n2\n=======\n3\n>>>>>>> y\n"
+	e := newTest(t, "#[|]#"+sure+unsure+sure)
+	feed(t, e, "% go")
+	wantStatus(t, e, "1 conflict left")
+	if got := e.view.doc.text.String(); got != "1\n"+unsure+"1\n" {
+		t.Errorf("there is %q", got)
+	}
+}
+
+// The attributes of a file that is about conflicts can ask for longer marks: then only those
+// count, and what looks like the usual ones is text.
+func TestMergeWithLongMarks(t *testing.T) {
+	const example = "<<<<<<< a\n1\n=======\n2\n>>>>>>> b\n"
+	repository(t, "a="+example+"old\n", ".gitattributes=a conflict-marker-size=10\n")
+	runGit(t, "checkout", "-q", "-b", "other")
+	writeTestFile(t, "a", example+"theirs\n", 0o644)
+	runGit(t, "commit", "-q", "-a", "-m", "theirs")
+	runGit(t, "checkout", "-q", "main")
+	writeTestFile(t, "a", example+"ours\n", 0o644)
+	runGit(t, "commit", "-q", "-a", "-m", "ours")
+	runGitFails(t, "merge", "other")
+	still := func(how string) {
+		t.Helper()
+		if runGit(t, "ls-files", "-u") == "" {
+			t.Fatalf("%s stages it with the conflict", how)
+		}
+	}
+
+	e := gitTest(t, "a")
+	if list := e.view.doc.Conflicts(); len(list) != 1 || list[0].Start != 5 {
+		t.Fatalf("there are %v", list)
+	}
+	gitKeys(t, e, " gs")
+	wantError(t, e, "there still are conflicts in a")
+	still("space g s")
+	feed(t, e, " gg")
+	until(t, e, "a list", func() bool { return e.picker != nil && len(e.picker.matches) == 1 })
+	if r := e.picker.changes.rows[0]; r.what != "1 conflict" || r.line != 5 {
+		t.Errorf("the list has %q at line %d", r.what, r.line)
+	}
+	gitKeys(t, e, "<A-s>")
+	still("the list")
+	feed(t, e, "<esc>")
+
+	writeTestFile(t, "ours", example+"ours\n", 0o644)
+	writeTestFile(t, "theirs", example+"theirs\n", 0o644)
+	m, err := FindMerge("ours", "theirs", "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Solved() == nil {
+		t.Error("for git mergetool it is solved from the start")
+	}
+	feed(t, e, "]x gt:w<ret>")
+	if got, _ := os.ReadFile("a"); string(got) != example+"theirs\n" || m.Solved() != nil {
+		t.Errorf("with theirs taken it is %q: %v", got, m.Solved())
+	}
+	gitKeys(t, e, " gs")
+	if got := runGit(t, "show", ":a"); got != example+"theirs\n" || e.statusErr {
+		t.Errorf("staged is %q: %s", got, e.status)
+	}
+}
+
 func TestMergeInRebase(t *testing.T) {
 	conflicted(t)
 	runGit(t, "merge", "--abort")

@@ -220,7 +220,7 @@ func rowsFor(ctx context.Context, f *git.File, t text.Rope, open, detail bool) (
 	}
 	note := func(s string) []DiffLine { return []DiffLine{{Kind: DiffNote, Text: s}} }
 	if f.Conflict {
-		return []*gitRow{conflictRow(f, t, detail || open)}
+		return []*gitRow{conflictRow(ctx, f, t, detail || open)}
 	}
 	detail = detail && f.Lines() && f.Load(ctx) == nil
 	x := gitTexts{diff.Lines(f.Head.Text), diff.Lines(f.Index.Text), diff.Lines(t.String())}
@@ -273,7 +273,7 @@ func rowsFor(ctx context.Context, f *git.File, t text.Rope, open, detail bool) (
 
 // conflictRow is what the list has of a file that git could not merge, with what is in
 // the conflicts.
-func conflictRow(f *git.File, t text.Rope, read bool) *gitRow {
+func conflictRow(ctx context.Context, f *git.File, t text.Rope, read bool) *gitRow {
 	r := &gitRow{file: f, text: t, what: "conflict"}
 	note := func(s string) { r.lines = append(r.lines, DiffLine{Kind: DiffNote, Text: s}) }
 	s := t.String()
@@ -291,11 +291,12 @@ func conflictRow(f *git.File, t text.Rope, read bool) *gitRow {
 		note("There are no lines to merge. Return asks which side to take.")
 		return r
 	}
-	list := diff.Conflicts(s)
+	u := diff.Unmerged{Size: f.MarkSize(ctx)}
+	list := diff.Conflicts(s, u)
 	if len(list) == 0 {
 		if !read {
 			note("It is too large to look into here.")
-		} else if !diff.Marked(s) {
+		} else if !diff.Marked(s, u) {
 			r.what = "conflicts solved"
 			note("Alt-s stages all of it, which tells git that it is solved.")
 		} else {
@@ -457,7 +458,7 @@ func (r *gitRow) move(ctx context.Context, whole bool) (string, error) {
 			return "", errors.New("return asks which side to take of " + f.Path)
 		}
 		if data, err := os.ReadFile(f.Name()); err == nil {
-			if s, _ := charset.Decode(string(data)); diff.Marked(s) {
+			if s, _ := charset.Decode(string(data)); stillMarked(ctx, f, s) {
 				return "", errors.New("there still are conflicts in " + f.Path)
 			}
 		}
