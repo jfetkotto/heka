@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -222,4 +224,85 @@ func (s *shown) String() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.b.String()
+}
+
+// Those whose work is in heka ask for their licences to go with it. MODULES.txt has those of the
+// modules, and after a change of go.mod this writes it anew:
+//
+//	WRITE_LICENCES=1 go test -run TestLicences .
+func TestLicences(t *testing.T) {
+	const file = "licenses/MODULES.txt"
+	names := map[string][]string{} // of the modules, by the text
+	for _, system := range []string{"linux", "darwin"} {
+		cmd := exec.Command("go", "list", "-deps", "-f", "{{with .Module}}{{if not .Main}}{{.Path}}\t{{.Dir}}{{end}}{{end}}", ".")
+		cmd.Env = append(os.Environ(), "GOOS="+system, "CGO_ENABLED=0")
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("go list: %v", err)
+		}
+		for line := range strings.Lines(string(out)) {
+			name, dir, _ := strings.Cut(strings.TrimSpace(line), "\t")
+			texts, _ := filepath.Glob(filepath.Join(dir, "LICEN[CS]E*"))
+			notices, _ := filepath.Glob(filepath.Join(dir, "NOTICE*"))
+			if len(texts) == 0 {
+				t.Errorf("%s has no licence", name)
+			}
+			for _, path := range append(texts, notices...) {
+				data, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				text := strings.TrimSpace(strings.ReplaceAll(string(data), "\r\n", "\n"))
+				names[text] = append(names[text], name)
+				if name == "golang.org/x/sys" {
+					names[text] = append(names[text], "Go") // is under the same one, but is not always installed with it
+				}
+			}
+		}
+	}
+	var parts []string
+	for text, of := range names {
+		slices.Sort(of)
+		parts = append(parts, strings.Join(slices.Compact(of), "\n")+"\n\n"+text+"\n")
+	}
+	slices.Sort(parts)
+	want := "The modules that heka is built with, and Go itself, with their licences.\n\n" + strings.Join(parts, "\n"+strings.Repeat("-", 80)+"\n\n")
+	if !strings.Contains(want, "\nGo\n") {
+		t.Error("the licence of Go is not there")
+	}
+	if os.Getenv("WRITE_LICENCES") != "" {
+		if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.WriteFile(file, []byte(want), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := os.ReadFile(file); err != nil || string(got) != want {
+		t.Errorf("%s is not what the modules have (%v): WRITE_LICENCES=1 go test -run TestLicences . writes it", file, err)
+	}
+
+	// All of them have to be in what is released.
+	released := map[string]bool{}
+	config, err := os.ReadFile(".goreleaser.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(config), "\n") {
+		if pattern, ok := strings.CutPrefix(line, "      - "); ok {
+			paths, _ := filepath.Glob(pattern)
+			for _, path := range paths {
+				released[path] = true
+			}
+		}
+	}
+	err = filepath.WalkDir(".", func(path string, f fs.DirEntry, err error) error {
+		if err == nil && f.IsDir() && f.Name() == ".git" {
+			return fs.SkipDir
+		}
+		if err == nil && !f.IsDir() && (f.Name() == "LICENSE" || filepath.Base(filepath.Dir(path)) == "licenses") && !released[path] {
+			t.Errorf("%s is not in the archive of a release", path)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
