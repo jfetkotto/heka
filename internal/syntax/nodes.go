@@ -56,7 +56,7 @@ func (t *Tree) Objects(kind string, from, to int) (out []Object) {
 	}
 	var all []*found
 	known, filled := map[key]*found{}, map[extent]bool{}
-	cur := q.Exec(t.tree.RootNode(), t.gram.lang, t.src)
+	cur := t.exec(q, objectsDepth)
 	cur.SetByteRange(uint32(from), uint32(min(to+1, len(t.src))))
 	for {
 		m, ok := cur.NextMatch()
@@ -180,10 +180,10 @@ func (t *Tree) commentRun(m ts.QueryMatch, at extent) extent {
 
 // trim returns a part of the text without the spaces at its ends.
 func (t *Tree) trim(from, to int) (int, int) {
-	s := string(t.src[from:to])
-	left := len(s) - len(strings.TrimLeftFunc(s, unicode.IsSpace))
-	s = strings.TrimSpace(s)
-	if s == "" {
+	s := t.src[from:to]
+	left := len(s) - len(bytes.TrimLeftFunc(s, unicode.IsSpace))
+	s = bytes.TrimSpace(s)
+	if len(s) == 0 {
 		return from, from
 	}
 	return from + left, from + left + len(s)

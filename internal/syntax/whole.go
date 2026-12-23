@@ -56,7 +56,7 @@ type capture struct {
 // captures returns what some patterns find in a part of the text.
 func (t *Tree) captures(p part, from, to int) []capture {
 	var all []capture
-	cur := p.query.Exec(t.tree.RootNode(), t.gram.lang, t.src)
+	cur := t.exec(p.query, spansDepth)
 	cur.SetByteRange(uint32(from), uint32(to))
 	for {
 		m, ok := cur.NextMatch()

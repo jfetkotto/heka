@@ -2,9 +2,11 @@ package syntax
 
 import (
 	"fmt"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/text"
@@ -63,5 +65,40 @@ func BenchmarkTreeFolds(b *testing.B) {
 		if len(tree.Folds(nil)) == 0 {
 			b.Fatal("there are none")
 		}
+	}
+}
+
+// However many nodes are in each other, what is asked for at a key takes no call for each, as Go
+// ends the process when its stack is full, and no time that goes with their square.
+func TestDeepTrees(t *testing.T) {
+	stack := debug.SetMaxStack(2 << 20) // for less text to be enough
+	t.Cleanup(func() { debug.SetMaxStack(stack) })
+	const n = 10_000
+	for _, c := range []struct{ lang, start, open, shut string }{
+		{"json", "", "[\n", "]"},
+		{"javascript", "x = ", "f(\n", ")"},
+		{"powershell", "return ", "{\n", "}"},
+		{"tcl", "set a ", "[", "]"},
+	} {
+		s := c.start + strings.Repeat(c.open, n) + strings.Repeat(c.shut, n) + "\n"
+		tree, mid := parseAll(t, c.lang, s), len(c.start)+n*len(c.open)
+		began := time.Now()
+		if got := tree.Brackets(mid-len(c.open), mid+1); len(got) != 2 || got[0].Depth != n-1 || got[1].Depth != n-1 {
+			t.Errorf("%s: those in the middle are %v", c.lang, got)
+		}
+		if folds := len(tree.Folds(nil)); strings.Contains(c.open, "\n") && folds < n {
+			t.Errorf("%s has %d folds", c.lang, folds)
+		}
+		tree.Spans(mid-50, mid+50)
+		tree.Objects("function", mid, mid+1)
+		if took := time.Since(began); took > 15*time.Second {
+			t.Errorf("%s takes %v", c.lang, took)
+		}
+	}
+
+	// What is nested only for the parser keeps its colours.
+	tree := parseAll(t, "javascript", "x = 'a'"+strings.Repeat(" +\n'b'", 3000)+";\n")
+	if got := tree.Spans(4, 7); len(got) == 0 || got[0].Scope != "string" {
+		t.Errorf("the first part of a long sum is %v", got)
 	}
 }

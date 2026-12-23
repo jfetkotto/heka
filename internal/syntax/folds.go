@@ -27,7 +27,7 @@ func (t *Tree) Folds(single func(comment string) bool) (out []Fold) {
 		}
 	}()
 	add := func(from, to int) {
-		if from, to = t.trim(from, to); strings.IndexByte(string(t.src[from:to]), '\n') >= 0 {
+		if from, to = t.trim(from, to); bytes.IndexByte(t.src[from:to], '\n') >= 0 {
 			out = append(out, Fold{from, to})
 		}
 	}
@@ -38,7 +38,7 @@ func (t *Tree) Folds(single func(comment string) bool) (out []Fold) {
 		if q == nil {
 			continue
 		}
-		cur := q.Exec(t.tree.RootNode(), t.gram.lang, t.src)
+		cur := t.exec(q, objectsDepth)
 		for {
 			m, ok := cur.NextMatch()
 			if !ok {
@@ -90,21 +90,32 @@ func (t *Tree) nextLine(from, to int) bool {
 	return strings.TrimSpace(gap) == "" && n == 1
 }
 
-// bracketed calls f with what is between brackets, with those.
-func (t *Tree) bracketed(n *ts.Node, f func(from, to int)) {
-	if n.StartPoint().Row == n.EndPoint().Row {
-		return // there is nothing in it to fold
-	}
+// bracketed calls f with what is between brackets, with those. It goes through the nodes as walk
+// does, and for the same reason.
+func (t *Tree) bracketed(root *ts.Node, f func(from, to int)) {
 	closing := map[string]string{"{": "}", "(": ")", "[": "]"}
 	type open struct {
 		at     int
 		closes string
 	}
-	var stack []open
-	for i := range n.ChildCount() {
-		c := n.Child(i)
+	type level struct {
+		n    *ts.Node
+		next int // the child to go on with
+		open []open
+	}
+	levels := []level{{n: root}}
+	for len(levels) > 0 {
+		l := &levels[len(levels)-1]
+		if l.next == l.n.ChildCount() {
+			levels = levels[:len(levels)-1]
+			continue
+		}
+		c := l.n.Child(l.next)
+		l.next++
 		if c.ChildCount() > 0 {
-			t.bracketed(c, f)
+			if c.StartPoint().Row != c.EndPoint().Row { // or there is nothing in it to fold
+				levels = append(levels, level{n: c})
+			}
 			continue
 		}
 		if c.EndByte()-c.StartByte() != 1 {
@@ -112,10 +123,10 @@ func (t *Tree) bracketed(n *ts.Node, f func(from, to int)) {
 		}
 		s := string(t.src[c.StartByte():c.EndByte()])
 		if by := closing[s]; by != "" {
-			stack = append(stack, open{int(c.StartByte()), by})
-		} else if k := len(stack) - 1; k >= 0 && stack[k].closes == s {
-			f(stack[k].at, int(c.EndByte()))
-			stack = stack[:k]
+			l.open = append(l.open, open{int(c.StartByte()), by})
+		} else if k := len(l.open) - 1; k >= 0 && l.open[k].closes == s {
+			f(l.open[k].at, int(c.EndByte()))
+			l.open = l.open[:k]
 		}
 	}
 }
