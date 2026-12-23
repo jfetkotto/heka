@@ -45,6 +45,17 @@ type File struct {
 	Text      text.Rope
 	Selection edit.Selection
 	History   edit.History
+
+	// Encoding is what the text is to be written in, and Encoded what the state of the
+	// history that was saved is in on disk. Both are "" in files of older versions.
+	Encoding, Encoded string
+	Switches          []Switch
+}
+
+// Switch is a step in the history with which the encoding changed.
+type Switch struct {
+	Step     int
+	From, To string
 }
 
 // Fold is some lines that do not show but for the first. The first, the last and all
@@ -120,6 +131,20 @@ func (f *File) encode(must bool) (data []byte, whole bool, err error) {
 		b = binary.AppendUvarint(b, uint64(f.Text.Len()))
 		b = append(b, f.Text.String()...)
 		b = append(b, rest...)
+		// Older versions stop reading before this.
+		str := func(s string) { b = append(binary.AppendUvarint(b, uint64(len(s))), s...) }
+		str(f.Encoding)
+		str(f.Encoded)
+		switches := f.Switches
+		if !whole {
+			switches = nil // there are no steps for them
+		}
+		b = binary.AppendUvarint(b, uint64(len(switches)))
+		for _, x := range switches {
+			b = binary.AppendUvarint(b, uint64(x.Step))
+			str(x.From)
+			str(x.To)
+		}
 	}
 
 	var out bytes.Buffer
@@ -211,8 +236,21 @@ func decode(data []byte) (*File, error) {
 	if f.Selection, b, err = edit.DecodeSelection(b, f.Text.Len()); err != nil {
 		return nil, err
 	}
-	if f.History, _, err = edit.DecodeHistory(b, f.Text.Len()); err != nil {
+	if f.History, b, err = edit.DecodeHistory(b, f.Text.Len()); err != nil {
 		return nil, err
+	}
+	if len(b) == 0 {
+		return f, nil // from a version that did not keep encodings
+	}
+	f.Encoding, f.Encoded = str(), str()
+	for range number() {
+		f.Switches = append(f.Switches, Switch{number(), str(), str()})
+		if bad {
+			break
+		}
+	}
+	if bad {
+		return nil, errFormat
 	}
 	return f, nil
 }

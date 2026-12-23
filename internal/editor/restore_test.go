@@ -433,3 +433,44 @@ func TestRecoverMoved(t *testing.T) {
 	s.want("new one\n", true)
 	s.close()
 }
+
+// What is written after all is what would have been written.
+func TestRecoverEncoding(t *testing.T) {
+	for _, c := range []struct{ name, file, keys, want, undone string }{
+		{"bytes", "abc\n", ":xxd<ret>iff<esc>", "\xffabc\n", "abc\n"},
+		{"chosen", "caf\xe9\n", ":encoding utf-8<ret>i漢<esc>", "漢café\n", "café\n"},
+		{"kept", "caf\xe9\n", "ié<esc>", "\xe9caf\xe9\n", "caf\xe9\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir, file := setup(t, c.file)
+			s := start(t, dir, allOn, file)
+			feed(t, s.Editor, c.keys)
+			s.crash()
+			s = start(t, dir, allOn, file)
+			feed(t, s.Editor, ":recover<ret>:w<ret>")
+			wantFile(t, file, c.want)
+			feed(t, s.Editor, "u:w<ret>")
+			wantFile(t, file, c.undone)
+			s.close()
+		})
+	}
+}
+
+// To undo in a later session gives back the encoding too.
+func TestUndoEncodingLater(t *testing.T) {
+	dir, file := setup(t, "\xc3\xa9x\n")
+	s := start(t, dir, allOn, file)
+	feed(t, s.Editor, ":xxd<ret>vld:w<ret>")
+	wantFile(t, file, "\xa9x\n")
+	s.close()
+
+	writeTestFile(t, file, "\xe9\xe8x\n", 0o644) // by something else, in another encoding
+	s = start(t, dir, allOn, file)
+	feed(t, s.Editor, "u:w<ret>")
+	wantFile(t, file, "\xa9x\n")
+	feed(t, s.Editor, "u:w<ret>")
+	wantFile(t, file, "éx\n")
+	feed(t, s.Editor, "UU:w<ret>")
+	wantFile(t, file, "\xe9\xe8x\n")
+	s.close()
+}

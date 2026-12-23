@@ -62,20 +62,24 @@ type encodingSwitch struct {
 
 // travelled puts the encoding right after the history went to another step.
 func (d *Document) travelled(was int) {
-	now := d.history.At()
-	if d.hex != nil || now == was {
-		return
+	if now := d.history.At(); d.hex == nil && now != was {
+		d.encoding = switched(&d.history, d.switches, was, now, d.encoding)
 	}
-	for _, s := range slices.Backward(d.switches) {
-		if d.history.Within(was, s.step) && !d.history.Within(now, s.step) {
-			d.encoding = s.from
+}
+
+// switched returns the encoding at a step of a history, given the one at another step.
+func switched(h *edit.History, switches []encodingSwitch, was, now int, enc charset.Encoding) charset.Encoding {
+	for _, s := range slices.Backward(switches) {
+		if h.Within(was, s.step) && !h.Within(now, s.step) {
+			enc = s.from
 		}
 	}
-	for _, s := range d.switches {
-		if !d.history.Within(was, s.step) && d.history.Within(now, s.step) {
-			d.encoding = s.to
+	for _, s := range switches {
+		if !h.Within(was, s.step) && h.Within(now, s.step) {
+			enc = s.to
 		}
 	}
+	return enc
 }
 
 // hexColumn is a part of the rows of a dump.

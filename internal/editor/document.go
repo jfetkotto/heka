@@ -75,13 +75,14 @@ type Document struct {
 	sel edit.Selection
 	top int
 
-	last    edit.Selection // where the cursor was when the file was last closed
-	hasLast bool
-	visited *visited    // the change that was gone to last, or nil
-	found   state.Found // what is yet to be dealt with of what was found
-	unsaved int         // the revision that :recover goes to, or 0
-	kept    int         // the version that the recovery file is to have, or 0
-	keptAs  string      // the path that it is for
+	last      edit.Selection // where the cursor was when the file was last closed
+	hasLast   bool
+	visited   *visited         // the change that was gone to last, or nil
+	found     state.Found      // what is yet to be dealt with of what was found
+	unsaved   int              // the revision that :recover goes to, or 0
+	unsavedIn charset.Encoding // the one that its text was to be written in
+	kept      int              // the version that the recovery file is to have, or 0
+	keptAs    string           // the path that it is for
 	// recovered is what the user has recovered, whose files go once it is kept again.
 	recovered state.Found
 }
