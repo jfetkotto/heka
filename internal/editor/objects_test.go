@@ -90,3 +90,21 @@ func TestObjectKeys(t *testing.T) {
 		})
 	}
 }
+
+// Each half of a split has its own way back from what was expanded.
+func TestExpandInSplit(t *testing.T) {
+	const in = "package a\nvar z = f(1, g(2, #[y|]#y))\n"
+	e := newTestIn(t, "go", in)
+	e.Resize(200, 40)
+	feed(t, e, "<A-o><A-o><A-o>")
+	was := e.view
+	feed(t, e, ":vs<ret><A-i><A-i><A-i>2h<A-o><A-o>")
+	if e.view == was {
+		t.Fatal("it is not split")
+	}
+	e.focus(was)
+	feed(t, e, "<A-i><A-i><A-i>")
+	if got := shown(e); got != in {
+		t.Errorf("it goes back to %q", got)
+	}
+}

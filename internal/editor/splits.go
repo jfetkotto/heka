@@ -175,7 +175,7 @@ func (e *Editor) splitView(beside bool) error {
 		return errors.New("there is no room to split the view")
 	}
 	c := *v
-	c.jumps = v.jumps.clone()
+	c.jumps, c.grown = v.jumps.clone(), slices.Clone(v.grown) // as each adds to its own
 	c.compared, c.fillers, c.lead = nil, nil, 0
 	p, i := e.splits.parent(v)
 	switch {
