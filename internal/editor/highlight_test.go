@@ -2,10 +2,12 @@ package editor
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/syntax"
 )
 
@@ -115,5 +117,28 @@ func TestStructureWaits(t *testing.T) {
 		if d.structure() != nil {
 			t.Error("there is a tree")
 		}
+	}
+}
+
+// What was being parsed when the file got another name is not taken for what was asked after.
+func TestStaleParse(t *testing.T) {
+	project(t, "a.go=package a\n")
+	e := openTest(t, "a.go")
+	d := e.view.doc
+	until(t, e, "parsed", func() bool { return !d.syntax.parsing })
+	feed(t, e, "i// one<ret><esc>")
+	old := parsed{d, d.syntax.result, d.syntax.lang.Parse(d.text, nil, edit.ChangeSet{})}
+	feed(t, e, "ggOvar x = \"abcdefgh\"<esc>:move b.go<ret>")
+	if !d.syntax.parsing {
+		t.Fatal("it is not parsed again")
+	}
+	e.Handle(old)
+	if !d.syntax.parsing || d.syntax.tree != nil {
+		t.Error("an old tree is taken")
+	}
+	until(t, e, "parsed", func() bool { return !d.syntax.parsing })
+	want := d.syntax.lang.Parse(d.text, nil, unchanged(d.text.Len())).Spans(0, d.text.Len())
+	if got := d.Highlights(0, d.text.Len()); !slices.Equal(got, want) {
+		t.Errorf("the colours are %v, want %v", got, want)
 	}
 }
