@@ -59,6 +59,7 @@ func TestSearch(t *testing.T) {
 			{Search{Pattern: "two"}, []string{"-e:0:[two]"}},
 			{Search{Pattern: "^th|w[o]$", Instead: map[string]string{"changed": "a\nnow\r\nthen\n"}}, []string{"-e:0:t[wo]", "a.go:2:[th]ree", "changed:2:[th]en"}},
 			{Search{Pattern: "-e none"}, nil},
+			{Search{Pattern: "e$"}, []string{".dot:0:on[e]", "a.go:0:on[e]", "a.go:1:Two on[e]", "a.go:2:thre[e]", "changed:0:on[e]", "long:1:on[e]", "sub/b:0:ÿ on[e]"}},
 		} {
 			c.s.Dir = dir
 			got, err := run(t, c.s)

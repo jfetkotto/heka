@@ -193,6 +193,9 @@ func (s Search) ripgrep(ctx context.Context, rg string, re *regexp.Regexp, c *co
 	} else {
 		args = append(args, "--case-sensitive")
 	}
+	if !strings.Contains(s.Pattern, `\r`) && !strings.Contains(s.Pattern, "\r") {
+		args = append(args, "--crlf") // so that $ is at the end of such a line too
+	}
 	if _, ok := repository(dir); ok {
 		// There git knows which hidden files matter.
 		args = append(args, "--hidden", "--glob=!.git")

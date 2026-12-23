@@ -39,7 +39,7 @@ func TestFindInLargeText(t *testing.T) {
 			}
 			for _, back := range []bool{false, true} {
 				got, round := m.find(s, edit.Point(at), back, false)
-				want, wantRound := findMatch(m.re, s, edit.Point(at), back)
+				want, wantRound := findMatch(m.re.FindAllStringIndex(s, -1), edit.Point(at), back)
 				if !slices.Equal(got, want) || got != nil && round != wantRound {
 					t.Errorf("%q from %d, back %v: got %v %v, want %v %v", pattern, at, back, got, round, want, wantRound)
 				}
@@ -90,6 +90,66 @@ func TestMayConflict(t *testing.T) {
 		}
 		if mayConflict(text.New(before + "<<<<<< <\n")) {
 			t.Errorf("seen after %d bytes where there is none", n)
+		}
+	}
+}
+
+// Lines end the same for a pattern, however that is written, and no match has a part of it.
+func TestSearchCRLF(t *testing.T) {
+	const s = "foo\r\nbar  \r\n\r\nfoo x\nq\ré\r\nfoo"
+	for pattern, want := range map[string][]string{
+		"foo$":       {"foo", "foo"},
+		".+":         {"foo", "bar  ", "foo x", "q", "é", "foo"},
+		`\s+$`:       {"  \r\n"},
+		"[^o]$":      {" ", "\n", "x", "é"},
+		`foo$\n^bar`: {"foo\r\nbar"},
+		"o\r":        {"o\r"},
+		`o\r\n`:      {"o\r\n"},
+		`(?-m)foo$`:  {"foo"},
+		"^foo":       {"foo", "foo", "foo"},
+		"$":          nil,
+		"(o$|r)":     {"o", "r", "o"},
+	} {
+		m, err := newMatcher(pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, x := range m.all(s, -1) {
+			if x[0] < x[1] {
+				got = append(got, s[x[0]:x[1]])
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%q finds %q, want %q", pattern, got, want)
+		}
+	}
+	e := newTest(t, "#[a|]# foo\r\nfoo\r\n")
+	feed(t, e, "/foo$<ret>")
+	if got := shown(e); got != "a #[foo|]#\r\nfoo\r\n" {
+		t.Errorf("it selects %q", got)
+	}
+}
+
+// What is selected is a whole character, as it is seen.
+func TestMatchWholeCharacters(t *testing.T) {
+	for _, c := range []struct{ s, pattern, want string }{
+		{"xe\u0301y", "e", "e\u0301"}, {"xe\u0301y", "\u0301", "e\u0301"}, {"e\u0301", ".", "e\u0301"}, {"xe\u0301y", "xe", "xe\u0301"},
+		{"a👩\u200d💻b", "👩", "👩\u200d💻"}, {"a👩\u200d💻b", "💻", "👩\u200d💻"}, {"漢字", "字", "字"}, {"한글", "글", "글"}, {"né", "n", "n"},
+	} {
+		for _, pad := range []string{"", strings.Repeat("-\n", largeText/2)} {
+			m, err := newMatcher(c.pattern)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := pad + c.s
+			all := m.all(s, -1)
+			if len(all) != 1 && c.pattern != "." || s[all[len(all)-1][0]:all[len(all)-1][1]] != c.want {
+				t.Errorf("%q in %q: %v", c.pattern, c.s, all)
+			}
+			if x, _ := m.find(s, edit.Point(0), false, false); c.pattern != "." && (x == nil || s[x[0]:x[1]] != c.want) {
+				t.Errorf("%q in %q is found at %v", c.pattern, c.s, x)
+			}
 		}
 	}
 }
