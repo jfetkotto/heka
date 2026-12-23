@@ -358,3 +358,33 @@ func TestAnswers(t *testing.T) {
 		}
 	}
 }
+
+// Whatever is in a file, nothing of it gets to the terminal but what is to be seen.
+func TestNoControls(t *testing.T) {
+	for in, want := range map[string]string{
+		"a\x9b31mb":         "a\ufffd31mb",
+		"é\x9b2Jx":          "é\ufffd2Jx",
+		"a\u009b1m":         "a\ufffd1m",
+		"\x1b[2J":           "\ufffd[2J",
+		"e\u0301\x9d0;t\a.": "e\u0301\ufffd0;t\ufffd.",
+		"漢\xff字":            "漢\ufffd字",
+		"a\r\nb":            "a\ufffdb",
+	} {
+		s := NewScreen(20, 1)
+		end := s.Text(0, 0, 20, in, Style{})
+		checkCells(t, s)
+		if got := strings.TrimSuffix(s.String(), "\n"); got != want || end > 20 {
+			t.Errorf("%q shows as %q, want %q", in, got, want)
+		}
+	}
+	// A view draws one grapheme at a time, as text has them.
+	for _, g := range []string{"a\x9b", "\x9b", "a\u009b", "漢\x1b", ""} {
+		s := NewScreen(4, 1)
+		if w := s.Set(0, 0, g, Style{}); w != 1 || s.Cell(0, 0).Text != "\ufffd" || Width(g) != 1 {
+			t.Errorf("%q shows as %q, %d wide", g, s.Cell(0, 0).Text, w)
+		}
+	}
+	if got := harmless("a \x1b]0;t\a\x9b\nb é"); got != "a \ufffd]0;t\ufffd\ufffd\ufffdb é" {
+		t.Errorf("a command shows as %q", got)
+	}
+}

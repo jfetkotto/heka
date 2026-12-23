@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"syscall"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/colorprofile"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -237,7 +239,7 @@ func (t *Terminal) Run(cmd *exec.Cmd) (failed, err error) {
 	defer signal.Stop(signals)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = t.input.File, t.out.f, t.out.f
 	// The line can still have what the last program left to say.
-	fmt.Fprintf(t.out, "\r%s$ %s\r\n", ansi.EraseLineRight, strings.Join(cmd.Args, " "))
+	fmt.Fprintf(t.out, "\r%s$ %s\r\n", ansi.EraseLineRight, harmless(strings.Join(cmd.Args, " ")))
 	failed = cmd.Run()
 	if failed != nil {
 		fmt.Fprintf(t.out, "\r\n%v", failed)
@@ -253,6 +255,17 @@ func (t *Terminal) Run(cmd *exec.Cmd) (failed, err error) {
 	}
 	t.painter.resize(t.screen.w, t.screen.h)
 	return failed, nil
+}
+
+// harmless returns a line that does nothing to a terminal but to show: names of files can
+// have anything in them.
+func harmless(s string) string {
+	return strings.Map(func(c rune) rune {
+		if unicode.IsControl(c) {
+			return utf8.RuneError
+		}
+		return c
+	}, s) // which also takes what is no text for that rune
 }
 
 // painter turns frames into what to send to the terminal.

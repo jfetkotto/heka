@@ -137,8 +137,18 @@ func (s *Screen) put(x, y int, c Cell) {
 // returns the column after it.
 func (s *Screen) Text(x, y, end int, str string, style Style) int {
 	for it := graphemes.FromString(str); it.Next(); {
-		g, width := printable(it.Value())
-		if x+width > end {
+		g := it.Value()
+		if !utf8.ValidString(g) {
+			// A byte that is no text counts as part of what it is next to, which is to show.
+			for _, c := range g {
+				if x >= end {
+					return x
+				}
+				x += s.Set(x, y, string(c), style)
+			}
+			continue
+		}
+		if x+Width(g) > end {
 			break
 		}
 		x += s.Set(x, y, g, style)
@@ -183,8 +193,8 @@ func printable(g string) (string, int) {
 	if len(g) == 1 && g[0] >= ' ' && g[0] < 0x7f {
 		return g, 1
 	}
-	c, n := utf8.DecodeRuneInString(g)
-	if n <= 1 && c == utf8.RuneError || unicode.IsControl(c) {
+	// Anywhere in it, as some bytes that are no text are controls to a terminal.
+	if g == "" || !utf8.ValidString(g) || strings.ContainsFunc(g, unicode.IsControl) {
 		return "\ufffd", 1
 	}
 	width := text.Width(g)
