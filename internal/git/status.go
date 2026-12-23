@@ -203,6 +203,11 @@ func (r *Repo) Commit(ctx context.Context, message string) (string, error) {
 		}
 		return "", err
 	}
-	short, err := run(ctx, r.Root, "", "log", "-1", "--format=%h %s")
+	return r.last(ctx)
+}
+
+// last returns the last commit in a few words.
+func (r *Repo) last(ctx context.Context) (string, error) {
+	short, err := run(ctx, r.Root, "", "log", "-1", "--no-show-signature", "--format=%h %s")
 	return strings.TrimSpace(short), err
 }

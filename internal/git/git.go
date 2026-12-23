@@ -82,8 +82,11 @@ func run(ctx context.Context, dir, in string, args ...string) (string, error) {
 func Find(ctx context.Context, dir string) (*Repo, string, error) {
 	out, err := run(ctx, dir, "", "rev-parse", "--show-toplevel", "--absolute-git-dir", "--git-common-dir", "--show-prefix")
 	if err != nil {
-		if strings.Contains(err.Error(), "not a git repository") || strings.Contains(err.Error(), "must be run in a work tree") {
-			err = ErrNone
+		for _, s := range []string{"not a git repository", "must be run in a work tree", "cannot use bare repository"} {
+			if strings.Contains(err.Error(), s) {
+				err = ErrNone
+				break
+			}
 		}
 		return nil, "", err
 	}

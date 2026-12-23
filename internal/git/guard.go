@@ -17,7 +17,7 @@ import (
 type guard struct {
 	args []string // to go before the command
 	env  []string
-	// blocked are the filters that the repository names and that do not run.
+	// blocked are the filters that the repository has a say in, and that do not run.
 	blocked map[string]bool
 	trusted bool
 	err     error // why there can be no such git
@@ -117,7 +117,9 @@ type setting struct {
 // settings returns those that can have git run something, the ones that count last. Each
 // repository has one of the first kind.
 func settings(ctx context.Context, dir string) ([]setting, error) {
-	const which = `^(core\.(repositoryformatversion|fsmonitor|sshcommand|gitproxy)|filter\..*|remote\..*\.(uploadpack|vcs)|credential\..*|protocol\..*)$`
+	const which = `^(core\.(repositoryformatversion|fsmonitor|sshcommand|gitproxy|askpass|alternaterefscommand)|filter\..*|hook\..*` +
+		`|remote\..*\.(uploadpack|vcs)|credential\..*|protocol\..*|gc\.recentobjectshook` +
+		`|lfs\.(extension\..*|customtransfer\..*|(.*\.)?standalonetransferagent))$`
 	config := func(args ...string) (string, error) {
 		cmd := exec.CommandContext(ctx, "git", slices.Concat([]string{"-C", dir, "config"}, args, []string{"-z", "--get-regexp", which})...)
 		out, err := cmd.Output()
@@ -163,10 +165,21 @@ func settings(ctx context.Context, dir string) ([]setting, error) {
 	return all, nil
 }
 
+// always is what no repository has a say in that is not trusted.
+var always = []string{
+	// Hooks do not only run when something is done: git also writes down when it looked at which
+	// file, and gets what is missing.
+	"-c", "core.hooksPath=/dev/null",
+	// Files in a clone can be laid out as another repository, with settings and hooks.
+	"-c", "safe.bareRepository=explicit",
+	// Or git runs another one in a submodule, which has settings of its own.
+	"-c", "diff.submodule=short",
+}
+
 // guardAgainst returns what is to be put in place of what a repository says: what the user has
 // for all of them, or else nothing.
 func guardAgainst(all []setting) *guard {
-	g := &guard{blocked: map[string]bool{}}
+	g := &guard{args: slices.Clone(always), blocked: map[string]bool{}}
 	now, users := map[string]string{}, map[string]string{}
 	var own []string
 	for _, s := range all {
@@ -179,12 +192,10 @@ func guardAgainst(all []setting) *guard {
 	}
 	set := func(key, value string) { g.args = append(g.args, "-c", key+"="+value) }
 	for _, key := range own {
-		if now[key] == users[key] {
-			continue
-		}
 		section, _, _ := strings.Cut(key, ".")
 		switch {
 		case key == "core.repositoryformatversion":
+		case now[key] == users[key] && (section == "filter" || key == "core.fsmonitor"): // the last one counts
 		case key == "core.fsmonitor":
 			switch strings.ToLower(now[key]) {
 			case "true", "yes", "on", "1": // git's own, which is no command
@@ -211,10 +222,32 @@ func guardAgainst(all []setting) *guard {
 					set(key, "false")
 				}
 			}
+		case section == "hook":
+			// These run wherever core.hooksPath is.
+			name := key[len("hook."):max(strings.LastIndexByte(key, '.'), len("hook."))]
+			if strings.Contains(name, "=") {
+				g.err = fmt.Errorf("the repository names a hook %q, which cannot be kept from running: %w", name, errNotTrusted)
+			} else if off := "hook." + name + ".enabled"; name != "" && !slices.Contains(g.args, off+"=false") {
+				set(off, "false")
+			}
 		default:
-			// In a clone without all objects git gets those that are missing by such a command.
-			g.env = noFetch
+			// In a clone without all objects git gets those that are missing by such a command. Of
+			// most there can be more than one, and then each has its turn.
+			if slices.ContainsFunc(all, func(s setting) bool {
+				return s.own && s.key == key && !slices.Contains(all, setting{key: key, value: s.value})
+			}) {
+				g.env = noFetch
+			}
 		}
+	}
+	if g.env != nil {
+		// git-lfs gets what is missing by itself, and asks the same settings how to, and some of
+		// its own.
+		g.blocked["lfs"] = true
+		for _, name := range []string{"clean", "smudge", "process"} {
+			set("filter.lfs."+name, "")
+		}
+		set("filter.lfs.required", "false")
 	}
 	return g
 }
@@ -247,7 +280,7 @@ func (r *Repo) filtered(ctx context.Context, paths ...string) error {
 	}
 	for p := strings.Split(out, "\x00"); len(p) >= 3; p = p[3:] {
 		if g.blocked[p[2]] {
-			return fmt.Errorf("%s needs the filter %q that the repository names: %w", p[0], p[2], errNotTrusted)
+			return fmt.Errorf("%s needs the filter %q, which the repository has a say in: %w", p[0], p[2], errNotTrusted)
 		}
 	}
 	return nil
