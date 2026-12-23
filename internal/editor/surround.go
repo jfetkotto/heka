@@ -62,9 +62,10 @@ func (e *Editor) surroundReplace() {
 // changePairs replaces both ends of the pairs around the ranges.
 func (e *Editor) changePairs(c rune, n int, opening, closing string) {
 	t := e.view.doc.text
+	pairs := e.pairs()
 	var changes []edit.Change
 	for _, r := range e.view.sel.Ranges() {
-		p, ok := pairAround(t, r, c, n)
+		p, ok := pairs.around(r, c, n)
 		if !ok {
 			continue
 		}
