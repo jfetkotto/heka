@@ -294,29 +294,12 @@ func (e *Editor) applyEdits(s *server, asked map[string]int, files []lsp.FileEdi
 				changes++
 			}
 		}
-		n := len(all)
-		for _, x := range steps {
-			var err error
-			switch x.op {
-			case "rename":
-				err = os.Rename(x.from, x.to)
-				if err == nil {
-					e.movedFile(x.from, x.to)
-				}
-			case "delete":
-				if err = os.RemoveAll(x.from); err == nil {
-					e.closeDeleted(x.from, false)
-				}
-			default:
-				continue
-			}
+		e.changeFiles(steps, func(n int, err error) {
 			if err != nil {
-				done(changes, n, fmt.Errorf("only a part of it is done: %w", err))
-				return
+				err = fmt.Errorf("only a part of it is done: %w", err)
 			}
-			n++
-		}
-		done(changes, n, nil)
+			done(changes, len(all)+n, err)
+		})
 	}
 	if len(gone) == 0 {
 		finish()
@@ -337,6 +320,59 @@ func (e *Editor) applyEdits(s *server, asked map[string]int, files []lsp.FileEdi
 		}
 		finish()
 	}})
+}
+
+// changeFiles renames and deletes files, in order, and then calls done with how many were. A
+// directory is deleted on a worker, and what is after it is done later than when this returns.
+func (e *Editor) changeFiles(steps []fileChange, done func(n int, err error)) {
+	var kept []string // what was changed while it was being deleted
+	later := false
+	var from func(i, n int)
+	from = func(i, n int) {
+		for ; i < len(steps); i++ {
+			x := steps[i]
+			switch x.op {
+			case "rename":
+				if _, err := os.Lstat(x.to); later && !x.over && err == nil {
+					done(n, fmt.Errorf("%s exists already", (&Document{path: x.to}).Name()))
+					return
+				}
+				if err := os.Rename(x.from, x.to); err != nil {
+					done(n, err)
+					return
+				}
+				e.movedFile(x.from, x.to)
+			case "delete":
+				if info, err := os.Lstat(x.from); err == nil && info.IsDir() {
+					later = true
+					var failed error
+					e.deleteLater(func() { failed = os.RemoveAll(x.from) }, func() {
+						if failed != nil {
+							done(n, failed)
+							return
+						}
+						kept = append(kept, e.closeDeleted(x.from, true)...)
+						from(i+1, n+1)
+					})
+					return
+				}
+				if err := os.RemoveAll(x.from); err != nil {
+					done(n, err)
+					return
+				}
+				e.closeDeleted(x.from, later)
+			default:
+				continue
+			}
+			n++
+		}
+		if len(kept) > 0 {
+			done(n, fmt.Errorf("there are changes that are not written, of what is deleted: %s", strings.Join(kept, ", ")))
+			return
+		}
+		done(n, nil)
+	}
+	from(0, 0)
 }
 
 // below reports whether a path is of something in a directory.

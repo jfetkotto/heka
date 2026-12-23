@@ -146,6 +146,51 @@ func TestServerFiles(t *testing.T) {
 	wantStatus(t, e, "c.go exists already")
 }
 
+// A directory is deleted while the user goes on, and what is to be done after it comes later.
+func TestServerDeletesDirectory(t *testing.T) {
+	for _, c := range []struct{ name, meanwhile, says, left string }{
+		{"alone", "", "", "[scratch] main.go"},
+		{"with a change", ":open d/x.go<ret>iy<esc>", "not written, of what is deleted: d/x.go", "[scratch] d/x.go main.go"},
+		{"and the editor ends", "quit", "", "[scratch] main.go"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			project(t, "go.mod=", "a.go=one\n", "d/x.go=x\n", "d/y.go=y\n")
+			e := withServers(t, testServer())
+			e.Resize(100, 30)
+			feed(t, e, ":open d/x.go<ret>:open a.go<ret>")
+			until(t, e, "ready", allReady(e))
+			s := e.view.doc.servers[0]
+			s.commands++ // or nobody has asked for it
+			serverDoes(s, "ask", "workspace/applyEdit", fmt.Sprintf(`{"edit":{"documentChanges":[{"kind":"delete","uri":%q,"options":{"recursive":true}},{"kind":"rename","oldUri":%q,"newUri":%q}]}}`,
+				uriOf(t, "d"), uriOf(t, "a.go"), uriOf(t, "main.go")))
+			until(t, e, "asked", func() bool { return e.Picker() != nil })
+			feed(t, e, "<down><ret>")
+			if e.deleting != 1 || onDisk(t, "a.go") != "one\n" {
+				t.Fatal("it does not go on while the directory is deleted")
+			}
+			if c.meanwhile == "quit" {
+				e.Close()
+			} else {
+				feed(t, e, c.meanwhile)
+			}
+			until(t, e, "done", func() bool { return e.deleting == 0 })
+			if msg, _ := e.Status(); !strings.Contains(msg, c.says) {
+				t.Errorf("it says %q", msg)
+			}
+			if isDir("d") || onDisk(t, "main.go") != "one\n" {
+				t.Error("a part of it is not done")
+			}
+			var names []string
+			for _, d := range e.docs {
+				names = append(names, d.Name())
+			}
+			if got := strings.Join(names, " "); got != c.left {
+				t.Errorf("open are %q, want %q", got, c.left)
+			}
+		})
+	}
+}
+
 func TestMoveAndDelete(t *testing.T) {
 	project(t, "go.mod=", "a.go=one\n", "b.go=b\n", "d/x.go=x\n")
 	e := withServers(t, testServer())
