@@ -415,3 +415,21 @@ func TestLostWithoutHistory(t *testing.T) {
 		s.close()
 	}
 }
+
+// A file that gets another name is looked for by that.
+func TestRecoverMoved(t *testing.T) {
+	dir, file := setup(t, "one\n")
+	s := start(t, dir, allOn, file)
+	feed(t, s.Editor, "inew <esc>")
+	s.KeepRecovery()
+	other := filepath.Join(filepath.Dir(file), "other")
+	feed(t, s.Editor, ":move "+strings.ReplaceAll(other, "-", "<minus>")+"<ret>")
+	if !s.NeedsRecovery() {
+		t.Error("it is only kept by the old name")
+	}
+	s.crash()
+	s = start(t, dir, allOn, other)
+	feed(t, s.Editor, ":recover<ret>")
+	s.want("new one\n", true)
+	s.close()
+}
