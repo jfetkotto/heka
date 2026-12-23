@@ -10,6 +10,31 @@ import (
 	"github.com/jfetkotto/heka/internal/term"
 )
 
+// A setting that takes a name does not take a number, which would mean nothing to the rest.
+func TestNames(t *testing.T) {
+	for in, want := range map[string]string{
+		"[editor]\nline-numbers = 7":                                  `editor.line-numbers: "7" does not say how to number lines`,
+		"[editor]\nLine-Numbers = 1":                                  `editor.line-numbers: "1" does not say how to number lines`,
+		"[editor]\nexplorer-icons = true":                             `"true" does not say when to show icons`,
+		"[editor.split-lines]\nsize = 2":                              "editor.split-lines.size: ",
+		"[editor]\nsplit-lines = {vertical = true, size = 2}":         "editor.split-lines.size: ",
+		"[editor.bufferline]\nshow = 1.5":                             `"1.5" does not say when to show it`,
+		"[editor.cursor-shape]\ninsert = 0":                           "editor.cursor-shape.insert: ",
+		"[editor.statusline]\nsection-separators = {left = 'a long'}": "editor.statusline.section-separators: it is written as text, and not as a table",
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(in), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := Load(dir); err == nil || !strings.Contains(err.Error(), want) || !reflect.DeepEqual(got, Default()) {
+			t.Errorf("%q gives error %v, want %q", in, err, want)
+		}
+		if u, err := Check(dir, "config.toml"); err != nil || u.Invalid == nil || !strings.Contains(u.Invalid.Error(), want) {
+			t.Errorf("%q is %v to heka health (%v), want %q", in, u.Invalid, err, want)
+		}
+	}
+}
+
 func TestLoad(t *testing.T) {
 	noPosition, shape := Default(), Default()
 	noPosition.Editor.RestorePosition = false
