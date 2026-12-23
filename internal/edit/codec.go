@@ -149,7 +149,7 @@ func (d *decoder) varint() int64 {
 
 func (d *decoder) changeSet() ChangeSet {
 	const longest = 1 << 40 // so that adding them up cannot overflow
-	var c ChangeSet
+	var c builder
 	for range d.int(len(d.b)) {
 		if len(d.b) == 0 {
 			d.fail()
@@ -174,7 +174,7 @@ func (d *decoder) changeSet() ChangeSet {
 		}
 		c.add(o)
 	}
-	return c
+	return c.done()
 }
 
 func (d *decoder) selection(size int) Selection {

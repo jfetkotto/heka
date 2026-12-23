@@ -59,7 +59,7 @@ func NewChangeSet(n int, changes ...Change) (ChangeSet, error) {
 	slices.SortStableFunc(sorted, func(a, b Change) int {
 		return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(a.To, b.To))
 	})
-	var c ChangeSet
+	var c builder
 	at := 0
 	for _, ch := range sorted {
 		if ch.From < 0 || ch.To < ch.From || ch.To > n {
@@ -74,31 +74,60 @@ func NewChangeSet(n int, changes ...Change) (ChangeSet, error) {
 		at = ch.To
 	}
 	c.add(op{kind: keep, n: n - at})
-	return c, nil
+	return c.done(), nil
+}
+
+// builder puts a change together from its steps.
+type builder struct {
+	ChangeSet
+	// parts are the texts of the insertion at the index last. They are only joined once there
+	// are no more: with many at one place that would copy all of the text for each.
+	parts []string
+	last  int
 }
 
 // add appends a step, keeping the form canonical.
-func (c *ChangeSet) add(o op) {
+func (b *builder) add(o op) {
 	n := o.len()
 	if n == 0 {
 		return
 	}
 	if o.kind != insert {
-		c.oldLen += n
+		b.oldLen += n
 	}
 	if o.kind != remove {
-		c.newLen += n
+		b.newLen += n
 	}
-	i := len(c.ops)
-	if o.kind == insert && i > 0 && c.ops[i-1].kind == remove {
+	i := len(b.ops)
+	if o.kind == insert && i > 0 && b.ops[i-1].kind == remove {
 		i-- // goes before the deletion
 	}
-	if i > 0 && c.ops[i-1].kind == o.kind {
-		c.ops[i-1].n += o.n
-		c.ops[i-1].text += o.text
+	if i > 0 && b.ops[i-1].kind == o.kind {
+		if o.kind == insert {
+			b.parts = append(b.parts, o.text)
+		} else {
+			b.ops[i-1].n += o.n
+		}
 		return
 	}
-	c.ops = slices.Insert(c.ops, i, o)
+	if o.kind == insert {
+		b.join()
+		b.parts, b.last = append(b.parts, o.text), i
+	}
+	b.ops = slices.Insert(b.ops, i, o)
+}
+
+func (b *builder) join() {
+	if len(b.parts) > 1 {
+		b.ops[b.last].text = strings.Join(b.parts, "")
+	}
+	b.parts = b.parts[:0]
+}
+
+// done returns the change of all the steps.
+func (b *builder) done() ChangeSet {
+	b.join()
+	return b.ChangeSet
 }
 
 // OldLen returns the length of the texts the change applies to.
@@ -161,7 +190,7 @@ func (c ChangeSet) Apply(t text.Rope) text.Rope {
 // Invert returns the change that undoes c. old is the text before c.
 func (c ChangeSet) Invert(old text.Rope) ChangeSet {
 	c.check(old.Len())
-	var inv ChangeSet
+	var inv builder
 	at := 0
 	for _, o := range c.ops {
 		switch o.kind {
@@ -175,13 +204,13 @@ func (c ChangeSet) Invert(old text.Rope) ChangeSet {
 			inv.add(op{kind: remove, n: len(o.text)})
 		}
 	}
-	return inv
+	return inv.done()
 }
 
 // Compose returns the change that does c and then d.
 func (c ChangeSet) Compose(d ChangeSet) ChangeSet {
 	d.check(c.newLen)
-	var out ChangeSet
+	var out builder
 	a, b := stepper{ops: c.ops}, stepper{ops: d.ops}
 	for !a.done() || !b.done() {
 		switch {
@@ -201,7 +230,7 @@ func (c ChangeSet) Compose(d ChangeSet) ChangeSet {
 			}
 		}
 	}
-	return out
+	return out.done()
 }
 
 // stepper walks through steps, taking them in parts.
