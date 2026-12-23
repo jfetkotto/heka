@@ -137,6 +137,41 @@ func TestReloadKeepsPlace(t *testing.T) {
 }
 
 // What is written, read or closed between the look and the news of it is left alone.
+// To undo that the file was read again, by something else in another encoding, is to have the old
+// one too: the text would be written as it never was, or could not be written at all.
+func TestReloadOtherEncoding(t *testing.T) {
+	const latin, utf8, utf16 = "caf\xe9\n", "café 漢\n", "\xff\xfea\x00\n\x00"
+	for _, texts := range [][]string{{latin, utf8}, {utf8, latin}, {utf16, "b\n"}, {latin, utf8, latin + "x\n", utf16}} {
+		for _, by := range []string{"heka", "user"} {
+			project(t, "a="+texts[0])
+			e := watchTest(t, "a")
+			for _, s := range texts[1:] {
+				changeFile(t, "a", s)
+				if by == "user" {
+					feed(t, e, ":reload<ret>")
+				} else {
+					lookAtFiles(e)
+				}
+			}
+			for _, x := range []struct {
+				key  string
+				step int
+			}{{"u", -1}, {"U", 1}} {
+				at := 0
+				if x.key == "u" {
+					at = len(texts) - 1
+				}
+				for at += x.step; at >= 0 && at < len(texts); at += x.step {
+					feed(t, e, x.key+":w<ret>")
+					if got := onDisk(t, "a"); got != texts[at] {
+						t.Errorf("%q, read again by %s: %s goes to %q, want %q: %s", texts, by, x.key, got, texts[at], e.status)
+					}
+				}
+			}
+		}
+	}
+}
+
 func TestAutoReloadLate(t *testing.T) {
 	project(t, "a=1\n", "b=b\n")
 	for _, keys := range []string{"ggrx:w!<ret>", ":reload<ret>", ":open b<ret>:bc<ret>"} {

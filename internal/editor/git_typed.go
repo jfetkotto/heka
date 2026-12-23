@@ -388,6 +388,9 @@ func (e *Editor) replaceText(d, fresh *Document) error {
 			}
 		}
 		e.changeWhole(d, c)
+		if !fresh.encoding.Same(d.encoding) {
+			d.switches = append(slices.Clip(d.switches), encodingSwitch{d.history.At(), d.encoding, fresh.encoding})
+		}
 		for v, to := range at {
 			e.setSelection(v, edit.Select(0, edit.Point(to)))
 		}
