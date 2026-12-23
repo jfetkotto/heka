@@ -268,13 +268,8 @@ func loop(t *term.Terminal, ed *editor.Editor, themes *themes, end <-chan os.Sig
 					ed.Fail(errors.New("heka cannot be suspended here: there is no shell to go on with it"))
 				}
 			}
-			if r := ed.TakeTerminalRun(); r != nil {
-				ed.KeepRecovery()
-				failed, err := t.Run(r.Cmd)
-				if err != nil {
-					return err
-				}
-				ed.RanIn(r, failed)
+			if err := lendTerminal(t, ed); err != nil {
+				return err
 			}
 			keepLater()
 			if wait := frameTime - time.Since(drawn); wait > 0 {
@@ -298,6 +293,9 @@ func loop(t *term.Terminal, ed *editor.Editor, themes *themes, end <-chan os.Sig
 					more = false
 				}
 			}
+			if err := lendTerminal(t, ed); err != nil {
+				return err
+			}
 			keepLater() // what a command or a server changes counts as much as what is typed
 		case <-keep:
 			keep = nil
@@ -314,6 +312,21 @@ func loop(t *term.Terminal, ed *editor.Editor, themes *themes, end <-chan os.Sig
 		}
 		drawn = time.Now()
 	}
+}
+
+// lendTerminal runs the command that is to have the terminal, if there is one.
+func lendTerminal(t *term.Terminal, ed *editor.Editor) error {
+	r := ed.TakeTerminalRun()
+	if r == nil {
+		return nil
+	}
+	ed.KeepRecovery()
+	failed, err := t.Run(r.Cmd)
+	if err != nil {
+		return err
+	}
+	ed.RanIn(r, failed)
+	return nil
 }
 
 func handle(t *term.Terminal, ed *editor.Editor, l *look, ev term.Event) {

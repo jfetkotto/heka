@@ -14,6 +14,7 @@ import (
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/picker"
 	"github.com/jfetkotto/heka/internal/term"
+	"github.com/jfetkotto/heka/internal/text"
 	"github.com/jfetkotto/heka/internal/worker"
 )
 
@@ -459,11 +460,11 @@ func (e *Editor) replaceIn(r *replacing, path string, hits []picker.Hit) (done, 
 }
 
 // unwritten returns the texts of what is open below a directory and not written, by path.
-func (e *Editor) unwritten(dir string) map[string]string {
-	out := map[string]string{}
+func (e *Editor) unwritten(dir string) map[string]text.Rope {
+	out := map[string]text.Rope{}
 	for _, d := range e.docs {
 		if rel, err := filepath.Rel(dir, d.path); d.path != "" && d.Modified() && err == nil && filepath.IsLocal(rel) {
-			out[rel] = d.fileText().String()
+			out[rel] = d.fileText()
 		}
 	}
 	return out

@@ -18,6 +18,7 @@ import (
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/lsp"
 	"github.com/jfetkotto/heka/internal/text"
+	"github.com/jfetkotto/heka/internal/worker"
 )
 
 const (
@@ -304,7 +305,7 @@ func (e *Editor) applyEdits(s *server, asked map[string]int, files []lsp.FileEdi
 				}
 			case "delete":
 				if err = os.RemoveAll(x.from); err == nil {
-					e.closeDeleted(x.from)
+					e.closeDeleted(x.from, false)
 				}
 			default:
 				continue
@@ -673,6 +674,24 @@ func (e *Editor) waitFor(s *server, method string, params any, limit time.Durati
 	}
 }
 
+// meanwhile runs f on a worker and waits for it. What comes in until then is seen to, so that
+// nothing else has to wait for this one.
+func (e *Editor) meanwhile(f func()) {
+	done := make(chan struct{})
+	worker.Go(func() {
+		defer close(done)
+		f()
+	})
+	for {
+		select {
+		case <-done:
+			return
+		case m := <-e.messages:
+			e.Handle(m)
+		}
+	}
+}
+
 // formatForSave does what is to be done to a text before it is written. That
 // there is no server for it is no error: many files are edited without one.
 func (e *Editor) formatForSave(d *Document) error {
@@ -737,9 +756,15 @@ func (e *Editor) format(d *Document, limit time.Duration) error {
 // formatted returns the change that lays out a document.
 func (e *Editor) formatted(d *Document, limit time.Duration) (edit.ChangeSet, error) {
 	if program := e.options.Languages[d.Language()].Formatter; len(program) > 0 {
-		out, err := runFormatter(program, d, limit)
+		version, path, t := d.version, d.path, d.text
+		var out string
+		var err error
+		e.meanwhile(func() { out, err = runFormatter(program, path, t.String(), limit) })
 		if err != nil {
 			return edit.ChangeSet{}, fmt.Errorf("%s: %w", filepath.Base(program[0]), err)
+		}
+		if d.version != version {
+			return edit.ChangeSet{}, errMeanwhile
 		}
 		return edit.NewChangeSet(d.text.Len(), differenceByLine(d.text.String(), d.withEnds(out))...)
 	}
@@ -895,18 +920,18 @@ func (e *Editor) organiseImports(d *Document, limit time.Duration) error {
 }
 
 // runFormatter gives the text to a program, and returns what it makes of it.
-func runFormatter(program []string, d *Document, limit time.Duration) (string, error) {
+func runFormatter(program []string, path, text string, limit time.Duration) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, program[0], program[1:]...)
 	cmd.WaitDelay = 100 * time.Millisecond
-	if dir := filepath.Dir(d.path); d.path != "" {
+	if dir := filepath.Dir(path); path != "" {
 		if _, err := os.Stat(dir); err == nil {
 			cmd.Dir = dir // for it to find its settings
 		}
 	}
 	var out, said bytes.Buffer
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(d.text.String()), &out, &said
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(text), &out, &said
 	err := runWhole(ctx, cmd)
 	if ctx.Err() != nil {
 		return "", errNoAnswer
@@ -917,7 +942,7 @@ func runFormatter(program []string, d *Document, limit time.Duration) (string, e
 		}
 		return "", err
 	}
-	if out.Len() == 0 && strings.TrimSpace(d.text.String()) != "" {
+	if out.Len() == 0 && strings.TrimSpace(text) != "" {
 		return "", errors.New("it gave nothing back")
 	}
 	return out.String(), nil

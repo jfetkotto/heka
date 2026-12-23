@@ -7,8 +7,10 @@ package editor
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jfetkotto/heka/internal/edit"
@@ -123,6 +125,8 @@ type Editor struct {
 	diffed      []string               // what :diff listed last, to list it again
 	branches    map[string]git.Summary // of repositories, by their root
 	blamed      *blaming               // or nil
+	toTerminal  bool                   // whether a command for the terminal is being prepared
+	deleting    sync.WaitGroup         // for the directories that are being deleted
 	gitGiven    int                    // how many things gitDo was given that are not done
 	gitLast     chan struct{}          // closed when git has done what it was last given, or nil
 
@@ -300,15 +304,19 @@ func New(clip Clipboard, store *state.Store, options Options) *Editor {
 
 // Open shows a file, reading it if it is not open already.
 func (e *Editor) Open(path string) error {
-	d, err := openDocument(path)
+	path, err := filepath.Abs(path)
 	if err != nil {
 		return err
 	}
 	for _, o := range e.docs {
-		if o.path == d.path {
+		if o.path == path {
 			e.show(o)
 			return nil
 		}
+	}
+	d, err := openDocument(path)
+	if err != nil {
+		return err
 	}
 	// The empty document there was to begin with has served its purpose.
 	if len(e.docs) == 1 && e.docs[0].path == "" && e.docs[0].text.Len() == 0 && !e.docs[0].Modified() {
