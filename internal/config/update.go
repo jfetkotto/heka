@@ -161,9 +161,11 @@ func (u *Updated) look(file string, data []byte) {
 		}
 		return
 	}
-	u.Invalid = c.Editor.check()
-	if u.Invalid != nil {
-		u.Invalid = fmt.Errorf(" %w", u.Invalid)
+	if err = checkNames(data, into); err == nil {
+		err = c.Editor.check()
+	}
+	if err != nil {
+		u.Invalid = fmt.Errorf(" %w", err)
 	}
 }
 

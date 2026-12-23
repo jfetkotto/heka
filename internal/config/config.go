@@ -2,11 +2,13 @@
 package config
 
 import (
+	"encoding"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
@@ -239,6 +241,53 @@ func decode(data []byte, v any) error {
 		return fmt.Errorf("%d: %s", line, strings.TrimPrefix(bad.Error(), "toml: "))
 	case err != nil:
 		return fmt.Errorf(" %w", err)
+	}
+	if err := checkNames(data, v); err != nil {
+		return fmt.Errorf(" %w", err)
+	}
+	return nil
+}
+
+// checkNames refuses a number or a table where a setting takes a name. go-toml only asks the
+// type of the setting about text: a number goes straight into one that is an integer, whether
+// that stands for anything or not, and a table into one that is a struct.
+func checkNames(data []byte, v any) error {
+	in, err := values(data)
+	if err != nil {
+		return err
+	}
+	return checkNamesOf(in, reflect.TypeOf(v).Elem(), "")
+}
+
+func checkNamesOf(in map[string]any, t reflect.Type, table string) error {
+	if t.Kind() != reflect.Struct {
+		return nil
+	}
+	for i := range t.NumField() {
+		f := t.Field(i)
+		name := f.Tag.Get("toml")
+		for key, value := range in {
+			if !strings.EqualFold(key, name) { // as go-toml finds the field
+				continue
+			}
+			named, isName := reflect.New(f.Type).Interface().(encoding.TextUnmarshaler)
+			_, isText := value.(string)
+			sub, isTable := value.(map[string]any)
+			var err error
+			switch {
+			case isName && isTable:
+				err = fmt.Errorf("%s%s: it is written as text, and not as a table", table, name)
+			case isName && !isText:
+				if err = named.UnmarshalText(fmt.Append(nil, value)); err != nil {
+					err = fmt.Errorf("%s%s: %w", table, name, err)
+				}
+			case isTable:
+				err = checkNamesOf(sub, f.Type, table+name+".")
+			}
+			if err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
