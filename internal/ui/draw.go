@@ -585,8 +585,8 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		if to-from > maxStyled {
 			// Only what is in sight, line by line: the rest can be millions of characters.
 			if from, to = row.At, row.End; row.First && row.Last {
-				from, _ = editor.AtColumn(t, line, firstColumn(v, line), v.Doc().TabWidth())
-				to, _ = editor.AtColumn(t, line, v.Left()+v.W, v.Doc().TabWidth())
+				from, _ = v.Doc().AtColumn(line, firstColumn(v, line))
+				to, _ = v.Doc().AtColumn(line, v.Left()+v.W)
 				to = t.NextGrapheme(to)
 			}
 		}
@@ -701,7 +701,11 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 			hints = hints[1:]
 		}
 		x0 := v.X + v.Gutter
-		x := drawLine(s, l, lineView{t, r.At, end, r.Left, x0, x0 + r.Width, v.Y + row, styles, from, hints, v.Doc().TabWidth(), r.Col, r.Shift}, ranges, primary, cursor, mode)
+		shown := lineView{t, r.At, end, r.Left, x0, x0 + r.Width, v.Y + row, styles, from, hints, v.Doc().TabWidth(), r.Col, r.Shift}
+		if r.First && r.Left > maxSkipped {
+			shown.skip(v.Doc(), line)
+		}
+		x := drawLine(s, l, shown, ranges, primary, cursor, mode)
 		if differs {
 			l.differs[d.Kind].behind(s, l, v, v.Y+row)
 		} else if part > editor.ConflictMark {
@@ -736,8 +740,8 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 func drawFileRow(s *term.Screen, l *look, v *editor.View, y, line int) {
 	end, t := v.X+v.W, v.Doc().Text()
 	if at, chosen := v.FileName(line); chosen {
-		from := editor.Column(t, at, v.Doc().TabWidth()) - v.Left()
-		to := editor.Column(t, t.LineEnd(line), v.Doc().TabWidth()) - v.Left()
+		from := v.Doc().Column(at) - v.Left()
+		to := v.Doc().Column(t.LineEnd(line)) - v.Left()
 		for x := max(v.X+from, v.X); x < min(v.X+to, end); x++ {
 			s.Restyle(x, y, func(st term.Style) term.Style {
 				st.Underline = term.LineUnderline
@@ -901,16 +905,18 @@ type lineView struct {
 	col, shift int // the column that start has without hints, and what those before take up
 }
 
+// skip has the line begin near the first column in sight, for the rest not to be gone through.
+func (l *lineView) skip(d *editor.Document, line int) {
+	l.start, l.col = d.AtColumn(line, max(l.left-hintsWidth(l.hints), 0))
+	for ; len(l.hints) > 0 && l.hints[0].At < l.start; l.hints = l.hints[1:] {
+		l.shift += l.hints[0].Width
+	}
+}
+
 // drawLine returns the column on the screen that the line ends before.
 func drawLine(s *term.Screen, look *look, l lineView, ranges []edit.Range, primary edit.Range, cursor int, mode editor.Mode) int {
 	insert, shape := mode == editor.Insert, look.shapes[mode]
 	at, col, shift := l.start, l.col, l.shift // shift is what the hints so far take up
-	if l.col+l.shift == 0 && l.left > maxSkipped {
-		at, col = editor.AtColumn(l.t, l.t.Line(l.start), max(l.left-hintsWidth(l.hints), 0), l.tab)
-		for ; len(l.hints) > 0 && l.hints[0].At < at; l.hints = l.hints[1:] {
-			shift += l.hints[0].Width
-		}
-	}
 	for {
 		// What is typed goes before a hint on what is there already, so that is
 		// where the cursor shows.

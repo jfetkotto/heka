@@ -92,8 +92,8 @@ func init() {
 		{"goto_window_top", "Go to top of window", func(e *Editor) { e.gotoWindow(0) }},
 		{"goto_window_centre", "Go to centre of window", func(e *Editor) { e.gotoWindow(e.view.height / 2) }},
 		{"goto_window_bottom", "Go to bottom of window", func(e *Editor) { e.gotoWindow(e.view.height - 1) }},
-		{"next_paragraph", "Go to next paragraph", func(e *Editor) { e.moveParagraph(nextParagraph) }},
-		{"previous_paragraph", "Go to previous paragraph", func(e *Editor) { e.moveParagraph(prevParagraph) }},
+		{"next_paragraph", "Go to next paragraph", func(e *Editor) { e.moveParagraph(false) }},
+		{"previous_paragraph", "Go to previous paragraph", func(e *Editor) { e.moveParagraph(true) }},
 		{"half_page_down", "Half page down", func(e *Editor) { e.page(e.view, half(e.view)*e.times()) }},
 		{"half_page_up", "Half page up", func(e *Editor) { e.page(e.view, -half(e.view)*e.times()) }},
 		{"page_down", "Page down", func(e *Editor) { e.page(e.view, page(e.view)*e.times()) }},
@@ -466,10 +466,10 @@ func (e *Editor) find(back, till bool) {
 	n := e.times()
 	e.onChar = func(c rune) {
 		e.findLast = func(e *Editor) {
-			found := false
+			found, chars := false, charsIn(e.view.doc.text, c)
 			e.transform(func(t text.Rope, r edit.Range) edit.Range {
 				cur := r.Cursor(t)
-				to, ok := findChar(t, cur, c, back, till, n)
+				to, ok := findChar(t, chars, cur, back, till, n)
 				if !ok {
 					return r
 				}
@@ -540,15 +540,25 @@ func (e *Editor) align(row int) {
 	v.scrollTo(v.rowIn(v.doc.text.Line(e.cursor(v))) - row)
 }
 
-func (e *Editor) moveParagraph(f func(t text.Rope, line, n int) int) {
-	n := e.times()
+// moveParagraph goes to the start of the nth paragraph from here. If there are not that many it is
+// the end of the text, or the start.
+func (e *Editor) moveParagraph(back bool) {
+	n, paragraphs := e.times(), paragraphsIn(e.view.doc.text)
 	e.transform(func(t text.Rope, r edit.Range) edit.Range {
 		cur := r.Cursor(t)
-		line := t.Line(cur)
-		if t.LineStart(line) < cur && f(t, line, 1) < line {
-			line++ // the start of this paragraph comes first
+		line, to := t.Line(cur), 0
+		if back {
+			if t.LineStart(line) < cur {
+				line++ // the start of this paragraph comes first
+			}
+			if first, ok := paragraphs.before(line, n); ok {
+				to = t.LineStart(first)
+			}
+		} else if first, ok := paragraphs.after(line+1, n); ok {
+			to = t.LineStart(first)
+		} else {
+			to = t.Len()
 		}
-		to := t.LineStart(f(t, line, n))
 		if e.mode == Select {
 			return edit.Range{Anchor: r.Anchor, Head: to}
 		}
@@ -628,24 +638,24 @@ func (e *Editor) splitEach(f func(edit.Range) []edit.Range) bool {
 // that is long enough for it.
 func (e *Editor) copySelection(step int) {
 	v := e.view
-	t, tab := v.doc.text, v.doc.TabWidth()
+	d, t := v.doc, v.doc.text
 	// copied returns the copy of a range, if there is room for one.
 	copied := func(r edit.Range) (edit.Range, bool) {
 		first, last := lines(t, r)
 		if first != last {
 			return r, false // a selection of several lines has no copy to make
 		}
-		from := Column(t, r.From(), tab)
+		from := d.Column(r.From())
 		to := from
 		if !r.Empty() {
-			to = Column(t, t.PrevGrapheme(r.To()), tab)
+			to = d.Column(t.PrevGrapheme(r.To()))
 		}
 		for line := first + step; line >= 0 && line <= lastLine(t); line += step {
-			a, b := atColumn(t, line, from, tab), atColumn(t, line, to, tab)
-			if Column(t, a, tab) != from && t.LineEnd(line) == a {
+			a, b := d.atColumn(line, from), d.atColumn(line, to)
+			if d.Column(a) != from && t.LineEnd(line) == a {
 				continue
 			}
-			if t.LineEnd(line) == b && Column(t, b, tab) != to {
+			if t.LineEnd(line) == b && d.Column(b) != to {
 				continue
 			}
 			return directed(edit.Range{Anchor: a, Head: t.NextGrapheme(b)}, r), true

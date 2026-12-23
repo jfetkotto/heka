@@ -50,6 +50,11 @@ func (e *Editor) reflow(width int) error {
 	}
 	t := d.text
 	f := &reflower{e: e, d: d, t: t, width: width, tab: d.TabWidth(), deep: math.MaxInt}
+	f.runs = &lineRuns{end: t.Lines(), alike: func(a, b int) bool {
+		sign, ok := f.filled(a)
+		other, ok2 := f.filled(b)
+		return ok && ok2 && sign == other
+	}}
 	f.prose = d.syntax.lang == nil
 	if !f.prose {
 		f.deep, f.prose = prose[d.syntax.lang.Name]
@@ -114,6 +119,7 @@ type reflower struct {
 	width, tab int
 	prose      bool
 	deep       int
+	runs       *lineRuns // of lines that belong with each other
 
 	found   bool // whether there was any text
 	changes []edit.Change
@@ -143,20 +149,30 @@ func (f *reflower) sign(line int) (sign string, ok bool) {
 // around returns the lines that belong with one that only has a cursor: the paragraph, or the
 // whole comment.
 func (f *reflower) around(line int) (first, last int) {
-	sign, ok := f.sign(line)
-	if !ok || f.prose && blank(f.t, line) {
-		return line, line
-	}
-	sign = strings.TrimRight(sign, " ")
-	same := func(i int) bool {
-		s, ok := f.sign(i)
-		return ok && strings.TrimRight(s, " ") == sign && !(f.prose && f.body(i, s) == "")
-	}
-	for first = line; first > 0 && same(first-1); first-- {
-	}
-	for last = line; last < f.t.Lines()-1 && same(last+1); last++ {
+	first, last = f.runs.around(line)
+	if sign, ok := f.sign(line); ok && f.prose && !blank(f.t, line) && f.body(line, sign) == "" {
+		// The empty line of a quote is a part of both paragraphs beside it.
+		sign = strings.TrimRight(sign, " ")
+		if s, ok := f.filled(line - 1); ok && s == sign {
+			first, _ = f.runs.around(line - 1)
+		}
+		if s, ok := f.filled(line + 1); ok && s == sign {
+			_, last = f.runs.around(line + 1)
+		}
 	}
 	return first, last
+}
+
+// filled returns the sign of a line without the space after it. ok is false if there is no such
+// line, or no text on it.
+func (f *reflower) filled(line int) (sign string, ok bool) {
+	if line < 0 || line >= f.t.Lines() {
+		return "", false
+	}
+	if sign, ok = f.sign(line); !ok || f.prose && f.body(line, sign) == "" {
+		return "", false
+	}
+	return strings.TrimRight(sign, " "), true
 }
 
 // body returns the text of a line after its sign.

@@ -209,13 +209,18 @@ func (e *Editor) gotoObject(kind string, back bool) {
 		return
 	}
 	n, found := e.times(), false
+	objects := objectsIn(tree, kind, e.view.doc.text.Len())
 	e.transform(func(t text.Rope, r edit.Range) edit.Range {
 		for range n {
 			at := r.From()
 			if e.mode == Select {
 				at = r.Cursor(t)
 			}
-			o, ok := nearObject(tree, kind, t.Len(), at, back)
+			near := func() (syntax.Object, bool) { return objects.after(at+1, 1) }
+			if back {
+				near = func() (syntax.Object, bool) { return objects.before(at, 1) }
+			}
+			o, ok := near()
 			if !ok {
 				break
 			}
@@ -248,29 +253,6 @@ func (e *Editor) sayNoObjects(kind string) bool {
 		}
 	}
 	return true
-}
-
-// nearObject returns the first object that starts after an offset, or the last
-// one that starts before it. It looks at more and more of the text, as going
-// through all of it takes a while for a large file.
-func nearObject(tree *syntax.Tree, kind string, size, at int, back bool) (out syntax.Object, ok bool) {
-	for n := 1 << 14; ; n *= 4 {
-		from, to := at, min(at+n, size)
-		if back {
-			from, to = max(at-n, 0), at
-		}
-		for _, o := range tree.Objects(kind, from, to) {
-			switch {
-			case back && o.From < at && o.From >= from:
-				out, ok = o, true
-			case !back && o.From > at:
-				return o, true
-			}
-		}
-		if ok || back && from == 0 || !back && to == size {
-			return out, ok
-		}
-	}
 }
 
 // selectObject selects the object that the next key stands for.
@@ -308,7 +290,8 @@ func (e *Editor) objectFor(c rune, around bool, n int) func(text.Rope, edit.Rang
 	case 'w', 'W':
 		return func(t text.Rope, r edit.Range) (edit.Range, bool) { return wordAt(t, r.Cursor(t), c == 'W', around) }
 	case 'p':
-		return func(t text.Rope, r edit.Range) (edit.Range, bool) { return paragraphAt(t, r, around, n), true }
+		runs := paragraphRuns(e.view.doc.text)
+		return func(t text.Rope, r edit.Range) (edit.Range, bool) { return paragraphAt(t, runs, r, around, n), true }
 	}
 	for _, k := range objectKinds {
 		if k.key != c {
@@ -318,8 +301,10 @@ func (e *Editor) objectFor(c rune, around bool, n int) func(text.Rope, edit.Rang
 		if tree == nil || e.sayNoObjects(k.name) {
 			return nil
 		}
+		all := e.view.sel.Ranges()
+		objects := objectsAt(tree, k.name, all[len(all)-1].To())
 		return func(t text.Rope, r edit.Range) (edit.Range, bool) {
-			o, ok := objectAt(tree, k.name, r, n)
+			o, ok := objects(r, n)
 			if !around {
 				return edit.Range{Anchor: o.InsideFrom, Head: o.InsideTo}, ok
 			}
@@ -344,11 +329,31 @@ func (e *Editor) objectFor(c rune, around bool, n int) func(text.Rope, edit.Rang
 	}
 }
 
-// objectAt returns the nth smallest object that has r in it.
-func objectAt(tree *syntax.Tree, kind string, r edit.Range, n int) (syntax.Object, bool) {
+// objectsAt returns a function for the nth smallest object that has a range in it. The ranges come
+// in order, up to last, and the tree is not asked anew for each of them.
+func objectsAt(tree *syntax.Tree, kind string, last int) func(r edit.Range, n int) (syntax.Object, bool) {
+	from, to := 1, 0
+	var passed, ahead []syntax.Object // of the part from there to there, by where they start
+	return func(r edit.Range, n int) (syntax.Object, bool) {
+		if r.From() < from || r.To() > to {
+			from, to = r.From(), max(r.To(), min(r.From()+16<<10, last))
+			passed, ahead = nil, tree.Objects(kind, from, to)
+		}
+		for len(ahead) > 0 && ahead[0].From <= r.From() {
+			passed, ahead = append(passed, ahead[0]), ahead[1:]
+		}
+		passed = slices.DeleteFunc(passed, func(o syntax.Object) bool { return o.To < r.From() })
+		return objectAt(passed, r, n)
+	}
+}
+
+func objectAt(objects []syntax.Object, r edit.Range, n int) (syntax.Object, bool) {
 	var in []syntax.Object
-	for _, o := range tree.Objects(kind, r.From(), r.To()) {
-		if o.From <= r.From() && o.To >= r.To() {
+	for _, o := range objects {
+		if o.From > r.From() {
+			break
+		}
+		if o.To >= r.To() {
 			in = append(in, o)
 		}
 	}
@@ -425,13 +430,16 @@ func wordAt(t text.Rope, at int, long, around bool) (edit.Range, bool) {
 	return edit.Range{Anchor: from, Head: to}, true
 }
 
+// paragraphRuns has the paragraphs of a text, and the runs of empty lines between them.
+func paragraphRuns(t text.Rope) *lineRuns {
+	return &lineRuns{end: t.Lines(), alike: func(a, b int) bool { return blank(t, a) == blank(t, b) }}
+}
+
 // paragraphAt returns the paragraph that r is in, and n-1 after it, with the
 // empty lines that come next if around.
-func paragraphAt(t text.Rope, r edit.Range, around bool, n int) edit.Range {
+func paragraphAt(t text.Rope, runs *lineRuns, r edit.Range, around bool, n int) edit.Range {
 	first, last := lines(t, r)
-	for first > 0 && blank(t, first-1) == blank(t, first) {
-		first--
-	}
+	first, _ = runs.around(first)
 	end := t.Lines() - 1
 	for i := range n {
 		if i > 0 && last < end {
@@ -444,9 +452,7 @@ func paragraphAt(t text.Rope, r edit.Range, around bool, n int) edit.Range {
 			if is == 1 && last < end {
 				last++
 			}
-			for last < end && blank(t, last+1) == blank(t, last) {
-				last++
-			}
+			_, last = runs.around(last)
 		}
 	}
 	return wholeLines(t, first, last)

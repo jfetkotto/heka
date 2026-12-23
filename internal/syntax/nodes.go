@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"slices"
+	"sort"
 	"strings"
 	"unicode"
 
@@ -200,13 +201,29 @@ func (t *Tree) nodes(from, to, base int, f func(n *ts.Node, t *Tree, base int) b
 			}
 		}
 	}
-	n := t.tree.RootNode().DescendantForByteRange(uint32(from), uint32(to))
-	for ; n != nil; n = n.Parent() {
+	for n := smallest(t.tree.RootNode(), uint32(from), uint32(to)); n != nil; n = n.Parent() {
 		if !f(n, t, base) {
 			return false
 		}
 	}
 	return true
+}
+
+// smallest returns the smallest node inside another that has a part of the text in it, or that
+// one. DescendantForByteRange does the same, but makes a list of all the children of each node on
+// the way, and a long file has very many at the top. With many cursors that is done for each.
+func smallest(n *ts.Node, from, to uint32) *ts.Node {
+	for {
+		in := n.Child(sort.Search(n.ChildCount(), func(i int) bool {
+			c := n.Child(i)
+			a, b := c.StartByte(), c.EndByte()
+			return b >= to && (b > from || a == b)
+		}))
+		if in == nil || in.StartByte() > from {
+			return n
+		}
+		n = in
+	}
 }
 
 // Expand returns the smallest node that has a part of the text in it and more.
@@ -272,6 +289,15 @@ var partners = map[string]string{
 	"if": "fi", "do": "done",
 }
 
+// closes has those that close one.
+var closes = func() map[string]bool {
+	m := map[string]bool{}
+	for _, c := range partners {
+		m[c] = true
+	}
+	return m
+}()
+
 // Match returns where the bracket is that goes with the one at an offset, also
 // if they are words such as begin and end. ok is false if there is none there.
 // What is missing in the text can be in the tree all the same.
@@ -282,16 +308,21 @@ func (t *Tree) Match(at int) (to int, ok bool) {
 		if n.ChildCount() > 0 || n.IsNamed() {
 			return false
 		}
-		for i := n.NextSibling(); i != nil; i = i.NextSibling() {
-			if want := partners[kind]; want != "" && i.Type(t.gram.lang) == want && !i.IsMissing() {
-				to, ok = int(i.StartByte())+base, true
-				return false
+		// Anything else, such as a comma, can have very many beside it.
+		if want := partners[kind]; want != "" {
+			for i := n.NextSibling(); i != nil; i = i.NextSibling() {
+				if i.Type(t.gram.lang) == want && !i.IsMissing() {
+					to, ok = int(i.StartByte())+base, true
+					return false
+				}
 			}
 		}
-		for i := n.PrevSibling(); i != nil; i = i.PrevSibling() {
-			if partners[i.Type(t.gram.lang)] == kind && !i.IsMissing() {
-				to, ok = int(i.StartByte())+base, true
-				return false
+		if closes[kind] {
+			for i := n.PrevSibling(); i != nil; i = i.PrevSibling() {
+				if partners[i.Type(t.gram.lang)] == kind && !i.IsMissing() {
+					to, ok = int(i.StartByte())+base, true
+					return false
+				}
 			}
 		}
 		return false

@@ -69,7 +69,7 @@ var components = map[config.Component]func(*editor.Editor, *editor.View) string{
 	"indent":      func(_ *editor.Editor, v *editor.View) string { return v.Doc().Indentation() },
 	"position": func(ed *editor.Editor, v *editor.View) string {
 		at := statusCursor(ed, v)
-		return fmt.Sprintf("%d:%d", v.Doc().Text().Line(at)+1, editor.Column(v.Doc().Text(), at, v.Doc().TabWidth())+1)
+		return fmt.Sprintf("%d:%d", v.Doc().Text().Line(at)+1, v.Doc().Column(at)+1)
 	},
 	"percent": func(ed *editor.Editor, v *editor.View) string {
 		t := v.Doc().Text()
