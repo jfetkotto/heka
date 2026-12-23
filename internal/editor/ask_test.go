@@ -172,11 +172,12 @@ func TestSymbols(t *testing.T) {
 	feed(t, e, "tw<ret>")
 	wantAt(t, e, "a.go:1:5")
 
-	answer(s, "workspace/symbol", `[{"name":"T.Bee","kind":6,"location":`+loc(t, "b.go", 1, 0, 3)+`},{"name":"A","kind":6,"location":`+loc(t, "a.go", 0, 0, 3)+`}]`)
+	answer(s, "workspace/symbol", `[{"name":"T.Bee","kind":6,"location":`+loc(t, "b.go", 1, 0, 3)+`},{"name":"A","kind":6,"location":`+loc(t, "a.go", 0, 0, 3)+`},{"name":"ȺȺȺȺBee","kind":6,"location":`+loc(t, "a.go", 0, 4, 7)+`}]`)
 	feed(t, e, "<space>Sbe")
 	until(t, e, "found", func() bool { return !e.picker.loading })
 	rows, _ = e.Picker().Rows()
-	if len(rows) != 2 || rows[0].Item != "T.Bee" || rows[0].Detail != "method  b.go:2" || fmt.Sprint(rows[0].Places) != "[2 3]" || len(rows[1].Places) != 0 {
+	if len(rows) != 3 || rows[0].Item != "T.Bee" || rows[0].Detail != "method  b.go:2" || fmt.Sprint(rows[0].Places) != "[2 3]" || len(rows[1].Places) != 0 ||
+		fmt.Sprint(rows[2].Places) != "[8 9]" { // the lower case of its first letters is longer
 		t.Errorf("the symbols are %+v", rows)
 	}
 	feed(t, e, "<ret>")
