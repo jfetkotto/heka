@@ -147,7 +147,7 @@ func inkBlockStart(l *lexer) (inkBlock, byte) {
 	marks := byte(0)
 	c := l.next()
 	first := rune(0)
-	for (c == '*' || c == '+' || c == '-') && marks < inkLevelMax {
+	for (c == '*' || c == '+' || c == '-') && marks < inkLevelMax-inkLevelFlow { // in C it can overflow
 		l.skip()
 		if c == '-' && l.next() == '>' {
 			break // a divert

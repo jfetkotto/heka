@@ -253,8 +253,11 @@ func (s *vueScanner) rawText(l *lexer) bool {
 				break
 			}
 			l.advance()
-		} else {
+		} else if i > 0 {
+			// Unlike in C, what ends the match can begin another, as in <</script>.
 			i = 0
+			l.markEnd()
+		} else {
 			l.advance()
 			l.markEnd()
 		}

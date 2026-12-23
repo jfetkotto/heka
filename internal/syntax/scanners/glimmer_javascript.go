@@ -83,8 +83,10 @@ func glimmerJSTemplateText(l *lexer) bool {
 			l.advance()
 		} else {
 			found = true
-			i = 0
-			l.advance()
+			if i == 0 {
+				l.advance()
+			}
+			i = 0 // and it can begin here, unlike in C
 			l.markEnd()
 		}
 	}
