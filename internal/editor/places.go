@@ -242,14 +242,28 @@ func (e *Editor) findPlaces(d *Document) {
 	}
 }
 
+// errNoPlaces is returned for a place in a panel. What that shows is made anew all the time,
+// and would take the place of a file for somebody who came back to it.
+var errNoPlaces = errors.New("marks and jumps are for files, and this is a list of some")
+
 // jump does something that can go far, and if it does remembers where that was
 // from. Going to another document does so by itself.
 func (e *Editor) jump(f func()) {
 	v, from := e.view, e.here()
 	f()
-	if e.view == v && v.doc == from.doc && !from.near(e.here()) {
+	if e.view == v && v.doc == from.doc && !v.isPanel() && !from.near(e.here()) {
 		v.jumps.push(from)
 	}
+}
+
+// saveJump remembers where the view is.
+func (e *Editor) saveJump() {
+	if e.view.isPanel() {
+		e.fail(errNoPlaces)
+		return
+	}
+	e.view.jumps.push(e.here())
+	e.say("added to the jumps")
 }
 
 // goTo shows a place.
@@ -324,6 +338,10 @@ func (e *Editor) ClearJumps() { e.view.jumps = jumps{} }
 func (e *Editor) setMark(name rune) {
 	if !unicode.IsGraphic(name) || unicode.IsSpace(name) {
 		e.fail(errors.New("a mark is a character that can be seen"))
+		return
+	}
+	if e.view.isPanel() {
+		e.fail(errNoPlaces)
 		return
 	}
 	if e.marks[name] != nil {

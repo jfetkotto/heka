@@ -718,7 +718,7 @@ func drawText(s *term.Screen, ed *editor.Editor, l *look, v *editor.View) {
 		if r.Last {
 			ends[line] = lineEnd{x, v.Y + row}
 		}
-		if v.Reveal && line == t.Line(primary.From()) {
+		if v.Reveal && line == t.Line(sel.Primary().From()) {
 			drawRevealed(s, l, v, v.Y+row)
 		}
 	}

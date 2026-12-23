@@ -55,6 +55,40 @@ func TestJumps(t *testing.T) {
 	}
 }
 
+// A panel is no place to come back to: it would be shown in place of the file.
+func TestNoPlacesInPanels(t *testing.T) {
+	project(t, "a=foo\nfoo\n", "b=foo\n")
+	for name, open := range map[string]func() *Editor{
+		"explorer": func() *Editor { return explorerTest(t, "a") },
+		"quicklist": func() *Editor {
+			e := quickTest(t, "foo", "a")
+			feed(t, e, "<C-w>j")
+			return e
+		},
+	} {
+		for keys, says := range map[string]string{
+			"Mx": "marks and jumps are for files", "'x": "there is no mark", " m": "there are no marks yet",
+			"ge j": "there are no jumps yet", "ge<C-o>": "nowhere to go back to", "": "marks and jumps are for files",
+		} {
+			e := open()
+			if !e.view.isPanel() {
+				t.Fatalf("%s: the keys go to %s", name, shownNames(e))
+			}
+			views := shownNames(e)
+			feed(t, e, keys)
+			if keys == "" {
+				e.run(commands["save_jump"]) // the key for it does something else in the explorer
+			}
+			if got, _ := e.Status(); !strings.Contains(got, says) {
+				t.Errorf("%s: %s says %q, want %q", name, keys, got, says)
+			}
+			if got := shownNames(e); got != views || e.picker != nil {
+				t.Errorf("%s: %s shows %s, want %s", name, keys, got, views)
+			}
+		}
+	}
+}
+
 func TestJumpPicker(t *testing.T) {
 	project(t, "a=1\n2\n3\n4\n5\n6\n")
 	e := newTest(t, "#[|]#")

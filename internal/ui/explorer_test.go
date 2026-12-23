@@ -86,6 +86,10 @@ ret: open, a: create, r: rename, d: delete, s: stage, u: unstage,`)
 			draw(term.NewScreen(w, h), ed, plainLook)
 		}
 	}
+	// No list has a place in it, but in a preview it is drawn as any text is.
+	v := *ed.View()
+	v.Preview, v.Reveal = true, true
+	drawText(s, ed, plainLook, &v)
 }
 
 func TestDrawGuide(t *testing.T) {

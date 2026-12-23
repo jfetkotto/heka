@@ -308,7 +308,7 @@ func init() {
 		{"goto_last_quicklist_entry", "Go to last in quicklist", func(e *Editor) { e.jump(func() { e.endQuick(true) }) }},
 		{"jump_backward", "Jump back", func(e *Editor) { e.goBack(e.times()) }},
 		{"jump_forward", "Jump forward", func(e *Editor) { e.goBack(-e.times()) }},
-		{"save_jump", "Save position to jumps", func(e *Editor) { e.view.jumps.push(e.here()); e.say("added to the jumps") }},
+		{"save_jump", "Save position to jumps", (*Editor).saveJump},
 		{"jump_picker", "Show jumps", (*Editor).pickJump},
 		{"goto_word", "Jump to word by label", (*Editor).gotoWord},
 		{"goto_other_column", "Go to same byte in other column (hex)", (*Editor).otherColumn},
