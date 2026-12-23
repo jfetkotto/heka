@@ -597,6 +597,28 @@ func TestWriteAllThatCanBe(t *testing.T) {
 	}
 }
 
+// The time that it waits is for all files together.
+func TestWriteAllWithoutAnswers(t *testing.T) {
+	names := []string{"a.go", "b.go", "c.go", "d.go"}
+	project(t, "go.mod=", "a.go=a\n", "b.go=b\n", "c.go=c\n", "d.go=d\n")
+	e := withServers(t, testServer("deaf"))
+	e.options.Languages = map[string]LanguageOptions{"go": {FormatOnSave: true, OrganiseImports: true}}
+	for _, name := range names {
+		feed(t, e, ":open "+name+"<ret>")
+		until(t, e, "ready", allReady(e))
+		feed(t, e, "ix<esc>")
+	}
+	began := time.Now()
+	feed(t, e, ":wa<ret>")
+	if took := time.Since(began); took > 2*savesLimit {
+		t.Errorf("it took %v", took)
+	}
+	wantStatus(t, e, "4 file(s) written, but not formatted")
+	for _, name := range names {
+		wantFile(t, name, "x"+name[:1]+"\n")
+	}
+}
+
 // Two documents of one file would write over each other, so there is never a second one.
 func TestSaveAsOpenFile(t *testing.T) {
 	for _, c := range []struct{ open, keys, want string }{

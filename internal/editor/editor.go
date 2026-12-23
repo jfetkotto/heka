@@ -105,13 +105,16 @@ type Editor struct {
 	completion   *Completion // or nil
 	typeFormat   typeFormat
 	notFormatted error // why the last file that was written is not
-	signature    signature
-	fill         *fill  // the snippet being filled in, or nil
-	home         string // the project that a file is opened from, or ""
-	messages     chan Message
-	gitWatcher   *gitWatcher  // or nil
-	fileWatcher  *fileWatcher // or nil
-	committing   bool
+	// saving is set while a command writes files, and has how long each server was waited for
+	// that did not answer.
+	saving      map[*server]time.Duration
+	signature   signature
+	fill        *fill  // the snippet being filled in, or nil
+	home        string // the project that a file is opened from, or ""
+	messages    chan Message
+	gitWatcher  *gitWatcher  // or nil
+	fileWatcher *fileWatcher // or nil
+	committing  bool
 	// refused has the commits that git did not make and whose message is still to be opened,
 	// by the root of the repository.
 	refused     map[string]*refusal

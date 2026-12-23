@@ -23,9 +23,11 @@ import (
 
 const (
 	// formatLimit is how long to wait when asked to lay out a text, and saveLimit
-	// when that is only a part of writing it.
+	// when that is only a part of writing it. savesLimit is how long a command that writes
+	// files waits in all for a server that does not answer.
 	formatLimit = 10 * time.Second
 	saveLimit   = 2 * time.Second
+	savesLimit  = 2 * saveLimit
 )
 
 var (
@@ -632,6 +634,11 @@ func (e *Editor) waitFor(s *server, method string, params any, limit time.Durati
 		data json.RawMessage
 		err  error
 	}
+	if e.saving != nil {
+		if limit = min(limit, savesLimit-e.saving[s]); limit <= 0 {
+			return nil, serverError(s, errNoAnswer)
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	done := make(chan reply, 1)
@@ -639,16 +646,29 @@ func (e *Editor) waitFor(s *server, method string, params any, limit time.Durati
 	for {
 		select {
 		case r := <-done:
-			if ctx.Err() != nil {
-				r.err = errNoAnswer
+			if ctx.Err() == nil {
+				return r.data, serverError(s, r.err)
 			}
-			return r.data, serverError(s, r.err)
 		case m := <-e.messages:
 			e.Handle(m)
+			continue
 		case <-ctx.Done():
-			return nil, serverError(s, errNoAnswer)
 		}
+		if e.saving != nil {
+			e.saving[s] += limit
+		}
+		return nil, serverError(s, errNoAnswer)
 	}
+}
+
+// startSaving is for a command that writes files, and returns what to call at its end. A server that
+// does not answer is only waited for so long in all then, and not for each of the files.
+func (e *Editor) startSaving() (end func()) {
+	if e.saving != nil {
+		return func() {} // it is a part of one that does
+	}
+	e.saving = map[*server]time.Duration{}
+	return func() { e.saving = nil }
 }
 
 // meanwhile runs f on a worker and waits for it. What comes in until then is seen to, so that
