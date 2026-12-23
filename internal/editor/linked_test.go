@@ -47,6 +47,21 @@ func TestLinkedEditing(t *testing.T) {
 	feed(t, e, "<esc>u")
 	wantDoc(t, e, "<div id>x</div>")
 
+	// A menu stays at the start of the word, which moves along as well.
+	e.options.Completion = allHelp
+	answer(s, "textDocument/completion", `[{"label":"divan"}]`)
+	fresh("f/l")
+	feed(t, e, "e<backspace>a")
+	typing(t, e, "<backspace>")
+	typing(t, e, "v")
+	typing(t, e, "a")
+	if c, d := e.completion, e.view.doc; c == nil || d.text.Text(c.start, e.cursor(e.view)) != "diva" {
+		t.Errorf("the menu is not about diva in %q: %+v", d.text, c)
+	}
+	feed(t, e, "<C-y>")
+	wantDoc(t, e, "<divan id>x</divan>")
+	e.options.Completion = CompletionOptions{}
+
 	// What is after a name is no part of it.
 	fresh("l")
 	feed(t, e, "ea a")
