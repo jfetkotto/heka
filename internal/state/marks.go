@@ -1,6 +1,7 @@
 package state
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -73,6 +74,9 @@ func (s *Store) readMarks() ([]Mark, error) {
 	if err != nil {
 		return nil, err
 	}
+	if len(bytes.TrimSpace(data)) == 0 {
+		return nil, nil // there is nothing in it to mend
+	}
 	var marks []Mark
 	err = json.Unmarshal(data, &marks)
 	return marks, err
@@ -101,7 +105,7 @@ func (s *Store) changeMarks(f func([]Mark) []Mark) {
 			if err != nil {
 				return err
 			}
-			return replaceFile(s.marksFile(), append(data, '\n'), false)
+			return replaceFile(s.marksFile(), append(data, '\n'), true)
 		}()
 		if err != nil {
 			s.fail(err)
