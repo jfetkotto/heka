@@ -213,15 +213,15 @@ func guardAgainst(all []setting) *guard {
 			}
 		default:
 			// In a clone without all objects git gets those that are missing by such a command.
-			if !slices.Contains(g.env, noFetch) {
-				g.env = append(g.env, noFetch)
-			}
+			g.env = noFetch
 		}
 	}
 	return g
 }
 
-const noFetch = "GIT_NO_LAZY_FETCH=1"
+// noFetch keeps git from getting anything from elsewhere. Git before 2.45 does not know of the
+// first, and tries to, but finds that no way to do so is allowed.
+var noFetch = []string{"GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL="}
 
 var errNotTrusted = errors.New("add it to trusted-repositories in config.toml if you trust it")
 

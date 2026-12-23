@@ -228,3 +228,35 @@ func TestFilterWithOddName(t *testing.T) {
 		t.Error("it was run")
 	}
 }
+
+// Each of the two ways to keep git from getting what is missing is enough, as an older one
+// only knows the second.
+func TestNoFetch(t *testing.T) {
+	ran := planted(t)
+	id := strings.TrimSpace(sh(t, "-c", "core.fsmonitor=false", "rev-parse", "HEAD:missing"))
+	for _, c := range []struct {
+		url     string
+		without []string // of what the guard sets
+		runs    bool
+	}{
+		{"", noFetch, true}, // or this shows nothing
+		{"", noFetch[:1], false},
+		{"", noFetch[1:], false},
+		{"ext::touch " + filepath.Join(ran, "uploadpack"), noFetch, true},
+		{"ext::touch " + filepath.Join(ran, "uploadpack"), noFetch[:1], false},
+	} {
+		if c.url != "" {
+			sh(t, "config", "remote.origin.url", c.url)
+			sh(t, "config", "protocol.ext.allow", "always")
+		}
+		cmd := Looking(t.Context(), ".", "cat-file", "-p", id)
+		cmd.Env = slices.DeleteFunc(cmd.Env, func(s string) bool { return slices.Contains(c.without, s) })
+		if out, err := cmd.CombinedOutput(); err == nil {
+			t.Errorf("without %q what is missing is there: %s", c.without, out)
+		}
+		if names := ranIn(t, ran); slices.Contains(names, "uploadpack") != c.runs {
+			t.Errorf("without %q it has run %q from %q", c.without, names, c.url)
+		}
+		os.Remove(filepath.Join(ran, "uploadpack"))
+	}
+}
