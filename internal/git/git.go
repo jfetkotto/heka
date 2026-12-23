@@ -43,6 +43,8 @@ type File struct {
 	Path string // from the root, with slashes
 	// Head is how the last commit has it, and Index how the next one would.
 	Head, Index Entry
+	// Mode is that of the file on disk, as git sees it, if Status returned the file.
+	Mode string
 	// Conflict is set during a merge that cannot be done without the user.
 	Conflict bool
 	sides    Sides // without the texts

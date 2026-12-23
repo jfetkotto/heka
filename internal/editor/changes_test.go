@@ -82,6 +82,53 @@ func TestChanges(t *testing.T) {
 	wantError(t, e, "gone is not there any more")
 }
 
+// Whether a file can be run is not in its lines, but git keeps it as well.
+func TestChangesOfMode(t *testing.T) {
+	repository(t, "a=1\n2\n", "b=1\n")
+	writeTestFile(t, "a", "1\nx\n", 0o755)
+	writeTestFile(t, "b", "1\n", 0o755)
+	e := gitTest(t, "a")
+	e.Resize(100, 40)
+	index := func(want string) {
+		t.Helper()
+		if got := strings.Join(strings.Fields(runGit(t, "status", "--porcelain")+runGit(t, "ls-files", "--format=%(objectmode)")), " "); got != want {
+			t.Errorf("git has %q, want %q", got, want)
+		}
+	}
+	feed(t, e, " gg")
+	wantListed(t, e, ">a:2 +1 -1", "a now executable", "b now executable")
+	feed(t, e, "<down><A-s>")
+	wantListed(t, e, "a staged  now executable", "a:2 +1 -1", ">b now executable")
+	index("MM a M b 100755 100644")
+	feed(t, e, "<up><up><A-u>")
+	wantListed(t, e, ">a:2 +1 -1", "a now executable", "b now executable")
+	index("M a M b 100644 100644")
+	feed(t, e, "<A-S>")
+	wantListed(t, e, "a:2 staged  +1 -1", "a staged  now executable", ">b now executable")
+	index("M a M b 100755 100644")
+	feed(t, e, "<A-s>")
+	wantListed(t, e, ">a:2 staged  +1 -1", "a staged  now executable", "b staged  now executable")
+	index("M a M b 100755 100755")
+	if err := os.Chmod("a", 0o644); err != nil {
+		t.Fatal(err)
+	}
+	feed(t, e, "<esc> gg")
+	wantListed(t, e, ">a:2 staged  +1 -1", "a staged  now executable", "b staged  now executable", "a no longer executable")
+	feed(t, e, "<A-U>")
+	wantListed(t, e, ">b staged  now executable", "a:2 +1 -1")
+
+	// Where git is told not to look at it there is nothing to say of it.
+	runGit(t, "config", "core.fileMode", "false")
+	if err := os.Chmod("a", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	feed(t, e, "<esc> gg")
+	wantListed(t, e, ">b staged  now executable", "a:2 +1 -1")
+	feed(t, e, "<down><A-S>")
+	wantListed(t, e, ">a:2 staged  +1 -1", "b staged  now executable")
+	index("M a M b 100644 100755")
+}
+
 func TestNoChanges(t *testing.T) {
 	repository(t, "a=1\n")
 	e := gitTest(t, "a")
