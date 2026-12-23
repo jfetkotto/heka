@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/hexdump"
@@ -192,13 +193,16 @@ func (h *hexView) spans(t text.Rope, from, to int) (out []syntax.Span) {
 		offset, hex, chars := h.layout.Split(row)
 		add(start, start+len(offset), "comment")
 		at := start + len(offset)
-		for i := 0; i < len(hex); i++ {
-			if hex[i] == ' ' {
-				continue
+		for i := 0; i < len(hex); {
+			c, n := utf8.DecodeRuneInString(hex[i:])
+			if c != ' ' && c != '\t' { // as any can be typed or pasted among the digits
+				scope := "error"
+				if hexdump.IsDigit(c) && i+1 < len(hex) && hexdump.IsDigit(rune(hex[i+1])) {
+					n, scope = 2, scopeOfDigits(hex[i:i+2])
+				}
+				add(at+i, at+i+n, scope)
 			}
-			n := min(2, len(hex)-i)
-			add(at+i, at+i+n, scopeOfDigits(hex[i:i+n]))
-			i += n - 1
+			i += n
 		}
 		at += len(hex)
 		if gap := min(2, len(chars)); gap == 2 {
@@ -215,11 +219,10 @@ func (h *hexView) spans(t text.Rope, from, to int) (out []syntax.Span) {
 	return out
 }
 
+// scopeOfDigits returns the scope of the two digits of a byte.
 func scopeOfDigits(s string) string {
-	b, err := hexdump.Default.Digits(s)
+	b, _ := hexdump.Default.Digits(s)
 	switch {
-	case err != nil:
-		return "error"
 	case b[0] == 0:
 		return "comment"
 	case hexdump.Shown(b[0]) == b[0]:
