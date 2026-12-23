@@ -139,16 +139,21 @@ func (e *Editor) recover() error {
 		e.put(t)
 	}
 	if e.store != nil {
-		e.KeepRecovery() // before what it came from is removed
-		e.dropFound(d)
+		d.recovered, d.found = d.found, state.Found{} // which goes once this is kept as well
+		if d.Modified() {
+			e.KeepRecovery()
+		} else {
+			e.dropRecovered(d)
+		}
 	}
 	e.say("recovered: :w writes it, and u goes back")
 	return nil
 }
 
-func (e *Editor) dropFound(d *Document) {
-	e.store.Drop(d.found)
-	d.found, d.unsaved = state.Found{}, 0
+// dropRecovered removes what was recovered, as the user has gone on from there.
+func (e *Editor) dropRecovered(d *Document) {
+	e.store.Drop(d.recovered)
+	d.recovered = state.Found{}
 }
 
 // file returns the state of a document.
@@ -180,22 +185,24 @@ func (e *Editor) file(d *Document, full bool) *state.File {
 	return f
 }
 
-// keep keeps the state of a document that was written or is being closed. Its
-// history has in it whatever was lost or is now given up.
+// keep keeps the state of a document that was written or is being closed. What was lost and
+// not recovered is in its history, and stays by itself if that is not kept.
 func (e *Editor) keep(d *Document) {
 	if e.store == nil {
 		return
 	}
 	if d.path != "" && !ownState(d.path) && (d.disk.exists || d.history.Len() > 0) {
-		e.store.Save(e.file(d, e.options.PersistentUndo && d.history.Len() > 0))
+		full := e.options.PersistentUndo && d.history.Len() > 0
+		e.store.Save(e.file(d, full), d.found)
+		if full {
+			d.found, d.unsaved = state.Found{}, 0
+		}
 	}
 	if !d.Modified() {
 		e.keepMarks(d)
 	}
 	e.forget(d)
-	if d.unsaved == 0 || e.options.PersistentUndo {
-		e.dropFound(d)
-	}
+	e.dropRecovered(d)
 }
 
 // keepLast is keep for a document that is closed. If there are changes to
@@ -221,30 +228,32 @@ func (e *Editor) forget(d *Document) {
 // editor stopped now.
 func (e *Editor) NeedsRecovery() bool {
 	return e.store != nil && slices.ContainsFunc(e.docs, func(d *Document) bool {
-		return d.Modified() && d.kept != d.version || !d.Modified() && d.kept > 0
+		return d.Modified() && (d.kept != d.version || e.store.Failed(d.id)) || !d.Modified() && d.kept > 0
 	})
 }
 
-// KeepRecovery writes such changes to where they can be recovered from.
-func (e *Editor) KeepRecovery() {
+// KeepRecovery writes such changes to where they can be recovered from. It reports whether
+// there is something to write, which can still fail: then it is to be called again.
+func (e *Editor) KeepRecovery() (asked bool) {
 	if e.store == nil {
-		return
+		return false
 	}
 	for _, d := range e.docs {
 		switch {
 		case !d.Modified():
 			e.forget(d)
-		case d.kept != d.version && d.history.Fits(d.text.Len()):
+		case (d.kept != d.version || e.store.Failed(d.id)) && d.history.Fits(d.text.Len()):
 			// It may not fit if this is the last thing done in a panic. Then
 			// what was written before is better.
-			e.store.Recovery(d.id, e.file(d, true))
-			d.kept = d.version
+			e.store.Recovery(d.id, e.file(d, true), d.recovered)
+			d.kept, asked = d.version, true
 		}
 	}
 	if err := e.store.Err(); err != nil && !e.storeBad {
 		e.storeBad = true
 		e.fail(errors.New("changes cannot be kept for recovery: " + err.Error()))
 	}
+	return asked
 }
 
 // Close keeps the state of every document, for when the user quits.

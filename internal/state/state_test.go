@@ -29,7 +29,7 @@ func TestSaveAndLoad(t *testing.T) {
 	if got := s.Load(path); got.Last != nil || got.Lost != nil || got.Elsewhere {
 		t.Errorf("found %+v in an empty store", got)
 	}
-	s.Save(sample(path, "hello", 5))
+	s.Save(sample(path, "hello", 5), Found{})
 	got := s.Load(path).Last
 	if got == nil || got.Path != path || got.Text.String() != "hello" || got.Line != 3 || got.Column != 2 || got.Row != 1 ||
 		got.Time.Unix() != 5 || got.Selection.Primary().Head != 5 || got.History.Len() != 1 {
@@ -54,7 +54,7 @@ func TestFolds(t *testing.T) {
 		for _, folds := range [][]Fold{nil, {{Line: 3, Count: 200, First: 1 << 63, Last: 7, All: 9}, {Line: 900, Count: 2}}} {
 			f := sample("/a", "hello", 5)
 			f.Full, f.Folded, f.Folds = full, true, folds
-			data, err := f.encode(false)
+			data, _, err := f.encode(false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -65,7 +65,7 @@ func TestFolds(t *testing.T) {
 		}
 	}
 	// One from before there were folds does not say that none are closed.
-	data, err := sample("/a", "hello", 5).encode(false)
+	data, _, err := sample("/a", "hello", 5).encode(false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestSameFileThroughLink(t *testing.T) {
 	}
 	s := Open(filepath.Join(dir, "state"))
 	defer s.Close()
-	s.Save(sample(filepath.Join(dir, "link"), "x", 1))
+	s.Save(sample(filepath.Join(dir, "link"), "x", 1), Found{})
 	if s.Load(filepath.Join(dir, "file")).Last == nil {
 		t.Error("a link has a state of its own")
 	}
@@ -102,9 +102,9 @@ func TestRecovery(t *testing.T) {
 	dir := t.TempDir()
 	a, b := Open(dir), Open(dir)
 	defer b.Close()
-	a.Recovery(1, sample("/x", "one", 1))
-	a.Recovery(2, sample("/x", "two", 2))
-	a.Recovery(3, sample("/y", "other", 3))
+	a.Recovery(1, sample("/x", "one", 1), Found{})
+	a.Recovery(2, sample("/x", "two", 2), Found{})
+	a.Recovery(3, sample("/y", "other", 3), Found{})
 	a.Sync()
 	if got := b.Load("/x"); !got.Elsewhere || len(got.Lost) != 0 {
 		t.Errorf("while it runs: %+v", got)
@@ -129,9 +129,9 @@ func TestRecovery(t *testing.T) {
 func TestForget(t *testing.T) {
 	dir := t.TempDir()
 	s := Open(dir)
-	s.Recovery(1, sample("/x", "one", 1))
-	s.Recovery(1, sample("/renamed", "one", 1))
-	s.Recovery(2, sample("", "scratch", 1))
+	s.Recovery(1, sample("/x", "one", 1), Found{})
+	s.Recovery(1, sample("/renamed", "one", 1), Found{})
+	s.Recovery(2, sample("", "scratch", 1), Found{})
 	s.Forget(1)
 	s.Forget(2)
 	s.Forget(7)
@@ -146,7 +146,7 @@ func TestForget(t *testing.T) {
 }
 
 func TestDamage(t *testing.T) {
-	data, err := sample("/x", "hello", 1).encode(false)
+	data, _, err := sample("/x", "hello", 1).encode(false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestDamage(t *testing.T) {
 func TestLarge(t *testing.T) {
 	f := sample("/x", string(make([]byte, maxSize+1)), 1)
 	for _, must := range []bool{false, true} {
-		data, err := f.encode(must)
+		data, whole, err := f.encode(must)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -171,7 +171,7 @@ func TestLarge(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.Full != must || got.Line != 3 || got.History.Len() != 0 || must && got.Text.Len() != maxSize+1 {
+		if got.Full != must || got.Line != 3 || got.History.Len() != 0 || must && got.Text.Len() != maxSize+1 || whole {
 			t.Errorf("must %v: full %v, %d bytes", must, got.Full, got.Text.Len())
 		}
 	}
@@ -179,14 +179,14 @@ func TestLarge(t *testing.T) {
 
 func TestNoDirectory(t *testing.T) {
 	s := Open("/dev/null/heka")
-	s.Save(sample("/x", "x", 1))
+	s.Save(sample("/x", "x", 1), Found{})
 	if s.Load("/x").Last != nil {
 		t.Error("loaded from nowhere")
 	}
 	if s.Err() == nil || s.Err() != nil {
 		t.Error("the error should be given once")
 	}
-	s.Recovery(1, sample("/x", "x", 1))
+	s.Recovery(1, sample("/x", "x", 1), Found{})
 	if s.Close() == nil {
 		t.Error("no error from Recovery")
 	}

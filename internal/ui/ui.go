@@ -291,7 +291,9 @@ func loop(t *term.Terminal, ed *editor.Editor, themes *themes, panics <-chan *wo
 			keepLater() // what a command or a server changes counts as much as what is typed
 		case <-keep:
 			keep = nil
-			ed.KeepRecovery()
+			if ed.KeepRecovery() {
+				keep = time.After(recoveryTime) // to see whether it is written
+			}
 			ed.KeepSession()
 		case <-due:
 		}

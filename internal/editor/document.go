@@ -80,7 +80,9 @@ type Document struct {
 	visited *visited    // the change that was gone to last, or nil
 	found   state.Found // what is yet to be dealt with of what was found
 	unsaved int         // the revision that :recover goes to, or 0
-	kept    int         // the version that the recovery file has, or 0
+	kept    int         // the version that the recovery file is to have, or 0
+	// recovered is what the user has recovered, whose files go once it is kept again.
+	recovered state.Found
 }
 
 // diskState is what a file was like when it was last read or written, to

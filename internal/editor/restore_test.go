@@ -305,3 +305,113 @@ func TestCommitMessageKeepsNothing(t *testing.T) {
 	s.says(":recover")
 	s.close()
 }
+
+// unwritable has nothing written for recovery until it is called.
+func unwritable(t *testing.T, s session, dir string) (mend func()) {
+	t.Helper()
+	s.store.Sync()
+	marks := filepath.Join(dir, "sessions")
+	if err := os.RemoveAll(marks); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, marks, "", 0o600)
+	return func() {
+		if err := os.Remove(marks); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func recoveryFiles(t *testing.T, s session, dir string) int {
+	t.Helper()
+	s.store.Sync()
+	files, err := os.ReadDir(filepath.Join(dir, "recovery"))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	return len(files)
+}
+
+func TestRecoveryIsTriedAgain(t *testing.T) {
+	dir, file := setup(t, "one\n")
+	s := start(t, dir, allOn, file)
+	mend := unwritable(t, s, dir)
+	feed(t, s.Editor, "inew <esc>")
+	s.KeepRecovery()
+	if s.store.Sync(); !s.NeedsRecovery() {
+		t.Error("it takes what failed for written")
+	}
+	s.KeepRecovery()
+	s.says("changes cannot be kept for recovery")
+	mend()
+	s.KeepRecovery()
+	if n := recoveryFiles(t, s, dir); n != 1 || s.NeedsRecovery() || s.KeepRecovery() {
+		t.Errorf("there are %d files, and needs recovery is %v", n, s.NeedsRecovery())
+	}
+	s.crash()
+	s = start(t, dir, allOn, file)
+	feed(t, s.Editor, ":recover<ret>")
+	s.want("new one\n", true)
+	s.close()
+}
+
+// What was found stays where it is until it is kept elsewhere.
+func TestRecoverWithoutRoom(t *testing.T) {
+	dir, file := setup(t, "one\n")
+	s := start(t, dir, allOn, file)
+	feed(t, s.Editor, "inew <esc>")
+	s.crash()
+
+	s = start(t, dir, allOn, file)
+	mend := unwritable(t, s, dir)
+	feed(t, s.Editor, ":recover<ret>")
+	if n := recoveryFiles(t, s, dir); n != 1 {
+		t.Errorf("there are %d files after a failure, want the old one", n)
+	}
+	mend()
+	s.KeepRecovery()
+	if n := recoveryFiles(t, s, dir); n != 1 {
+		t.Errorf("there are %d files, want the new one", n)
+	}
+	s.crash()
+	s = start(t, dir, allOn, file)
+	s.says(":recover")
+	feed(t, s.Editor, ":recover<ret>:w<ret>")
+	if n := recoveryFiles(t, s, dir); n != 0 {
+		t.Errorf("there are %d files after all is written", n)
+	}
+	s.close()
+}
+
+// Writing something else must not lose it either, if there is no history that has it.
+func TestLostWithoutHistory(t *testing.T) {
+	dir := t.TempDir()
+	message := filepath.Join(dir, ".git", "COMMIT_EDITMSG")
+	if err := os.Mkdir(filepath.Dir(message), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for file, text := range map[string]string{message: "a\n", filepath.Join(dir, "large"): strings.Repeat("some line of it\n", 33<<20/16)} {
+		writeTestFile(t, file, text, 0o644)
+		s := start(t, filepath.Join(dir, "state"), allOn, file)
+		feed(t, s.Editor, "iLOST<esc>")
+		s.crash()
+		s = start(t, filepath.Join(dir, "state"), allOn, file)
+		s.says(":recover")
+		feed(t, s.Editor, "iother<esc>:w<ret>")
+		s.close()
+		s = start(t, filepath.Join(dir, "state"), allOn, file)
+		s.says(":recover")
+		feed(t, s.Editor, ":recover<ret>")
+		if got := s.view.doc.text.Text(0, 4); got != "LOST" {
+			t.Errorf("%s: %q is recovered", filepath.Base(file), got)
+		}
+		feed(t, s.Editor, ":w<ret>")
+		s.close()
+		s = start(t, filepath.Join(dir, "state"), allOn, file)
+		s.says("")
+		s.close()
+	}
+}
