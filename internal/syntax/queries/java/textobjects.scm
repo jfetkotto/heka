@@ -42,12 +42,11 @@
   (block_comment)
 ] @comment.inside
 
-(line_comment)+ @comment.around
+(line_comment) @comment.around
 
 (block_comment) @comment.around
 
-(array_initializer
-  (_) @entry.around)
+((_) @entry.around (#has-parent? @entry.around array_initializer))
 
 (enum_body
   (enum_constant) @entry.around)

@@ -29,7 +29,7 @@
 [
   (comment)
   (comment)
-]+ @comment.around
+] @comment.around
 
 ; Parameters
 ;-----------

@@ -101,9 +101,8 @@
 (nil) @constant.builtin
 (self) @variable.builtin
 (comment) @comment
-((comment)+ @comment.block.documentation
-  .
-  [(class_def) (struct_def) (method_def) (abstract_method_def) (module_def) (enum_def) (annotation_def) (alias) (const_assign)])
+((comment) @comment.block.documentation
+  (#set! before "class_def struct_def method_def abstract_method_def module_def enum_def annotation_def alias const_assign"))
 [
   "="
   "=>"

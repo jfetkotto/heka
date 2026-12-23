@@ -2,9 +2,8 @@
 (member
   (_) @entry.inside) @entry.around
 
-(array
-  (_) @entry.around)
+((_) @entry.around (#has-parent? @entry.around array))
 
 (comment) @comment.inside
 
-(comment)+ @comment.around
+(comment) @comment.around

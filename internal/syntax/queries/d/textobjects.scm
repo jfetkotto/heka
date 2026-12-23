@@ -4,7 +4,7 @@
 
 (comment) @comment.inside
 
-(comment)+ @comment.around
+(comment) @comment.around
 
 (class_declaration
   (aggregate_body) @class.inside) @class.around

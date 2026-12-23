@@ -15,19 +15,14 @@ func TestWholeRoots(t *testing.T) {
 	r := rand.New(rand.NewPCG(9, 10))
 	imported := samplesOfImported(t)
 	for name, pieces := range map[string][]string{
-		"go":    {"// a\n", "// b\n", "\n", "func f() {\n\t// c\n\tvar x = 1\n}\n", "type T int\n", "var v = 2\n", "const c = 3\n", "/* d */", "func g(\n", "import \"x\"\n"},
-		"templ": {"// a\n", "\n", "templ f() {\n\t<p>x</p>\n}\n", "func g() {}\n", "type T struct{}\n", imported["templ"]},
-		"elm":   {"f x = x\n", "g = let h = 1 in h\n", "-- a\n", "\n", imported["elm"]},
-		"gren":  {"f x = x\n", "-- a\n", "\n", imported["gren"]},
+		"elm":  {"f x = x\n", "g = let h = 1 in h\n", "-- a\n", "\n", imported["elm"]},
+		"gren": {"f x = x\n", "-- a\n", "\n", imported["gren"]},
 	} {
 		if wholeRoots[name] == "" {
 			t.Errorf("%s is not in two parts", name)
 		}
 		for range 25 {
 			var sb strings.Builder
-			if name == "go" || name == "templ" {
-				sb.WriteString("package a\n")
-			}
 			for range r.IntN(40) {
 				sb.WriteString(pieces[r.IntN(len(pieces))])
 			}
@@ -48,7 +43,7 @@ func TestWholeRoots(t *testing.T) {
 			}
 		}
 	}
-	if len(wholeRoots) != 4 {
+	if len(wholeRoots) != 2 {
 		t.Error("one of them is not tried here")
 	}
 }

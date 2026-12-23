@@ -46,6 +46,7 @@ func TestObjects(t *testing.T) {
 		{"ruby", "class << a\n  b\n  c\nend\n", "class", []string{"class << a\n  b\n  c\nend"}, []string{"b\n  c"}},
 		{"elixir", "defmodule M do\n  def f(a) do\n    x = a\n    x\n  end\n\n  def g(b), do: 1\nend\n", "function",
 			[]string{"def f(a) do\n    x = a\n    x\n  end", "def g(b), do: 1"}, []string{"x = a\n    x", "1"}},
+		{"clojure", "(comment\n  (a))\n(b)\n; c\n", "comment", []string{"(comment\n  (a))", "; c"}, []string{"(a)", "; c"}},
 		{"clojure", "(defn f [a]\n  (g a)\n  (h a))\n", "function", []string{"(defn f [a]\n  (g a)\n  (h a))"}, []string{"[a]\n  (g a)\n  (h a)"}},
 		// The last of the parts that a query has each on its own is what it is about.
 		{"julia", "function f(a)\n  a\nend\n", "function", []string{"function f(a)\n  a\nend"}, []string{"a"}},

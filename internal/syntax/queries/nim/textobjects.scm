@@ -34,8 +34,8 @@
 ] @comment.inside
 
 [
-  (comment)+
+  (comment)
   (block_comment)
-  (documentation_comment)+
-  (block_documentation_comment)+
+  (documentation_comment)
+  (block_documentation_comment)
 ] @comment.around

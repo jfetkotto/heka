@@ -1,7 +1,7 @@
 ; From Mitos, under the Mozilla Public License 2.0.
 (comment) @comment.inside
 
-(comment)+ @comment.around
+(comment) @comment.around
 
 (function
   body: (_) @function.inside) @function.around
@@ -29,8 +29,7 @@
     .
     ","? @entry.around) @entry.around)
 
-(tuple
-  (_) @entry.around)
+((_) @entry.around (#has-parent? @entry.around tuple))
 
 (assign
   (meta

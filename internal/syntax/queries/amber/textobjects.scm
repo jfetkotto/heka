@@ -16,11 +16,10 @@
 ; Comments
 (comment) @comment.inside
 
-(comment)+ @comment.around
+(comment) @comment.around
 
 ; Arrays
-(array
-  (_) @entry.around)
+((_) @entry.around (#has-parent? @entry.around array))
 
 ; Main Block looks like a function
 (main_block

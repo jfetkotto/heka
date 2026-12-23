@@ -10,12 +10,11 @@
 
 (column_declaration) @entry.around
 
-(array
-  (_) @entry.around)
+((_) @entry.around (#has-parent? @entry.around array))
 
 (assignment_expression
   (_) @entry.inside) @entry.around
 
 (developer_comment) @comment.inside
 
-(developer_comment)+ @comment.around
+(developer_comment) @comment.around

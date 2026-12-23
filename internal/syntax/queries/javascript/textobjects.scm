@@ -27,9 +27,8 @@
     .
     ","? @parameter.around) @parameter.around)
 (comment) @comment.inside
-(comment)+ @comment.around
-(array
-  (_) @entry.around)
+(comment) @comment.around
+((_) @entry.around (#has-parent? @entry.around array))
 (pair
   (_) @entry.inside) @entry.around
 (pair_pattern

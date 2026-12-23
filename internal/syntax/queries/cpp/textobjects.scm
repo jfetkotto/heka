@@ -16,11 +16,10 @@
     .
     ","? @parameter.around) @parameter.around)
 (comment) @comment.inside
-(comment)+ @comment.around
+(comment) @comment.around
 (enumerator
   (_) @entry.inside) @entry.around
-(initializer_list
-  (_) @entry.around)
+((_) @entry.around (#has-parent? @entry.around initializer_list))
 (lambda_expression
   body: (_) @function.inside) @function.around
 (class_specifier

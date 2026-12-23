@@ -2,7 +2,7 @@
 ; (comment) is used for both // and /* ... */ comment syntax
 (comment) @comment.inside
 
-(comment)+ @comment.around
+(comment) @comment.around
 
 (ui_object_definition
   initializer: (_) @class.inside) @class.around

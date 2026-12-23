@@ -7,7 +7,7 @@
 (header_other
   (header_unstructured) @entry.around)
 
-(quoted_block)+ @comment.around
+(quoted_block) @comment.around
 
 (body_block)+ @function.around
 

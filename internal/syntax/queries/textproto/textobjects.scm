@@ -5,8 +5,5 @@
 (scalar_field
   (_) @entry.inside) @entry.around
 
-(message_list
-  (_) @entry.around)
+((_) @entry.around (#has-parent? @entry.around message_list scalar_list))
 
-(scalar_list
-  (_) @entry.around)

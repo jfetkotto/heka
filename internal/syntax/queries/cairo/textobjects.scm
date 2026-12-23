@@ -49,7 +49,7 @@
 
 (line_comment) @comment.inside
 
-(line_comment)+ @comment.around
+(line_comment) @comment.around
 
 (; #[test]
 (attribute_item
@@ -65,14 +65,7 @@
   body: (_) @test.inside) @test.around
 (#eq? @_test_attribute "test"))
 
-(array_expression
-  (_) @entry.around)
-
-(tuple_expression
-  (_) @entry.around)
-
-(tuple_pattern
-  (_) @entry.around)
+((_) @entry.around (#has-parent? @entry.around array_expression tuple_expression tuple_pattern))
 
 ; Commonly used vec macro initializer is special cased
 (macro_invocation

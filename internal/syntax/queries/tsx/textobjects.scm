@@ -11,8 +11,7 @@
   (type_alias_declaration
     value: (_) @class.inside)
 ] @class.around
-(enum_body
-  (_) @entry.around)
+((_) @entry.around (#has-parent? @entry.around enum_body array))
 (enum_assignment
   (_) @entry.inside)
 (function_declaration
@@ -43,9 +42,7 @@
     .
     ","? @parameter.around) @parameter.around)
 (comment) @comment.inside
-(comment)+ @comment.around
-(array
-  (_) @entry.around)
+(comment) @comment.around
 (pair
   (_) @entry.inside) @entry.around
 (pair_pattern

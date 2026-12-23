@@ -194,21 +194,9 @@
   (iota)
 ] @constant.builtin
 (comment) @comment
-(source_file
-  (comment) @comment.block.documentation
-  .
-  (comment)*
-  .
-  [
-    (package_clause)
-    (type_declaration)
-    (function_declaration)
-    (method_declaration)
-    (var_declaration)
-    (const_declaration)
-    (var_spec)
-    (const_spec)
-  ])
+((comment) @comment.block.documentation
+  (#has-parent? @comment.block.documentation source_file)
+  (#set! before "package_clause type_declaration function_declaration method_declaration var_declaration const_declaration var_spec const_spec"))
 (function_declaration
   name: (identifier) @function.declaration
   !body)

@@ -1,20 +1,14 @@
 ; From Mitos, under the Mozilla Public License 2.0.
 (knot_block
   (knot
-    function: _)
-  .
-  _+ @function.inside) @function.around
+    function: _) @function.open) @function.around
 
 (knot_block
   (knot
-    !function)
-  .
-  _+ @class.inside) @class.around
+    !function) @class.open) @class.around
 
 (stitch_block
-  (stitch)
-  .
-  _+ @class.inside) @class.around
+  (stitch) @class.open) @class.around
 
 (params
   ((param) @parameter.inside
@@ -28,7 +22,7 @@
 
 (line_comment) @comment.inside
 
-(line_comment)+ @comment.around
+(line_comment) @comment.around
 
 (block_comment) @comment.inside @comment.around
 

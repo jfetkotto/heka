@@ -13,6 +13,6 @@
   (multiline_comment)
 ] @comment.inside
 
-(comment)+ @comment.around
+(comment) @comment.around
 
 (multiline_comment) @comment.around
