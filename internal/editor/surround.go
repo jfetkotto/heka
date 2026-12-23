@@ -69,12 +69,13 @@ func (e *Editor) changePairs(c rune, n int, opening, closing string) {
 		if !ok {
 			continue
 		}
-		first := edit.Change{From: p.From(), To: p.From(), Text: opening}
 		_, size := t.Rune(p.From())
-		first.To += size
-		last := edit.Change{From: p.To(), To: p.To(), Text: closing}
+		first := edit.Change{From: p.From(), To: p.From() + size, Text: opening}
 		_, size = t.RuneBefore(p.To())
-		last.From -= size
+		last := edit.Change{From: p.To() - size, To: p.To(), Text: closing}
+		if c == '\n' { // a line can end with "\r\n"
+			first.From, last.From = t.PrevGrapheme(first.To), t.PrevGrapheme(last.To)
+		}
 		changes = append(changes, first, last)
 	}
 	if len(changes) == 0 {

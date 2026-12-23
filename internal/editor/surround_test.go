@@ -20,6 +20,13 @@ func TestSurround(t *testing.T) {
 		{"replace nearest", `a "b #[c|]#" d`, "mrm(", "a (b #[c|]#) d"},
 		{"replace and undo", "a (b #[c|]#) d", "mr([u", "a (b #[c|]#) d"},
 		{"given up", "a (b #[c|]#) d", "mr(<esc>", "a (b #[c|]#) d"},
+		{"delete signs", "é «b#[c|]#d« é", "md«", "é b#[c|]#d é"},
+		{"replace signs", "§a §b#[c|]#d§ e", "mr§*", "§a *b#[c|]#d* e"},
+		{"replace with signs", "a 'b#[c|]#d' e", "mr'“", "a “b#[c|]#d“ e"},
+		{"none that only has the same bytes", `°"b#[c|]#d"°`, "md«md漢md¢", `°"b#[c|]#d"°`},
+		{"delete line ends", "a\nb#[c|]#d\ne", "md<ret>", "ab#[c|]#de"},
+		{"delete other line ends", "a\r\nb#[c|]#d\r\ne", "md<ret>", "ab#[c|]#de"},
+		{"replace other line ends", "\r\nb#[c|]#d\r\n", "mr<ret>[", "[b#[c|]#d]"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newTest(t, c.in)
