@@ -115,3 +115,19 @@ func TestWatch(t *testing.T) {
 		t.Errorf("it hears of %s\nwant %s", got, want)
 	}
 }
+
+// A server can register something before it has answered, or right behind that, which is
+// read on another goroutine. All of it adds to what it said to begin with.
+func TestRegisterEarly(t *testing.T) {
+	for range 20 {
+		c := start(t, lsp.Server{Name: "test", Command: lsptest.Command("eager")})
+		for _, command := range []string{"test/do", "test/before", "test/after"} {
+			for enough := time.Now().Add(5 * time.Second); !c.Runs(command); time.Sleep(time.Millisecond) {
+				if time.Now().After(enough) {
+					t.Fatalf("it does not run %s\n%s", command, c.log)
+				}
+			}
+		}
+		c.Stop(time.Second)
+	}
+}

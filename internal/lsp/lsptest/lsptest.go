@@ -21,7 +21,8 @@ import (
 const arg = "run-as-language-server"
 
 // Command returns what runs the server from a test whose TestMain calls Main.
-// The modes are utf8, pull (has diagnostics to ask for), ranges (lays out a part of a text, also while typing), tokens (has semantic tokens, inlay hints, highlights and colours), linked (has linked editing and selection ranges), unprepared (no prepareRename), full (whole texts only), crash (at once), deaf (never
+// The modes are utf8, pull (has diagnostics to ask for), ranges (lays out a part of a text, also while typing), tokens (has semantic tokens, inlay hints, highlights and colours), linked (has linked editing and selection ranges), unprepared (no prepareRename), full (whole texts only), crash (at once), eager (registers
+// commands before the start is over), deaf (never
 // reads or answers after the start) and stubborn (does not end when asked to). hover= is followed by what it says to
 // that, and publish= by what it finds when something is opened.
 func Command(modes ...string) []string {
@@ -118,6 +119,15 @@ func (s *server) handle(ctx context.Context, conn *jsonrpc2.Conn, r *jsonrpc2.Re
 		sync := map[string]any{"openClose": true, "change": 2, "save": map[string]any{"includeText": true}}
 		if s.modes["full"] {
 			sync["change"] = 1
+		}
+		if s.modes["eager"] {
+			register := func(id, command string) {
+				_, _ = conn.DispatchCall(ctx, "client/registerCapability", map[string]any{"registrations": []any{
+					map[string]any{"id": id, "method": "workspace/executeCommand", "registerOptions": map[string]any{"commands": []string{command}}},
+				}})
+			}
+			register("before", "test/before")
+			go register("after", "test/after") // at about the same time as the answer
 		}
 		caps := map[string]any{"textDocumentSync": sync}
 		for _, name := range []string{"definition", "references", "hover", "documentSymbol", "workspaceSymbol"} {
