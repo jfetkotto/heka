@@ -132,9 +132,10 @@ func slowQuotesAround(t text.Rope, r edit.Range, quote rune) (edit.Range, bool) 
 // The pairs are the same as when each character is looked at, for one range and for several.
 func TestPairsAround(t *testing.T) {
 	r := rand.New(rand.NewPCG(5, 6))
-	kinds := []rune("([{<)m\"'`")
-	for range 3000 {
-		s := pieces(r, r.IntN(60), "(", ")", "(", ")", "[", "]", "{", "}", "<", ">", "\"", "'", "\\", "\n", "a", "é", "e\u0301", "\u0301", "\xff", "漢")
+	kinds := []rune("([{<)m\"'`«漢é")
+	for range 4000 {
+		s := pieces(r, r.IntN(60), "(", ")", "(", ")", "[", "]", "{", "}", "<", ">", "\"", "'", "\\", "\n", "a", "é", "e\u0301", "\u0301", "\xff", "漢",
+			"«", "»", "§", "\xc2", "\xab", "漣", "\xe6\xbc", "ã")
 		if r.IntN(3) == 0 {
 			s = strings.Repeat("(x)", r.IntN(2000)) + s + strings.Repeat("[\"y\"]", r.IntN(1000)) // in several chunks
 		}

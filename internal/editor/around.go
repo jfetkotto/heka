@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/text"
@@ -13,8 +14,9 @@ import (
 // maxPair is how far a bracket is looked for, to either side.
 const maxPair = 1 << 20
 
-// pairFinder finds the pairs around ranges of one text. All of the brackets and quotes are
-// ASCII, so it can go by bytes: none of those is a part of another character.
+// pairFinder finds the pairs around ranges of one text. It goes by bytes: brackets are ASCII,
+// and none of those is a part of another character. A quote can be any character that is
+// typed, and is looked for by the first of its bytes.
 type pairFinder struct {
 	t text.Rope
 	// many is set if there are several ranges. Then what there is around all of them, from
@@ -22,15 +24,15 @@ type pairFinder struct {
 	many     bool
 	from, to int
 	nested   map[byte]*nesting // by what opens
-	quoted   map[byte]*quotedLine
-	marks    map[byte][]int // where each quote is
+	quoted   map[rune]*quotedLine
+	marks    map[rune][]int // where each quote is
 }
 
 // pairs returns what finds pairs around the ranges of the view.
 func (e *Editor) pairs() *pairFinder {
 	t, ranges := e.view.doc.text, e.view.sel.Ranges()
 	return &pairFinder{
-		t: t, many: len(ranges) > 1, nested: map[byte]*nesting{}, quoted: map[byte]*quotedLine{}, marks: map[byte][]int{},
+		t: t, many: len(ranges) > 1, nested: map[byte]*nesting{}, quoted: map[rune]*quotedLine{}, marks: map[rune][]int{},
 		from: max(ranges[0].From()-maxPair-1, 0), to: min(ranges[len(ranges)-1].To()+maxPair+1, t.Len()),
 	}
 }
@@ -42,7 +44,7 @@ func (p *pairFinder) around(r edit.Range, c rune, n int) (edit.Range, bool) {
 	if c != 'm' {
 		a, b := pairOf(c)
 		if a == b {
-			return p.quotes(r, byte(c))
+			return p.quotes(r, c)
 		}
 		if all, to := p.brackets(r, byte(a), byte(b), n); len(all) == n {
 			return all[n-1], all[n-1].To() >= to
@@ -58,7 +60,7 @@ func (p *pairFinder) around(r edit.Range, c rune, n int) (edit.Range, bool) {
 			}
 		}
 	}
-	for _, c := range []byte(quotes) {
+	for _, c := range quotes {
 		if found, ok := p.quotes(r, c); ok && p.t.Line(found.From()) == p.t.Line(found.To()) {
 			all = append(all, found)
 		}
@@ -224,7 +226,7 @@ type quotedLine struct {
 // quotes returns the quoted text that has r in it. What opens and what
 // closes looks the same, so they are counted from the start of the line. Only
 // if that gives nothing are they looked for further away.
-func (p *pairFinder) quotes(r edit.Range, quote byte) (edit.Range, bool) {
+func (p *pairFinder) quotes(r edit.Range, quote rune) (edit.Range, bool) {
 	t := p.t
 	line := t.Line(r.From())
 	q := p.quoted[quote]
@@ -249,23 +251,38 @@ func (p *pairFinder) quotes(r edit.Range, quote byte) (edit.Range, bool) {
 	if to < 0 {
 		return edit.Range{}, false
 	}
-	return edit.Range{Anchor: from, Head: to + 1}, true
+	return edit.Range{Anchor: from, Head: to + utf8.RuneLen(quote)}, true
 }
 
-func quotedIn(t text.Rope, line int, quote byte) *quotedLine {
+// isAt reports whether a character is where its first byte was found.
+func isAt(t text.Rope, at int, c rune) bool {
+	if c < utf8.RuneSelf {
+		return true
+	}
+	got, size := t.Rune(at)
+	return got == c && size == utf8.RuneLen(c)
+}
+
+func firstByte(c rune) byte {
+	var b [utf8.UTFMax]byte
+	utf8.EncodeRune(b[:], c)
+	return b[0]
+}
+
+func quotedIn(t text.Rope, line int, quote rune) *quotedLine {
 	out := &quotedLine{line: line}
-	open, escaped := -1, false
+	first, open, escaped := firstByte(quote), -1, false
 	forth(t, t.LineStart(line), t.LineEnd(line), func(at int, c byte) bool {
 		switch {
 		case escaped:
 			escaped = false
 		case c == '\\':
 			escaped = open >= 0
-		case c != quote:
+		case c != first || !isAt(t, at, quote):
 		case open < 0:
 			open = at
 		default:
-			out.pairs = append(out.pairs, edit.Range{Anchor: open, Head: at + 1})
+			out.pairs = append(out.pairs, edit.Range{Anchor: open, Head: at + utf8.RuneLen(quote)})
 			open = -1
 		}
 		return true
@@ -275,7 +292,7 @@ func quotedIn(t text.Rope, line int, quote byte) *quotedLine {
 }
 
 // quoteBefore returns where the last quote before an offset is, or -1.
-func (p *pairFinder) quoteBefore(at int, quote byte) int {
+func (p *pairFinder) quoteBefore(at int, quote rune) int {
 	limit := max(at-maxPair-1, 0)
 	if p.many {
 		all := p.marksOf(quote)
@@ -284,18 +301,20 @@ func (p *pairFinder) quoteBefore(at int, quote byte) int {
 		}
 		return -1
 	}
+	first := firstByte(quote)
 	for at > limit {
 		s, start := p.t.Chunk(at - 1)
-		if i := strings.LastIndexByte(s[:at-start], quote); i >= 0 && start+i >= limit {
+		i := strings.LastIndexByte(s[:at-start], first)
+		if i >= 0 && start+i >= limit && isAt(p.t, start+i, quote) {
 			return start + i
 		}
-		at = start
+		at = start + max(i, 0)
 	}
 	return -1
 }
 
 // quoteFrom returns where the first quote from an offset on is, or -1.
-func (p *pairFinder) quoteFrom(at int, quote byte) int {
+func (p *pairFinder) quoteFrom(at int, quote rune) int {
 	limit := min(at+maxPair, p.t.Len())
 	if p.many {
 		all := p.marksOf(quote)
@@ -307,20 +326,28 @@ func (p *pairFinder) quoteFrom(at int, quote byte) int {
 	return indexFrom(p.t, at, limit, quote)
 }
 
-func indexFrom(t text.Rope, at, limit int, c byte) int {
+func indexFrom(t text.Rope, at, limit int, c rune) int {
 	if at >= limit {
 		return -1
 	}
+	first := firstByte(c)
 	for s := range t.Chunks(at, limit) {
-		if i := strings.IndexByte(s, c); i >= 0 {
-			return at + i
+		for from := 0; ; {
+			i := strings.IndexByte(s[from:], first)
+			if i < 0 {
+				break
+			}
+			if from += i; isAt(t, at+from, c) {
+				return at + from
+			}
+			from++
 		}
 		at += len(s)
 	}
 	return -1
 }
 
-func (p *pairFinder) marksOf(quote byte) []int {
+func (p *pairFinder) marksOf(quote rune) []int {
 	all, ok := p.marks[quote]
 	if !ok {
 		for at := indexFrom(p.t, p.from, p.to, quote); at >= 0; at = indexFrom(p.t, at+1, p.to, quote) {
