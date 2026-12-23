@@ -186,3 +186,24 @@ func TestQuicklistMarks(t *testing.T) {
 		t.Error("a mark is gone")
 	}
 }
+
+// The places are in the documents that are open, also by the name of a link.
+func TestQuicklistOpenByLink(t *testing.T) {
+	project(t, "real/a=foo\n", "real/b=foo\n", "real/c=x\n")
+	for link, to := range map[string]string{"dir": "real", "name": "real/b"} {
+		if err := os.Symlink(to, link); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e := quickTest(t, "foo", "real/c", "dir/a", "name")
+	feed(t, e, ":open real/c<ret>")
+	for range 2 {
+		feed(t, e, "]q")
+		if got := quickAt(e); got != "dir/a:1 foo" && got != "name:1 foo" {
+			t.Errorf("it goes to %s", got)
+		}
+	}
+	if len(e.docs) != 3 {
+		t.Errorf("%d documents are open", len(e.docs))
+	}
+}

@@ -223,33 +223,38 @@ func (e *Editor) replaceTyped(line string, _ bool) error {
 	}
 	e.openPicker(p)
 	s := picker.Search{Dir: dir, Pattern: args[0], Instead: e.unwritten(dir), Exclude: e.options.Exclude, Links: e.options.FollowSymlinks}
-	send := e.sender(ctx)
+	send, open := e.sender(ctx), map[string]bool{}
+	for _, d := range e.docs {
+		open[d.path] = true
+	}
 	worker.Go(func() {
 		var hits []picker.Hit
 		err := s.Run(ctx, func(h []picker.Hit) { hits = append(hits, h...) })
 		slices.SortFunc(hits, picker.Hit.Compare)
-		send(replaceFound{r, onceEach(dir, hits), err})
+		send(replaceFound{r, onceEach(dir, hits, open), err})
 	})
 	return nil
 }
 
 // onceEach leaves out the hits in files that are there by another name too, through a link.
-func onceEach(dir string, hits []picker.Hit) []picker.Hit {
+// The name that one is open by stays, as only its hits are in the text that is not written.
+func onceEach(dir string, hits []picker.Hit, open map[string]bool) []picker.Hit {
 	names, by := map[string]string{}, map[string]string{}
-	return slices.DeleteFunc(hits, func(h picker.Hit) bool {
-		real, ok := names[h.Path]
-		if !ok {
-			real = filepath.Join(dir, h.Path)
-			if to, err := filepath.EvalSymlinks(real); err == nil {
-				real = to
-			}
-			names[h.Path] = real
+	for _, h := range hits {
+		if names[h.Path] != "" {
+			continue
 		}
-		if by[real] == "" {
+		path := filepath.Join(dir, h.Path)
+		real := path
+		if to, err := filepath.EvalSymlinks(path); err == nil {
+			real = to
+		}
+		names[h.Path] = real
+		if by[real] == "" || open[path] {
 			by[real] = h.Path
 		}
-		return by[real] != h.Path
-	})
+	}
+	return slices.DeleteFunc(hits, func(h picker.Hit) bool { return by[names[h.Path]] != h.Path })
 }
 
 type replaceFound struct {

@@ -259,7 +259,7 @@ func (e *Editor) goTo(p *place) error {
 		if _, err := os.Stat(p.path); err != nil {
 			return err
 		}
-		if err := e.Open(p.path); err != nil {
+		if err := e.Open(e.asOpened(p.path)); err != nil {
 			return err
 		}
 	} else {
