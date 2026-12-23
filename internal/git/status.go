@@ -12,7 +12,7 @@ import (
 // Status returns the files that are not the same in the last commit, in the index and
 // on disk, without their texts. Those that git is to ignore are left out.
 func (r *Repo) Status(ctx context.Context) ([]*File, error) {
-	out, err := run(ctx, r.Root, "", "status", "--porcelain=v2", "-z", "--untracked-files=all", "--no-renames")
+	out, err := run(ctx, r.Root, "", append([]string{"status", "--porcelain=v2", "-z", "--untracked-files=all", "--no-renames"}, submodules(ctx, r.Root)...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -84,6 +84,13 @@ func (f *File) Name() string { return filepath.Join(f.Repo.Root, filepath.FromSl
 
 // Add has the index take the file as it is on disk, also if it is not there any more.
 func (f *File) Add(ctx context.Context) error {
+	if err := f.Repo.filtered(ctx, f.Path); err != nil {
+		return err
+	}
+	if info, err := os.Lstat(f.Name()); err == nil && info.IsDir() {
+		// It is another repository, and add would look for changes in that.
+		return f.Repo.StageAll(ctx, []*File{f})
+	}
 	_, err := run(ctx, f.Repo.Root, "", "add", "-A", "--", f.Path)
 	return err
 }
@@ -95,11 +102,14 @@ func (r *Repo) StageAll(ctx context.Context, files []*File) error {
 	if len(files) == 0 {
 		return nil
 	}
-	var in strings.Builder
+	var paths []string
 	for _, f := range files {
-		in.WriteString(f.Path + "\x00")
+		paths = append(paths, f.Path)
 	}
-	_, err := run(ctx, r.Root, in.String(), "update-index", "--add", "--remove", "--replace", "-z", "--stdin")
+	if err := r.filtered(ctx, paths...); err != nil {
+		return err
+	}
+	_, err := run(ctx, r.Root, strings.Join(paths, "\x00")+"\x00", "update-index", "--add", "--remove", "--replace", "-z", "--stdin")
 	return err
 }
 
@@ -144,7 +154,7 @@ type Draft struct {
 func (r *Repo) Draft(ctx context.Context) (Draft, error) {
 	d := Draft{Path: filepath.Join(r.Dir, "COMMIT_EDITMSG")}
 	var err error
-	if d.Diff, err = run(ctx, r.Root, "", "diff", "--cached", "--no-color", "--no-ext-diff"); err != nil {
+	if d.Diff, err = run(ctx, r.Root, "", "diff", "--cached", "--no-color", "--no-ext-diff", "--no-textconv"); err != nil {
 		return d, err
 	}
 	_, merging := os.Stat(filepath.Join(r.Dir, "MERGE_HEAD"))

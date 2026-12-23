@@ -35,7 +35,10 @@ func alone(cmd *exec.Cmd) {
 		return err
 	}
 	cmd.WaitDelay = 3 * time.Second
-	cmd.Env = slices.DeleteFunc(os.Environ(), func(s string) bool { return strings.HasPrefix(s, "GPG_TTY=") })
+	if cmd.Env == nil {
+		cmd.Env = os.Environ()
+	}
+	cmd.Env = slices.DeleteFunc(cmd.Env, func(s string) bool { return strings.HasPrefix(s, "GPG_TTY=") })
 	cmd.Env = append(cmd.Env, "GIT_TERMINAL_PROMPT=0")
 }
 

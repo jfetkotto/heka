@@ -12,6 +12,7 @@ import (
 
 	"github.com/jfetkotto/heka/internal/config"
 	"github.com/jfetkotto/heka/internal/editor"
+	"github.com/jfetkotto/heka/internal/git"
 	"github.com/jfetkotto/heka/internal/picker"
 	"github.com/jfetkotto/heka/internal/state"
 	"github.com/jfetkotto/heka/internal/term"
@@ -39,6 +40,9 @@ func RunWith(open func(*editor.Editor) error) (err error) {
 		var err error
 		cfg, cfgErr = config.Load(dir)
 		if err := editor.CheckAliases(cfg.Editor.Git.Aliases); err != nil {
+			cfgErr = errors.Join(cfgErr, fmt.Errorf("config.toml: %w", err))
+		}
+		if err := git.Trust(cfg.Editor.Git.TrustedRepositories); err != nil {
 			cfgErr = errors.Join(cfgErr, fmt.Errorf("config.toml: %w", err))
 		}
 		langs, err = config.LoadLanguages(dir)

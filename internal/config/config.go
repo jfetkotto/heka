@@ -181,7 +181,7 @@ func Default() Config {
 
 			ColourPreviews: ColourPreviews{Show: true, Symbol: "■"},
 			Folding:        Folding{Markers: true, Marker: []string{"{{{", "}}}"}, Syntax: true, StartClosed: CloseMarkers, Remember: true, Symbol: "⋯"},
-			Git:            Git{Gutter: true, Added: "▎", Changed: "▎", Deleted: "▁", Filler: "╱", BranchColours: true, BranchChanges: true, Aliases: defaultAliases()},
+			Git:            Git{Gutter: true, Added: "▎", Changed: "▎", Deleted: "▁", Filler: "╱", BranchColours: true, BranchChanges: true, Aliases: defaultAliases(), TrustedRepositories: []string{}},
 			Xxd:            Xxd{Group: hexdump.Default.Group, Row: hexdump.Default.Row},
 		},
 	}

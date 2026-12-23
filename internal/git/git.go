@@ -12,7 +12,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/jfetkotto/heka/internal/charset"
@@ -51,11 +50,14 @@ type File struct {
 	// that for how the file differs from Index: '.' if it does not, '?' for a file that is
 	// new to git and 'U' for a conflict. Only Status sets them.
 	Staged, OnDisk byte
+	// Refused is why nothing can be done with the texts, if a filter is needed that does not
+	// run. They are not as the file has them then. Only Read sets it.
+	Refused error
 }
 
 // run has git do something in a directory.
 func run(ctx context.Context, dir, in string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", slices.Concat([]string{"-C", dir}, Monitor(ctx, dir), args)...)
+	cmd := Looking(ctx, dir, args...)
 	alone(cmd)
 	// Names of files are not patterns, and to look at something is no reason to take
 	// a lock that another git could be waiting for.
@@ -115,6 +117,7 @@ func (f *File) read(ctx context.Context, was *File) error {
 	if err != nil {
 		return err
 	}
+	f.Refused = f.Repo.filtered(ctx, f.Path)
 	f.Index, f.Head, f.Conflict, f.sides = Entry{}, Entry{}, false, Sides{}
 	for _, line := range strings.Split(out, "\x00") {
 		about, name, _ := strings.Cut(line, "\t")

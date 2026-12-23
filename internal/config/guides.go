@@ -141,6 +141,8 @@ type Git struct {
 	BranchChanges bool `toml:"branch-changes"`
 	// Aliases are what short names stand for, without the git before it.
 	Aliases map[string]string `toml:"aliases"`
+	// TrustedRepositories are those whose own settings can name programs for git to run.
+	TrustedRepositories []string `toml:"trusted-repositories"`
 }
 
 // defaultAliases are those that many people have in their shell, from oh-my-zsh.

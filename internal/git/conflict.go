@@ -67,7 +67,10 @@ func (f *File) SolveWith(ctx context.Context, theirs bool) error {
 		_, err := run(ctx, f.Repo.Root, "", "rm", "-q", "-f", "--", f.Path)
 		return err
 	}
-	if _, err := run(ctx, f.Repo.Root, "", "checkout", "-q", name, "--", f.Path); err != nil {
+	if err := f.Repo.filtered(ctx, f.Path); err != nil {
+		return err
+	}
+	if _, err := run(ctx, f.Repo.Root, "", "checkout", "-q", "--no-recurse-submodules", name, "--", f.Path); err != nil {
 		return err
 	}
 	return f.Add(ctx)
