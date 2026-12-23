@@ -41,9 +41,17 @@ type server struct {
 	// is asked about all files at once, by the name of each kind.
 	pulled   map[pulledKey]pulled
 	projects map[string]*projectPull
-	progress []lsp.Progress // what it is doing now, the latest last
-	commands int            // how many it was told to run that are not done
-	gone     chan struct{}  // closed when nobody listens to it any more
+	progress []lsp.Progress    // what it is doing now, the latest last
+	commands []*runningCommand // what it was told to do that is not done, the oldest first
+	gone     chan struct{}     // closed when nobody listens to it any more
+}
+
+// runningCommand is something that a server was told to do.
+type runningCommand struct {
+	// knows has the versions of the documents that the server had seen by then, or when an edit
+	// of it was last answered. An edit that does not say which it is for is for those, however
+	// much was typed since.
+	knows map[string]int
 }
 
 const (

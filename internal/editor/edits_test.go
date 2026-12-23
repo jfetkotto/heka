@@ -156,7 +156,7 @@ func TestActions(t *testing.T) {
 	answer(s, "edit", edit("z"))
 	asked(t, e, "<space>a")
 	feed(t, e, "Z<ret>")
-	until(t, e, "done", func() bool { return s.commands == 0 })
+	until(t, e, "done", func() bool { return len(s.commands) == 0 })
 	wantDoc(t, e, "zqone two\n")
 	answered := false
 	wantsEdit{s, []byte(edit("evil")), func(err error) { answered = err != nil }}.apply(e)
@@ -464,7 +464,7 @@ func TestEditsAfterQuestion(t *testing.T) {
 			feed(t, e, ":open a.go<ret>")
 			until(t, e, "ready", allReady(e))
 			s := e.view.doc.servers[0]
-			s.commands = 1
+			s.commands = []*runningCommand{{}}
 			e.prompt = &Prompt{} // which the question waits for
 			serverDoes(s, "ask", "workspace/applyEdit", fmt.Sprintf(`{"edit":{"documentChanges":[{"textDocument":{"uri":%q},"edits":[%s]},{"kind":"delete","uri":%q}]}}`,
 				uriOf(t, "a.go"), textEdit(1, 0, 3, "2"), uriOf(t, "c.go")))
@@ -535,11 +535,11 @@ func TestActionAfterQuestion(t *testing.T) {
 		runs int
 	}{{"<ret>", 0}, {"<down><ret>", 1}} {
 		e.doAction(s, a, e.versions())
-		if e.settle(); e.Picker() == nil || s.commands != 0 {
-			t.Fatalf("it does not wait for the answer, with %d command(s) sent", s.commands)
+		if e.settle(); e.Picker() == nil || len(s.commands) != 0 {
+			t.Fatalf("it does not wait for the answer, with %d command(s) sent", len(s.commands))
 		}
-		if feed(t, e, c.keys); s.commands != c.runs {
-			t.Errorf("after %s there are %d command(s), want %d", c.keys, s.commands, c.runs)
+		if feed(t, e, c.keys); len(s.commands) != c.runs {
+			t.Errorf("after %s there are %d command(s), want %d", c.keys, len(s.commands), c.runs)
 		}
 	}
 }
@@ -552,7 +552,7 @@ func TestRenameToNewFile(t *testing.T) {
 	feed(t, e, ":open a.go<ret>")
 	until(t, e, "ready", allReady(e))
 	s := e.view.doc.servers[0]
-	s.commands = 1
+	s.commands = []*runningCommand{{}}
 	e.prompt = &Prompt{} // which the question waits for
 	serverDoes(s, "ask", "workspace/applyEdit", fmt.Sprintf(`{"edit":{"documentChanges":[{"kind":"rename","oldUri":%q,"newUri":%q},{"kind":"delete","uri":%q}]}}`,
 		uriOf(t, "a.go"), uriOf(t, "b.go"), uriOf(t, "c.go")))
@@ -575,4 +575,33 @@ func TestRenameToNewFile(t *testing.T) {
 	wantStatus(t, e, "d.go exists")
 	wantFile(t, "a.go", "one\n")
 	wantFile(t, "d.go", "c\n")
+}
+
+// While a server is at a command the user types on. An edit of it that does not say which text it
+// is for is for the one that the server knew then, or that it had made itself.
+func TestCommandAfterTyping(t *testing.T) {
+	for _, form := range []string{`{"changes":{%q:[%s]}}`, `{"documentChanges":[{"textDocument":{"uri":%q,"version":null},"edits":[%s]}]}`} {
+		project(t, "go.mod=", "a.go=one\ntwo\nthree\n")
+		e := withServers(t, testServer())
+		e.Resize(100, 30)
+		feed(t, e, ":open a.go<ret>")
+		until(t, e, "ready", allReady(e))
+		s := e.view.doc.servers[0]
+		answer(s, "textDocument/codeAction", `[{"title":"Z","command":"test/do"}]`)
+		answer(s, "edit", fmt.Sprintf(form, uriOf(t, "a.go"), textEdit(1, 0, 3, "2")))
+		asked(t, e, "<space>a")
+		feed(t, e, "Z<ret>ggOnew<esc>")
+		until(t, e, "done", func() bool { return len(s.commands) == 0 })
+		wantDoc(t, e, "new\none\n2\nthree\n")
+
+		// Of two edits the second is for what the first has made.
+		s.commands = []*runningCommand{{knows: e.versions()}}
+		feed(t, e, "ggOnewer<esc>")
+		for _, x := range []string{textEdit(0, 0, 0, "first\n"), textEdit(4, 0, 1, "second")} {
+			version := e.view.doc.version
+			serverDoes(s, "ask", "workspace/applyEdit", `{"edit":`+fmt.Sprintf(form, uriOf(t, "a.go"), x)+`}`)
+			until(t, e, "changed", func() bool { return e.view.doc.version != version })
+		}
+		wantDoc(t, e, "first\nnewer\nnew\none\nsecond\nthree\n")
+	}
 }
