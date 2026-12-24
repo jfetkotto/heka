@@ -569,23 +569,56 @@ func TestRecoverScratch(t *testing.T) {
 }
 
 func TestCommitMessageKeepsNothing(t *testing.T) {
+	for _, name := range []string{".git/COMMIT_EDITMSG", ".git/x", "bare/worktrees/x/COMMIT_EDITMSG"} {
+		dir := t.TempDir()
+		file := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeTestFile(t, file, "a\nb\nc\n", 0o644)
+		s := start(t, filepath.Join(dir, "state"), allOn, file)
+		feed(t, s.Editor, "jd:w<ret>")
+		s.close()
+		s = start(t, filepath.Join(dir, "state"), allOn, file)
+		if s.cursor(s.view) != 0 || s.view.doc.history.Len() != 0 {
+			t.Errorf("something was kept of %s", name)
+		}
+		feed(t, s.Editor, "ilost<esc>")
+		s.crash()
+		s = start(t, filepath.Join(dir, "state"), allOn, file)
+		s.says(":recover")
+		s.close()
+	}
+}
+
+// The next message can be begun with one that was lost, and says so.
+func TestRecoverCommitMessage(t *testing.T) {
+	repository(t, "a=1\n")
+	writeTestFile(t, "a", "2\n", 0o644)
+	runGit(t, "add", "a")
 	dir := t.TempDir()
-	file := filepath.Join(dir, ".git", "COMMIT_EDITMSG")
-	if err := os.Mkdir(filepath.Dir(file), 0o755); err != nil {
-		t.Fatal(err)
+	message := func() session {
+		s := start(t, dir, allOn, "a")
+		s.options.Git = true
+		feed(t, s.Editor, " gc")
+		writing(t, s.Editor)
+		return s
 	}
-	writeTestFile(t, file, "a\nb\nc\n", 0o644)
-	s := start(t, filepath.Join(dir, "state"), allOn, file)
-	feed(t, s.Editor, "jd:w<ret>")
-	s.close()
-	s = start(t, filepath.Join(dir, "state"), allOn, file)
-	if s.cursor(s.view) != 0 || s.view.doc.history.Len() != 0 {
-		t.Error("something was kept")
-	}
-	feed(t, s.Editor, "ilost<esc>")
+	s := message()
+	s.says("write the message: :wq commits, and :q! gives up")
+	feed(t, s.Editor, "mine")
 	s.crash()
-	s = start(t, filepath.Join(dir, "state"), allOn, file)
-	s.says(":recover")
+	s = message()
+	s.says(":recover brings back the one from ")
+	feed(t, s.Editor, "<esc>:recover<ret>")
+	if got := s.view.doc.text.String(); !strings.HasPrefix(got, "mine\n") {
+		t.Errorf("it brings back %q", got)
+	}
+	feed(t, s.Editor, ":wq<ret>")
+	committing(t, s.Editor)
+	if got := runGit(t, "log", "-1", "--format=%s"); got != "mine\n" {
+		t.Errorf("committed is %q", got)
+	}
 	s.close()
 }
 
