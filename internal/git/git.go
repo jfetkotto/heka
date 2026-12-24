@@ -263,6 +263,9 @@ func (r *Repo) Stamp() string {
 	var sb strings.Builder
 	head := filepath.Join(r.Dir, "HEAD")
 	files := []string{head, filepath.Join(r.Dir, "index"), filepath.Join(r.Dir, "logs", "HEAD"), filepath.Join(r.Common, "packed-refs")}
+	for _, dir := range []string{r.Dir, r.Common} { // where all of that is if git keeps it in tables
+		files = append(files, filepath.Join(dir, "reftable", "tables.list"))
+	}
 	if data, err := os.ReadFile(head); err == nil {
 		if ref, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "ref: "); ok {
 			files = append(files, filepath.Join(r.Common, filepath.FromSlash(ref)))
