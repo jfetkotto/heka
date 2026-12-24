@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jfetkotto/heka/internal/term"
 )
 
 func TestRepeat(t *testing.T) {
@@ -116,6 +118,23 @@ func TestPlayedInTime(t *testing.T) {
 		feed(t, e, c.keys)
 		if took := time.Since(began); took > 5*time.Second {
 			t.Errorf("%s: %s takes %v", c.name, c.keys, took)
+		}
+	}
+}
+
+// A key can type a character of several runes, such as a flag or an é in two parts, and r puts in all
+// of it.
+func TestReplaceWithSeveralRunes(t *testing.T) {
+	for _, c := range []struct{ typed, in, want string }{
+		{"🇬🇧", "#[ab|]#\ncd", "🇬🇧🇬🇧\n#[🇬🇧|]#d"},
+		{"e\u0301", "#[ab|]#\ncd", "e\u0301e\u0301\n#[e\u0301|]#d"},
+	} {
+		e := newTest(t, c.in)
+		feed(t, e, "r")
+		e.HandleKey(term.KeyEvent{Key: term.Key{Code: []rune(c.typed)[0]}, Text: c.typed})
+		feed(t, e, "jgh.")
+		if got := shown(e); got != c.want {
+			t.Errorf("%q gives %q, want %q", c.typed, got, c.want)
 		}
 	}
 }

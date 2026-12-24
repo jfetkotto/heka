@@ -63,6 +63,7 @@ type Editor struct {
 	pending []term.Key
 	count   int             // typed before a command, or 0
 	onChar  func(char rune) // takes the next character typed, if set
+	char    string          // all of that one: a flag is several runes, and é can be two
 
 	typedWord bool // the last key put a character of a word in
 
@@ -552,13 +553,14 @@ func (e *Editor) key(k term.KeyEvent) {
 	case e.onChar != nil:
 		f := e.onChar
 		e.onChar, e.labels, e.charHints, e.pending, e.registers.chosen = nil, nil, nil, nil, 0
-		switch {
-		case k.Key == term.Key{Code: term.KeyEnter}:
-			f('\n')
-		case k.Key == term.Key{Code: term.KeyTab}:
-			f('\t')
-		case k.Text != "":
-			f([]rune(k.Text)[0])
+		switch e.char = k.Text; k.Key {
+		case term.Key{Code: term.KeyEnter}:
+			e.char = "\n"
+		case term.Key{Code: term.KeyTab}:
+			e.char = "\t"
+		}
+		if e.char != "" {
+			f([]rune(e.char)[0])
 		}
 		if e.onChar == nil && e.registers.chosen == 0 { // or it is for the next command
 			e.count = 0
