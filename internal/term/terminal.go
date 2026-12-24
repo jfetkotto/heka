@@ -186,7 +186,6 @@ func (t *Terminal) awaitAnswers() {
 	for {
 		select {
 		case <-t.answered:
-			t.answered <- struct{}{} // it is not asked again before the next start
 			return
 		case <-t.events: // nobody else takes them now
 		case <-late:
