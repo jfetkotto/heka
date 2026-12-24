@@ -149,6 +149,16 @@ func (c ChangeSet) Empty() bool {
 	return len(c.ops) == 0 || len(c.ops) == 1 && c.ops[0].kind == keep
 }
 
+// Same reports whether a text stays as it is, because all that the change puts in is there already.
+func (c ChangeSet) Same(t text.Rope) bool {
+	for ch := range c.Changes() {
+		if len(ch.Text) != ch.To-ch.From || ch.Text != t.Text(ch.From, ch.To) {
+			return false
+		}
+	}
+	return true
+}
+
 // Changes yields the single changes in order, with offsets in the old text,
 // and for each where it starts in the new text. Someone who keeps a copy of
 // the text can make the changes one at a time, in this order, at the latter.

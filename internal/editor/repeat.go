@@ -32,6 +32,8 @@ type repeats struct {
 	doc     *Document
 	version int
 	last    []input
+	// same is set if it made a change that left the text as it is. To repeat it can do more.
+	same bool
 	// skip is set if what is being done is not to be repeated.
 	skip bool
 
@@ -98,11 +100,11 @@ func (e *Editor) do(in input) {
 		return
 	}
 	if e.idle() {
-		r.current, r.doc, r.version, r.skip = nil, e.view.doc, e.view.doc.version, false
+		r.current, r.doc, r.version, r.same, r.skip = nil, e.view.doc, e.view.doc.version, false, false
 	}
 	r.current = append(r.current, in)
 	e.take(in)
-	if e.idle() && !r.skip && r.doc == e.view.doc && r.version != r.doc.version {
+	if e.idle() && !r.skip && r.doc == e.view.doc && (r.version != r.doc.version || r.same) {
 		r.last = r.current
 	}
 }

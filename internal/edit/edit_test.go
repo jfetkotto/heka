@@ -71,6 +71,9 @@ func TestChangeProperties(t *testing.T) {
 		if t1.String() != want {
 			t.Fatalf("%v of %q = %q, want %q", c, s, t1, want)
 		}
+		if c.Same(t0) && want != s {
+			t.Fatalf("%v is said to leave %q as it is", c, s)
+		}
 
 		inv := c.Invert(t0)
 		checkCanonical(t, inv)
@@ -140,6 +143,25 @@ func TestApplyMany(t *testing.T) {
 		c, t0 := mustChange(t, len(s), changes...), text.New(s)
 		if got := c.Apply(t0).String(); got != want.String() {
 			t.Fatalf("%d changes to %d bytes give %q, want %q", len(changes), len(s), got, want.String())
+		}
+	}
+}
+
+func TestSame(t *testing.T) {
+	for _, c := range []struct {
+		changes []Change
+		want    bool
+	}{
+		{nil, true},
+		{[]Change{{1, 3, "bc"}}, true},
+		{[]Change{{0, 1, "a"}, {2, 4, "cd"}}, true},
+		{[]Change{{1, 3, "bC"}}, false},
+		{[]Change{{0, 1, "a"}, {2, 4, "c"}}, false},
+		{[]Change{{1, 1, "b"}}, false},
+		{[]Change{{1, 2, ""}}, false},
+	} {
+		if got := mustChange(t, 4, c.changes...).Same(text.New("abcd")); got != c.want {
+			t.Errorf("%v of abcd: %v, want %v", c.changes, got, c.want)
 		}
 	}
 }
