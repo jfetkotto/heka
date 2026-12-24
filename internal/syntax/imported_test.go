@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"os"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -170,6 +171,30 @@ func TestSQLTags(t *testing.T) {
 		tree := Lookup("sql").Parse(text.New(src), nil, edit.ChangeSet{})
 		if scope := scopeOf(t, tree, src, "SELECT"); strings.HasPrefix(scope, "string") != c.quoted {
 			t.Errorf("in %q SELECT is a %q", src, scope)
+		}
+	}
+}
+
+// One mistake in CMake, such as a line that is being typed, leaves the colours below it as they are.
+func TestMistakeInCMake(t *testing.T) {
+	const good = "set(A 1)\nif(A)\n  message(STATUS \"hi ${A}\") # c\nendif()\n#[[ a\n) ]]\nset(B [=[ b\n]] ]=])\n"
+	want := paint(Lookup("cmake").Parse(text.New(good), nil, edit.ChangeSet{}), 0, len(good))
+	if !slices.Contains(want, "comment") {
+		t.Fatalf("the colours are %q", want)
+	}
+	for _, mistake := range []string{")\n", "se\n", "set A 1)\n", "message(\"${A)\")\n", "]]\n", "[[ ]]\n"} {
+		before := "project(x)\n" + mistake // without brackets, after which the scanner is right anyway
+		s := before + good
+		tree := Lookup("cmake").Parse(text.New(s), nil, edit.ChangeSet{})
+		differ := 0
+		for i, scope := range paint(tree, len(before), len(s)) {
+			if scope != want[i] {
+				differ++
+			}
+		}
+		// The first command after it can be taken for a part of it.
+		if first := strings.Index(good, "\n"); differ > first {
+			t.Errorf("after %q %d of %d differ:\n%s", mistake, differ, len(good), tree.tree.RootNode().SExpr(tree.gram.lang))
 		}
 	}
 }

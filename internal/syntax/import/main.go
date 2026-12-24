@@ -57,6 +57,10 @@ var copyleft = []string{"caddy", "disassembly", "jq"}
 // parsed again, as TestImportedIncremental finds.
 var afresh = []string{"elm", "r"}
 
+// wrapped are the grammars of gotreesitter that are not loaded as they are, with the function in
+// language.go that does it.
+var wrapped = map[string]string{"cmake": "noneOpen"}
+
 // language is one in languages.toml.
 type language struct {
 	Name     string   `toml:"name"`
@@ -294,6 +298,9 @@ func write(all *languages, from *sources, done map[string]*grammar) error {
 		} else {
 			imports[l.Grammar] = packageName(l.Grammar)
 			load, reuses, sample = fmt.Sprintf("packaged(%s.Language)", imports[l.Grammar]), !slices.Contains(afresh, l.Grammar), grammars.ParseSmokeSample(l.Grammar)
+			if f := wrapped[l.Grammar]; f != "" {
+				load, reuses = fmt.Sprintf("%s(%s.Language)", f, imports[l.Grammar]), false
+			}
 		}
 		fmt.Fprintf(&list, "\t{Name: %q, ", l.Name)
 		if l.ID != "" {

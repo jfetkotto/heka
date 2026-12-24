@@ -68,6 +68,16 @@ func packaged(f func() *ts.Language) func() (*ts.Language, error) {
 	return func() (*ts.Language, error) { return f(), nil }
 }
 
+// noneOpen loads the grammar of CMake, with a scanner that a mistake does not lead astray. An edit is
+// not parsed quickly with it, as gotreesitter only does that with its own scanners.
+func noneOpen(f func() *ts.Language) func() (*ts.Language, error) {
+	return func() (*ts.Language, error) {
+		lang := f()
+		lang.ExternalScanner = scanners.NoneOpen(lang.ExternalScanner)
+		return lang, nil
+	}
+}
+
 //go:embed converted
 var convertedTables embed.FS
 
