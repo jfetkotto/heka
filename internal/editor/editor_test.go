@@ -185,6 +185,10 @@ func TestKeysOnText(t *testing.T) {
 		{"G", "#[a|]#\nb\nc", "3G", "a\nb\n#[c|]#"},
 		{"paragraph", "#[a|]#\nb\n\nc\n", "]p", "#[a\nb\n\n|]#c\n"},
 		{"paragraph back", "a\n\nb\nc#[d|]#\n", "[p", "a\n\n#[|b\nc]#d\n"},
+		{"paragraph selecting", "a#[|b]#c\n\nd\n", "v]p", "a#[bc\n\n|]#d\n"},
+		{"paragraph selecting back", "a\n\nb\nc#[d|]#e\n", "v[p", "a\n\n#[|b\ncd]#e\n"},
+		{"paragraph selecting back and on", "a\n\nb\n\nc#[d|]#\n", "v[p[p]p", "a\n\nb\n\n#[|cd]#\n"},
+		{"paragraph selecting to where it began", "a\n\n#[b|]#c\n", "vl[p", "a\n\n#[b|]#c\n"},
 
 		{"extend right", "#[a|]#bcd", "vll", "#[abc|]#d"},
 		{"extend back past the anchor", "ab#[c|]#d", "vhh", "#[|abc]#d"},
