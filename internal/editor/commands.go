@@ -227,7 +227,7 @@ func init() {
 		{"register_picker", "Show registers", (*Editor).pickRegister},
 		{"replace", "Replace each character in selection", func(e *Editor) {
 			e.onChar = func(c rune) {
-				s := string(c)
+				s := e.char
 				if c == '\n' {
 					s = e.view.doc.eol
 				}
