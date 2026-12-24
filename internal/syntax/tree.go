@@ -67,6 +67,10 @@ func (l *Language) Parse(t text.Rope, old *Tree, since edit.ChangeSet) *Tree {
 	return tree
 }
 
+// onlyLF are the languages that have mistakes with \r\n at the ends of lines, as their grammars, or the
+// scanners of those, know of \n alone. The parser gets a space for the \r then, which moves nothing.
+var onlyLF = map[string]bool{"gemini": true, "hoon": true, "hyprlang": true, "mermaid": true, "moonbit": true, "rescript": true, "task": true, "varlink": true, "xit": true}
+
 // parse parses src, which is in as many other languages as depth says. A mistake in a
 // parser must not take the editor down with it, so a panic counts as a text that has no
 // structure.
@@ -88,12 +92,16 @@ func (l *Language) parse(src []byte, prior *ts.Tree, old *Tree, depth int) (out 
 	}
 	p := ts.NewParser(lang)
 	p.SetTimeoutMicros(uint64(parseLimit.Microseconds()))
+	in := src
+	if onlyLF[l.Name] {
+		in = bytes.ReplaceAll(src, []byte("\r\n"), []byte(" \n"))
+	}
 	var tree *ts.Tree
 	var err error
 	if prior != nil && !long && !old.long {
-		tree, err = p.ParseIncremental(src, prior)
+		tree, err = p.ParseIncremental(in, prior)
 	} else {
-		tree, err = p.Parse(src)
+		tree, err = p.Parse(in)
 	}
 	if err != nil || tree == nil || tree.RootNode() == nil || tree.ParseStopReason() == ts.ParseStopTimeout {
 		return nil
