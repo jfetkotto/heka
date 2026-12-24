@@ -4,7 +4,7 @@
 
 A selection-first modal text editor for the terminal.
 
-Inspired by [Helix](https://helix-editor.com) and[Mitos](https://github.com/mitos-editor/mitos), with some features pruned and some added.
+Inspired by [Helix](https://helix-editor.com) and [Mitos](https://github.com/mitos-editor/mitos), with some features pruned and some added.
 
 # Pruned
 
@@ -14,7 +14,7 @@ Inspired by [Helix](https://helix-editor.com) and[Mitos](https://github.com/mito
 # Added
 
 + Improved undo - `<space> u` brings up a visual undo menu, showing the undo tree
-+ Git integration - Git history, commands, staging, commiting.
++ Git integration - Git history, commands, staging, committing.
 + Vim style marks - `Ma` will mark as `a`, `'a` goes to the mark, `<space> m` opens the mark selector
 
 # Licence

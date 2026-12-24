@@ -66,6 +66,7 @@ Run what CI runs (`.github/workflows/ci.yml`):
 
 ```sh
 go build ./... && go vet ./... && go mod tidy -diff && go test ./... -race && test -z "$(gofmt -l .)"
+go test ./... -run '^$' -bench . -benchtime=1x
 GOTOOLCHAIN=go1.26.0 go run honnef.co/go/tools/cmd/staticcheck@2026.2.1 ./...
 go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
 ```
