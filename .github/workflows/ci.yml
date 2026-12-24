@@ -1,7 +1,10 @@
 name: CI
 on:
   push:
+    branches: ["**"]
   pull_request:
+  # For a tag release.yml runs this first.
+  workflow_call:
 
 jobs:
   test:
