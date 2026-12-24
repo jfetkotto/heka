@@ -170,11 +170,11 @@ func (e *Editor) reloadConfig() error {
 	if s == nil {
 		return errNoSettings
 	}
-	for _, part := range []string{"config", "languages"} {
-		path, err := s.File(part)
-		if err != nil {
-			return err
-		}
+	paths, err := s.Files()
+	if err != nil {
+		return err
+	}
+	for _, path := range paths {
 		if d, _ := e.docOrPath(path); d != nil && d.Modified() {
 			return fmt.Errorf("%s has changes that are not written: use :w there first", d.Name())
 		}

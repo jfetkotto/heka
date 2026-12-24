@@ -256,6 +256,8 @@ type LanguageOptions struct {
 
 // Settings are the user's, in files.
 type Settings interface {
+	// Files returns the paths of all files that they are read from, which need not be there.
+	Files() ([]string, error)
 	// File returns the path of the file for a part of them, config or
 	// languages, which is there.
 	File(part string) (string, error)

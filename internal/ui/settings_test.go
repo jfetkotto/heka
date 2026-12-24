@@ -3,6 +3,7 @@ package ui
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -69,4 +70,43 @@ func TestConfigCommands(t *testing.T) {
 	if msg, isErr := run("config-reload"); !isErr || !strings.Contains(msg, "not written") {
 		t.Errorf("with changes it says %q", msg)
 	}
+}
+
+// Reading the settings again makes no file that is not there, and so goes in a directory that cannot
+// be written to.
+func TestReloadMakesNothing(t *testing.T) {
+	dir := t.TempDir()
+	th := &themes{dir: dir, editor: config.Default().Editor}
+	if err := th.Use("nord"); err != nil {
+		t.Fatal(err)
+	}
+	ed := editor.New(noClipboard{}, nil, settings{th}.options(config.Default().Editor, config.Languages{}, nil))
+	ed.Resize(80, 20)
+	reload := func(theme string, files ...string) {
+		t.Helper()
+		typeKeys(t, ed, ":config-reload<ret>")
+		if msg, isErr := ed.Status(); isErr || th.Current() != theme {
+			t.Errorf("the theme is %s, want %s, and it says %q", th.Current(), theme, msg)
+		}
+		all, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, f := range all {
+			names = append(names, f.Name())
+		}
+		if !slices.Equal(names, files) {
+			t.Errorf("there are %q, want %q", names, files)
+		}
+	}
+	reload(config.Default().Theme)
+	if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte("theme = 'zenbones'\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	reload("zenbones", "config.toml")
 }
