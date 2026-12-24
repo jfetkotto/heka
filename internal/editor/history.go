@@ -524,8 +524,9 @@ func compareFrom(ctx context.Context, h *git.History, a, b git.Commit) (m toComp
 // or with what was before it. In a split it opens the file as of then, as a text that is not for any file.
 func (e *Editor) openCommit(h *historyView, item int, as openAs, line int) {
 	c, v, messages := h.history.Commits[item], e.view, e.messages
+	d := v.doc // only here, as the view is not the worker's to look at
 	if as == openHere {
-		d, what := v.doc, h.showing(item)
+		what := h.showing(item)
 		worker.Go(func() {
 			ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
 			defer cancel()
@@ -546,7 +547,7 @@ func (e *Editor) openCommit(h *historyView, item int, as openAs, line int) {
 	worker.Go(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
 		defer cancel()
-		m := commitOpened{view: v, doc: v.doc, as: as, line: line}
+		m := commitOpened{view: v, doc: d, as: as, line: line}
 		m.text, m.name, m.err = h.history.Text(ctx, c.ID)
 		if m.err == nil && m.name == "" {
 			m.err = errors.New("that commit deletes the file")
