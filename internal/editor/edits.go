@@ -70,12 +70,19 @@ func (d *Document) changeOf(enc lsp.Encoding, version *int, edits []lsp.TextEdit
 // changeIn returns the edits as one change to a text. They are for an older one, and move says
 // where an offset in that is now.
 func (d *Document) changeIn(now, old text.Rope, enc lsp.Encoding, move func(int, edit.Side) int, edits []lsp.TextEdit) (edit.ChangeSet, error) {
-	var changes []edit.Change
-	for _, x := range edits {
-		a, b := enc.Offset(old, x.Range.Start), enc.Offset(old, x.Range.End)
-		if a > b {
+	all := make([]edit.Change, len(edits)) // of the old text
+	for i, x := range edits {
+		all[i] = edit.Change{From: enc.Offset(old, x.Range.Start), To: enc.Offset(old, x.Range.End), Text: x.Text}
+		if all[i].From > all[i].To {
 			return edit.ChangeSet{}, errors.New("a change of the server ends before it starts")
 		}
+	}
+	// They can be listed in any order. It only counts for what is put in at the same place, and
+	// what is left of two that touch can be just that.
+	slices.SortStableFunc(all, func(a, b edit.Change) int { return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(a.To, b.To)) })
+	var changes []edit.Change
+	for _, x := range all {
+		a, b := x.From, x.To
 		was := old.Text(a, b)
 		from, to := move(a, edit.Before), move(b, edit.After)
 		if a == b {

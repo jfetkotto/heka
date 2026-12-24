@@ -518,6 +518,33 @@ func TestReversedEdit(t *testing.T) {
 	}
 }
 
+// Of edits that touch each other the one that begins first comes first, however they are listed.
+func TestEditsInAnyOrder(t *testing.T) {
+	line := func(from, to int, s string) lsp.TextEdit {
+		return lsp.TextEdit{Range: lsp.Range{Start: lsp.Position{Line: from}, End: lsp.Position{Line: to}}, Text: s}
+	}
+	for _, c := range []struct {
+		name  string
+		edits []lsp.TextEdit
+		want  string
+	}{
+		{"a line more and one after it", []lsp.TextEdit{line(1, 2, "b\nB\n"), line(2, 2, "c\n")}, "a\nb\nB\nc\nd\n"},
+		{"the last first", []lsp.TextEdit{line(2, 2, "c\n"), line(1, 2, "b\nB\n")}, "a\nb\nB\nc\nd\n"},
+		{"two at one place", []lsp.TextEdit{line(1, 1, "2\n"), line(1, 1, "1\n")}, "a\n2\n1\nb\nd\n"},
+		{"before what is replaced", []lsp.TextEdit{line(1, 2, "B\nb\n"), line(1, 1, "1\n"), line(0, 1, "a\nA\n")}, "a\nA\n1\nB\nb\nd\n"},
+	} {
+		d := newDocument()
+		d.text = text.New("a\nb\nd\n")
+		change, err := d.changeOf(lsp.UTF16, nil, c.edits)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if got := change.Apply(d.text).String(); got != c.want {
+			t.Errorf("%s: it is %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
 // The command of an action goes with its edit, and is not run without it.
 func TestActionAfterQuestion(t *testing.T) {
 	project(t, "go.mod=", "a.go=one\n", "c.go=c\n")
