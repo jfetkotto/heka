@@ -170,11 +170,17 @@ func (r *Repo) Draft(ctx context.Context) (Draft, error) {
 	if d.Diff == "" && merging != nil {
 		return d, ErrNotStaged
 	}
-	for _, name := range []string{"MERGE_MSG", "SQUASH_MSG"} {
-		if data, err := os.ReadFile(filepath.Join(r.Dir, name)); err == nil {
-			d.Message = withoutComments(string(data))
-			return d, nil
-		}
+	// After a squash with conflicts there are both, and git begins with one after the other.
+	var begun strings.Builder
+	there := false
+	for _, name := range []string{"SQUASH_MSG", "MERGE_MSG"} {
+		data, err := os.ReadFile(filepath.Join(r.Dir, name))
+		begun.Write(data)
+		there = there || err == nil
+	}
+	if there {
+		d.Message = withoutComments(begun.String())
+		return d, nil
 	}
 	if name, err := run(ctx, r.Root, "", "config", "--type=path", "commit.template"); err == nil {
 		name = strings.TrimSuffix(name, "\n")

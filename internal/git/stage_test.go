@@ -3,6 +3,7 @@ package git
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -180,6 +181,26 @@ func TestFirstCommit(t *testing.T) {
 	}
 	if short, err := r.Commit(t.Context(), "first\n"); err != nil || !strings.HasSuffix(short, " first") {
 		t.Errorf("it commits %q, %v", short, err)
+	}
+}
+
+// What git begins a message with is there, and not what it says to the user in it.
+func TestDraftBegun(t *testing.T) {
+	for _, c := range []struct{ args, want string }{
+		{"merge other", "Merge branch 'other'"},
+		{"merge --squash other", "Squashed commit of the following:"},
+	} {
+		merging(t, map[string][3]string{"a": {"1\n", "2\n", "3\n"}})
+		sh(t, "merge", "--abort")
+		if out, err := exec.Command("git", strings.Fields(c.args)...).CombinedOutput(); err == nil {
+			t.Fatalf("there is no conflict: %s", out)
+		}
+		put(t, "a", "4\n")
+		sh(t, "add", "a")
+		d, err := read(t, "a").Repo.Draft(t.Context())
+		if err != nil || !strings.HasPrefix(d.Message, c.want) || strings.Contains(d.Message, "Conflicts") {
+			t.Errorf("git %s begins with %q, %v", c.args, d.Message, err)
+		}
 	}
 }
 
