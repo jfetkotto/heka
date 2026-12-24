@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package editor
+package disk
 
 import (
 	"encoding/binary"
@@ -43,9 +43,9 @@ func setAttribute(t *testing.T, path, name, value string) {
 }
 
 // What is attached to a file is there after it was written, and who may read it as well.
-func TestSaveKeepsAttributes(t *testing.T) {
+func TestKeepsAttributes(t *testing.T) {
 	t.Chdir(t.TempDir())
-	writeTestFile(t, "a", "one\n", 0o640)
+	file(t, "a", "one\n", 0o640)
 	want := map[string]string{"user.note": "kept\x00\xff", "user.empty": ""}
 	if runtime.GOOS == "linux" {
 		want[listOfFile] = accessList()
@@ -64,9 +64,8 @@ func TestSaveKeepsAttributes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := openTest(t, "a")
-	feed(t, e, "ix<esc>:w<ret>ix<esc>:w<ret>")
-	wantFile(t, "a", "xxone\n")
+	write(t, "a", "two\n")
+	write(t, "a", "three\n")
 	for name, value := range want {
 		if got, err := attribute("a", name); err != nil || string(got) != value {
 			t.Errorf("%s is %q: %v", name, got, err)
@@ -92,10 +91,10 @@ func TestSaveKeepsAttributes(t *testing.T) {
 // The other way is for file systems that have no clones, and for Linux.
 func TestCopyAttributes(t *testing.T) {
 	t.Chdir(t.TempDir())
-	writeTestFile(t, "a", "one\n", 0o644)
+	file(t, "a", "one\n", 0o644)
 	setAttribute(t, "a", "user.note", "of a")
 	setAttribute(t, "a", "user.same", "same")
-	writeTestFile(t, "b", "", 0o600)
+	file(t, "b", "", 0o600)
 	setAttribute(t, "b", "user.note", "of b")
 	setAttribute(t, "b", "user.same", "same")
 	f, err := os.OpenFile("b", os.O_WRONLY, 0)
@@ -117,16 +116,14 @@ func TestCopyAttributes(t *testing.T) {
 }
 
 // A directory can have a list that all new files get, which is not for those that do not have it.
-func TestSaveWithListOfDirectory(t *testing.T) {
+func TestListOfDirectory(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("it is a thing of Linux")
 	}
 	t.Chdir(t.TempDir())
-	writeTestFile(t, "a", "one\n", 0o600)
+	file(t, "a", "one\n", 0o600)
 	setAttribute(t, ".", listForNew, accessList())
-	e := openTest(t, "a")
-	feed(t, e, "ix<esc>:w<ret>")
-	wantFile(t, "a", "xone\n")
+	write(t, "a", "two\n")
 	if b, err := attribute("a", listOfFile); !errors.Is(err, unix.ENODATA) {
 		t.Errorf("it has the list %q: %v", b, err)
 	}
@@ -137,7 +134,7 @@ func TestSaveWithListOfDirectory(t *testing.T) {
 
 // A file of another group than its directory has keeps that, and no copy is made that the group of
 // the directory could read.
-func TestSaveKeepsGroup(t *testing.T) {
+func TestKeepsGroup(t *testing.T) {
 	groups, err := os.Getgroups()
 	if err != nil {
 		t.Skip(err)
@@ -150,7 +147,7 @@ func TestSaveKeepsGroup(t *testing.T) {
 		}
 		return info.Sys().(*syscall.Stat_t).Gid
 	}
-	writeTestFile(t, "a", "one\n", 0o640)
+	file(t, "a", "one\n", 0o640)
 	other := -1
 	for _, g := range groups {
 		// Some disks take any owner and keep none.
@@ -170,9 +167,7 @@ func TestSaveKeepsGroup(t *testing.T) {
 		f.Close()
 		t.Error("the group of the directory could read a clone")
 	}
-	e := openTest(t, "a")
-	feed(t, e, "ix<esc>:w<ret>")
-	wantFile(t, "a", "xone\n")
+	write(t, "a", "two\n")
 	if g := groupOf("a"); g != uint32(other) {
 		t.Errorf("the group is %d, want %d", g, other)
 	}

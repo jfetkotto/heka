@@ -37,6 +37,7 @@ main.go
 internal/text      rope, graphemes, display width, UTF-16 conversion
 internal/edit      Range, Selection, ChangeSet, Transaction, History
 internal/editor    Document, View, split tree, modes, registers, commands, keymap, macros
+internal/disk      writing files: the old or the new, never a part, and what else a file has
 internal/state     what is kept between sessions: position, undo tree, recovery
 internal/syntax    languages, trees, their queries, textobjects, indent
 internal/lsp       JSON-RPC client, protocol types in use, server lifecycle
