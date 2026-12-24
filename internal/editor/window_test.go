@@ -236,6 +236,16 @@ func TestMoveAndDelete(t *testing.T) {
 	if got := said("workspace/didDeleteFiles"); !strings.Contains(got, "new.go") {
 		t.Errorf("of a deleted file it hears %q", got)
 	}
+	// What is shown in hex is moved as well, and no server hears of the dump.
+	feed(t, e, ":open b.go<ret>:xxd<ret>:move c.go<ret>")
+	if d := e.view.doc; d.Name() != "c.go" || len(d.servers) != 0 || d.syntax.lang != nil {
+		t.Errorf("the dump is now %s with %d servers, in %q", d.Name(), len(d.servers), d.Language())
+	}
+	feed(t, e, ":xxd<ret>")
+	if d := e.view.doc; d.Language() != "go" || len(d.servers) != 1 {
+		t.Errorf("as text it has %d servers, and is in %q", len(d.servers), d.Language())
+	}
+	wantSynced(t, e.view.doc)
 }
 
 func TestConfigureServers(t *testing.T) {
