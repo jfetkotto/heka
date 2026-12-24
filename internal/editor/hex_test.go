@@ -191,8 +191,11 @@ func TestHexSpaces(t *testing.T) {
 func TestHexAtRandom(t *testing.T) {
 	r := rand.New(rand.NewPCG(5, 6))
 	keys := []string{"w", "b", "j", "k", "l", "h", "gx", "ge", "gg", "x", "v", "<esc>", "d", "y", "p", "P", "r0", "rf",
-		"i00<esc>", "i1<esc>", "a0a 0b<esc>", "i<backspace><esc>", "i<del><esc>", "o41<esc>", "O42<esc>", "cff<esc>", "u", "U", "u", "C", ",", "~", "i<ret><esc>", "R", "A!<esc>"}
-	for round := range 300 {
+		"i00<esc>", "i1<esc>", "a0a 0b<esc>", "i<backspace><esc>", "i<del><esc>", "o41<esc>", "O42<esc>", "cff<esc>", "u", "U", "u", "C", ",", "~", "i<ret><esc>", "R", "A!<esc>",
+		"<A-u>", "i<C-k><esc>", "i<C-u><esc>"}
+	defer func(n int) { hexTail = n }(hexTail)
+	for round := range 600 {
+		hexTail = []int{1 << 20, 16}[round%2] // the latter as if the file were a large one
 		l := hexdump.Layout{Group: 1 << r.IntN(4), Row: 1 + r.IntN(20), Little: r.IntN(2) == 0}
 		data := make([]byte, r.IntN(60))
 		for i := range data {

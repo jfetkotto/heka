@@ -996,16 +996,35 @@ func (h *hexView) reread(now text.Rope) bool {
 			}
 		}
 	}
+	was, wrong := h.rows(), h.stale
 	h.data, h.starts, _ = h.rebuilt(regions)
 	h.rebase(now)
-	// If the last offset is right, so are the others.
+	rows := h.rows()
 	h.stale = false
-	if n := h.rows(); n > 0 {
-		start, offset, _ := h.row(n - 1)
-		h.stale = now.Text(start, start+offset) != h.layout.Offset(h.starts[n-1])
-		for i := 0; i+1 < n && !h.stale; i++ {
-			h.stale = h.starts[i+1]-h.starts[i] != h.layout.Row
+	for i := 0; i+1 < rows && !h.stale; i++ {
+		h.stale = h.starts[i+1]-h.starts[i] != h.layout.Row
+	}
+	if wrong { // any of them can still be, or be right again
+		h.stale = h.stale || !h.numbered(0, rows)
+		return true
+	}
+	more := 0 // rows than there were
+	for _, r := range regions {
+		// The rows after it have all moved as far as the next one.
+		first := min(r.first, was) + more
+		h.stale = h.stale || !h.numbered(first, min(first+len(r.counts)+1, rows))
+		more += len(r.counts) - (min(r.last+1, was) - min(r.first, was))
+	}
+	return true
+}
+
+// numbered reports whether some rows begin with the right offsets.
+func (h *hexView) numbered(from, to int) bool {
+	for line := range strings.Lines(h.base.Text(h.base.LineStart(from), h.base.LineStart(to))) {
+		if !strings.HasPrefix(line, h.layout.Offset(h.starts[from])) {
+			return false
 		}
+		from++
 	}
 	return true
 }
