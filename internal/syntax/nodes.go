@@ -47,7 +47,10 @@ func (t *Tree) Objects(kind string, from, to int) (out []Object) {
 	if q == nil {
 		return nil
 	}
-	type found struct{ around, inside extent }
+	type found struct {
+		around, inside extent
+		open           string // the kind of node that the inside is after
+	}
 	// Several patterns can match the same object. But one node can also have several in it, such
 	// as the types of a group in Go. What tells those apart is where their inside ends.
 	type key struct {
@@ -71,6 +74,7 @@ func (t *Tree) Objects(kind string, from, to int) (out []Object) {
 		}
 		// With several captures of one name it is all of them together.
 		around, inside, open, closes := nothing, nothing, -1, -1
+		opener := ""
 		var node *ts.Node
 		for _, c := range m.Captures {
 			a, b := c.ByteRange()
@@ -80,7 +84,7 @@ func (t *Tree) Objects(kind string, from, to int) (out []Object) {
 			case kind + ".inside":
 				inside = inside.with(extent{int(a), int(b)})
 			case kind + ".open":
-				open = int(b)
+				open, opener = int(b), c.Node.Type(t.gram.lang)
 			case kind + ".close":
 				closes = int(a)
 			}
@@ -93,7 +97,7 @@ func (t *Tree) Objects(kind string, from, to int) (out []Object) {
 			if inside == nothing || inside == around { // or it is a form with more in it, as in Clojure
 				around, inside = runs.around(node), around
 			}
-			all = append(all, &found{around, inside})
+			all = append(all, &found{around: around, inside: inside})
 			continue
 		}
 		if open >= 0 && closes < 0 {
@@ -117,10 +121,14 @@ func (t *Tree) Objects(kind string, from, to int) (out []Object) {
 		f := known[k]
 		switch {
 		case f == nil:
-			f = &found{around, inside}
+			f = &found{around, inside, opener}
 			known[k], all = f, append(all, f)
+		case between && f.open == opener:
+			// A constructor in SystemVerilog can begin with super.new(); which is no node of its own.
+			f.inside.from = min(f.inside.from, open)
+		case between && open > f.inside.from:
+			f.inside.from, f.open = open, opener // after a label too
 		case between:
-			f.inside.from = max(f.inside.from, open) // after a label too
 		case inside != nothing:
 			f.inside = inside
 		}
@@ -271,9 +279,24 @@ func (t *Tree) Sibling(from, to int, back bool) (a, b int, ok bool) {
 // partners has what closes each kind of bracket, where that is one token.
 var partners = map[string]string{
 	"(": ")", "[": "]", "{": "}", "'{": "}", "[[": "]]", "((": "))", "${": "}", "$(": ")", "(*": "*)",
-	"begin": "end", "module": "endmodule", "function": "endfunction", "task": "endtask", "case": "endcase",
+	"begin": "end", "module": "endmodule", "macromodule": "endmodule", "function": "endfunction", "task": "endtask",
+	"case": "endcase", "casex": "endcase", "casez": "endcase", "randcase": "endcase", "fork": "join",
 	"class": "endclass", "package": "endpackage", "interface": "endinterface", "generate": "endgenerate",
+	"program": "endprogram", "checker": "endchecker", "primitive": "endprimitive", "table": "endtable", "config": "endconfig",
+	"clocking": "endclocking", "covergroup": "endgroup", "property": "endproperty", "sequence": "endsequence",
+	"randsequence": "endsequence", "specify": "endspecify",
 	"if": "fi", "do": "done",
+}
+
+// parts are the nodes of SystemVerilog that have one of two such words in them, and the other one is
+// in the node around them.
+var parts = map[string]bool{
+	"module_keyword": true, "module_ansi_header": true, "module_nonansi_header": true,
+	"interface_ansi_header": true, "interface_nonansi_header": true,
+	"program_ansi_header": true, "program_nonansi_header": true,
+	"udp_ansi_declaration": true, "udp_nonansi_declaration": true,
+	"function_body_declaration": true, "task_body_declaration": true,
+	"case_keyword": true, "join_keyword": true,
 }
 
 // closes has those that close one.
@@ -291,33 +314,65 @@ var closes = func() map[string]bool {
 func (t *Tree) Match(at int) (to int, ok bool) {
 	defer func() { _ = recover() }()
 	t.nodes(at, at+1, 0, func(n *ts.Node, t *Tree, base int) bool {
-		kind := n.Type(t.gram.lang)
 		if n.ChildCount() > 0 || n.IsNamed() {
 			return false
 		}
 		// Anything else, such as a comma, can have very many beside it.
-		want := partners[kind]
-		if want == "" && !closes[kind] {
+		kind := t.word(n)
+		if partners[kind] == "" && !closes[kind] {
 			return false
 		}
-		all, i := t.siblings(n)
-		if want != "" {
-			for _, c := range all[i+1:] {
-				if c.Type(t.gram.lang) == want && !c.IsMissing() {
-					to, ok = int(c.StartByte())+base, true
-					return false
-				}
+		for {
+			if m := t.partner(n, kind); m != nil {
+				to, ok = int(m.StartByte())+base, true
+				return false
+			}
+			if n = n.Parent(); n == nil || !parts[n.Type(t.gram.lang)] {
+				return false
 			}
 		}
-		if closes[kind] {
-			for _, c := range slices.Backward(all[:i]) {
-				if partners[c.Type(t.gram.lang)] == kind && !c.IsMissing() {
-					to, ok = int(c.StartByte())+base, true
-					return false
-				}
-			}
-		}
-		return false
 	})
 	return to, ok
+}
+
+// word returns the kind of a node, which is the same for all that a fork can end with.
+func (t *Tree) word(n *ts.Node) string {
+	kind := n.Type(t.gram.lang)
+	if kind == "join_any" || kind == "join_none" {
+		return "join"
+	}
+	return kind
+}
+
+// partner returns what goes with a word of a kind among what is beside a node, or nil.
+func (t *Tree) partner(n *ts.Node, kind string) *ts.Node {
+	all, i := t.siblings(n)
+	if want := partners[kind]; want != "" {
+		if m := t.wordIn(all[i+1:], false, func(k string) bool { return k == want }); m != nil {
+			return m
+		}
+	}
+	if closes[kind] {
+		return t.wordIn(all[:i], true, func(k string) bool { return partners[k] == kind })
+	}
+	return nil
+}
+
+// wordIn returns the first of some nodes that is a word of a kind, or has it in it if it is a part.
+// With back it is the last.
+func (t *Tree) wordIn(all []*ts.Node, back bool, is func(kind string) bool) *ts.Node {
+	for i, c := range all {
+		if back {
+			c = all[len(all)-1-i]
+		}
+		if is(t.word(c)) && !c.IsMissing() {
+			return c
+		}
+		if parts[c.Type(t.gram.lang)] {
+			if m := t.wordIn(c.Children(), back, is); m != nil {
+				return m
+			}
+		}
+	}
+	return nil
 }

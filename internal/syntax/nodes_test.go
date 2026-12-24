@@ -1,6 +1,7 @@
 package syntax
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -133,6 +134,68 @@ func TestSmallest(t *testing.T) {
 }
 
 // The parser makes up a bracket that is missing. It is in the tree then, but not in the text.
+// The words that go together in SystemVerilog are not always in the same node.
+func TestMatchWords(t *testing.T) {
+	const ends = "end[a-z]*|join[a-z_]*"
+	for src, words := range map[string]string{ // the first is the one that ends goes with
+		"module m;\n wire a;\nendmodule : m\n":                                                        "module",
+		"(* x *) module automatic m (a);\n input a;\nendmodule\n":                                     "module",
+		"module m (.*);\nendmodule\n":                                                                 "module",
+		"macromodule m;\nendmodule\n":                                                                 "macromodule",
+		"interface i (input a);\n virtual interface b c;\nendinterface\n":                             "interface",
+		"program p;\n wire a;\nendprogram\n":                                                          "program",
+		"package p;\n typedef class c;\nendpackage\n":                                                 "package",
+		"checker c;\nendchecker\n":                                                                    "checker",
+		"interface class c;\n pure virtual function void f();\nendclass\n":                            "class",
+		"class c;\n extern function void f();\n extern task t();\nendclass\n":                         "class",
+		"function automatic int f(int a);\n return a;\nendfunction\n":                                 "function",
+		"function c::new(int a);\n super.new(a);\nendfunction\n":                                      "function",
+		"task t;\n input a;\n a = 1;\nendtask : t\n":                                                  "task",
+		"primitive p (o, a);\n output o;\n input a;\n table 0 : 0; endtable\nendprimitive\n":          "primitive table",
+		"config c;\n design top;\nendconfig\n":                                                        "config",
+		"module m;\n generate case (P) 1: wire x; endcase endgenerate\nendmodule\n":                   "module generate case",
+		"module m;\n clocking c @(posedge a); input b; endclocking\nendmodule\n":                      "module clocking",
+		"module m;\n property p; a |-> b; endproperty\n assert property (p);\nendmodule\n":            "module property",
+		"module m;\n sequence s; a ##1 b; endsequence\nendmodule\n":                                   "module sequence",
+		"module m;\n covergroup g; coverpoint x; endgroup\nendmodule\n":                               "module covergroup",
+		"module m;\n specify (a => b) = 1; endspecify\nendmodule\n":                                   "module specify",
+		"module m;\n initial begin unique case (x) 1: y = 1; endcase end\nendmodule\n":                "module begin case",
+		"module m;\n initial begin casez (x) 1: casex (y) 1: z = 1; endcase endcase end\nendmodule\n": "module begin casez casex",
+		"module m;\n initial begin randcase 1: a = 1; endcase end\nendmodule\n":                       "module begin randcase",
+		"module m;\n initial fork a = 1; fork b = 1; join_none join_any\nendmodule\n":                 "module fork fork",
+		"module m;\n initial fork a = 1; join\nendmodule\n":                                           "module fork",
+	} {
+		tree := Lookup("sv").Parse(text.New(src), nil, edit.ChangeSet{})
+		// The words are in the order of their ends from the last one on, as each is in the one before.
+		var opens []int
+		at := 0
+		for _, w := range strings.Fields(words) {
+			m := regexp.MustCompile(`\b` + w + `\b`).FindStringIndex(src[at:])
+			opens = append(opens, at+m[0])
+			at += m[1]
+		}
+		closes := regexp.MustCompile(`\b(`+ends+`)\b`).FindAllStringIndex(src, -1)
+		if len(closes) != len(opens) {
+			t.Fatalf("%d words of %q have an end, and %d are given", len(closes), src, len(opens))
+		}
+		for i, open := range opens {
+			shut := closes[len(closes)-1-i][0]
+			if to, ok := tree.Match(open); !ok || to != shut {
+				t.Errorf("%q goes with %q (%v), want %q", src[open:], src[to:], ok, src[shut:])
+			}
+			if to, ok := tree.Match(shut); !ok || to != open {
+				t.Errorf("%q goes with %q (%v), want %q", src[shut:], src[to:], ok, src[open:])
+			}
+		}
+		// Anything else that looks like one has none.
+		for _, m := range regexp.MustCompile(`\b(interface|function|task|class|property)\b`).FindAllStringIndex(src, -1) {
+			if to, ok := tree.Match(m[0]); ok && !slices.Contains(opens, m[0]) {
+				t.Errorf("%q goes with %q", src[m[0]:], src[to:])
+			}
+		}
+	}
+}
+
 func TestMatchMissing(t *testing.T) {
 	for _, c := range []struct{ lang, src string }{
 		{"go", "package a\n\nfunc f() {\n\tg(1, (2)\n}\n"},

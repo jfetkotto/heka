@@ -59,6 +59,9 @@ func TestObjectKeys(t *testing.T) {
 		{"after a no-break space", "markdown", "\u00a0#[é|]# bé\u00a0\n", "<A-o>d", "\u00a0#[\u00a0|]#\n"},
 		{"sibling back", "go", "package a\nvar z = x(1, #[yy|]#)\n", "<A-p>", "package a\nvar z = x(#[1|]#, yy)\n"},
 
+		{"module", "sv", "#[m|]#odule a;\n  wire b;\nendmodule\n", "mm", "module a;\n  wire b;\n#[e|]#ndmodule\n"},
+		{"endfunction", "sv", "function int f(int a);\n  return a;\nend#[f|]#unction\n", "mm", "#[f|]#unction int f(int a);\n  return a;\nendfunction\n"},
+		{"constructor", "sv", "class a;\n  function new();\n    super.new();\n    #[x|]# = 1;\n  endfunction\nendclass\n", "mif", "class a;\n  function new();\n    #[super.new();\n    x = 1;|]#\n  endfunction\nendclass\n"},
 		{"begin and end", "sv", "module a;\n  initial #[b|]#egin\n    x = 1;\n  end\nendmodule\n", "mm", "module a;\n  initial begin\n    x = 1;\n  #[e|]#nd\nendmodule\n"},
 		{"bracket in a string", "go", "package a\nvar z = x#[(|]#\")\")\n", "mm", "package a\nvar z = x(\")\"#[)|]#\n"},
 		{"extend to the match", "go", "package a\nvar z = x#[(|]#1)\n", "vmm", "package a\nvar z = x#[(1)|]#\n"},
