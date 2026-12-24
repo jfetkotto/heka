@@ -36,6 +36,24 @@ func TestBlanksOfWesl(t *testing.T) {
 	}
 }
 
+// After each := in ESDL the scanner looks for the parenthesis that ends a query, and mostly there is
+// none. It does not go to the end of a long text for each of them.
+func TestQueriesOfESDL(t *testing.T) {
+	const n = 8000
+	s := "module default {\n" + strings.Repeat("  type A { property b := .c; }\n  alias D := (select E { f := (1) });\n", n) + "}\n"
+	began := time.Now()
+	tree := Lookup("esdl").Parse(text.New(s), nil, edit.ChangeSet{})
+	if tree == nil {
+		t.Fatalf("there is no tree after %v", time.Since(began))
+	}
+	if d := time.Since(began); d > 5*time.Second {
+		t.Errorf("it takes %v", d)
+	}
+	if got := tree.tree.RootNode().SExpr(tree.gram.lang); strings.Contains(got, "ERROR") || strings.Count(got, "(edgeql_fragment)") != n {
+		t.Errorf("there are %d queries, want %d, and %d mistakes", strings.Count(got, "(edgeql_fragment)"), n, strings.Count(got, "ERROR"))
+	}
+}
+
 // The tables of a grammar are made for the first text in it, and not again for each after that,
 // of which there can be many: each block in a Markdown file is one.
 func TestTablesMadeOnce(t *testing.T) {
