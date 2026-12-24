@@ -404,3 +404,31 @@ func TestContinued(t *testing.T) {
 		t.Error("it was not continued")
 	}
 }
+
+// A terminal can answer more often than it was asked, such as when what it said the last time was
+// late. That must not keep heka from ending.
+func TestAwaitAnswers(t *testing.T) {
+	x := &Terminal{answered: make(chan struct{}, 1), events: make(chan Event)}
+	quit, done := make(chan struct{}), make(chan struct{})
+	defer close(quit)
+	go func() {
+		for {
+			select {
+			case x.answered <- struct{}{}:
+			case <-quit:
+				return
+			}
+		}
+	}()
+	go func() {
+		defer close(done)
+		for range 1000 {
+			x.awaitAnswers()
+		}
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("it does not come back")
+	}
+}
