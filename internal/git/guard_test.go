@@ -256,6 +256,45 @@ func TestTrusted(t *testing.T) {
 	}
 }
 
+// The settings can include a file that the repository has, and another commit or branch has other
+// settings in it, or includes them at all.
+func TestSettingsThatChange(t *testing.T) {
+	dir := repository(t)
+	ran := filepath.Join(t.TempDir(), "ran")
+	const harmless = "[alias]\n\tst = status\n"
+	evil := "[core]\n\tfsmonitor = \"touch '" + ran + "'; false\"\n"
+	put(t, "shared", harmless)
+	put(t, "other", evil)
+	put(t, "a", "1\n")
+	sh(t, "add", ".")
+	sh(t, "commit", "-q", "-m", "first")
+	sh(t, "config", "include.path", "../shared")
+	sh(t, "config", "includeIf.onbranch:side.path", "../other")
+	r := &Repo{Root: dir}
+	look := func(when string) {
+		t.Helper()
+		if _, err := r.Summary(t.Context()); err != nil {
+			t.Error(err)
+		}
+		if _, err := os.Stat(ran); err == nil {
+			t.Errorf("%s what the repository names is run", when)
+		}
+	}
+	look("at first")
+	put(t, "shared", evil)
+	look("after a change")
+	put(t, "shared", harmless)
+	if err := os.WriteFile(".git/HEAD", []byte("ref: refs/heads/side\n"), 0o644); err != nil { // no git runs for this
+		t.Fatal(err)
+	}
+	look("on another branch")
+
+	sh(t, "status") // which does run it, or this shows nothing
+	if _, err := os.Stat(ran); err != nil {
+		t.Errorf("git does not run it either: %v", err)
+	}
+}
+
 // What the user has for all repositories runs, also where the repository says the same.
 func TestFilterOfUser(t *testing.T) {
 	for name, own := range map[string]string{"not there": "", "the same": "tr a-z A-Z", "another": "touch ran; cat"} {

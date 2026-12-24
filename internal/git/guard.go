@@ -24,8 +24,6 @@ type guard struct {
 }
 
 var (
-	guards sync.Map // the results of guardOf, by directory
-
 	trustedMu sync.Mutex
 	trusted   []string
 )
@@ -59,11 +57,13 @@ func Trust(paths []string) error {
 	trustedMu.Lock()
 	trusted = all
 	trustedMu.Unlock()
-	guards.Clear()
 	return nil
 }
 
 func isTrusted(dir string) bool {
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
 	if real, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = real
 	}
@@ -83,29 +83,17 @@ func Looking(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	return cmd
 }
 
+// guardOf reads the settings each time that git is to look at something. They can include any file,
+// also one that a pull has just changed, and for some branches only.
 func guardOf(ctx context.Context, dir string) *guard {
-	key, err := filepath.Abs(dir) // as the directory that heka runs in can change
-	if err != nil {
-		key = dir
-	}
-	if g, ok := guards.Load(key); ok {
-		return g.(*guard)
-	}
-	if isTrusted(key) {
-		g := &guard{trusted: true}
-		guards.Store(key, g)
-		return g
+	if isTrusted(dir) {
+		return &guard{trusted: true}
 	}
 	said, err := settings(ctx, dir)
 	if err != nil {
 		return &guard{err: fmt.Errorf("the settings of the repository cannot be read: %w", err)}
 	}
-	g := guardAgainst(said)
-	// Without any of its own it is no repository, but it can become one.
-	if slices.ContainsFunc(said, func(s setting) bool { return s.own }) {
-		guards.Store(key, g)
-	}
-	return g
+	return guardAgainst(said)
 }
 
 // setting is one that git has. own is set if the repository says it.
@@ -261,7 +249,7 @@ var errNotTrusted = errors.New("add it to trusted-repositories in config.toml if
 // submodules returns what git is to be told to leave them alone, for commands that would look
 // at what is in them: they have settings of their own.
 func submodules(ctx context.Context, dir string) []string {
-	if guardOf(ctx, dir).trusted {
+	if isTrusted(dir) {
 		return nil
 	}
 	return []string{"--ignore-submodules=dirty"}
