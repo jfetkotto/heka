@@ -282,8 +282,21 @@ func (t *Terminal) Run(cmd *exec.Cmd) (failed, err error) {
 	return failed, nil
 }
 
-// harmless returns a line that does nothing to a terminal but to show: names of files can
-// have anything in them.
+// Harmless returns lines that do nothing to a terminal but to show, for what is said without a
+// Screen. What a repository has can be in it, such as the name of a file.
+func Harmless(s string) string {
+	lines := strings.Split(s, "\n")
+	for i, line := range lines {
+		cells := strings.Split(line, "\t")
+		for j, c := range cells {
+			cells[j] = harmless(c)
+		}
+		lines[i] = strings.Join(cells, "\t")
+	}
+	return strings.Join(lines, "\n")
+}
+
+// harmless does that for one line: names of files can have anything in them.
 func harmless(s string) string {
 	return strings.Map(func(c rune) rune {
 		if unicode.IsControl(c) {

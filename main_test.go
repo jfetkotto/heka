@@ -14,6 +14,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode"
+
+	"github.com/jfetkotto/heka/internal/state"
 )
 
 // TestMain has the program of the tests be heka where one of them runs it.
@@ -99,6 +102,39 @@ func TestPiped(t *testing.T) {
 		}
 		if got := strings.Join(wrote, " "); got != c.wrote || !strings.Contains(said, c.said) {
 			t.Errorf("%s wrote %q, want %q, and said %q", c.command, got, c.wrote, said)
+		}
+	}
+}
+
+// The names of files and directories can have in them what does something to a terminal, such as to
+// set its title. What heka says of them there only shows.
+func TestHarmless(t *testing.T) {
+	const evil = "x\x1b]0;title\a\u009b2J"
+	dir := filepath.Join(t.TempDir(), evil)
+	store := state.Open(filepath.Join(dir, "heka"))
+	store.SaveSession(&state.Session{Name: "work", Root: dir, Dir: dir, Time: time.Now(), Files: []state.Spot{{Path: dir + "/a"}}}, false)
+	store.Close()
+	for _, c := range []struct {
+		args []string
+		says string
+	}{
+		{[]string{"session", "list"}, "work "},
+		{[]string{"setup"}, "wrote "},
+		{[]string{"setup"}, "exists already"},
+		{[]string{"setup", "update"}, "has every setting"},
+		{[]string{"health"}, "Settings"},
+		{[]string{"health", evil}, "there is no language"},
+		{[]string{"version", evil}, "usage: "},
+	} {
+		cmd := exec.Command(os.Args[0], c.args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "RUN_AS_HEKA=1", "HOME="+t.TempDir(), "XDG_CONFIG_HOME="+dir, "XDG_STATE_HOME="+dir)
+		out, _ := cmd.CombinedOutput() // some of them fail
+		if !strings.Contains(string(out), c.says) || !strings.Contains(string(out), "x\ufffd]0;title\ufffd\ufffd2J") {
+			t.Errorf("%q says %q", c.args, out)
+		}
+		if i := strings.IndexFunc(string(out), func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' }); i >= 0 {
+			t.Errorf("%q writes %q", c.args, out[i:min(i+20, len(out))])
 		}
 	}
 }

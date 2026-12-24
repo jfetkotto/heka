@@ -16,6 +16,7 @@ import (
 	"github.com/jfetkotto/heka/internal/git"
 	"github.com/jfetkotto/heka/internal/health"
 	"github.com/jfetkotto/heka/internal/hexdump"
+	"github.com/jfetkotto/heka/internal/term"
 	"github.com/jfetkotto/heka/internal/tutorial"
 	"github.com/jfetkotto/heka/internal/ui"
 	"github.com/jfetkotto/heka/internal/version"
@@ -52,13 +53,22 @@ a command, write it as ./setup.
 func main() {
 	run, err := command(os.Args[1:])
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "heka: %v\n\n%s", err, usage)
+		fmt.Fprintf(harmless{os.Stderr}, "heka: %v\n\n%s", err, usage)
 		os.Exit(2)
 	}
 	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, "heka:", err)
+		fmt.Fprintln(harmless{os.Stderr}, "heka:", err)
 		os.Exit(1)
 	}
+}
+
+// harmless has all that is written to it do nothing to a terminal but to show. Names of files and
+// settings are in much of what heka says, and those of a repository can be made to do more.
+type harmless struct{ io.Writer }
+
+func (h harmless) Write(b []byte) (int, error) {
+	_, err := io.WriteString(h.Writer, term.Harmless(string(b)))
+	return len(b), err
 }
 
 // command returns what the arguments ask for. Commands are plain words. The
@@ -75,7 +85,7 @@ func command(args []string) (run func() error, err error) {
 	switch first {
 	case "setup":
 		if len(rest) == 1 && rest[0] == "update" {
-			return func() error { return update(os.Stdout) }, nil
+			return func() error { return update(harmless{os.Stdout}) }, nil
 		}
 		run = setup
 	case "health":
@@ -203,7 +213,7 @@ func session(name string) error {
 		if len(list) == 0 {
 			fmt.Println("there are no sessions")
 		}
-		fmt.Print(editor.SessionList(list, time.Now()))
+		fmt.Fprint(harmless{os.Stdout}, editor.SessionList(list, time.Now()))
 		return nil
 	}
 	s, err := editor.FindSession(list, name)
@@ -243,7 +253,7 @@ func setup() error {
 		case err != nil:
 			failed = append(failed, err)
 		default:
-			fmt.Println("wrote", path)
+			fmt.Fprintln(harmless{os.Stdout}, "wrote", path)
 		}
 	}
 	if len(old) == len(config.Files) {

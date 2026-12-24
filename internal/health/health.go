@@ -58,9 +58,10 @@ func (r *report) say(l level, about, what string, hints ...string) {
 	if l == bad {
 		r.bad++
 	}
-	fmt.Fprintf(r.w, "  %s %-14s %s\n", mark, about, what)
+	// The git config of a repository can say what a tool is, and it is not to do more than show.
+	fmt.Fprintf(r.w, "  %s %-14s %s\n", mark, term.Harmless(about), term.Harmless(what))
 	for _, h := range hints {
-		fmt.Fprintf(r.w, "    %-14s %s\n", "", r.style("2", h))
+		fmt.Fprintf(r.w, "    %-14s %s\n", "", r.style("2", term.Harmless(h)))
 	}
 }
 
