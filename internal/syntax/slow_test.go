@@ -54,6 +54,18 @@ func TestQueriesOfESDL(t *testing.T) {
 	}
 }
 
+// Two parentheses that are not closed yet take the parser of TQL too much memory if enough follows.
+// What it returns then has nothing in it, and is not taken for the structure of the text.
+func TestStoppedParse(t *testing.T) {
+	if raceDetector {
+		t.Skip("takes too long")
+	}
+	s := "x = f((\n" + strings.Repeat("total = round(count)\n", 3000)
+	if tree := Lookup("tql").Parse(text.New(s), nil, edit.ChangeSet{}); tree != nil && len(tree.Spans(0, len(s))) == 0 {
+		t.Error("there is a tree, and nothing in it")
+	}
+}
+
 // The tables of a grammar are made for the first text in it, and not again for each after that,
 // of which there can be many: each block in a Markdown file is one.
 func TestTablesMadeOnce(t *testing.T) {

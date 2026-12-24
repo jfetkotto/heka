@@ -106,6 +106,9 @@ func (l *Language) parse(src []byte, prior *ts.Tree, old *Tree, depth int) (out 
 	if err != nil || tree == nil || tree.RootNode() == nil || tree.ParseStopReason() == ts.ParseStopTimeout {
 		return nil
 	}
+	if tree.ParseStoppedEarly() && tree.RootNode().ChildCount() == 0 {
+		return nil // it took too much memory
+	}
 	t := &Tree{lang: l, gram: g, src: src, tree: tree, long: long}
 	if depth < maxLayers {
 		t.parseInner(old, depth+1)

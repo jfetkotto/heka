@@ -15,7 +15,9 @@ import (
 // seen, while text that loses them at every key would be.
 type structure struct {
 	lang *syntax.Language // nil if it is not known
-	tree *syntax.Tree     // or nil
+	// tree is the last one there was, or nil. If there is none to be had of the text as it is, the
+	// colours of the one before are still better than none.
+	tree *syntax.Tree
 	// since is what has changed since the text that tree is of, and sinceAsked
 	// since the one now being parsed.
 	since, sinceAsked edit.ChangeSet
@@ -86,17 +88,20 @@ func (p parsed) apply(e *Editor) {
 	}
 	s.parsing = false
 	if s.tree == nil || !s.since.Empty() { // or a command could not wait for it
-		s.tree, s.since = p.tree, s.sinceAsked
-		s.parsed(p.took)
+		s.parsed(p.tree, s.sinceAsked, p.took)
 	}
 	e.parse(p.doc) // if it has changed meanwhile
 	e.startSyntaxFolds(p.doc)
 }
 
-// parsed remembers whether there is a tree, and if not whether that took long.
-func (s *structure) parsed(took time.Duration) {
-	s.none = s.tree == nil && s.since.Empty()
-	s.slow = s.tree == nil && (s.slow || took > patience)
+// parsed takes the tree of a text that has changed since, or nil, and remembers whether finding out
+// that there is none took long.
+func (s *structure) parsed(tree *syntax.Tree, since edit.ChangeSet, took time.Duration) {
+	s.none = tree == nil && since.Empty()
+	s.slow = tree == nil && (s.slow || took > patience)
+	if tree != nil || s.tree == nil {
+		s.tree, s.since = tree, since
+	}
 }
 
 // structure returns the tree of the text as it is now, or nil. Commands that
@@ -104,7 +109,10 @@ func (s *structure) parsed(took time.Duration) {
 // if need be.
 func (d *Document) structure() *syntax.Tree {
 	s := &d.syntax
-	if s.lang == nil || s.none || s.tree != nil && s.since.Empty() {
+	if s.lang == nil || s.none {
+		return nil
+	}
+	if s.tree != nil && s.since.Empty() {
 		return s.tree
 	}
 	onItsWay := s.parsing && s.sinceAsked.Empty() // the one of this text
@@ -112,15 +120,16 @@ func (d *Document) structure() *syntax.Tree {
 		return nil
 	}
 	began := time.Now()
+	var tree *syntax.Tree
 	if onItsWay {
-		s.tree = <-s.result
-		s.result <- s.tree // for whoever is next
+		tree = <-s.result
+		s.result <- tree // for whoever is next
 	} else {
-		s.tree = s.lang.Parse(d.text, s.tree, s.since)
+		tree = s.lang.Parse(d.text, s.tree, s.since)
 	}
-	s.since, s.asked = unchanged(d.text.Len()), d.version
-	s.parsed(time.Since(began))
-	return s.tree
+	s.asked = d.version
+	s.parsed(tree, unchanged(d.text.Len()), time.Since(began))
+	return tree
 }
 
 // Language returns the name of the language, or "".
