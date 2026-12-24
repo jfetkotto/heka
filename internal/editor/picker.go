@@ -669,6 +669,9 @@ func (e *Editor) pickBuffer() {
 	}
 	p.source = func(item int) (*Document, string) { return docs[item], "" }
 	p.accept = func(item int, as openAs) error {
+		if !slices.Contains(e.docs, docs[item]) { // its directory was deleted, say
+			return errClosed(docs[item])
+		}
 		if as != openHere {
 			if err := e.splitView(as == openBeside); err != nil {
 				return err
@@ -679,6 +682,9 @@ func (e *Editor) pickBuffer() {
 	}
 	e.openPicker(p)
 }
+
+// errClosed is for a document that was closed while a list that has it was open.
+func errClosed(d *Document) error { return fmt.Errorf("%s was closed meanwhile", d.Name()) }
 
 func btoi(b bool) int {
 	if b {

@@ -223,3 +223,34 @@ func TestBufferPicker(t *testing.T) {
 		t.Errorf("%d views, with %s", len(e.views), e.view.doc.Name())
 	}
 }
+
+// What is closed while a list is open, as its directory was deleted, is not shown by choosing it.
+// Nobody would ask about its changes.
+func TestClosedMeanwhile(t *testing.T) {
+	project(t, "a=a\n", "b=b\n")
+	e := openTest(t, "a", "b")
+	a, b := e.docs[0], e.docs[1]
+	feed(t, e, "ix<esc>:w<ret>iy<esc>:w<ret>ga b") // b has two changes, and is in the list
+	if e.view.doc != a || e.picker == nil {
+		t.Fatalf("%s is in view, and there is a list: %v", e.view.doc.Name(), e.picker != nil)
+	}
+	e.close(b)
+	feed(t, e, "<ret>")
+	wantError(t, e, "b was closed meanwhile")
+	if len(e.docs) != 1 || e.view.doc != a {
+		t.Errorf("%d documents are open, and %s is in view", len(e.docs), e.view.doc.Name())
+	}
+
+	// The undo tree is about one document, and not the one that is in view then.
+	if err := e.Open("b"); err != nil {
+		t.Fatal(err)
+	}
+	b = e.view.doc
+	feed(t, e, "ix<esc>:w<ret>gaix<esc>iy<esc> u") // which is that of a
+	e.close(a)
+	feed(t, e, "<down><down><ret>")
+	wantError(t, e, "a was closed meanwhile")
+	if e.view.doc != b || b.Modified() {
+		t.Errorf("%s is in view, and b has changes: %v", e.view.doc.Name(), b.Modified())
+	}
+}
