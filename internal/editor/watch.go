@@ -168,6 +168,7 @@ func (m filesChanged) apply(e *Editor) {
 			e.fileWatcher.forget(d) // it was written, read or closed meanwhile
 		case c.fresh == nil:
 			gone = append(gone, d.Name()) // the text stays, to be written again
+			e.staleFile(d.path)
 		case d.diskSum == c.fresh.diskSum && d.disk.exists:
 			d.disk = c.fresh.disk // only its time is another
 		case d.fileText().String() == c.fresh.text.String():
@@ -180,10 +181,8 @@ func (m filesChanged) apply(e *Editor) {
 			e.fail(e.replaceText(d, c.fresh))
 			d.git.stale = true
 			read = append(read, d.Name())
+			e.staleFile(d.path)
 		}
-	}
-	if len(read)+len(gone) > 0 {
-		e.outdateExplorer()
 	}
 	if len(read) > 0 {
 		e.settle()

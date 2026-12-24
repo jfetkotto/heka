@@ -32,6 +32,7 @@ type explorer struct {
 	told  bool // which keys there are
 	watch *dirWatcher
 	repos map[string]*repoFiles // by the path of their top, without links
+	above map[string]bool       // the directories that those with changes are in
 	icons icons
 }
 
@@ -152,7 +153,11 @@ func (e *Editor) dropExplorer() {
 
 // outdateExplorer has what the explorer shows found out anew. If it is hidden that is done
 // when it is shown.
-func (e *Editor) outdateExplorer() {
+func (e *Editor) outdateExplorer() { e.outdateExplorerFor("") }
+
+// outdateExplorerFor does that for what heka has done with a file, or in a repository. Git is not
+// asked about others then, of which there can be hundreds.
+func (e *Editor) outdateExplorerFor(path string) {
 	if e.side == nil {
 		return
 	}
@@ -163,7 +168,7 @@ func (e *Editor) outdateExplorer() {
 			e.readDir(r.path, true)
 		}
 	}
-	for top := range x.repos {
+	for _, top := range x.reposOf(path) {
 		e.readRepo(top, true)
 	}
 }
@@ -188,6 +193,7 @@ func (e *Editor) drawExplorer() {
 		return
 	}
 	was, v := x.rows, e.side
+	x.above = x.aboveChanged()
 	x.rows = x.tree()
 	var sb strings.Builder
 	for i, r := range x.rows {

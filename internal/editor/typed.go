@@ -463,7 +463,7 @@ func (e *Editor) save(d *Document, force bool) error {
 		d.hex.side.history.MarkSaved()
 	}
 	d.git.stale = true
-	e.outdateExplorer()
+	e.outdateExplorerFor(d.path)
 	if f := d.git.file; f != nil && e.gitWatcher != nil {
 		e.gitWatcher.ask(f.Repo.Root)
 	}

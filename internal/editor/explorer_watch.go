@@ -53,9 +53,10 @@ type dirWatcher struct {
 }
 
 type repoStamp struct {
-	repo  *git.Repo
-	stamp string
-	due   time.Time // when to ask git in any case, as it is not told of changes to files
+	repo         *git.Repo
+	stamp        string
+	stale        bool
+	soonest, due time.Time
 }
 
 func watchDirs(x *explorer, messages chan<- Message) *dirWatcher {
@@ -96,7 +97,7 @@ func (w *dirWatcher) find() (m explorerStale) {
 		}
 	}
 	for top, was := range repos {
-		if time.Now().After(was.due) || was.repo.Stamp() != was.stamp {
+		if now := time.Now(); now.After(was.due) || now.After(was.soonest) && (was.stale || was.repo.Stamp() != was.stamp) {
 			m.repos = append(m.repos, top)
 		}
 	}
@@ -113,7 +114,7 @@ func (w *dirWatcher) look(x *explorer) {
 	}
 	for top, r := range x.repos {
 		if r.repo != nil && !r.busy {
-			repos[top] = repoStamp{r.repo, r.stamp, r.due}
+			repos[top] = repoStamp{r.repo, r.stamp, r.stale, r.soonest(), r.due(len(x.repos))}
 		}
 	}
 	w.mu.Lock()
@@ -135,10 +136,7 @@ func (m explorerStale) apply(e *Editor) {
 			continue // it is gone by now
 		}
 		e.readDir(path, false)
-		// Files that came or went are news for git too.
-		if d := m.x.dirs[path]; d.Repo != "" {
-			e.readRepo(d.Repo, true)
-		}
+		e.staleRepo(m.x.dirs[path].Repo) // files that came or went are news for git too
 	}
 	for _, top := range m.repos {
 		e.readRepo(top, false)
