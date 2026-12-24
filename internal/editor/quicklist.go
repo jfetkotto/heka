@@ -185,7 +185,7 @@ func (e *Editor) drawQuicklist(all bool) {
 			line = x.note
 		}
 		line = strings.NewReplacer("\t", " ", "\r", "", "\n", " ").Replace(strings.TrimSpace(line))
-		row := [2]string{fmt.Sprintf("%s:%d", name, x.placeRow()+1), line}
+		row := [2]string{fmt.Sprintf("%s:%d", oneLine(name), x.placeRow()+1), line}
 		changed = changed || row != x.row
 		x.row = row
 		width = max(width, text.Width(row[0]))
@@ -203,21 +203,38 @@ func (e *Editor) drawQuicklist(all bool) {
 		sb.WriteString(strings.Repeat(" ", max(width-text.Width(x.row[0]), 0)+2))
 		sb.WriteString(x.row[1])
 	}
-	d := q.doc
-	v := e.quickView()
-	line := 0
-	if v != nil {
-		line = d.text.Line(v.sel.Primary().Cursor(d.text))
-	}
+	d, was := q.doc, q.doc.text
 	d.version++
 	d.text = text.New(sb.String())
 	d.sel = edit.Select(0, edit.Point(0))
-	if v != nil {
-		e.setSelection(v, edit.Select(0, edit.Point(d.text.LineStart(min(line, lastLine(d.text))))))
+	if v := e.quickView(); v != nil {
+		sel := onLines(v.sel, was, d.text)
+		if was.Lines() != d.text.Lines() { // there are other entries on the lines
+			sel = edit.Select(0, edit.Point(d.text.LineStart(d.text.Line(sel.Primary().Cursor(d.text)))))
+		}
+		e.setSelection(v, sel)
 		if v != e.view {
 			e.markQuick() // and it stays in sight
 		}
 	}
+}
+
+// onLines returns a selection for lines that were written anew: each end of it stays on its line,
+// as far in it as it was.
+func onLines(s edit.Selection, was, now text.Rope) edit.Selection {
+	at := func(old int) int {
+		line := was.Line(old)
+		start, end := now.LineStart(min(line, lastLine(now))), now.LineEnd(min(line, lastLine(now)))
+		if old == was.LineEnd(line) && old > was.LineStart(line) {
+			return end
+		}
+		return now.PrevGrapheme(min(now.NextGrapheme(start+old-was.LineStart(line)), end))
+	}
+	var out []edit.Range
+	for _, r := range s.Ranges() {
+		out = append(out, edit.Range{Anchor: at(r.Anchor), Head: at(r.Head)})
+	}
+	return edit.Select(s.PrimaryIndex(), out...)
 }
 
 // placeRow returns the line that an entry is on.
@@ -291,25 +308,32 @@ func (e *Editor) dropQuick() {
 		}
 	}
 	first := t.Line(v.sel.Ranges()[0].From())
+	q.drop(func(i int, _ *quickEntry) bool { return gone[i] })
+	e.mode = Normal
+	e.drawQuicklist(true)
+	t = q.doc.text
+	e.setSelection(v, edit.Select(0, edit.Point(t.LineStart(min(first, lastLine(t))))))
+	if len(q.entries) == 0 {
+		e.hideQuicklist(v)
+		e.quick = nil
+		e.say("the quicklist is empty")
+	}
+}
+
+// drop takes entries off, and reports whether there were any to take.
+func (q *quicklist) drop(gone func(i int, x *quickEntry) bool) bool {
 	var kept []*quickEntry
 	at := q.at
 	for i, x := range q.entries {
-		if !gone[i] {
+		if !gone(i, x) {
 			kept = append(kept, x)
 		} else if i <= q.at {
 			at-- // so that the next is still the next
 		}
 	}
+	some := len(kept) < len(q.entries)
 	q.entries, q.at = kept, at
-	e.mode = Normal
-	e.drawQuicklist(true)
-	t = q.doc.text
-	e.setSelection(v, edit.Select(0, edit.Point(t.LineStart(min(first, lastLine(t))))))
-	if len(kept) == 0 {
-		e.hideQuicklist(v)
-		e.quick = nil
-		e.say("the quicklist is empty")
-	}
+	return some
 }
 
 // spans returns the colours of the rows: where a place is stands back.

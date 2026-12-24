@@ -3,8 +3,11 @@ package editor
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/jfetkotto/heka/internal/edit"
 )
 
 // quickTest has a quicklist of what space / finds.
@@ -170,6 +173,61 @@ func TestQuicklistFiles(t *testing.T) {
 	}
 	feed(t, e, " f<C-q>")
 	wantError(t, e, "only a list of places")
+}
+
+// What is selected in the list stays selected while something else goes on.
+func TestQuicklistSelection(t *testing.T) {
+	project(t, "a=foo\nfoo\nfoo 3\nfoo\n", "b=foo\n", "a\nb=foo\n")
+	t.Setenv("PATH", "") // rg gives a name with a line break in two parts
+	e := explorerTest(t, "a", "b")
+	feed(t, e, "<C-w>l /foo")
+	until(t, e, "searched", func() bool { return !e.picker.loading && !e.picker.search.stale })
+	feed(t, e, "<C-q><C-w>j")
+	want := func(when, want string) {
+		t.Helper()
+		if got := shown(e); got != want {
+			t.Errorf("%s it is\n%s\nwant\n%s", when, got, want)
+		}
+	}
+	const rest = "a:4    foo\na␤b:1  foo\nb:1    foo"
+	want("at first", "#[a|]#:1    foo\na:2    foo\na:3    foo 3\n"+rest)
+	feed(t, e, "jxx")
+	want("with two rows selected", "a:1    foo\n#[a:2    foo\na:3    foo 3\n|]#"+rest)
+	writeTestFile(t, "new", "", 0o644)
+	e.outdateExplorer()
+	calm(t, e)
+	want("with a new file", "a:1    foo\n#[a:2    foo\na:3    foo 3\n|]#"+rest)
+
+	// The text of a row can become longer or shorter.
+	line := func(n int, s string) {
+		t.Helper()
+		d := e.docs[0]
+		c, err := edit.NewChangeSet(d.text.Len(), edit.Change{From: d.text.LineStart(n - 1), To: d.text.LineEnd(n - 1), Text: s})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.changeWhole(d, c)
+		e.drawQuicklist(false)
+	}
+	line(2, "food")
+	want("with a longer row", "a:1    foo\n#[a:2    food\na:3    foo 3\n|]#"+rest)
+	feed(t, e, "gg2jglvgh")
+	line(3, "something else")
+	line(2, "foo")
+	want("selected backwards", "a:1    foo\na:2    foo\n#[|a:3    something else]#\n"+rest)
+	line(3, "é")
+	want("with a shorter row", "a:1    foo\na:2    foo\n#[|a:3    é]#\n"+rest)
+
+	// An entry of a document that has no file goes with it.
+	feed(t, e, "<C-w>k:new<ret>ifoo<esc>")
+	d := e.view.doc
+	e.quick.entries = slices.Insert(e.quick.entries, 1, &quickEntry{place: &place{doc: d}})
+	e.quick.at = 2
+	e.drawQuicklist(true)
+	feed(t, e, ":bc!<ret><C-w>j")
+	if e.quick.at != 1 || len(e.quick.entries) != 6 || strings.Contains(quickText(e), "scratch") {
+		t.Errorf("entry %d of %d is the current one of\n%s", e.quick.at, len(e.quick.entries), quickText(e))
+	}
 }
 
 func TestQuicklistMarks(t *testing.T) {
