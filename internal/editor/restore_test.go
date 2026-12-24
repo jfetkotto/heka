@@ -591,6 +591,37 @@ func TestCommitMessageKeepsNothing(t *testing.T) {
 	}
 }
 
+// The next message can be begun with one that was lost, and says so.
+func TestRecoverCommitMessage(t *testing.T) {
+	repository(t, "a=1\n")
+	writeTestFile(t, "a", "2\n", 0o644)
+	runGit(t, "add", "a")
+	dir := t.TempDir()
+	message := func() session {
+		s := start(t, dir, allOn, "a")
+		s.options.Git = true
+		feed(t, s.Editor, " gc")
+		writing(t, s.Editor)
+		return s
+	}
+	s := message()
+	s.says("write the message: :wq commits, and :q! gives up")
+	feed(t, s.Editor, "mine")
+	s.crash()
+	s = message()
+	s.says(":recover brings back the one from ")
+	feed(t, s.Editor, "<esc>:recover<ret>")
+	if got := s.view.doc.text.String(); !strings.HasPrefix(got, "mine\n") {
+		t.Errorf("it brings back %q", got)
+	}
+	feed(t, s.Editor, ":wq<ret>")
+	committing(t, s.Editor)
+	if got := runGit(t, "log", "-1", "--format=%s"); got != "mine\n" {
+		t.Errorf("committed is %q", got)
+	}
+	s.close()
+}
+
 // unwritable has nothing written for recovery until it is called.
 func unwritable(t *testing.T, s session, dir string) (mend func()) {
 	t.Helper()

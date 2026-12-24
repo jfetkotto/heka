@@ -252,6 +252,8 @@ func (m drafted) apply(e *Editor) {
 	if refused != nil {
 		delete(e.refused, m.repo.Root)
 		e.fail(errors.New(refused.String()))
+	} else if len(d.unsaved) > 0 {
+		e.say("write the message: :wq commits, :q! gives up, and :recover brings back the one from %s", d.unsaved[0].when())
 	} else {
 		e.say("write the message: :wq commits, and :q! gives up")
 	}
