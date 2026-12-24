@@ -24,8 +24,9 @@ type Stop struct {
 }
 
 // Part is a part of the text from one offset to another. Those that begin at the
-// same offset are told apart by Order, which is that of the text.
-type Part struct{ From, To, Order int }
+// same offset are told apart by Order, which is that of the text. Last is the order of the last
+// one that is in it, or its own: one at its end can also be behind it.
+type Part struct{ From, To, Order, Last int }
 
 // node is a piece of a snippet: text, or a stop or variable with what is in it.
 type node struct {
@@ -48,7 +49,7 @@ func Parse(s string, lookup func(name string) (string, bool)) Snippet {
 	out := Snippet{Text: b.text.String()}
 	if b.stops[0] == nil {
 		end := len(out.Text)
-		b.stops[0] = &Stop{Parts: []Part{{end, end, b.order}}}
+		b.stops[0] = &Stop{Parts: []Part{{end, end, b.order, b.order}}}
 	}
 	for _, s := range b.stops {
 		out.Stops = append(out.Stops, *s)
@@ -123,7 +124,7 @@ func (b *builder) build(nodes []node, depth int) {
 			b.open = append(b.open, n.stop)
 			b.build(inner, depth+1)
 			b.open = b.open[:len(b.open)-1]
-			s.Parts[i].To = b.text.Len()
+			s.Parts[i].To, s.Parts[i].Last = b.text.Len(), b.order-1
 		default:
 			b.text.WriteString(n.text)
 		}

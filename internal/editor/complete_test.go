@@ -163,6 +163,7 @@ func TestSnippets(t *testing.T) {
 	e.options.Completion = allHelp
 	e.options.Snippets = []snippet.Entry{
 		{Prefix: "dff", Body: "always @(${1:clk})\n\t${2:q} <= $2 + ${3:d};\n$0"},
+		{Prefix: "nest", Body: "f(${1:int ${2:x}})"}, {Prefix: "inner", Body: "f(${2:int ${1:x}})"}, {Prefix: "touch", Body: "f(${1:a}${2:b})"},
 		{Prefix: "par-en", Body: "(${1:a})"}, {Prefix: "file", Body: "$TM_FILENAME|$TM_LINE_NUMBER|$NOPE"}, {Prefix: "dfx", Body: "no", Language: "tcl"},
 	}
 	for _, c := range []struct{ keys, want string }{
@@ -175,6 +176,10 @@ func TestSnippets(t *testing.T) {
 		{"dff<C-y><tab>z<esc>ix", "\talways @(clk)\n\t\tzx <= z + d;\n\t"}, // one cursor is left
 		{"par-en<C-y>b<tab>c", "\t(b)c"},
 		{"pa<C-y>par<C-y>b<tab><tab>c", "\t((b))c"}, // one in another
+		{"nest<C-y><tab>y<S-tab>z", "\tf(z)"},       // what is typed at the inner one is in the outer one too
+		{"inner<C-y>yy<tab>z", "\tf(z)"},
+		{"inner<C-y>yy", "\tf(int yy)"},
+		{"touch<C-y><tab>yy<S-tab>z", "\tf(zyy)"},
 		{"file<C-y>", "\t|1|NOPE"},
 		{"df<C-n>", "\tdf"},
 	} {
