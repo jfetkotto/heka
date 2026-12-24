@@ -47,7 +47,10 @@ func TestPastes(t *testing.T) {
 		"\x1b[2~\x1b[20~\x1b[200u\x1b\x1b[20;5R": "\x1b[2~\x1b[20~\x1b[200u\x1b\x1b[20;5R",
 		"a\x1b[201~b":                            "a\x1b[201~b",
 		// At the end they are given on as what they are then.
-		"a\x1b": "a\x1b[27u", "\x1b\x1b": "\x1b\x1b[27u", "\x1b[": "\x1b[91;3u",
+		"a\x1b": "a\x1b[27u", "\x1b[": "\x1b[91;3u",
+		// The first of two is one as well, but it can also be alt.
+		"\x1b\x1b": "\x1b[27u\x1b[27u", "\x1b\x1b\x1b\x1b": strings.Repeat("\x1b[27u", 4),
+		"\x1b\x1b[A": "\x1b\x1b[A", "\x1b\x1b\x1b[A": "\x1b[27u\x1b\x1b[A",
 	} {
 		if got := takenOf(in); got != want {
 			t.Errorf("of %q it gets %q, want %q", in, got, want)
@@ -88,6 +91,9 @@ func TestPastesAtRandom(t *testing.T) {
 			}
 			if keys := s.String() + "x"; r.IntN(2) == 0 {
 				sent.WriteString(keys)
+				for strings.Contains(keys, "\x1b\x1b\x1b") {
+					keys = strings.Replace(keys, "\x1b\x1b\x1b", "\x1b[27u\x1b\x1b", 1)
+				}
 				want.WriteString(keys)
 			} else {
 				sent.WriteString(pasteStart + s.String() + pasteEnd)
@@ -161,6 +167,7 @@ func TestPasteEvents(t *testing.T) {
 		"late after a bracket": {[]string{"\x1b[", "200~a\x1b[201~c"}, []Event{bracket, PasteEvent("a"), key("c")}},
 		"large":                {[]string{"\x1b[200~" + big + "\x1b[201~c"}, []Event{PasteEvent(strings.ReplaceAll(big, "\r", "\n")), key("c")}},
 		"no start":             {[]string{"a\x1b[201~c"}, []Event{key("a"), key("c")}},
+		"escape twice":         {[]string{"\x1b\x1b", "\x1b\x1b\x1b", "\x1b\x1b[A"}, []Event{escape, escape, escape, escape, escape, KeyEvent{Key: Key{KeyUp, Alt}}}},
 		"typed":                {[]string{"\x1b", "[", "2", "0", "0", "~", "c"}, []Event{escape, key("["), key("2"), key("0"), key("0"), key("~"), key("c")}},
 		"keys":                 {[]string{"a\x1b", "\x1b[", "\x1b[A\x1bx"}, []Event{key("a"), escape, bracket, KeyEvent{Key: Key{KeyUp, 0}}, KeyEvent{Key: Key{'x', Alt}}}},
 	} {
