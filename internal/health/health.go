@@ -19,6 +19,7 @@ import (
 
 	"github.com/jfetkotto/heka/internal/config"
 	"github.com/jfetkotto/heka/internal/editor"
+	"github.com/jfetkotto/heka/internal/git"
 	"github.com/jfetkotto/heka/internal/lsp"
 	"github.com/jfetkotto/heka/internal/snippet"
 	"github.com/jfetkotto/heka/internal/state"
@@ -111,7 +112,12 @@ func (r *report) settings(dir string, err error, cfg config.Config) {
 		if err := editor.CheckAliases(cfg.Editor.Git.Aliases); err != nil {
 			r.say(bad, "aliases", err.Error())
 		}
-		if t, err := config.LoadTheme(dir, cfg.Theme); err != nil {
+		if err := git.Trust(cfg.Editor.Git.TrustedRepositories); err != nil {
+			r.say(bad, "git", strings.ReplaceAll(err.Error(), "\n", "; "))
+		}
+		if cfg.Theme == "" {
+			r.say(bad, "theme", "none is set", ":theme shows those that there are")
+		} else if t, err := config.LoadTheme(dir, cfg.Theme); err != nil {
 			r.say(bad, "theme", err.Error(), ":theme shows those that there are")
 		} else if err := cfg.Editor.CheckTheme(t); err != nil {
 			r.say(bad, "theme", err.Error())
@@ -144,6 +150,10 @@ func (r *report) file(dir, file string) {
 		r.say(bad, file, strings.TrimPrefix(err.Error(), file+":"), "heka uses the defaults for all of it until this is put right")
 		return
 	case u.Created:
+		if to, err := os.Readlink(u.Path); err == nil {
+			r.say(bad, file, short(u.Path)+" is a link to "+to+", which is not there", "heka uses the defaults for all of it until this is put right")
+			return
+		}
 		r.say(plain, file, "not there, so the defaults are used", "heka setup writes it")
 		return
 	}
@@ -158,11 +168,14 @@ func (r *report) file(dir, file string) {
 		r.say(bad, file, short(u.Path), append(wrong, "heka uses the defaults for all of it until this is put right")...)
 		return
 	}
-	if n := len(u.Added) + len(u.NotAdded); n > 0 {
-		r.say(good, file, short(u.Path), fmt.Sprintf("without %d of the settings, which have their defaults: heka setup update adds them", n))
-		return
+	var hints []string
+	if n := len(u.Added); n > 0 {
+		hints = append(hints, fmt.Sprintf("without %d of the settings, which have their defaults: heka setup update adds them", n))
 	}
-	r.say(good, file, short(u.Path))
+	if len(u.NotAdded) > 0 {
+		hints = append(hints, "to be added by hand, as their table is not written as [table]: "+strings.Join(u.NotAdded, ", "))
+	}
+	r.say(good, file, short(u.Path), hints...)
 }
 
 // writable returns why files cannot be made in a directory, or in the one that it would
@@ -327,7 +340,12 @@ func (r *report) gitTools() {
 func said(name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, name, args...).Output()
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.WaitDelay = time.Second // for one that it has started and that keeps its output open
+	out, err := cmd.Output()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil // it has ended itself
+	}
 	line, _, _ := strings.Cut(string(out), "\n")
 	return strings.TrimSpace(line), err
 }
@@ -407,17 +425,25 @@ func (r *report) program(about, name, what string) {
 	}
 }
 
-// find returns the language with a name, or that of a file.
+// find returns the language with a name, or that of a file. That can go by the directories that a
+// file is in too, whether they were typed or not.
 func find(about string) (*syntax.Language, error) {
 	if l := syntax.Lookup(about); l != nil {
 		return l, nil
 	}
-	first := ""
-	if f, err := os.Open(about); err == nil {
-		first, _ = bufio.NewReader(io.LimitReader(f, 1000)).ReadString('\n')
-		f.Close()
+	path, err := filepath.Abs(about)
+	if err != nil {
+		return nil, err
 	}
-	if l := syntax.Detect(filepath.ToSlash(about), strings.TrimSpace(first)); l != nil {
+	first := ""
+	// To open a pipe waits for who writes to it.
+	if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+		if f, err := os.Open(path); err == nil {
+			first, _ = bufio.NewReader(io.LimitReader(f, 1000)).ReadString('\n')
+			f.Close()
+		}
+	}
+	if l := syntax.Detect(filepath.ToSlash(path), strings.TrimSpace(first)); l != nil {
 		return l, nil
 	}
 	return nil, fmt.Errorf("there is no language %s, and no language for a file of that name", about)

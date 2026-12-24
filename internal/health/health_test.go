@@ -5,8 +5,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
+	"github.com/jfetkotto/heka/internal/config"
 	"github.com/jfetkotto/heka/internal/lsp/lsptest"
 )
 
@@ -82,6 +85,50 @@ func TestReport(t *testing.T) {
 	reported(t, "", "one thing", "✗ theme", "the theme has no colour")
 	place(t, map[string]string{"config.toml": "[editor.git.aliases]\nw = \"push\"\n"})
 	reported(t, "", "one thing", "✗ aliases")
+	place(t, map[string]string{"config.toml": "[editor.git]\ntrusted-repositories = [\"work/mine\"]\n"})
+	reported(t, "", "one thing", "✗ git            trusted-repositories: \"work/mine\" does not begin with")
+	place(t, map[string]string{"config.toml": "theme = \"\"\n"}) // which heka asks about at the start
+	reported(t, "", "one thing", "✗ theme          none is set")
+}
+
+// What it says of files with settings is what heka setup does about them.
+func TestReportFiles(t *testing.T) {
+	place(t, map[string]string{"config.toml": "[editor]\nrulers = { show = true }\n", "languages.toml": ""})
+	reported(t, "", "", "to be added by hand, as their table is not written as [table]: editor.rulers.")
+	dir := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "heka")
+	for _, file := range config.Files {
+		if _, err := config.Update(dir, file); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var sb strings.Builder
+	if err := Report(&sb, ""); err != nil {
+		t.Error(err)
+	}
+	if s := sb.String(); strings.Contains(s, "heka setup") || !strings.Contains(s, "to be added by hand") {
+		t.Errorf("after heka setup update it says\n%s", s)
+	}
+
+	place(t, map[string]string{"languages.toml": ""})
+	path := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "heka/config.toml")
+	if err := os.Symlink("gone.toml", path); err != nil {
+		t.Fatal(err)
+	}
+	reported(t, "", "one thing", "✗ config.toml    ", "is a link to gone.toml, which is not there")
+}
+
+// A program that is asked for its version can leave another behind that keeps its output open.
+func TestReportGoesOn(t *testing.T) {
+	place(t, nil, "rg")
+	rg := filepath.Join(os.Getenv("HOME"), "bin/rg")
+	if err := os.WriteFile(rg, []byte("#!/bin/sh\n/bin/sleep 20 &\necho ripgrep 1.2\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	began := time.Now()
+	reported(t, "", "", "✓ ripgrep        1.2")
+	if d := time.Since(began); d > 15*time.Second {
+		t.Errorf("the report takes %v", d)
+	}
 }
 
 func TestReportLanguage(t *testing.T) {
@@ -100,6 +147,19 @@ func TestReportLanguage(t *testing.T) {
 	reported(t, "golang", "one thing", "go\n")
 	reported(t, "p/q/script", "", "bash\n", "bash-language-server is not installed")
 	reported(t, "git-commit", "", "none is set")
+
+	// Some files have a language by the directory that they are in.
+	if err := os.Mkdir("conf.d", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	reported(t, "conf.d/default.conf", "", "nginx\n")
+	t.Chdir("conf.d")
+	reported(t, "default.conf", "", "nginx\n")
+	if err := syscall.Mkfifo("pipe", 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reported(t, "pipe", "there is no language pipe") // and nothing to wait for
+	t.Chdir(dir)
 
 	place(t, map[string]string{"languages.toml": "[server.gopls]\ncommand = ['" + strings.Join(lsptest.Command(), "', '") + "']\n"})
 	reported(t, "p/q/x.go", "", "it answers after", "/p\n")
