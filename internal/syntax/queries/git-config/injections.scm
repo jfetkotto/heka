@@ -16,14 +16,14 @@
   value: (string) @injection.content
   (#set! injection.language "regex"))
 
-((section_header
-  (section_name) @_section)
-  (#eq? @_section "alias")
+(section
+  (section_header
+    (section_name) @_section)
   (variable
-    (name)
-    value: (string) @injection.content
-    (#match? @injection.content "(?s)(^\"!.*\"$)|(^!)")
-    (#set! injection.language "bash")))
+    value: (string
+      (shell_command)) @injection.content)
+  (#eq? @_section "alias")
+  (#set! injection.language "bash"))
 
 (variable
   (name) @_var

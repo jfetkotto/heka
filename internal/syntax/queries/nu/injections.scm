@@ -37,14 +37,6 @@
 
 (command
   head: (cmd_identifier) @_command
-  (#any-of? @_command "jq" "jaq")
-  .
-  arg: (_
-    (string_content) @injection.content)
-  (#set! injection.language "jq"))
-
-(command
-  head: (cmd_identifier) @_command
   (#eq? @_command "fish")
   flag: (short_flag
     "-") @_flag
