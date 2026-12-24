@@ -66,6 +66,8 @@ func TestLoad(t *testing.T) {
 		{"theme = 'x'\n[editor.cursor-shape]\nselect = 'bar'\n", shape, ""},
 		{"[editor.cursor-shape]\nselect = 'round'\n", Default(), "not a cursor shape"},
 		{"[editor]\n\nrestore-postion = false\n", Default(), "config.toml:3: no such setting: editor.restore-postion"},
+		{"[editor]\nrulers = { show = true, colums = [80] }\n", Default(), "config.toml:2: no such setting: editor.rulers.colums"},
+		{"editor = { rulers.symbol = '|', visible-tabs = { symbl = '|' } }\n", Default(), "config.toml:1: no such setting: editor.visible-tabs.symbl"},
 		{"[editor]\npersistent-undo = 3\n", Default(), "config.toml:2: "},
 		{"[editor.statusline]\nb = ['lines']\nz = []\nsection-separators = 'round'\ncomponent-separators = '» «'\n", status, ""},
 		{"[editor.statusline]\nsection-separators = '|'\ncomponent-separators = 'none'\n", symbols, ""},

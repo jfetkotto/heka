@@ -148,7 +148,7 @@ func (u *Updated) look(file string, data []byte) {
 	if errors.As(err, &unknown) {
 		for _, e := range unknown.Errors {
 			line, _ := e.Position()
-			u.Unknown = append(u.Unknown, Unknown{line, strings.Join(e.Key(), ".")})
+			u.Unknown = append(u.Unknown, Unknown{line, unknownName(data, &e)})
 		}
 		err = nil // the rest can still be used to see whether its values are right
 	}
