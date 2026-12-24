@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"strings"
 	"time"
@@ -233,19 +234,22 @@ func setup() error {
 	if err != nil {
 		return err
 	}
-	var old []error
+	var old, failed []error
 	for _, file := range config.Files {
 		path, err := config.Setup(dir, file)
-		if err != nil {
+		switch {
+		case errors.Is(err, fs.ErrExist):
 			old = append(old, err)
-			continue
+		case err != nil:
+			failed = append(failed, err)
+		default:
+			fmt.Println("wrote", path)
 		}
-		fmt.Println("wrote", path)
 	}
 	if len(old) == len(config.Files) {
 		return errors.Join(old...)
 	}
-	return nil
+	return errors.Join(failed...)
 }
 
 // update adds what is missing to the files with settings, and says what is out
