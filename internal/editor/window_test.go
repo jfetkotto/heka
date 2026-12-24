@@ -260,3 +260,35 @@ func TestConfigureServers(t *testing.T) {
 		t.Error("another command needs another server")
 	}
 }
+
+// One that is still starting has the settings that there are once it is ready.
+func TestConfigureStartingServer(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		was, now map[string]any
+		want     string
+	}{
+		{"others", map[string]any{"a": "old"}, map[string]any{"a": "new"}, `{"settings":{"a":"new"}}`},
+		{"the first", nil, map[string]any{"a": "new"}, `{"settings":{"a":"new"}}`},
+		{"none any more", map[string]any{"a": "old"}, nil, `{"settings":null}`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			project(t, "go.mod=", "a.go=one\n")
+			conf := testServer()
+			conf.Settings = c.was
+			e := withServers(t, conf)
+			feed(t, e, ":open a.go<ret>")
+			next := conf
+			next.Settings = c.now
+			if s := e.view.doc.servers[0]; s.ready || !e.configureServers([]lsp.Server{conf}, []lsp.Server{next}) {
+				t.Fatal("it is ready, or would be started again for its settings")
+			}
+			until(t, e, "ready", allReady(e))
+			all := map[string]json.RawMessage{}
+			ask(t, e.view.doc.servers[0], "test/asked", nil, &all)
+			if got := string(all["workspace/didChangeConfiguration"]); got != c.want {
+				t.Errorf("it hears %s, want %s", got, c.want)
+			}
+		})
+	}
+}

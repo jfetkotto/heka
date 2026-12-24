@@ -92,6 +92,7 @@ type Client struct {
 	watching   chan []watcher // nil until it has files to watch, and for watch alone to send on
 	look       chan struct{}
 	settings   atomic.Pointer[map[string]any]
+	started    atomic.Bool // whether it can be told of settings
 	stopping   chan struct{}
 	stopOnce   sync.Once
 	done       chan struct{} // closed when the process has ended
@@ -441,8 +442,10 @@ func (c *Client) initialize() {
 			return
 		}
 		c.Notify("initialized", struct{}{})
-		if len(c.server.Settings) > 0 {
-			c.Configure(c.server.Settings) // some do not look at what they begin with
+		c.started.Store(true)
+		// Some do not look at what they begin with, and there can be others since.
+		if len(c.server.Settings) > 0 || len(*c.settings.Load()) > 0 {
+			c.tellSettings()
 		}
 		c.watch() // what it may have registered before
 		if !c.isStopping() {
@@ -503,10 +506,20 @@ func (c *Client) Save(d Doc) {
 	}})
 }
 
-// Configure gives the server other settings.
+// Configure gives the server other settings. If it is still starting it is told of them after that.
 func (c *Client) Configure(settings map[string]any) {
 	c.settings.Store(&settings)
-	c.Notify("workspace/didChangeConfiguration", map[string]any{"settings": settings})
+	if c.started.Load() {
+		c.tellSettings()
+	}
+}
+
+// tellSettings sends those that there are by then, so that the last that are sent are the last
+// that were given.
+func (c *Client) tellSettings() {
+	c.put(message{send: func(ctx context.Context) error {
+		return c.conn.Notify(ctx, "workspace/didChangeConfiguration", map[string]any{"settings": *c.settings.Load()})
+	}})
 }
 
 // savedByHand is why a document is written: not after some time, or as it is
