@@ -34,7 +34,11 @@ type commitDraft struct {
 }
 
 // refusal is why git did not make a commit, and the message for the next try.
-type refusal struct{ message, said string }
+type refusal struct {
+	repo          *git.Repo
+	message, said string
+	head          string // the last commit when it was tried, or "" if there was none
+}
 
 func (r *refusal) String() string {
 	first, _, _ := strings.Cut(r.said, "\n")
@@ -95,7 +99,7 @@ func (e *Editor) draftCommit(dir string, asked bool) {
 	if len(e.gitRuns) > 0 {
 		e.say("waiting for %s…", e.gitRuns[0].what)
 	}
-	before, messages, inputs := e.gitLast, e.messages, e.inputs
+	before, messages, inputs, refused := e.gitLast, e.messages, e.inputs, maps.Clone(e.refused)
 	worker.Go(func() {
 		waitGit(before, busyLimit) // or it would not show all that is committed
 		ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
@@ -105,8 +109,45 @@ func (e *Editor) draftCommit(dir string, asked bool) {
 		if m.err == nil {
 			m.Draft, m.err = m.repo.Draft(ctx)
 		}
+		if errors.Is(m.err, git.ErrNotStaged) {
+			if r := refused[m.repo.Root]; r != nil && m.repo.Since(ctx, r.head) {
+				messages <- madeElsewhere{r, true}
+				return
+			}
+		}
 		messages <- m
 	})
+}
+
+// forgetRefused finds out whether a commit that git refused has been made in another way since, such
+// as in a terminal. Nothing is left to do then, and heka is not to be kept open for it.
+func (e *Editor) forgetRefused(root string) {
+	r, messages := e.refused[root], e.messages
+	if r == nil {
+		return
+	}
+	worker.Go(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), gitLimit)
+		defer cancel()
+		if _, err := r.repo.Draft(ctx); errors.Is(err, git.ErrNotStaged) && r.repo.Since(ctx, r.head) {
+			messages <- madeElsewhere{r, false}
+		}
+	})
+}
+
+type madeElsewhere struct {
+	*refusal
+	asked bool // whether the user wanted the message
+}
+
+func (m madeElsewhere) apply(e *Editor) {
+	if e.refused[m.repo.Root] != m.refusal {
+		return
+	}
+	delete(e.refused, m.repo.Root)
+	if m.asked || e.status == "" {
+		e.say("the commit that git refused has been made elsewhere")
+	}
 }
 
 type drafted struct {
@@ -151,7 +192,9 @@ func readable(s string) string {
 }
 
 func (m drafted) apply(e *Editor) {
-	if m.err != nil {
+	// What git refused can be given up only where the message is.
+	nothing := errors.Is(m.err, git.ErrNotStaged) && e.refused[m.repo.Root] != nil
+	if m.err != nil && !nothing {
 		e.fail(m.err)
 		return
 	}
@@ -181,6 +224,9 @@ func (m drafted) apply(e *Editor) {
 	refused, said := e.refused[m.repo.Root], ""
 	if refused != nil {
 		m.Message, m.Template, said = refused.message, false, refused.said
+	}
+	if nothing {
+		said += "\nnothing is staged any more"
 	}
 	if err := os.WriteFile(m.Path, []byte(draftText(m.Draft, said)), 0o644); err != nil {
 		e.fail(err)
@@ -251,18 +297,19 @@ func (e *Editor) endCommit(giveUp bool) error {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), commitLimit)
 		defer cancel()
+		head, _ := c.repo.Head(ctx)
 		short, err := c.repo.Commit(ctx, message)
 		close(done)
-		messages <- committed{c.repo, message, short, inputs, err}
+		messages <- committed{c.repo, message, short, head, inputs, err}
 	})
 	return nil
 }
 
 type committed struct {
-	repo           *git.Repo
-	message, short string
-	inputs         int
-	err            error
+	repo                 *git.Repo
+	message, short, head string
+	inputs               int
+	err                  error
 }
 
 func (m committed) apply(e *Editor) {
@@ -272,7 +319,7 @@ func (m committed) apply(e *Editor) {
 		if e.refused == nil {
 			e.refused = map[string]*refusal{}
 		}
-		e.refused[m.repo.Root] = &refusal{m.message, m.err.Error()}
+		e.refused[m.repo.Root] = &refusal{m.repo, m.message, m.err.Error(), m.head}
 		if e.inputs == m.inputs { // or it would take the keys of something else
 			e.draftCommit(m.repo.Root, false)
 		}

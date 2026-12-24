@@ -628,7 +628,10 @@ func (w *gitWatcher) sum(root string, r *watchedRepo, messages chan<- Message) {
 
 type gitOutdated struct{ root string }
 
-func (m gitOutdated) apply(e *Editor) { e.outdateFiles(m.root) }
+func (m gitOutdated) apply(e *Editor) {
+	e.outdateFiles(m.root)
+	e.forgetRefused(m.root)
+}
 
 type gitSummed struct {
 	root    string
