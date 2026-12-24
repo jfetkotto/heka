@@ -229,9 +229,7 @@ func (e *Editor) leavePlaces(d *Document) {
 				}
 			}
 		}
-		if q := e.quick; q != nil {
-			q.entries = slices.DeleteFunc(q.entries, func(x *quickEntry) bool { return x.doc == d })
-			q.at = min(q.at, len(q.entries)-1)
+		if q := e.quick; q != nil && q.drop(func(_ int, x *quickEntry) bool { return x.doc == d }) {
 			e.drawQuicklist(true)
 		}
 		return
