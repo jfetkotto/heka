@@ -3,8 +3,10 @@ package term
 import (
 	"errors"
 	"fmt"
+	"io"
 	"math/rand/v2"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -14,6 +16,7 @@ import (
 	"charm.land/cvt"
 	"github.com/charmbracelet/colorprofile"
 	uv "github.com/charmbracelet/ultraviolet"
+	xterm "github.com/charmbracelet/x/term"
 )
 
 func TestScreenSet(t *testing.T) {
@@ -402,6 +405,59 @@ func TestContinued(t *testing.T) {
 	time.AfterFunc(70*time.Millisecond, func() { cont <- syscall.SIGCONT })
 	if !continued(cont) {
 		t.Error("it was not continued")
+	}
+}
+
+// plainConsole is no terminal, for a test to look at all that is written to it.
+type plainConsole struct{ uv.Console }
+
+func (plainConsole) MakeRaw() (*xterm.State, error)   { return nil, nil }
+func (plainConsole) GetWinsize() (*uv.Winsize, error) { return &uv.Winsize{Col: 20, Row: 8}, nil }
+
+// Whoever gets the terminal goes on where the last one stopped, however often heka had it.
+func TestCursorAfterStop(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	in, err := newInput(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.release()
+	f, err := os.Create(filepath.Join(t.TempDir(), "out"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	out, env := compatTerminal{f}, []string{"TERM=xterm-256color"}
+	x := &Terminal{
+		in: uv.NewTerminal(plainConsole{uv.NewConsole(in, out, env)}, nil), input: in, out: out, env: env,
+		answered: make(chan struct{}, 1), events: make(chan Event),
+	}
+	fmt.Fprint(out, "$ heka\r\n")
+	for i := range 3 {
+		if err := x.start(); err != nil {
+			t.Fatal(err)
+		}
+		x.answered <- struct{}{}
+		if err := x.stop(); err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(out, "program %d\r\n", i)
+	}
+	data, err := os.ReadFile(f.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	emu := cvt.NewEmulator(20, 8)
+	go io.Copy(io.Discard, emu) // its answers
+	if _, err := emu.Write(data); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(emu.String()); got != "$ heka\nprogram 0\nprogram 1\nprogram 2" {
+		t.Errorf("there is\n%s\nafter %q", got, data)
 	}
 }
 

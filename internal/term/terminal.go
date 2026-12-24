@@ -137,13 +137,18 @@ func (t *Terminal) start() error {
 	case <-t.answered: // which came too late the last time
 	default:
 	}
+	// ultraviolet has a screen of its own, which is not used. When it starts again that moves the
+	// cursor to where it thinks it is, and the shell would write over what the last program left.
+	if _, err := t.out.Write([]byte(ansi.SaveCursor)); err != nil {
+		return err
+	}
 	if err := t.in.Start(); err != nil {
 		return err
 	}
 	t.running = true
 	// The question comes before the first frame, which covers it in a terminal
 	// that shows what it does not know. All know the last one.
-	if _, err := t.out.Write([]byte(enterModes + queryGraphics + ansi.RequestPrimaryDeviceAttributes)); err != nil {
+	if _, err := t.out.Write([]byte(ansi.RestoreCursor + enterModes + queryGraphics + ansi.RequestPrimaryDeviceAttributes)); err != nil {
 		t.stop()
 		return err
 	}
