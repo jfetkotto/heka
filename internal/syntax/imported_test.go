@@ -83,6 +83,15 @@ func TestImported(t *testing.T) {
 			for _, kind := range []string{"function", "class", "parameter", "comment", "entry", "test"} {
 				tree.Objects(kind, 0, len(src))
 			}
+			// Lines that end with \r\n are no mistakes, but in ledger any blank at the end of one is,
+			// and in vim they are in a script within a script.
+			if tree.tree.RootNode().HasError() || name == "ledger" || name == "vim" {
+				return
+			}
+			in := strings.ReplaceAll(src, "\n", "\r\n")
+			if tree = l.Parse(text.New(in), nil, edit.ChangeSet{}); tree == nil || tree.tree.RootNode().HasError() {
+				t.Errorf("%s has mistakes with \\r\\n: %.300q", name, in)
+			}
 		})
 	}
 }

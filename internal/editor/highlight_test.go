@@ -161,6 +161,46 @@ func TestStructureWithoutTree(t *testing.T) {
 	}
 }
 
+// The colours of the text before stay where the parser gives up on the text as it is, such as while
+// something is open that takes it too much memory. A command that needs the tree has none.
+func TestColoursWithoutTree(t *testing.T) {
+	e := newTestIn(t, "go", "package a\n\n// note#[\n|]#var x = 12\n")
+	d := e.view.doc
+	check := func(when, comment string) {
+		t.Helper()
+		if got := scopesOf(e, "comment") + "," + scopesOf(e, "constant.numeric.integer"); got != comment+",12" {
+			t.Errorf("%s: the colours are of %q", when, got)
+		}
+		feed(t, e, "<A-o>")
+		wantStatus(t, e, "could not be made out")
+	}
+	parsing := func() { // which nothing comes of until it is sent
+		d.syntax.parsing, d.syntax.asked = true, d.version
+		d.syntax.sinceAsked, d.syntax.result = unchanged(d.text.Len()), make(chan *syntax.Tree, 1)
+	}
+	first := d.structure()
+	feed(t, e, "i more<esc>")
+	parsing()
+	parsed{d, d.syntax.result, nil, time.Millisecond}.apply(e)
+	check("parsed", "// note more")
+
+	feed(t, e, "i again<esc>")
+	parsing()
+	d.syntax.result <- nil
+	check("waited for", "// note more again")
+	if d.syntax.tree != first {
+		t.Error("it is another tree")
+	}
+
+	feed(t, e, "i and<esc>")
+	if tree := d.structure(); tree == nil || tree == first {
+		t.Error("the next text was not parsed")
+	}
+	if got := scopesOf(e, "comment"); got != "// note more again and" {
+		t.Errorf("the comment is %q", got)
+	}
+}
+
 // What was being parsed when the file got another name is not taken for what was asked after.
 func TestStaleParse(t *testing.T) {
 	project(t, "a.go=package a\n")
