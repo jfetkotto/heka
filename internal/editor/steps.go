@@ -307,7 +307,7 @@ func (e *Editor) makeStep(x fileStep, root string) error {
 			return err
 		}
 	}
-	if err := os.MkdirAll(filepath.Dir(x.to), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(x.to), newDirMode); err != nil {
 		return err
 	}
 	e.outdateExplorer()
@@ -342,7 +342,7 @@ func (e *Editor) moveStep(x fileStep) error {
 			return err
 		}
 	}
-	if err := os.MkdirAll(filepath.Dir(x.to), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(x.to), newDirMode); err != nil {
 		return err
 	}
 	err := os.Rename(x.from, x.to)

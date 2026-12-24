@@ -215,6 +215,13 @@ func (e *Editor) movePath(from, to string, force bool) error {
 	return nil
 }
 
+// What is new gets the permissions that programs ask for in general. The umask takes away from
+// them what the user does not want others to have, such as writing by the group.
+const (
+	newDirMode  fs.FileMode = 0o777
+	newFileMode fs.FileMode = 0o666
+)
+
 // createPath makes an empty file, or a directory, and the directories that it is to be in.
 func (e *Editor) createPath(path string, dir bool) error {
 	if _, err := os.Lstat(path); err == nil {
@@ -224,9 +231,9 @@ func (e *Editor) createPath(path string, dir bool) error {
 		return fmt.Errorf("%s is open, and :w writes it", o.Name())
 	}
 	_, _, askErr := e.willChangeFiles(saveLimit, fileChange{to: path, dir: dir})
-	err := os.MkdirAll(filepath.Dir(path), 0o755)
+	err := os.MkdirAll(filepath.Dir(path), newDirMode)
 	if err == nil && dir {
-		err = os.Mkdir(path, 0o755)
+		err = os.Mkdir(path, newDirMode)
 	} else if err == nil {
 		err = makeFile(path)
 	}
@@ -244,7 +251,7 @@ func (e *Editor) createPath(path string, dir bool) error {
 // makeFile makes an empty file. Something else can have made it by now, which is not to be
 // emptied.
 func makeFile(path string) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, newFileMode)
 	if err != nil {
 		return err
 	}

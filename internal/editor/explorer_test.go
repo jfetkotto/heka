@@ -3,12 +3,14 @@ package editor
 import (
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"maps"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -714,6 +716,24 @@ func TestExplorerGit(t *testing.T) {
 	feed(t, e, "/new<ret>/new<ret><ret>ix<esc> es")
 	calm(t, e)
 	wantStatus(t, e, "new staged, but new is not written yet")
+}
+
+// What is made there is for those that the umask leaves it to, as with any other program.
+func TestExplorerModes(t *testing.T) {
+	defer syscall.Umask(syscall.Umask(0o002))
+	project(t, "a=a\n")
+	e := explorerTest(t)
+	feed(t, e, "ggad/n<ret>ggae/<ret>")
+	calm(t, e)
+	for name, want := range map[string]fs.FileMode{"d": 0o775, "d/n": 0o664, "e": 0o775} {
+		info, err := os.Stat(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := info.Mode().Perm(); got != want {
+			t.Errorf("%s has %v, want %v", name, got, want)
+		}
+	}
 }
 
 func TestExplorerConflict(t *testing.T) {
