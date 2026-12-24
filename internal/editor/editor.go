@@ -480,8 +480,23 @@ func (e *Editor) Fail(err error) { e.fail(err) }
 
 func (e *Editor) fail(err error) {
 	if err != nil {
-		e.status, e.statusErr = err.Error(), true
+		e.status, e.statusErr = inOneLine(err.Error()), true
 	}
+}
+
+// inOneLine returns what is in several lines as one, as errors that were joined are: there is
+// only one line to show them in.
+func inOneLine(s string) string {
+	if !strings.Contains(s, "\n") {
+		return s
+	}
+	var parts []string
+	for line := range strings.Lines(s) {
+		if line = strings.TrimSpace(line); line != "" {
+			parts = append(parts, line)
+		}
+	}
+	return strings.Join(parts, "; ")
 }
 
 // Resize sets the space there is for all the views, with their status lines and

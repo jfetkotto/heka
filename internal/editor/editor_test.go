@@ -448,6 +448,23 @@ func TestErrors(t *testing.T) {
 	}
 }
 
+// Of several mistakes in the settings each is told, in the one line that there is.
+func TestSeveralErrors(t *testing.T) {
+	e := newTest(t, "#[a|]#")
+	e.Fail(errors.Join(errors.New("config.toml:1: no"), errors.New("languages.toml:2: no\n\n  nor this\n")))
+	wantError(t, e, "config.toml:1: no; languages.toml:2: no; nor this")
+	e.Fail(errors.New(" as it is "))
+	wantError(t, e, " as it is ")
+
+	e = configTest(t, "[*]\nindent_size=much\ntab_width=more\n", "a=a\n")
+	feed(t, e, ":open a<ret>")
+	wantError(t, e, "indent_size is a number")
+	wantError(t, e, "; ")
+	if m, _ := e.Status(); strings.Contains(m, "\n") {
+		t.Errorf("there are several lines in %q", m)
+	}
+}
+
 func TestPending(t *testing.T) {
 	e := newTest(t, "#[a|]#")
 	feed(t, e, "12g")

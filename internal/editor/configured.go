@@ -30,7 +30,7 @@ func (e *Editor) tellMistake(err error) {
 	if e.mistake != "" {
 		e.mistake += "; "
 	}
-	e.mistake += err.Error()
+	e.mistake += inOneLine(err.Error())
 }
 
 // configureNew has a file that is not there yet begin with the line endings and the encoding
