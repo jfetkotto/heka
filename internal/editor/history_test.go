@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func historyShown(t *testing.T, e *Editor) string {
@@ -109,6 +110,26 @@ func TestHistory(t *testing.T) {
 	wantError(t, e, "no file yet")
 	feed(t, e, ":w<ret>")
 	wantError(t, e, "no file name")
+}
+
+// While git reads a commit for a split the user can go on to another document, and is not to be
+// taken back by it. With -race it also shows whether the worker looks at the view.
+func TestHistoryLeft(t *testing.T) {
+	repository(t, "a=1\n", "b=1\n")
+	e := gitTest(t, "b")
+	feed(t, e, ":open a<ret>")
+	e.Resize(140, 40)
+	feed(t, e, " gh")
+	historyShown(t, e)
+	feed(t, e, "<C-v>")
+	e.show(e.docs[0]) // at once, as git takes a few milliseconds
+	time.Sleep(200 * time.Millisecond)
+	for len(e.messages) > 0 {
+		e.Handle(<-e.messages)
+	}
+	if got := e.view.doc.Name(); got != "b" || len(e.fileViews()) != 1 {
+		t.Errorf("there are %d views, with %s in this one", len(e.fileViews()), got)
+	}
 }
 
 func TestHistoryNone(t *testing.T) {
