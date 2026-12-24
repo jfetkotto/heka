@@ -257,7 +257,7 @@ func (e *Editor) configureServers(was, now []lsp.Server) bool {
 				continue
 			}
 			s.conf = now[i]
-			if s.client != nil && s.ready {
+			if s.client != nil {
 				s.client.Configure(now[i].Settings)
 			}
 		}
