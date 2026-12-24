@@ -68,7 +68,7 @@ func TestParse(t *testing.T) {
 		}
 	}
 	got := Parse("${1:a ${2:b} c}", lookup)
-	if got.Text != "a b c" || got.Stops[0].Parts[0] != (Part{0, 5, 0}) || got.Stops[1].Parts[0] != (Part{2, 3, 1}) {
+	if got.Text != "a b c" || got.Stops[0].Parts[0] != (Part{0, 5, 0, 1}) || got.Stops[1].Parts[0] != (Part{2, 3, 1, 1}) {
 		t.Errorf("stops in stops give %+v", got)
 	}
 }

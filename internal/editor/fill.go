@@ -29,8 +29,9 @@ type fill struct {
 // stopAt is one place of a stop. There can have been several cursors, each with
 // a snippet of its own.
 type stopAt struct {
-	from, to      int
-	order, cursor int
+	from, to    int
+	order, last int // as in snippet.Part
+	cursor      int
 }
 
 // change keeps the stops where they are. What is typed at the current one is in
@@ -47,7 +48,7 @@ func (f *fill) change(c edit.ChangeSet) {
 				if p.order < q.order && p.to == q.from {
 					from = edit.After
 				}
-				if p.order > q.order && p.from >= q.from && p.from < q.to && p.to <= q.to {
+				if p.order > q.order && p.order <= q.last {
 					to = edit.After // it is in this one
 				}
 			}
@@ -203,7 +204,7 @@ func (e *Editor) accept(a *accepted) {
 			}
 			for j, stop := range s.Stops {
 				for _, p := range stop.Parts {
-					stops[j] = append(stops[j], stopAt{at + p.From, at + p.To, p.Order, cursor})
+					stops[j] = append(stops[j], stopAt{at + p.From, at + p.To, p.Order, p.Last, cursor})
 				}
 			}
 			return edit.Point(at + len(s.Text))
