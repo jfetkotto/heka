@@ -58,7 +58,7 @@ func (e *Editor) pickHierarchy(kind hierarchy) {
 		}
 		return func(e *Editor) {
 			if len(items) == 0 {
-				e.say("%s", kind.none)
+				e.miss("%s", kind.none)
 				return
 			}
 			e.openHierarchy(kind, s, items)

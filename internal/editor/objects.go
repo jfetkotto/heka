@@ -191,11 +191,11 @@ func (e *Editor) structure() *syntax.Tree {
 	switch d := e.view.doc; {
 	case tree != nil:
 	case d.syntax.lang != nil && d.text.Len() > syntax.MaxSize:
-		e.say("this file is too large to look at its syntax (more than %d MB)", syntax.MaxSize>>20)
+		e.miss("this file is too large to look at its syntax (more than %d MB)", syntax.MaxSize>>20)
 	case d.syntax.none, d.syntax.slow:
-		e.say("the syntax of this file could not be made out")
+		e.miss("the syntax of this file could not be made out")
 	default:
-		e.say("the syntax of this file is not known")
+		e.miss("the syntax of this file is not known")
 	}
 	return tree
 }
@@ -239,7 +239,7 @@ func (e *Editor) gotoObject(kind string, back bool) {
 		return r
 	})
 	if !found {
-		e.say("there is no %s that way", kind)
+		e.miss("there is no %s that way", kind)
 	}
 }
 
@@ -251,7 +251,7 @@ func (e *Editor) sayNoObjects(kind string) bool {
 	}
 	for _, k := range objectKinds {
 		if k.name == kind {
-			e.say("heka knows no %s in %s", strings.ToLower(k.label), d.Language())
+			e.miss("heka knows no %s in %s", strings.ToLower(k.label), d.Language())
 		}
 	}
 	return true
@@ -280,9 +280,9 @@ func (e *Editor) selectObject(around bool) {
 			return o
 		})
 		if !found && empty {
-			e.say("there is nothing inside")
+			e.miss("there is nothing inside")
 		} else if !found {
-			e.say("there is no such object here")
+			e.miss("there is no such object here")
 		}
 	}
 }
@@ -318,7 +318,7 @@ func (e *Editor) objectFor(c rune, around bool, n int) func(text.Rope, edit.Rang
 		}
 	}
 	if c != 'm' && !isPair(c) {
-		e.say("%q is not an object", c)
+		e.miss("%q is not an object", c)
 		return nil
 	}
 	pairs := e.pairs()
@@ -485,11 +485,12 @@ func isPair(c rune) bool {
 // else to the end of the one it is in. With a known syntax, words such as
 // begin and end are pairs as well.
 func (e *Editor) matchBracket() {
-	tree, pairs := e.view.doc.structure(), e.pairs()
+	tree, pairs, found := e.view.doc.structure(), e.pairs(), false
 	e.transform(func(t text.Rope, r edit.Range) edit.Range {
 		cur := r.Cursor(t)
 		if tree != nil {
 			if to, ok := tree.Match(cur); ok {
+				found = true
 				return e.moveTo(t, r, to)
 			}
 		}
@@ -503,10 +504,14 @@ func (e *Editor) matchBracket() {
 		if !ok {
 			return r
 		}
+		found = true
 		to := t.PrevGrapheme(p.To())
 		if to == cur {
 			to = p.From()
 		}
 		return e.moveTo(t, r, to)
 	})
+	if !found {
+		e.miss("there is no pair around the cursor")
+	}
 }

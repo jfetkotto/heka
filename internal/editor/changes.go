@@ -379,7 +379,7 @@ func (m changesListed) apply(e *Editor) {
 	p.loading = false
 	if m.err == nil && len(m.rows) == 0 && p.prompt.line == "" {
 		e.closePicker()
-		e.say("nothing has changed since the last commit")
+		e.miss("nothing has changed since the last commit")
 		return
 	}
 	if m.err != nil {

@@ -80,6 +80,31 @@ func TestMacroEnds(t *testing.T) {
 	}
 }
 
+// What the next keys of a macro are for is not there, so it stops. The user sees no error, as
+// it is how one ends that has a count that is larger than what there is.
+func TestMacroStopsWhereNothingIs(t *testing.T) {
+	for _, c := range [][3]string{
+		{"#[a|]#=1\nb=2\nc\nd\n", "Qghf=djQ9q", "1\n2\nc\nd\n"},
+		{"#[a|]#b=1\nab=2\ncd\nd\n", "Qght=djQ9q", "=1\n=2\ncd\nd\n"},
+		{"#[f|]#(a)\ng(b)\nh\nk(d)\n", "Qghlmi(cX<esc>jQ9q", "f(X)\ng(X)\nh\nk(d)\n"},
+		{"#[(|]#a)\n(b)\nc\n(d)\n", "Qghmd(A!<esc>jQ9q", "a!\nb!\nc\n(d)\n"},
+		{"#[(|]#a)\n(b)\nc\n(d)\n", "Qghmr([A!<esc>jQ9q", "[a]!\n[b]!\nc\n(d)\n"},
+		{"#[(|]#a)\n(b)\nc\n(d)\n", "Qghmmr]jQ9q", "(a]\n(b]\nc\n(d)\n"},
+		{"#[1|]#\n2\nc\n4\n", "Qgh<C-a>A!<esc>jQ9q", "2!\n3!\nc\n4\n"},
+		// It is as it should be, though there was nothing to do.
+		{"#[a|]#\nb\nc\nd\n", "QzoA!<esc>jQ2q", "a!\nb!\nc!\nd\n"},
+		// There is one for the first of the cursors.
+		{"#[1|]#\n#(x|)#\n", "Qgh<C-a>A!<esc>Q2q", "4!!!\nx!!!\n"},
+	} {
+		e := newTest(t, c[0])
+		feed(t, e, c[1])
+		if got := e.view.doc.text.String(); got != c[2] {
+			s, _ := e.Status()
+			t.Errorf("%s in %q gives %q, want %q: %s", c[1], c[0], got, c[2], s)
+		}
+	}
+}
+
 // What is played takes as long for the last key as for the first.
 func TestPlayedInTime(t *testing.T) {
 	for _, c := range []struct{ name, lang, in, keys string }{

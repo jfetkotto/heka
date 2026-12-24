@@ -87,6 +87,7 @@ type Editor struct {
 
 	status    string
 	statusErr bool
+	missed    bool // whether it says that something is not there
 
 	store    *state.Store // nil keeps nothing
 	session  keptSession
@@ -456,11 +457,20 @@ func (e *Editor) TakeSuspend() bool {
 }
 
 func (e *Editor) say(format string, args ...any) {
-	e.status, e.statusErr = fmt.Sprintf(format, args...), false
+	e.status, e.statusErr, e.missed = fmt.Sprintf(format, args...), false, false
+}
+
+// miss says that what a command goes to or works on is not there. That is no mistake, but a
+// macro stops at it: with a count that is larger than what there is, it is how it ends.
+func (e *Editor) miss(format string, args ...any) {
+	e.say(format, args...)
+	e.missed = true
 }
 
 // clearStatus takes away what was said, when the user goes on.
-func (e *Editor) clearStatus() { e.status, e.statusErr, e.mistake = "", false, "" }
+func (e *Editor) clearStatus() {
+	e.status, e.statusErr, e.missed, e.mistake = "", false, false, ""
+}
 
 // Fail shows an error that came from outside the editor.
 func (e *Editor) Fail(err error) { e.fail(err) }

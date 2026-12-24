@@ -79,7 +79,7 @@ func (e *Editor) changePairs(c rune, n int, opening, closing string) {
 		changes = append(changes, first, last)
 	}
 	if len(changes) == 0 {
-		e.say("there is no such pair around the selection")
+		e.miss("there is no such pair around the selection")
 		return
 	}
 	// Pairs can be inside each other, and several ranges inside one pair.

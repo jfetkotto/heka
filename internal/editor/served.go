@@ -82,5 +82,5 @@ func (e *Editor) nothing(command, what, said string) {
 			return
 		}
 	}
-	e.say("%s", said)
+	e.miss("%s", said)
 }

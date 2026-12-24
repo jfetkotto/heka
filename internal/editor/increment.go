@@ -66,7 +66,7 @@ func (e *Editor) increment(by int) {
 		found = true
 	}
 	if !found {
-		e.say("there is no number here, nor a word to toggle")
+		e.miss("there is no number here, nor a word to toggle")
 		return
 	}
 	changes = withoutOverlap(changes)

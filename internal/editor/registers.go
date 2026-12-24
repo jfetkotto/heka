@@ -171,7 +171,7 @@ func (e *Editor) pickRegister() {
 		slices.SortStableFunc(list, func(a, b held) int { return int(a.name - b.name) })
 	}
 	if len(list) == 0 {
-		e.say("the registers are empty")
+		e.miss("the registers are empty")
 		return
 	}
 	p := &Picker{Title: "Registers", again: e.pickRegister}

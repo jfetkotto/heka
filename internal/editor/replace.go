@@ -282,7 +282,7 @@ func (f replaceFound) apply(e *Editor) {
 	}
 	if len(r.hits) == 0 && f.err == nil {
 		e.closePicker()
-		e.say("there is nothing to replace")
+		e.miss("there is nothing to replace")
 		return
 	}
 	r.name()
