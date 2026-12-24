@@ -92,7 +92,7 @@ func (e *Editor) startCommit() { e.draftCommit(e.commitDir(), true) }
 // draftCommit does that. If git refused one in the same repository it goes on with the message
 // of that, and says why. asked is set if the user wants it now.
 func (e *Editor) draftCommit(dir string, asked bool) {
-	if e.committing {
+	if e.committing > 0 {
 		e.fail(errCommitting)
 		return
 	}
@@ -287,7 +287,7 @@ func (e *Editor) endCommit(giveUp bool) error {
 		e.say("nothing was committed")
 		return nil
 	}
-	e.committing = true
+	e.committing++
 	e.say("committing…")
 	before, done, messages, inputs := e.gitLast, make(chan struct{}), e.messages, e.inputs
 	e.gitLast = done
@@ -313,7 +313,7 @@ type committed struct {
 }
 
 func (m committed) apply(e *Editor) {
-	e.committing = false
+	e.committing--
 	e.outdateGit("")
 	if m.err != nil {
 		if e.refused == nil {
@@ -331,7 +331,7 @@ func (m committed) apply(e *Editor) {
 
 // leaveCommit returns an error if leaving now would lose a commit.
 func (e *Editor) leaveCommit() error {
-	if e.committing {
+	if e.committing > 0 {
 		return errCommitting
 	}
 	if len(e.gitRuns) > 0 {

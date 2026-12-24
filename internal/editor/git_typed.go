@@ -132,7 +132,7 @@ func (e *Editor) gitInTerminal(args []string) error {
 	if len(args) == 0 {
 		return errors.New("what is git to do? As in :git! rebase -i main")
 	}
-	if len(e.gitRuns) > 0 || e.committing || e.toTerminal {
+	if len(e.gitRuns) > 0 || e.committing > 0 || e.toTerminal {
 		return errors.New("git is still busy: :git-stop stops it")
 	}
 	args, err := e.withFile(args)

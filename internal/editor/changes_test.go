@@ -185,7 +185,7 @@ func writing(t *testing.T, e *Editor) {
 
 func committing(t *testing.T, e *Editor) {
 	t.Helper()
-	until(t, e, "committed", func() bool { return !e.committing })
+	until(t, e, "committed", func() bool { return e.committing == 0 })
 }
 
 func TestCommit(t *testing.T) {
@@ -229,7 +229,7 @@ func TestCommit(t *testing.T) {
 		writing(t, e)
 		feed(t, e, keys)
 		wantStatus(t, e, "nothing was committed")
-		if got := runGit(t, "rev-list", "--count", "HEAD"); got != "2\n" || e.committing {
+		if got := runGit(t, "rev-list", "--count", "HEAD"); got != "2\n" || e.committing > 0 {
 			t.Fatalf("after %s there are %s commits", keys, got)
 		}
 	}
@@ -540,6 +540,38 @@ func TestSenderEnds(t *testing.T) {
 	}
 }
 
+// Each repository can have a commit that takes its time, and heka does not end before the last.
+func TestTwoCommits(t *testing.T) {
+	repository(t, "one/a=1\n", "two/a=1\n")
+	for _, dir := range []string{"one", "two"} {
+		runGit(t, "-C", dir, "init", "-q")
+		runGit(t, "-C", dir, "add", "a")
+	}
+	if err := os.MkdirAll("two/.git/hooks", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, "two/.git/hooks/pre-commit", "#!/bin/sh\nuntil [ -e ../go ]; do sleep 0.01; done\n", 0o755)
+	e := gitTest(t, "two/a")
+	e.Resize(100, 40)
+	feed(t, e, " gc")
+	writing(t, e)
+	second := e.view.doc
+	feed(t, e, "of two<esc><C-w>w:open one/a<ret> gc")
+	until(t, e, "there to write", func() bool { return e.view.doc.commit != nil && e.view.doc != second })
+	feed(t, e, "of one<esc>:wq<ret>")
+	e.show(second)
+	feed(t, e, ":wq<ret>")
+	until(t, e, "the first is made", func() bool { return strings.HasSuffix(e.status, "of one") })
+	feed(t, e, ":qa<ret>")
+	wantError(t, e, "git is still committing")
+	writeTestFile(t, "go", "", 0o644)
+	committing(t, e)
+	wantStatus(t, e, "of two")
+	if feed(t, e, ":qa<ret>"); !e.quit {
+		t.Errorf("it does not end: %s", e.status)
+	}
+}
+
 // What :wq is for is the file that it was typed in, and not a message that comes up while that is
 // formatted: it would be committed with, unseen.
 func TestWriteQuitBeforeCommit(t *testing.T) {
@@ -558,7 +590,7 @@ func TestWriteQuitBeforeCommit(t *testing.T) {
 		feed(t, e, "ix<esc>")
 		e.startCommit()
 		feed(t, e, ":wq<ret>")
-		if e.view.doc.commit == nil || e.quit || e.committing || !strings.HasPrefix(e.status, "a written, but not closed: ") {
+		if e.view.doc.commit == nil || e.quit || e.committing > 0 || !strings.HasPrefix(e.status, "a written, but not closed: ") {
 			t.Errorf("%s is in view, and it quits: %v, %s", e.view.doc.Name(), e.quit, e.status)
 		}
 		if got := runGit(t, "rev-parse", "HEAD"); got != head {

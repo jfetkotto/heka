@@ -115,7 +115,7 @@ type Editor struct {
 	messages    chan Message
 	gitWatcher  *gitWatcher  // or nil
 	fileWatcher *fileWatcher // or nil
-	committing  bool
+	committing  int          // how many commits git is still making, as each repository can have one
 	// refused has the commits that git did not make and whose message is still to be opened,
 	// by the root of the repository.
 	refused     map[string]*refusal
