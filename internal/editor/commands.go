@@ -560,7 +560,11 @@ func (e *Editor) moveParagraph(back bool) {
 			to = t.Len()
 		}
 		if e.mode == Select {
-			return edit.Range{Anchor: r.Anchor, Head: to}
+			out := r.MoveCursor(t, to, true) // what is at the anchor stays selected
+			if to > out.Anchor {
+				out.Head = to // which is not in it
+			}
+			return out
 		}
 		return edit.Range{Anchor: cur, Head: to}
 	})
