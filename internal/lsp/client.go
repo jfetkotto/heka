@@ -132,18 +132,24 @@ func Start(s Server, root string, log *Log, events Events) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	stdout, err := c.cmd.StdoutPipe()
+	// The pipe that cmd has for this would be closed as soon as the server has ended, and what it
+	// said last with it.
+	stdout, theirs, err := os.Pipe()
 	if err != nil {
 		return nil, err
 	}
-	if err := c.cmd.Start(); err != nil {
+	c.cmd.Stdout = theirs
+	err = c.cmd.Start()
+	_ = theirs.Close()
+	if err != nil {
+		_ = stdout.Close()
 		return nil, err
 	}
 	log.Add(s.Name, "started in %s: %s", root, strings.Join(s.Command, " "))
-	stream := jsonrpc2.NewBufferedStream(pipes{stdout, stdin}, jsonrpc2.VSCodeObjectCodec{})
+	stream := jsonrpc2.NewBufferedStream(pipes{output{stdout}, stdin}, jsonrpc2.VSCodeObjectCodec{})
 	c.conn = jsonrpc2.NewConn(context.Background(), stream, handler{c}, jsonrpc2.SetLogger(logger{c}))
 	worker.Go(c.write)
-	worker.Go(func() { c.wait(stderr) })
+	worker.Go(func() { c.wait(stdout, stderr) })
 	c.initialize()
 	return c, nil
 }
@@ -153,6 +159,17 @@ func Start(s Server, root string, log *Log, events Events) (*Client, error) {
 type pipes struct {
 	io.Reader
 	io.WriteCloser
+}
+
+// output is what a server says. That it is closed here is no mistake: nothing more is to come.
+type output struct{ *os.File }
+
+func (o output) Read(p []byte) (int, error) {
+	n, err := o.File.Read(p)
+	if errors.Is(err, os.ErrClosed) {
+		err = io.EOF
+	}
+	return n, err
 }
 
 type logger struct{ c *Client }
@@ -208,16 +225,31 @@ func (c *Client) closeQueue() {
 	c.mu.Unlock()
 }
 
-// wait waits for the process to end.
-func (c *Client) wait(stderr *lineWriter) {
+// wait waits for the process to end, and for its output to.
+func (c *Client) wait(stdout io.Closer, stderr *lineWriter) {
+	ended := make(chan error, 1)
+	worker.Go(func() { ended <- c.cmd.Wait() })
+	var err error
+	select {
+	case <-c.conn.DisconnectNotify():
+		c.closeQueue()
+		// It may be there still, if it is what it said that made no sense.
+		kill := time.AfterFunc(time.Second, c.kill)
+		err = <-ended
+		kill.Stop()
+	case err = <-ended:
+		// What it has said last is read. Something it has started can have the same output, which
+		// then goes on for as long as that does.
+		select {
+		case <-c.conn.DisconnectNotify():
+		case <-time.After(c.cmd.WaitDelay):
+		}
+	}
+	_ = stdout.Close()
 	<-c.conn.DisconnectNotify()
 	c.closeQueue()
-	// It may be there still, if it is what it said that made no sense.
-	kill := time.AfterFunc(time.Second, c.kill)
-	err := c.cmd.Wait()
-	kill.Stop()
 	stderr.flush()
-	if err == nil {
+	if err == nil || errors.Is(err, exec.ErrWaitDelay) {
 		err = errors.New("it ended")
 	}
 	close(c.done)
