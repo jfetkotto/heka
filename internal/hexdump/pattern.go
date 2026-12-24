@@ -64,26 +64,34 @@ func matches(data []byte, p []masked) bool {
 func (p *Pattern) Next(data []byte, from int) []int {
 	var best []int
 	for _, one := range p.any {
-		known := slices.IndexFunc(one, func(m masked) bool { return m.mask == 255 })
 		end := len(data)
 		if best != nil {
 			end = min(end, best[0]+len(one)-1) // later ones are of no use
 		}
-		for at := from; at+len(one) <= end; at++ {
-			if known >= 0 {
-				i := bytes.IndexByte(data[at+known:end], one[known].val)
-				if i < 0 || at+i+len(one) > end {
-					break
-				}
-				at += i
-			}
-			if matches(data[at:], one) {
-				best = []int{at, at + len(one)}
-				break
-			}
+		if at := first(data[:end], one, from); at < end {
+			best = []int{at, at + len(one)}
 		}
 	}
 	return best
+}
+
+// first returns where the first match of one alternative from an offset on begins, or the end of
+// the data.
+func first(data []byte, one []masked, from int) int {
+	known := slices.IndexFunc(one, func(m masked) bool { return m.mask == 255 })
+	for at := from; at+len(one) <= len(data); at++ {
+		if known >= 0 {
+			i := bytes.IndexByte(data[at+known:], one[known].val)
+			if i < 0 || at+i+len(one) > len(data) {
+				break
+			}
+			at += i
+		}
+		if matches(data[at:], one) {
+			return at
+		}
+	}
+	return len(data)
 }
 
 // Last returns the last match that ends at an offset or before it, or nil.
@@ -102,11 +110,26 @@ func (p *Pattern) Last(data []byte, before int) []int {
 
 // All returns every match, those that overlap one before left out.
 func (p *Pattern) All(data []byte) (out [][]int) {
+	// Where each alternative is next, as one that is rare is not to be looked for in all of the rest
+	// after each match of another.
+	next := make([]int, len(p.any))
+	for i := range next {
+		next[i] = -1
+	}
 	for at := 0; ; {
-		m := p.Next(data, at)
-		if m == nil {
+		best := len(data)
+		to := best
+		for i, one := range p.any {
+			if next[i] < at {
+				next[i] = first(data, one, at)
+			}
+			if next[i] < best {
+				best, to = next[i], next[i]+len(one)
+			}
+		}
+		if best == len(data) {
 			return out
 		}
-		out, at = append(out, m), m[1]
+		out, at = append(out, []int{best, to}), to
 	}
 }

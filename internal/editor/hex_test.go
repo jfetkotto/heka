@@ -7,7 +7,9 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/hexdump"
 	"github.com/jfetkotto/heka/internal/text"
 )
@@ -227,6 +229,32 @@ func TestHexAtRandom(t *testing.T) {
 			t.Fatalf("round %d: %s: undo of %q gives %q, want %q", round, options, done, got, data)
 		}
 	}
+}
+
+// To change each byte there is does not look for the place of each from the start of its row.
+func TestHexAll(t *testing.T) {
+	e := inHex(t, strings.Repeat("0123456789abcde\x00", 1<<13), "")
+	change := func(key, want string) {
+		t.Helper()
+		began := time.Now()
+		feed(t, e, key)
+		if took := time.Since(began); took > 5*time.Second {
+			t.Errorf("%s in 128 KB took %v", key, took)
+		}
+		if got := hexBytes(e); got != strings.Repeat(want, 1<<17) {
+			t.Errorf("after %s it is %q...", key, got[:min(len(got), 40)])
+		}
+	}
+	feed(t, e, "%")
+	change("r0", "\x00")
+	h := e.view.doc.hex
+	var texts []edit.Range
+	for row := range h.rows() {
+		end := h.base.LineEnd(row)
+		texts = append(texts, edit.Range{Anchor: end - 16, Head: end})
+	}
+	e.setSelection(e.view, edit.Select(0, texts...))
+	change("rz", "z")
 }
 
 func TestHexAndText(t *testing.T) {
