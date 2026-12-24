@@ -22,6 +22,8 @@ func TestAutoPairs(t *testing.T) {
 		{"backspace", "", "#[|]#", "i([<backspace>", "(#[|]#)"},
 		{"backspace in quotes", "", "#[|]#", `i"<backspace>`, "#[|]#"},
 		{"backspace with something in it", "", "(a#[|]#)", "i<backspace>", "(#[|]#)"},
+		{"backspace before a NUL", "", "x#[|\x00]#y", "i<backspace>", "#[|\x00]#y"},
+		{"with nothing before it", "", "#[|\x00]#y", "i<backspace>", "#[|\x00]#y"},
 		{"several", "", "#[|]#\n#(|)#a\n", "i(", "(#[|]#)\n(#(|)#a\n"},
 		{"some go over", "", "#[|]#)\n#(|)#a\n", "i)", ")#[|]#\n)#(|)#a\n"},
 		{"appending", "", "#[ab|]#\n", "a(c", "#[ab(c|]#)\n"},
