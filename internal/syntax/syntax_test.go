@@ -2,9 +2,11 @@ package syntax
 
 import (
 	"fmt"
+	"io/fs"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -48,6 +50,8 @@ func (s *thing) Run(name string) error {
 	}
 	return nil
 }
+
+func first[Item any](all []Item) Item { return all[0] }
 `,
 	"systemverilog": "`include \"defs.svh\"\n" + `module adder #(parameter int Width = 8) (
   input  logic clk_i,
@@ -78,6 +82,7 @@ func TestHighlights(t *testing.T) {
 			"package": "keyword.control.import", "// A": "comment", "\"fmt\"": "string", "Area": "function.method",
 			"limit": "constant", "42": "constant.numeric.integer", "Run": "function.method", "Println": "function.method",
 			"\\n": "constant.character.escape", "true": "constant.builtin.boolean", "error": "type.builtin", "len": "function.builtin",
+			"Item": "type.parameter", "Item {": "type",
 		},
 		"systemverilog": {
 			"`include": "keyword.directive", "module": "keyword", "adder": "function", "Width": "constant", "8)": "constant.numeric",
@@ -115,6 +120,27 @@ func TestLanguagesLoad(t *testing.T) {
 			t.Errorf("%s: %v", l.Name, err)
 		} else if g.highlights == nil {
 			t.Errorf("%s has no highlights", l.Name)
+		}
+	}
+}
+
+// Nothing tells when a query asks for a language that heka does not have: the text only stays as
+// it is.
+func TestInjectedLanguages(t *testing.T) {
+	asked := regexp.MustCompile(`#set! injection\.language "([^"]*)"`)
+	files, err := fs.Glob(queries, "queries/*/injections.scm")
+	if err != nil || len(files) < 100 {
+		t.Fatalf("there are %d files, %v", len(files), err)
+	}
+	for _, file := range files {
+		src, err := queries.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range asked.FindAllSubmatch(src, -1) {
+			if Lookup(string(m[1])) == nil {
+				t.Errorf("%s asks for %q", file, m[1])
+			}
 		}
 	}
 }

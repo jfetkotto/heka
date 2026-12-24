@@ -184,6 +184,17 @@ func TestSQLTags(t *testing.T) {
 	}
 }
 
+// What begins with ! in the settings of git is a command for the shell.
+func TestGitCommands(t *testing.T) {
+	const src = "[core]\n\ta = !not here\n[alias]\n\tst = status --short\n\tup = !fetch | less\n[credential]\n\thelper = !gh auth\n"
+	tree := Lookup("git-config").Parse(text.New(src), nil, edit.ChangeSet{})
+	for word, want := range map[string]string{"not": "string", "status": "string", "fetch": "function", "less": "function", "gh": "function"} {
+		if got := scopeOf(t, tree, src, word); got != want {
+			t.Errorf("%s is a %q, want %q", word, got, want)
+		}
+	}
+}
+
 // One mistake in CMake, such as a line that is being typed, leaves the colours below it as they are.
 func TestMistakeInCMake(t *testing.T) {
 	const good = "set(A 1)\nif(A)\n  message(STATUS \"hi ${A}\") # c\nendif()\n#[[ a\n) ]]\nset(B [=[ b\n]] ]=])\n"

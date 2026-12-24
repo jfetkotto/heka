@@ -40,14 +40,7 @@
   name: (macro_name) @_macro_name
   (macro_content) @injection.content
   (#match? @_macro_name "^groovy$")
-  (#set! injection.language "^groovy"))
-
-; Support the Velocity macro
-(macro
-  name: (macro_name) @_macro_name
-  (macro_content) @injection.content
-  (#match? @_macro_name "^velocity$")
-  (#set! injection.language "^velocity"))
+  (#set! injection.language "groovy"))
 
 ; Support the PHP macro
 (macro
