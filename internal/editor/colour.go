@@ -38,7 +38,7 @@ func (e *Editor) writeColour() {
 		})
 		return func(e *Editor) {
 			if i < 0 {
-				e.say("there is no colour here")
+				e.miss("there is no colour here")
 				return
 			}
 			c := all[i]
@@ -55,7 +55,7 @@ func (e *Editor) writeColour() {
 
 func (e *Editor) chooseNotation(s *server, d *Document, version int, asked map[string]int, c lsp.ColourAt, ways []lsp.Notation) {
 	if len(ways) == 0 {
-		e.say("there is no other way to write it")
+		e.miss("there is no other way to write it")
 		return
 	}
 	p := &Picker{Title: "Colour formats"}

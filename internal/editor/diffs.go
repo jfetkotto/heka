@@ -69,7 +69,7 @@ func (e *Editor) ShowDiff(d *Diff) error {
 	case d.versions == nil:
 		return e.compareFiles(d)
 	case d.Empty():
-		e.say("nothing differs between %s", d.what())
+		e.miss("nothing differs between %s", d.what())
 		return nil
 	case len(d.versions.Files) == 1:
 		return e.compareVersions(d, d.versions.Files[0])

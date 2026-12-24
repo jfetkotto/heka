@@ -69,7 +69,7 @@ func (e *Editor) sortSelections(order func(a, b string) int) {
 func (e *Editor) rotateContents(n int) {
 	k := e.view.sel.Len()
 	if k < 2 {
-		e.say("select several texts to have them change places")
+		e.miss("select several texts to have them change places")
 		return
 	}
 	n = (n%k + k) % k

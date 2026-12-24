@@ -357,9 +357,9 @@ func (e *Editor) goBack(by int) {
 	case to >= 0:
 		e.fail(e.goToJump(to))
 	case step > 0:
-		e.say("there is nowhere to go back to")
+		e.miss("there is nowhere to go back to")
 	default:
-		e.say("there is nowhere to go forward to")
+		e.miss("there is nowhere to go forward to")
 	}
 }
 
@@ -518,7 +518,7 @@ func (e *Editor) pickPlace(title string, places []*place, labels []string, goTo 
 func (e *Editor) pickJump() {
 	list := slices.Clone(e.view.jumps.list)
 	if len(list) == 0 {
-		e.say("there are no jumps yet")
+		e.miss("there are no jumps yet")
 		return
 	}
 	slices.Reverse(list) // the last is the most likely
@@ -537,7 +537,7 @@ func (e *Editor) pickMark() {
 		names = append(names, name)
 	}
 	if len(names) == 0 {
-		e.say("there are no marks yet")
+		e.miss("there are no marks yet")
 		return
 	}
 	slices.Sort(names)

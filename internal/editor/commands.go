@@ -480,7 +480,7 @@ func (e *Editor) find(back, till bool) {
 				return r.MoveCursor(t, to, true)
 			})
 			if !found {
-				e.say("%q was not found", c)
+				e.miss("%q was not found", c)
 			}
 		}
 		e.findLast(e)
@@ -876,7 +876,7 @@ func (e *Editor) pasteRegister(register rune, where pastePlace) {
 		return
 	}
 	if len(values) == 0 {
-		e.say("register %c is empty", register)
+		e.miss("register %c is empty", register)
 		return
 	}
 	e.paste(values, where)
@@ -1064,7 +1064,7 @@ func (e *Editor) travel(none string, f func(*edit.History) (edit.Transaction, bo
 		d.travelled(was)
 		if !ok {
 			e.travelTo(was)
-			e.say("%s", none)
+			e.miss("%s", none)
 			return
 		}
 	}

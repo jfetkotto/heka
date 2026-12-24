@@ -222,7 +222,7 @@ func (e *Editor) gotoDiagnostic(back bool) {
 		}
 	}
 	if to < 0 {
-		e.say("there is nothing more that way")
+		e.miss("there is nothing more that way")
 		return
 	}
 	e.moveToDiagnostic(list[to])

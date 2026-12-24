@@ -120,8 +120,8 @@ func (e *Editor) take(in input) {
 	}
 }
 
-// play does what was typed n times over. It stops at the first error, as what
-// comes after that was not meant for where things then are.
+// play does what was typed n times over. It stops at the first error, and where something is
+// not found, as what comes after that was not meant for where things then are.
 func (e *Editor) play(inputs []input, n int) {
 	r := &e.repeats
 	// The command that asked for this is done as far as keys are concerned.
@@ -136,7 +136,7 @@ func (e *Editor) play(inputs []input, n int) {
 			default:
 				e.do(in)
 			}
-			if e.statusErr {
+			if e.statusErr || e.missed {
 				return
 			}
 		}
@@ -147,7 +147,7 @@ func (e *Editor) play(inputs []input, n int) {
 func (e *Editor) repeatChange() {
 	r := &e.repeats
 	if len(r.last) == 0 {
-		e.say("there is no change to repeat")
+		e.miss("there is no change to repeat")
 		return
 	}
 	r.repeating = true
@@ -190,7 +190,7 @@ func (e *Editor) replayMacro() {
 		e.fail(errors.New("a macro cannot replay itself"))
 		return
 	case len(r.macros[name]) == 0:
-		e.say("there is no macro in register %c", name)
+		e.miss("there is no macro in register %c", name)
 		return
 	}
 	r.playing = append(r.playing, name)

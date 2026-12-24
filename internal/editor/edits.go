@@ -362,7 +362,7 @@ func (e *Editor) renameSymbol() {
 	if !s.client.Prepares("renameProvider") {
 		from, to := nameAt(t, at)
 		if from == to {
-			e.say("there is no name here")
+			e.miss("there is no name here")
 			return
 		}
 		e.promptRename(t.Text(from, to))
@@ -375,7 +375,7 @@ func (e *Editor) renameSymbol() {
 		}
 		return func(e *Editor) {
 			if can == nil {
-				e.say("this cannot have another name")
+				e.miss("this cannot have another name")
 				return
 			}
 			name := can.Name
@@ -472,7 +472,7 @@ func (e *Editor) askActions(s *server, d *Document, places []lsp.Range, found []
 			case len(places) > 1 && s.client != nil:
 				e.askActions(s, d, places[1:], found, actions)
 			case len(actions) == 0:
-				e.say("there is nothing that %s can do here", s.key.name)
+				e.miss("there is nothing that %s can do here", s.key.name)
 			default:
 				e.chooseAction(s, actions, asked)
 			}

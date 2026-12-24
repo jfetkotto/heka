@@ -26,7 +26,7 @@ func (e *Editor) Labels() []Label { return e.labels }
 func (e *Editor) gotoWord() {
 	words := e.wordsInSight()
 	if len(words) == 0 {
-		e.say("there is no other word in sight")
+		e.miss("there is no other word in sight")
 		return
 	}
 	for i := range words {

@@ -233,7 +233,7 @@ func (f todoFound) apply(e *Editor) {
 		p.loading = false
 		if len(p.items) == 0 && f.err == nil {
 			e.closePicker()
-			e.say("nothing is left to do: no comment has %s", strings.Join(e.options.TodoWords, ", "))
+			e.miss("nothing is left to do: no comment has %s", strings.Join(e.options.TodoWords, ", "))
 			return
 		}
 		p.sortByPlace()

@@ -128,7 +128,7 @@ func (e *Editor) selectUses() {
 			}
 			found := usesIn(list, s.client.Encoding(), d.text)
 			if len(found) == 0 {
-				e.say("there is nothing with a name here")
+				e.miss("there is nothing with a name here")
 				return
 			}
 			primary := 0

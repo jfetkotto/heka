@@ -29,7 +29,7 @@ func (e *Editor) moveSelectedLines(down bool) {
 		moved = true
 	}
 	if !moved && !e.statusErr {
-		e.say("%s", map[bool]string{true: "this is the last line", false: "this is the first line"}[down])
+		e.miss("%s", map[bool]string{true: "this is the last line", false: "this is the first line"}[down])
 	}
 	e.mode = Normal
 }

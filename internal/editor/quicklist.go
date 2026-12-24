@@ -254,9 +254,9 @@ func (e *Editor) stepQuick(by int) {
 	case q == nil || len(q.entries) == 0:
 		e.fail(errNoQuicklist)
 	case by > 0 && q.at >= len(q.entries)-1:
-		e.say("this is the last of the quicklist")
+		e.miss("this is the last of the quicklist")
 	case by < 0 && q.at <= 0:
-		e.say("this is the first of the quicklist")
+		e.miss("this is the first of the quicklist")
 	default:
 		e.gotoQuick(max(min(q.at+by, len(q.entries)-1), 0))
 	}

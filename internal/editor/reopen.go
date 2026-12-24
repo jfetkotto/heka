@@ -21,7 +21,7 @@ func (e *Editor) rememberPicker(p *Picker) {
 func (e *Editor) reopenPicker() {
 	p := e.lastPicker
 	if p == nil {
-		e.say("no list has been closed yet")
+		e.miss("no list has been closed yet")
 		return
 	}
 	unfinished := p.loading && p.tree == nil || p.search != nil && p.search.stale || len(p.items) == 0

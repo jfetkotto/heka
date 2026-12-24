@@ -273,7 +273,7 @@ func (f *finder) places(locations []lsp.Location) []*place {
 func (e *Editor) choosePlace(s *server, places []*place, what, title string) {
 	switch len(places) {
 	case 0:
-		e.say("there is no %s", what)
+		e.miss("there is no %s", what)
 	case 1:
 		e.fail(e.followPlace(s, places[0]))
 	default:
@@ -322,7 +322,7 @@ func (e *Editor) pickSymbol() {
 		}
 		return func(e *Editor) {
 			if len(symbols) == 0 {
-				e.say("there are no symbols")
+				e.miss("there are no symbols")
 				return
 			}
 			enc := s.client.Encoding()

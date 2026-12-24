@@ -362,7 +362,7 @@ func (e *Editor) gotoStart(starts []int, back bool, what string) {
 	slices.Sort(starts)
 	starts = slices.Compact(starts)
 	if len(starts) == 0 {
-		e.say("there is no other %s", what)
+		e.miss("there is no other %s", what)
 		return
 	}
 	i := min(e.times(), len(starts)) - 1

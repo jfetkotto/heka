@@ -55,10 +55,10 @@ func (e *Editor) gotoLastChange() {
 		return
 	case n == 0 && next > 0 && t.Line(here) == t.Line(to), again && n == d.visited.n:
 		if !all {
-			e.say("the changes before this one are too long ago to look for")
+			e.miss("the changes before this one are too long ago to look for")
 			return
 		}
-		e.say("there is no change before this one")
+		e.miss("there is no change before this one")
 		return
 	}
 	e.jump(func() { e.setSelection(v, edit.Select(0, e.moveTo(t, v.sel.Primary(), to))) })
