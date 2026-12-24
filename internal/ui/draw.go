@@ -939,6 +939,12 @@ func drawLine(s *term.Screen, look *look, l lineView, ranges []edit.Range, prima
 		if x >= l.x1 {
 			return x
 		}
+		next := at
+		if at < l.end {
+			next = l.t.NextGrapheme(at)
+		}
+		// A cursor can be within a character, as what is typed before an accent is one with it.
+		here := func(cursor int) bool { return at == cursor || at < cursor && cursor < next }
 		style, over := look.text, term.Style{}
 		if at < l.end {
 			if i := at - l.styled; i >= 0 && i < len(l.styles) {
@@ -950,21 +956,21 @@ func drawLine(s *term.Screen, look *look, l lineView, ranges []edit.Range, prima
 		}
 		isCursor := false // one that is drawn, and not the terminal's
 		for _, r := range ranges {
-			if r.From() > at {
+			if r.From() > at && r.From() >= next {
 				break
 			}
-			if at < r.To() {
+			if at < r.To() && !r.Empty() {
 				over = look.selected
 				if r == primary {
 					over = look.primarySelected
 				}
 			}
-			if r != primary && at == cursorOf(l.t, r, insert) {
+			if r != primary && here(cursorOf(l.t, r, insert)) {
 				over, isCursor = look.cursor, true
 				break
 			}
 		}
-		if at == cursor && x >= l.x0 {
+		if here(cursor) && x >= l.x0 {
 			if shape == term.BlockCursor && look.ownCursor {
 				over, isCursor = look.primaryCursor, true
 			} else {
@@ -982,7 +988,6 @@ func drawLine(s *term.Screen, look *look, l lineView, ranges []edit.Range, prima
 			}
 			return x
 		}
-		next := l.t.NextGrapheme(at)
 		g := l.t.Text(at, next)
 		width := editor.CellWidth(g, col, l.tab)
 		switch g {

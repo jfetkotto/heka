@@ -149,6 +149,26 @@ func TestDrawSelection(t *testing.T) {
 	}
 }
 
+// What is typed before an accent is one character with it on the screen, and the cursor between
+// them shows there, as does that of another selection.
+func TestDrawCursorInCharacter(t *testing.T) {
+	ed := open(t, "\u0301y\n\u0301y\n")
+	s := term.NewScreen(20, 6)
+	keys(t, ed, "C", "i", "b")
+	draw(s, ed, plainLook)
+	if got := s.Cell(5, 1).Text; got != "b\u0301" {
+		t.Fatalf("there is %q", got)
+	}
+	if c := s.Cursor(); c.X != 5 || c.Y != 1 || c.Shape != term.BarCursor {
+		t.Errorf("the cursor is at %d, %d, of shape %v", c.X, c.Y, c.Shape)
+	}
+	for x, want := range []term.Style{plainLook.cursor, plainLook.text} {
+		if got := s.Cell(5+x, 0).Style; got != want {
+			t.Errorf("column %d of the other line is %+v", x, got)
+		}
+	}
+}
+
 // A theme that has a style for the cursor gets a drawn one, in block shape.
 func TestDrawThemeCursor(t *testing.T) {
 	ed := open(t, "ab\n")
