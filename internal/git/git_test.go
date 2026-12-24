@@ -173,20 +173,42 @@ func TestReadConflict(t *testing.T) {
 }
 
 func TestStamp(t *testing.T) {
-	repository(t)
-	put(t, "a", "one\n")
-	r := read(t, "a").Repo
-	last := r.Stamp()
-	for _, do := range []string{"add a", "commit -qm x", "checkout -qb new", "commit -q --allow-empty -m y", "reset -q --soft HEAD~1"} {
-		sh(t, strings.Fields(do)...)
-		if s := r.Stamp(); s == last {
-			t.Errorf("%s does not change it", do)
-		} else {
-			last = s
-		}
-	}
-	read(t, "a")
-	if r.Stamp() != last {
-		t.Error("looking changes it")
+	for _, format := range []string{"files", "reftable"} {
+		t.Run(format, func(t *testing.T) {
+			t.Setenv("GIT_DEFAULT_REF_FORMAT", format)
+			repository(t)
+			if out, err := exec.Command("git", "rev-parse", "--show-ref-format").Output(); err != nil || string(out) != format+"\n" {
+				t.Skipf("this git has %q, %v", out, err)
+			}
+			put(t, "a", "one\n")
+			sh(t, "add", "a")
+			sh(t, "commit", "-qm", "x")
+			tree := filepath.Join(t.TempDir(), "tree")
+			sh(t, "worktree", "add", "-q", tree)
+			for name, dir := range map[string]string{"main": ".", "side": tree} {
+				t.Chdir(dir)
+				r := read(t, "a").Repo
+				last := r.Stamp()
+				for _, do := range []string{"checkout -qb new-" + name, "commit -q --allow-empty -m y", "reset -q --soft HEAD~1", "branch -m newer-" + name} {
+					sh(t, strings.Fields(do)...)
+					if s := r.Stamp(); s == last {
+						t.Errorf("in %s %s does not change it", name, do)
+					} else {
+						last = s
+					}
+				}
+				put(t, "a", "two\n")
+				sh(t, "add", "a")
+				if s := r.Stamp(); s == last {
+					t.Error("what is staged does not change it")
+				} else {
+					last = s
+				}
+				read(t, "a")
+				if r.Stamp() != last {
+					t.Error("looking changes it")
+				}
+			}
+		})
 	}
 }
