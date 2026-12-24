@@ -75,6 +75,26 @@ func TestUpdateLanguages(t *testing.T) {
 	}
 }
 
+// What one sets for a language goes with what heka has for it, by whatever name.
+func TestLanguageNames(t *testing.T) {
+	for _, name := range []string{"go", "golang", "Go"} {
+		l, err := parseLanguages([]byte("[language." + name + "]\norganise-imports = true\n"))
+		if s := l.Language["go"]; err != nil || !s.FormatOnSave || !s.OrganiseImports || len(l.Language) != len(DefaultLanguages().Language) {
+			t.Errorf("with settings for %s there is %+v, %v", name, l.Language, err)
+		}
+	}
+	for in, want := range map[string]string{
+		"[language.golang]\n[language.go]\n":            "language.go and language.golang are the same language",
+		"[language.golang]\nformatter = ['']\n":         "language.golang.formatter has no program",
+		"[language.golang]\norganize-imports = true\n":  "2: no such setting: language.golang.organize-imports",
+		"[language.klingon]\norganise-imports = true\n": "language.klingon: there is no such language",
+	} {
+		if _, err := parseLanguages([]byte(in)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q gives %v, want %s", in, err, want)
+		}
+	}
+}
+
 // What one sets for a server goes with what heka has for it.
 func TestServerSettings(t *testing.T) {
 	l, err := parseLanguages([]byte("[server.gopls.settings]\nstaticcheck = true\n[server.gopls.settings.hints]\nparameterNames = false\n"))
