@@ -771,7 +771,8 @@ func btoi(b bool) int {
 }
 
 // drawFolded says after a line how many it stands for, and returns the column that
-// this ends before.
+// this ends before. It goes over the end of a line that leaves no room for it, or nothing would
+// tell that some are missing.
 func drawFolded(s *term.Screen, l *look, v *editor.View, y, x, line, n, cursor int) int {
 	t := v.Doc().Text()
 	st := l.text
@@ -790,11 +791,17 @@ func drawFolded(s *term.Screen, l *look, v *editor.View, y, x, line, n, cursor i
 	if x < v.X+v.Gutter {
 		return x // it is scrolled out of sight
 	}
+	sign := fmt.Sprintf("%s %d lines", l.foldSymbol, n+1)
+	if last := v.X + v.W - text.Width(sign); x > last {
+		if x = max(last, v.X+v.Gutter); x > v.X+v.Gutter {
+			s.Set(x-1, y, " ", l.text)
+		}
+	}
 	// The cursor of a selection that ends in there has no other place to be.
 	if cursor >= 0 && t.Line(cursor) != line && v.Shown(t.Line(cursor)) == line && x < v.X+v.W {
 		s.SetCursor(term.Cursor{X: x, Y: y, Shape: l.shapes[editor.Normal]})
 	}
-	return s.Text(x, y, v.X+v.W, fmt.Sprintf("%s %d lines", l.foldSymbol, n+1), st)
+	return s.Text(x, y, v.X+v.W, sign, st)
 }
 
 // drawRevealed puts a colour behind all of a row of text, but for what has one.
