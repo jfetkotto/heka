@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path"
@@ -39,9 +40,24 @@ type repoFiles struct {
 	busy, again bool
 	repo        *git.Repo // nil until git was asked, and if it knows none
 	stamp       string
-	due         time.Time
 	changed     changedFiles
+	asked       time.Time     // when git last had an answer
+	took        time.Duration // how long that was in coming
+	stale       bool          // something has changed since
 }
+
+// soonest is when to ask git again about what something else has changed. In a large repository
+// it takes long to answer, and would do little else while files come and go.
+func (r *repoFiles) soonest() time.Time { return r.asked.Add(5 * r.took) }
+
+// due is when to ask git in any case, as it is not told of changes to files. With many
+// repositories each has its turn less often.
+func (r *repoFiles) due(repos int) time.Time {
+	return r.asked.Add(max(gitSum, 20*r.took, time.Duration(repos)*gitTurn))
+}
+
+// gitTurn is how much time there is for each repository before git comes back to the first one.
+const gitTurn = 200 * time.Millisecond
 
 // changedFiles are the files that have changed by the directory that they are in, which is ""
 // for the top, and by their name in that. Directories with such files in them are there too,
@@ -159,18 +175,24 @@ func (x *explorer) changedIn(r *fileRow) bool {
 			return true
 		}
 	}
-	real := ""
 	if d := x.dirs[r.path]; d != nil {
-		real = d.Real
-	} else if r.repo != "" {
-		real = filepath.Join(r.repo, filepath.FromSlash(r.rel))
+		return x.above[d.Real]
 	}
+	return r.repo != "" && x.above[filepath.Join(r.repo, filepath.FromSlash(r.rel))]
+}
+
+// aboveChanged returns the directories that repositories are in with changes in them.
+func (x *explorer) aboveChanged() map[string]bool {
+	out := map[string]bool{}
 	for top, repo := range x.repos {
-		if real != "" && len(repo.changed) > 0 && below(real, top) {
-			return true
+		if len(repo.changed) == 0 {
+			continue
+		}
+		for dir := filepath.Dir(top); !out[dir]; dir = filepath.Dir(dir) {
+			out[dir] = true // the top of all is above itself
 		}
 	}
-	return false
+	return out
 }
 
 // maxStatus is how many repositories git status looks through at once.
@@ -194,7 +216,7 @@ func (e *Editor) readRepo(top string, again bool) {
 		r.again = r.again || again
 		return
 	}
-	r.busy = true
+	r.busy, r.stale = true, false
 	send, w, all, repo := e.sender(x.watch.ctx), x.watch, x.watch.ctx, r.repo
 	worker.Go(func() {
 		m := statusFound{x: x, watch: w, top: top, repo: repo}
@@ -216,10 +238,52 @@ func (e *Editor) readRepo(top string, again bool) {
 			files, m.err = m.repo.Status(ctx)
 			m.changed = byDirectory(files)
 		}
-		// What takes long is not done often, or it would do little else.
-		m.due = time.Now().Add(max(gitSum, 20*time.Since(began)))
+		if m.err != nil {
+			_, err := os.Stat(top)
+			m.gone = errors.Is(err, fs.ErrNotExist)
+		}
+		m.asked, m.took = time.Now(), time.Since(began)
 		send(m)
 	})
+}
+
+// staleRepo is called when something else has changed something in a repository. If it is too early
+// to ask git about that, the watcher does it later.
+func (e *Editor) staleRepo(top string) {
+	r := e.explorer.repos[top]
+	if r == nil {
+		return
+	}
+	r.stale = true
+	if !r.busy && time.Now().After(r.soonest()) {
+		e.readRepo(top, false)
+	}
+}
+
+// staleFile does that for a file in any of the repositories that the explorer shows.
+func (e *Editor) staleFile(path string) {
+	if e.side == nil {
+		return
+	}
+	for _, top := range e.explorer.reposOf(path) {
+		e.staleRepo(top)
+	}
+}
+
+// reposOf returns the repositories that a file or directory is in, or all of them for "".
+func (x *explorer) reposOf(path string) []string {
+	tops := slices.Collect(maps.Keys(x.repos))
+	if path == "" {
+		return tops
+	}
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil { // it is gone
+		real, err = filepath.EvalSymlinks(filepath.Dir(path))
+	}
+	if err != nil {
+		return tops
+	}
+	return slices.DeleteFunc(tops, func(top string) bool { return !within(top, real) })
 }
 
 type statusFound struct {
@@ -228,9 +292,11 @@ type statusFound struct {
 	top     string
 	repo    *git.Repo
 	stamp   string
-	due     time.Time
+	asked   time.Time
+	took    time.Duration
 	changed changedFiles
 	err     error
+	gone    bool // from the disk
 }
 
 func (m statusFound) apply(e *Editor) {
@@ -239,11 +305,17 @@ func (m statusFound) apply(e *Editor) {
 	if e.explorer != x || e.side == nil || x.watch != m.watch || r == nil {
 		return
 	}
+	if m.gone {
+		delete(x.repos, m.top)
+		e.drawExplorer()
+		return
+	}
 	again := r.again
-	r.busy, r.again, r.due, r.stamp = false, false, m.due, m.stamp
+	r.busy, r.again, r.stamp, r.asked, r.took = false, false, m.stamp, m.asked, m.took
 	r.repo = m.repo
+	news := false
 	if m.err == nil {
-		news := !maps.EqualFunc(r.changed, m.changed, maps.Equal[map[string]changedFile, map[string]changedFile])
+		news = !maps.EqualFunc(r.changed, m.changed, maps.Equal[map[string]changedFile, map[string]changedFile])
 		first := r.changed == nil
 		r.changed = m.changed
 		if news && !first {
@@ -255,7 +327,11 @@ func (m statusFound) apply(e *Editor) {
 			}
 		}
 	}
-	e.drawExplorer()
+	if news {
+		e.drawExplorer()
+	} else {
+		x.watch.look(x)
+	}
 	if again {
 		e.readRepo(m.top, false)
 	}

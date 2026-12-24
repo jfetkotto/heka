@@ -361,6 +361,85 @@ func TestExplorerReloads(t *testing.T) {
 	}
 }
 
+// Git can take long to say what has changed in a repository, and there can be hundreds of them. It is
+// not to be at that all the time.
+func TestExplorerAsksLittle(t *testing.T) {
+	repository(t, "a=a\n")
+	for _, name := range []string{"w/one", "w/two"} {
+		os.MkdirAll(name, 0o755)
+		runGit(t, "-C", name, "init", "-q")
+		writeTestFile(t, name+"/in", "1\n", 0o644)
+	}
+	e := explorerTest(t)
+	feed(t, e, "/w<ret>l")
+	comes(t, e, "top ●\n>▾ w/ ●\n  ▸ one/ ●\n  ▸ two/ ●\n  a")
+	calm(t, e)
+	repos := e.explorer.repos
+	top, err := filepath.EvalSymlinks(e.explorer.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked := func(do func()) string {
+		t.Helper()
+		was := map[string]time.Time{}
+		for path, r := range repos {
+			was[path] = r.asked
+		}
+		do()
+		calm(t, e)
+		var out []string
+		for path, r := range repos {
+			if !r.asked.Equal(was[path]) {
+				out = append(out, "top"+strings.TrimPrefix(path, top))
+			}
+		}
+		slices.Sort(out)
+		return strings.Join(out, " ")
+	}
+	if got := asked(func() { feed(t, e, "<C-w>l:open w/one/in<ret>ix<esc>:w<ret>") }); got != "top top/w/one" {
+		t.Errorf("after a file was written git is asked about %q", got)
+	}
+	if got := asked(func() { e.Focus() }); got != "top top/w/one top/w/two" {
+		t.Errorf("when the terminal is come back to git is asked about %q", got)
+	}
+
+	// What takes long has to wait, whatever comes and goes.
+	repos[top].took = time.Hour
+	e.explorer.watch.look(e.explorer)
+	if got := asked(func() {
+		writeTestFile(t, "b", "", 0o644)
+		runGit(t, "add", "b")
+		comes(t, e, "top ●\n>▾ w/ ●\n  ▸ one/ ●\n  ▸ two/ ●\n  a\n  b")
+		time.Sleep(3 * dirWatch / 2)
+	}); got != "" {
+		t.Errorf("git is asked about %q, though that takes an hour", got)
+	}
+	repos[top].took = 0
+	e.explorer.watch.look(e.explorer)
+	comes(t, e, "top ●\n>▾ w/ ●\n  ▸ one/ ●\n  ▸ two/ ●\n  a\n  b A+")
+
+	os.RemoveAll("w/one")
+	os.RemoveAll("w/two")
+	comes(t, e, "top ●\n>▾ w/\n  a\n  b A+")
+
+	now := time.Now()
+	for _, c := range []struct {
+		took          time.Duration
+		repos         int
+		soonest, next time.Duration
+	}{
+		{10 * time.Millisecond, 1, 50 * time.Millisecond, gitSum},
+		{10 * time.Millisecond, 300, 50 * time.Millisecond, time.Minute},
+		{2 * time.Second, 300, 10 * time.Second, time.Minute},
+		{10 * time.Second, 300, 50 * time.Second, 200 * time.Second},
+	} {
+		r := repoFiles{asked: now, took: c.took}
+		if soonest, next := r.soonest().Sub(now), r.due(c.repos).Sub(now); soonest != c.soonest || next != c.next {
+			t.Errorf("one of %d repositories, which takes %v, is asked about after %v if it changed, else after %v", c.repos, c.took, soonest, next)
+		}
+	}
+}
+
 func TestExplorerFiles(t *testing.T) {
 	project(t, "a=a\n", "d/x=x\n", "d/y=y\n")
 	e := explorerTest(t, "d/x")
