@@ -58,6 +58,32 @@ func TestDrawFold(t *testing.T) {
 	}
 }
 
+// A line that leaves no room for it still says that some are folded, and has a cursor if one is in
+// there.
+func TestDrawFoldAtEdge(t *testing.T) {
+	ed := folded(t, "a\n{{{ a long title of it\nb\nc\n}}}\nd\n")
+	keys(t, ed, "g", "g", "z", "M")
+	for w, want := range map[int]string{
+		42: "   1 {{{ a long title of it ⋯ 4 lines",
+		33: "   1 {{{ a long title o ⋯ 4 lines",
+		14: "   1 ⋯ 4 lines",
+		12: "   1 ⋯ 4 lin",
+	} {
+		s := term.NewScreen(w, 8)
+		keys(t, ed, "g", "g")
+		draw(s, ed, plainLook)
+		row := strings.TrimRight(strings.Split(s.String(), "\n")[1], " ")
+		if row != want {
+			t.Errorf("%d columns: there is %q, want %q", w, row, want)
+		}
+		keys(t, ed, "j", "x")
+		draw(s, ed, plainLook)
+		if c := s.Cursor(); c.Shape == term.HiddenCursor || c.Y != 1 {
+			t.Errorf("%d columns: the cursor is %+v", w, c)
+		}
+	}
+}
+
 // Closed folds must not make it slow, however many there are.
 func BenchmarkFolds(b *testing.B) {
 	var sb strings.Builder
