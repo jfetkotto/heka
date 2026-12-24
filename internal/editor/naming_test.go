@@ -46,6 +46,7 @@ func TestChangeNaming(t *testing.T) {
 		{"#[r|]#ead_data", "gus", "#[r|]#ead_data"},
 		{"#[r|]#eadData", ":naming snake<ret>", "#[r|]#ead_data"},
 		{"#[ |]#aB", "gus", "#[ |]#aB"},
+		{"#[readData|]# foo#(b|)#ar aB#(c|)#", "gus", "#[read_data|]# foo#(b|)#ar #(a|)#_bc"}, // foobar has that style
 	} {
 		e := newTest(t, c[0])
 		feed(t, e, c[1])

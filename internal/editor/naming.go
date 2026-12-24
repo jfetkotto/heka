@@ -110,15 +110,19 @@ func (e *Editor) changeNaming(n namingStyle) error {
 		return errNotInHex
 	}
 	t := d.text
-	starts := map[edit.Range]int{} // of the names that only have a cursor on them
+	starts := map[edit.Range]int{} // of the names to be changed that only have a cursor on them
 	var changes []edit.Change
 	for _, r := range v.sel.Ranges() {
 		from, to := r.From(), r.To()
-		if r.Empty() || t.NextGrapheme(from) >= to {
+		cursor := r.Empty() || t.NextGrapheme(from) >= to
+		if cursor {
 			from, to = nameAt(t, from)
+		}
+		renamed := n.renameIn(t, from, to)
+		if cursor && len(renamed) > 0 {
 			starts[r] = from
 		}
-		changes = append(changes, n.renameIn(t, from, to)...)
+		changes = append(changes, renamed...)
 	}
 	c, err := edit.NewChangeSet(t.Len(), withoutOverlap(changes)...)
 	if err != nil {
@@ -126,9 +130,6 @@ func (e *Editor) changeNaming(n namingStyle) error {
 	}
 	e.apply(c, v.sel.Transform(func(r edit.Range) edit.Range {
 		if from, ok := starts[r]; ok {
-			if c.Empty() {
-				return r
-			}
 			return edit.Point(c.MapPos(from, edit.Before))
 		}
 		return directed(edit.Range{Anchor: c.MapPos(r.From(), edit.Before), Head: c.MapPos(r.To(), edit.After)}, r)
