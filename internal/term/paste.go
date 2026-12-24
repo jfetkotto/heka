@@ -13,6 +13,9 @@ const (
 	pasteEnd   = "\x1b[201~"
 )
 
+// escapeKey is the escape key as newer terminals send it, which nothing else begins with.
+const escapeKey = "\x1b[27u"
+
 // pastes takes what is pasted out of what the terminal sends. ultraviolet looks for keys in all
 // that it reads: an escape sequence in a paste that does not end would take the mark at the end
 // with it, and all that is typed from then on would belong to the paste. It gets a number in
@@ -48,6 +51,9 @@ func (p *pastes) take(b []byte) {
 				p.mark, p.open = 0, true
 			}
 		default:
+			if p.mark == 1 && c == pasteStart[0] {
+				p.escaped()
+			}
 			p.out = append(p.out, pasteStart[:p.mark]...)
 			if p.mark = 0; c == pasteStart[0] {
 				p.mark = 1
@@ -65,8 +71,20 @@ func (p *pastes) unsure() bool { return p.mark == 1 || p.mark == 2 }
 // settle takes what is unsure for a key, as nothing came after it. ultraviolet gets it in a form
 // that can be nothing else, or it would wait as well.
 func (p *pastes) settle() {
-	p.out = append(p.out, [...]string{1: "\x1b[27u", 2: "\x1b[91;3u"}[p.mark]...)
+	if p.mark == 1 {
+		p.escaped()
+	}
+	p.out = append(p.out, [...]string{1: escapeKey, 2: "\x1b[91;3u"}[p.mark]...)
 	p.mark, p.late = 0, p.mark
+}
+
+// escaped is for an escape after another one, where a third or nothing comes next. Then the first
+// was typed, as when the key is held down. ultraviolet would take the two for one key with alt,
+// which some terminals begin with an escape as well: alt-up is one before what up is.
+func (p *pastes) escaped() {
+	if before, ok := bytes.CutSuffix(p.out, []byte("\x1b")); ok {
+		p.out = append(before, escapeKey...)
+	}
 }
 
 // add puts a number in the place of a paste.
