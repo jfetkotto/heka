@@ -77,6 +77,9 @@ func (e *Editor) pickUndo() {
 		return lines
 	}
 	p.accept = func(item int, _ openAs) error {
+		if e.view.doc != d {
+			return errClosed(d)
+		}
 		e.travelTo(last - item)
 		if e.mode == Select {
 			e.mode = Normal
