@@ -1084,6 +1084,7 @@ func (e *Editor) travelTo(n int) {
 	}
 	e.put(t)
 	d.travelled(was)
+	d.detectLineEnding()
 	if d.hex == nil || d.hex.reread(d.text) {
 		return
 	}

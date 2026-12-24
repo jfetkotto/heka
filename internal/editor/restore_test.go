@@ -35,6 +35,31 @@ func start(t *testing.T, dir string, o Options, paths ...string) session {
 	return session{e, t, store}
 }
 
+// The line endings go with the text wherever it comes from, or what is typed after that would
+// have others.
+func TestLineEndingsAgain(t *testing.T) {
+	dir, file := setup(t, "1\n2\n3\n")
+	s := start(t, dir, allOn, file)
+	feed(t, s.Editor, ":line-ending crlf<ret> u<down><ret>") // the tree of what can be undone
+	s.want("1\n2\n3\n", false)
+	if got := s.view.doc.LineEnding(); got != "lf" {
+		t.Errorf("after the undo tree the lines end in %s", got)
+	}
+	feed(t, s.Editor, "ox<esc>")
+	s.want("1\nx\n2\n3\n", true)
+	feed(t, s.Editor, "u:line-ending crlf<ret>")
+	s.crash()
+	s = start(t, dir, allOn, file)
+	s.want("1\n2\n3\n", false)
+	feed(t, s.Editor, ":recover<ret>")
+	if got := s.view.doc.LineEnding(); got != "crlf" {
+		t.Errorf("what was recovered has lines that end in %s", got)
+	}
+	feed(t, s.Editor, "ox<esc>:w<ret>")
+	wantFile(t, file, "1\r\nx\r\n2\r\n3\r\n")
+	s.close()
+}
+
 func (s session) close() {
 	s.t.Helper()
 	s.Editor.Close()
