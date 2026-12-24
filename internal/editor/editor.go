@@ -706,6 +706,10 @@ func (e *Editor) apply(c edit.ChangeSet, after edit.Selection) {
 		e.fail(v.whyFixed())
 		return
 	}
+	// Nothing is to be written or undone then. In hex a dot can come to stand for itself.
+	if !c.Empty() && v.doc.hex == nil && c.Same(v.doc.text) {
+		c, e.repeats.same = edit.ChangeSet{}, true
+	}
 	if !c.Empty() {
 		v.doc.history.Record(e.now(), v.doc.text, c, v.sel, after)
 		e.repeats.added += c.Added()

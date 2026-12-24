@@ -135,6 +135,7 @@ func TestSwapItems(t *testing.T) {
 		{"go", "f(#[a|]#, b, c)", "2<A-l>", "f(b, c, #[a|]#)"},
 		{"go", "f(#[a|]#, b, c)", "9<A-l>", "f(b, c, #[a|]#)"},
 		{"go", "f(#[a|]#, b, c)", "<A-l>u", "f(#[a|]#, b, c)"},
+		{"go", "f(#[a|]#, a, c)", "<A-l><A-l>", "f(a, c, #[a|]#)"},
 		{"go", "f(#[a|]#, b, c)", "<A-l>.", "f(b, c, #[a|]#)"},
 		{"go", "f(a, g(x, y), l#[o|]#ng)", "<A-h>", "f(a, l#[o|]#ng, g(x, y))"},
 		{"go", "f(#[a|]#, g(x, y), long)", "<A-l>", "f(g(x, y), #[a|]#, long)"},

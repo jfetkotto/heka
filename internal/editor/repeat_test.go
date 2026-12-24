@@ -23,6 +23,7 @@ func TestRepeat(t *testing.T) {
 		{"surround", "#[a|]# b", "ms(;gl.", "(a) #[(b)|]#"},
 		{"keys in insert mode", "#[a|]#b\ncd\n", "ix<right>y<esc>jgh.", "xayb\nxcy#[d|]#\n"},
 		{"nothing yet", "#[a|]#b", ".", "#[a|]#b"},
+		{"what changed nothing here", "#[ab|]#1a", "dv~l.", "1#[A|]#"},
 		{"given up", "#[a|]#bcd", "dr<esc>.", "#[c|]#d"},
 
 		{"macro", "#[a|]#\nb\nc\n", "Qi-<esc>jQq", ""},
@@ -45,6 +46,23 @@ func TestRepeat(t *testing.T) {
 				t.Errorf("%s gives %q, want %q", c.keys, got, c.want)
 			}
 		})
+	}
+}
+
+// A change that leaves the text as it is does not modify the file, and is nothing to undo.
+func TestSameText(t *testing.T) {
+	for _, c := range [][2]string{{"#[12|]#", "~"}, {"a #[b|]#", "rb"}, {"#[|ÄÖ]#x", "<A-`>"}, {"#[one|]# two", "yR"}, {"#[a\nb\n|]#", ":sort<ret>"}} {
+		e := newTest(t, c[0])
+		feed(t, e, c[1])
+		if got := shown(e); got != c[0] || e.view.doc.Modified() || e.view.doc.history.Len() > 0 {
+			t.Errorf("%s on %q gives %q, modified %v, with %d steps to undo", c[1], c[0], got, e.view.doc.Modified(), e.view.doc.history.Len())
+		}
+	}
+	// It is one if only a part of it stays.
+	e := newTest(t, "#[1a|]#")
+	feed(t, e, "~")
+	if !e.view.doc.Modified() {
+		t.Error("a change of a part is not noticed")
 	}
 }
 

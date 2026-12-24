@@ -224,9 +224,8 @@ func (e *Editor) swapOnce(tree *syntax.Tree, back bool) error {
 		in := func(at int) int { return max(min(at, from.To()), from.From()) + shift }
 		return edit.Range{Anchor: in(r.Anchor), Head: in(r.Head)}
 	})
-	version := d.version
 	e.apply(c, after)
-	if d.version == version {
+	if d.fixed {
 		return errFixed
 	}
 	return nil
