@@ -40,6 +40,8 @@ type Terminal struct {
 	images  imagePainter
 	shape   CursorShape // the last that was asked for
 	running bool
+	// answered has something once the terminal has answered all that start asked it.
+	answered chan struct{}
 }
 
 // The modes to set while running, in order. ansi has no name for pushing the
@@ -84,6 +86,8 @@ func Open() (*Terminal, error) {
 		events: make(chan Event),
 		quit:   make(chan struct{}),
 		screen: NewScreen(0, 0),
+
+		answered: make(chan struct{}, 1),
 	}
 	if err := t.start(); err != nil {
 		in.release()
@@ -106,6 +110,13 @@ func (t *Terminal) pump() {
 				t.graphemes.Store(m.Value.IsSet() || m.Value == ansi.ModeReset)
 				continue
 			}
+			if _, ok := ev.(uv.PrimaryDeviceAttributesEvent); ok {
+				select {
+				case t.answered <- struct{}{}:
+				default:
+				}
+				continue
+			}
 			out, ok := t.input.event(ev)
 			if graphics.update(ev) {
 				out, ok = GraphicsEvent(graphics.Graphics), true
@@ -122,13 +133,17 @@ func (t *Terminal) pump() {
 }
 
 func (t *Terminal) start() error {
+	select {
+	case <-t.answered: // which came too late the last time
+	default:
+	}
 	if err := t.in.Start(); err != nil {
 		return err
 	}
 	t.running = true
 	// The question comes before the first frame, which covers it in a terminal
-	// that shows what it does not know.
-	if _, err := t.out.Write([]byte(enterModes + queryGraphics)); err != nil {
+	// that shows what it does not know. All know the last one.
+	if _, err := t.out.Write([]byte(enterModes + queryGraphics + ansi.RequestPrimaryDeviceAttributes)); err != nil {
 		t.stop()
 		return err
 	}
@@ -146,6 +161,9 @@ func (t *Terminal) stop() error {
 	t.images.clear(&b)
 	b.WriteString(leaveModes)
 	_, err := t.out.Write(b.Bytes())
+	if err == nil {
+		t.awaitAnswers()
+	}
 	if e := t.in.Stop(); err == nil {
 		err = e
 	}
@@ -157,6 +175,26 @@ func (t *Terminal) stop() error {
 	return err
 }
 
+// answerLimit is how long to wait for the answers of a terminal that is given back. Over a slow
+// connection they take a while, and one that gives none is rare.
+const answerLimit = 500 * time.Millisecond
+
+// awaitAnswers waits for what the terminal still has to say of itself. After this it would go to the
+// shell, which would take it for typed.
+func (t *Terminal) awaitAnswers() {
+	late := time.After(answerLimit)
+	for {
+		select {
+		case <-t.answered:
+			t.answered <- struct{}{} // it is not asked again before the next start
+			return
+		case <-t.events: // nobody else takes them now
+		case <-late:
+			return
+		}
+	}
+}
+
 // Close gives the terminal back as it was. It can be called more than once.
 func (t *Terminal) Close() error {
 	select {
@@ -164,8 +202,8 @@ func (t *Terminal) Close() error {
 		return nil
 	default:
 	}
-	close(t.quit)
 	err := t.stop()
+	close(t.quit)
 	t.input.release()
 	return err
 }
