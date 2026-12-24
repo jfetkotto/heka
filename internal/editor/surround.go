@@ -63,7 +63,11 @@ func (e *Editor) surroundReplace() {
 func (e *Editor) changePairs(c rune, n int, opening, closing string) {
 	t := e.view.doc.text
 	pairs := e.pairs()
-	var changes []edit.Change
+	type mark struct {
+		edit.Change
+		opens bool
+	}
+	var marks []mark
 	for _, r := range e.view.sel.Ranges() {
 		p, ok := pairs.around(r, c, n)
 		if !ok {
@@ -76,14 +80,27 @@ func (e *Editor) changePairs(c rune, n int, opening, closing string) {
 		if c == '\n' { // a line can end with "\r\n"
 			first.From, last.From = t.PrevGrapheme(first.To), t.PrevGrapheme(last.To)
 		}
-		changes = append(changes, first, last)
+		marks = append(marks, mark{first, true}, mark{last, false})
 	}
-	if len(changes) == 0 {
+	if len(marks) == 0 {
 		e.miss("there is no such pair around the selection")
 		return
 	}
-	// Pairs can be inside each other, and several ranges inside one pair.
-	slices.SortFunc(changes, func(a, b edit.Change) int { return cmp.Compare(a.From, b.From) })
-	e.changeLines(slices.Compact(changes))
+	// Pairs can be inside each other, and several ranges inside one pair. A quote can end one
+	// and begin the next: it does so again if it becomes another quote, and else it becomes two.
+	slices.SortFunc(marks, func(a, b mark) int {
+		return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(btoi(a.opens), btoi(b.opens)))
+	})
+	var changes []edit.Change
+	for _, m := range slices.Compact(marks) {
+		n := len(changes)
+		switch {
+		case n == 0 || changes[n-1].From != m.From:
+			changes = append(changes, m.Change)
+		case changes[n-1].Text != m.Text:
+			changes[n-1].Text += m.Text
+		}
+	}
+	e.changeLines(changes)
 	e.mode = Normal
 }
