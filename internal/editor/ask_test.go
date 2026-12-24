@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jfetkotto/heka/internal/lsp"
 )
@@ -278,6 +279,7 @@ func TestHoverBlocks(t *testing.T) {
 		{"```go\nunclosed", 20, "|unclosed"},
 		{"🙂🙂🙂", 4, "🙂🙂\n🙂"},
 		{"a [b] `c", 20, "a [b] `c"},
+		{"[![i](a)](b) [c] (d) [e](f) \\[g](h) ``i` [j](k", 80, "<text:!i> [c] (d) <text:e> [g](h) ``i` [j](k"},
 	} {
 		if got := show(lsp.Hover{Text: c.in}, c.width); got != c.want {
 			t.Errorf("%q gives\n%s\nwant\n%s", c.in, got, c.want)
@@ -285,6 +287,23 @@ func TestHoverBlocks(t *testing.T) {
 	}
 	if got := show(lsp.Hover{Text: "a *b*\n  c\n", Plain: true}, 40); got != "a *b*\n  c" {
 		t.Errorf("plain text gives %q", got)
+	}
+}
+
+// Whatever the text beside the menu is, it takes no longer for each byte the more there are.
+func TestLongHover(t *testing.T) {
+	for _, piece := range []string{"[", "`", "*", "_", "[a](", "[](", "**a ", "_a ", "`a ``b ", "](b)"} {
+		began := time.Now()
+		hoverBlocks(lsp.Hover{Text: strings.Repeat(piece, 300_000/len(piece))})
+		if d := time.Since(began); d > 2*time.Second {
+			t.Errorf("300 kB of %s take %v", piece, d)
+		}
+	}
+	nested := strings.Repeat("[", 50_000) + "a" + strings.Repeat("](b)", 50_000)
+	began := time.Now()
+	hoverBlocks(lsp.Hover{Text: nested})
+	if d := time.Since(began); d > 2*time.Second {
+		t.Errorf("links in links take %v", d)
 	}
 }
 
