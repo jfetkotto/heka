@@ -34,10 +34,63 @@ func write(t *testing.T, path, s string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := Write(path, old, parts(s)); err != nil {
+	now, err := Write(path, old, false, parts(s))
+	if err != nil {
 		t.Fatal(err)
 	}
 	want(t, path, s)
+	if there, err := os.Stat(path); err != nil || !os.SameFile(now, there) || now.Size() != there.Size() || !now.ModTime().Equal(there.ModTime()) {
+		t.Errorf("%s is %v, and was written as %v (%v)", path, there, now, err)
+	}
+}
+
+// What another program writes while the new text is made ready is not lost.
+func TestChangedMeanwhile(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		names int // of the file, as one with several is written in place
+	}{{"replaced", 1}, {"in place", 2}, {"new", 0}} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			var old os.FileInfo
+			if c.names > 0 {
+				file(t, "a", "one\n", 0o644)
+				old, _ = os.Stat("a")
+			}
+			if c.names > 1 {
+				if err := os.Link("a", "b"); err != nil {
+					t.Skip(err)
+				}
+			}
+			changed := false
+			text := func(yield func(string) bool) {
+				if !changed && c.names < 2 { // it is written to a new file by now
+					file(t, "a", "of another program\n", 0o644)
+					changed = true
+				}
+				yield("two\n")
+			}
+			if c.names > 1 {
+				file(t, "a", "of another program\n", 0o644)
+				old2, _ := os.Stat("a")
+				if old2.ModTime().Equal(old.ModTime()) && old2.Size() == old.Size() {
+					t.Skip("it does not show")
+				}
+			}
+			if _, err := Write("a", old, false, text); err != ErrChanged {
+				t.Errorf("the error is %v", err)
+			}
+			want(t, "a", "of another program\n")
+			if in, _ := os.ReadDir("."); len(in) != max(c.names, 1) {
+				t.Errorf("there are %v", in)
+			}
+			changed = false
+			if _, err := Write("a", old, true, text); err != nil {
+				t.Error(err)
+			}
+			want(t, "a", "two\n")
+		})
+	}
 }
 
 // If the new text cannot be written, for example as the disk is full, the old one is still there.
@@ -45,7 +98,8 @@ func TestOverwriteFails(t *testing.T) {
 	t.Chdir(t.TempDir())
 	file(t, "a", "what was there\n", 0o644)
 	full := errors.New("full")
-	err := overwriteWith("a", func(f *os.File) error {
+	still := func() error { return nil }
+	_, err := overwriteWith("a", still, func(f *os.File) error {
 		if _, err := f.WriteString("par"); err != nil {
 			return err
 		}
@@ -55,7 +109,7 @@ func TestOverwriteFails(t *testing.T) {
 		t.Errorf("the error is %v", err)
 	}
 	want(t, "a", "what was there\n")
-	if err := overwrite("a", parts("new\n")); err != nil {
+	if _, err := overwrite("a", still, parts("new\n")); err != nil {
 		t.Fatal(err)
 	}
 	want(t, "a", "new\n")

@@ -139,9 +139,6 @@ func (d *Document) touched(path string, now fs.FileInfo) bool {
 	return err == nil && maphash.Bytes(sumSeed, data) == d.diskSum
 }
 
-// errChanged is returned by save when the file on disk is not as it was left.
-var errChanged = errors.New("the file has been changed on disk by something else")
-
 const defaultIndent = "\t"
 
 // lastID is counted by the goroutines that read what git has as well.
@@ -409,7 +406,7 @@ func (d *Document) save(force bool) error {
 	case err != nil:
 		return err
 	case !force && info.Mode().IsRegular() && stateOf(info) != d.disk && !d.touched(path, info): // a pipe has nothing to lose
-		return errChanged
+		return disk.ErrChanged
 	}
 	t := d.text
 	if d.hex != nil {
@@ -421,13 +418,10 @@ func (d *Document) save(force bool) error {
 		}
 		t = text.New(data)
 	}
-	if err := disk.Write(path, info, t.Chunks(0, t.Len())); err != nil {
+	if info, err = disk.Write(path, info, force, t.Chunks(0, t.Len())); err != nil {
 		return err
 	}
 	d.encoded, d.diskSum = d.encoding, sumOf(t)
-	if info, err = os.Stat(path); err != nil {
-		return err
-	}
 	d.disk = stateOf(info)
 	d.history.MarkSaved()
 	return nil

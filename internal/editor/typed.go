@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jfetkotto/heka/internal/charset"
+	"github.com/jfetkotto/heka/internal/disk"
 	"github.com/jfetkotto/heka/internal/edit"
 )
 
@@ -449,7 +450,7 @@ func (e *Editor) save(d *Document, force bool) error {
 		}
 	}
 	err := d.save(force)
-	if errors.Is(err, errChanged) {
+	if errors.Is(err, disk.ErrChanged) {
 		return fmt.Errorf("%w: use :w! to write over that, or :reload! to take it", err)
 	}
 	if err != nil {

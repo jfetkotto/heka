@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -64,7 +63,7 @@ func Check(dir, file string) (Updated, error) { return inspect(dir, file, false)
 
 func inspect(dir, file string, write bool) (Updated, error) {
 	u := Updated{Path: filepath.Join(dir, file)}
-	data, err := os.ReadFile(u.Path)
+	data, seen, err := read(u.Path)
 	if errors.Is(err, fs.ErrNotExist) && !write {
 		u.Created = true
 		return u, nil
@@ -128,7 +127,7 @@ func inspect(dir, file string, write bool) (Updated, error) {
 	}
 	if len(u.Added) > 0 && write {
 		// Not by renaming a new file, which would replace a link to one elsewhere.
-		if err := replace(u.Path, text); err != nil {
+		if err := replace(u.Path, seen, text); err != nil {
 			return u, err
 		}
 	}
