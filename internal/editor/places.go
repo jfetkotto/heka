@@ -9,8 +9,10 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/jfetkotto/heka/internal/edit"
+	"github.com/jfetkotto/heka/internal/picker"
 	"github.com/jfetkotto/heka/internal/state"
 	"github.com/jfetkotto/heka/internal/text"
 )
@@ -150,9 +152,9 @@ func (d *Document) lineSum(line int) uint64 {
 
 // lineText returns a line, or as much of it as tells it from others.
 func lineText(d *Document, line int) string {
-	const enough = 400
+	const enough = picker.MaxText + utf8.UTFMax // to see where the last character ends
 	start := d.text.LineStart(line)
-	return strings.ToValidUTF8(d.text.Text(start, min(d.text.LineEnd(line), start+enough)), "")
+	return picker.Start(d.text.Text(start, min(d.text.LineEnd(line), start+enough)))
 }
 
 // String returns it as it is listed.

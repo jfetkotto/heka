@@ -303,7 +303,7 @@ func (r *replacing) name() {
 
 func (r *replacing) place(item int) *place {
 	h := r.hits[item]
-	return &place{path: filepath.Join(r.dir, h.Path), line: h.Line, col: h.Col, size: h.Size, text: h.Raw}
+	return &place{path: filepath.Join(r.dir, h.Path), line: h.Line, col: h.Col, size: h.Size, text: picker.Start(h.Raw)}
 }
 
 // toggle leaves a hit out, or takes it in again.
@@ -434,7 +434,7 @@ func (e *Editor) replaceIn(r *replacing, path string, hits []picker.Hit) (done, 
 	}
 	var changes []edit.Change
 	for _, h := range hits {
-		if h.Line > lastLine(d.text) || lineText(d, h.Line) != h.Raw {
+		if h.Line > lastLine(d.text) || lineText(d, h.Line) != picker.Start(h.Raw) {
 			stale++
 			continue
 		}

@@ -59,7 +59,7 @@ func (e *Editor) grep() {
 	}
 	p.at = func(item int) (*place, string) {
 		h := p.search.hits[item]
-		return &place{path: filepath.Join(dir, h.Path), line: h.Line, col: h.Col, size: h.Size, text: h.Raw}, ""
+		return &place{path: filepath.Join(dir, h.Path), line: h.Line, col: h.Col, size: h.Size, text: picker.Start(h.Raw)}, ""
 	}
 	p.prompt = &Prompt{cancel: e.closePicker, changed: func(line string) {
 		p.stop()

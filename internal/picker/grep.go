@@ -22,6 +22,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jfetkotto/heka/internal/charset"
 	"github.com/jfetkotto/heka/internal/text"
@@ -34,7 +35,8 @@ type Hit struct {
 	Line     int    // counting from 0
 	Text     string // of the line, without the space it starts with
 	From, To int    // where the match is in Text
-	// Raw is the start of the line as it is, and Col and Size where the match is in the line.
+	// Raw is the start of the line as it is in the text of the file, also with bytes in it that are
+	// none, and Col and Size where the match is in the line.
 	Raw       string
 	Col, Size int
 }
@@ -199,7 +201,7 @@ func (s Search) ripgrep(ctx context.Context, rg, pattern string, re *regexp.Rege
 	}
 	search := func(at linked, files []string) {
 		all.start(func() error {
-			excluded := s.Exclude.matcher("")
+			excluded, lines := s.Exclude.matcher(""), decoder{dir: s.Dir}
 			return s.runRipgrep(ctx, rg, at, args, files, func(r *bufio.Reader) error {
 				line, err := readLine(r)
 				if err != nil {
@@ -213,7 +215,7 @@ func (s Search) ripgrep(ctx context.Context, rg, pattern string, re *regexp.Rege
 				}
 				path = filepath.Join(at.path, path)
 				if _, changed := s.Instead[path]; !changed && !excluded(path, false) {
-					c.add(hit(re, path, n-1, text))
+					c.add(hit(re, path, n-1, lines.decode(path, n-1, text)))
 				}
 				return nil
 			})
@@ -450,21 +452,79 @@ func readLine(r *bufio.Reader) (string, error) {
 	return strings.TrimRight(line, "\r\n"), err
 }
 
+// decoder turns the lines that rg gives, which are as they are in the files, into those of the text
+// that heka has for a file. A line does not always say what it is in, and all of a file does.
+type decoder struct {
+	dir     string
+	path    string // the last one with a line that is not UTF-8
+	oneByte bool   // whether each character is a byte in that
+}
+
+func (d *decoder) decode(path string, n int, line string) string {
+	if n == 0 {
+		line = strings.TrimPrefix(line, "\ufeff")
+	}
+	if utf8.ValidString(line) {
+		return line
+	}
+	if d.path != path {
+		d.path, d.oneByte = path, oneByte(filepath.Join(d.dir, path))
+	}
+	if d.oneByte {
+		line, _ = charset.Decode(line)
+	}
+	return line
+}
+
+// oneByte reports whether a file is in an encoding with a byte for each character. If it is too large
+// to look at, its lines have to do.
+func oneByte(path string) bool {
+	info, err := os.Stat(path)
+	if err != nil || info.Size() > maxSearched {
+		return true
+	}
+	data, err := os.ReadFile(path)
+	_, in := charset.Decode(string(data))
+	return err != nil || in == charset.Windows1252
+}
+
+// Start returns as much of a line as tells it from others, for what was found to be compared with
+// what is there later. It is text whatever there is in the line, and what is left of a line ending
+// does not count.
+func Start(line string) string { return strings.TrimRight(onlyText(cut(line)), "\r") }
+
+// cut returns no more of a line than is kept, and no part of a character.
+func cut(line string) string {
+	if len(line) <= MaxText {
+		return line
+	}
+	n := MaxText
+	for n > MaxText-utf8.UTFMax && !utf8.RuneStart(line[n]) {
+		n--
+	}
+	return line[:n]
+}
+
+// onlyText returns a string with U+FFFD for each byte in it that is no text.
+func onlyText(s string) string {
+	if utf8.ValidString(s) {
+		return s
+	}
+	return string([]rune(s))
+}
+
 // hit returns a line as a hit, cut down to what can be shown of it.
 func hit(re *regexp.Regexp, path string, n int, line string) Hit {
-	line, _ = charset.Decode(line) // rg has it as it is in the file
-	line = strings.ToValidUTF8(line, "\ufffd")
-	h := Hit{Path: path, Line: n, Text: strings.TrimLeft(line, " \t")}
-	h.Raw = strings.ToValidUTF8(line[:min(len(line), MaxText)], "")
+	shown := onlyText(line)
+	h := Hit{Path: path, Line: n, Text: strings.TrimLeft(shown, " \t"), Raw: cut(line)}
 	if m := re.FindStringIndex(line); m != nil {
 		h.Col, h.Size = m[0], m[1]-m[0]
-		cut := len(line) - len(h.Text)
-		h.From, h.To = max(m[0]-cut, 0), max(m[1]-cut, 0)
+		space := len(shown) - len(h.Text)
+		h.From = max(len(onlyText(line[:m[0]]))-space, 0)
+		h.To = max(len(onlyText(line[:m[1]]))-space, 0)
 	}
-	if len(h.Text) > MaxText {
-		h.Text = strings.ToValidUTF8(h.Text[:MaxText], "")
-		h.From, h.To = min(h.From, len(h.Text)), min(h.To, len(h.Text))
-	}
+	h.Text = cut(h.Text)
+	h.From, h.To = min(h.From, len(h.Text)), min(h.To, len(h.Text))
 	h.Text = strings.ReplaceAll(h.Text, "\t", " ")
 	return h
 }
