@@ -45,9 +45,9 @@ func (f *File) History(ctx context.Context) (*History, error) {
 	h := &History{names: []string{f.Path}, repo: f.Repo}
 	// This fails if there is no commit yet, and then there are no other names.
 	out, _ := run(ctx, f.Repo.Root, "", "log", "--follow", "-M", "--no-show-signature", "--format=", "--name-status", "-z", "--diff-filter=R", "--", f.Path)
-	fields := strings.Split(strings.ReplaceAll(out, "\n", "\x00"), "\x00")
+	fields := strings.Split(out, "\x00")
 	for i := 0; i+2 < len(fields); i++ {
-		if s, ok := strings.CutPrefix(fields[i], "R"); ok {
+		if s, ok := strings.CutPrefix(strings.TrimLeft(fields[i], "\n"), "R"); ok {
 			if _, err := strconv.Atoi(s); err == nil {
 				if !slices.Contains(h.names, fields[i+1]) {
 					h.names = append(h.names, fields[i+1])

@@ -149,6 +149,45 @@ func TestOtherNames(t *testing.T) {
 	}
 }
 
+// A name can have a line end in it, and git has no NUL after each of those that it gives.
+func TestNamesWithLineEnds(t *testing.T) {
+	top := repository(t)
+	root := filepath.Join(top, "a\nb")
+	if err := os.Mkdir(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+	sh(t, "init", "-q", "-b", "main")
+	put(t, "c\nd/was\nx", "1\n2\n3\n")
+	sh(t, "add", ".")
+	sh(t, "commit", "-qm", "one")
+	sh(t, "mv", "c\nd/was\nx", "c\nd/is\nx")
+	sh(t, "commit", "-qm", "two")
+	put(t, "c\nd/is\nx", "1\n2\n3\n4\n")
+
+	f := read(t, "c\nd/is\nx")
+	if want := (Repo{Root: root, Dir: root + "/.git", Common: root + "/.git"}); f.Repo.Root != want.Root || f.Repo.Dir != want.Dir || f.Repo.Common != want.Common {
+		t.Errorf("the repository is %q, %q and %q", f.Repo.Root, f.Repo.Dir, f.Repo.Common)
+	}
+	if f.Path != "c\nd/is\nx" || f.Head.Text != "1\n2\n3\n" {
+		t.Errorf("it is %q with %q", f.Path, f.Head.Text)
+	}
+	h, err := f.History(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(h.Commits) != 2 {
+		t.Errorf("its history has %d commits, want 2", len(h.Commits))
+	}
+	if f := read(t, "../a\nb/c\nd/is\nx"); f.Repo.Root != root {
+		t.Errorf("by another path the repository is %q", f.Repo.Root)
+	}
+	put(t, "at top", "")
+	if f := read(t, "at top"); f.Path != "at top" {
+		t.Errorf("at the top the path is %q", f.Path)
+	}
+}
+
 func TestReadLineEndings(t *testing.T) {
 	repository(t)
 	sh(t, "config", "core.autocrlf", "true")

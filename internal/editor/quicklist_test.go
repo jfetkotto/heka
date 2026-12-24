@@ -178,7 +178,6 @@ func TestQuicklistFiles(t *testing.T) {
 // What is selected in the list stays selected while something else goes on.
 func TestQuicklistSelection(t *testing.T) {
 	project(t, "a=foo\nfoo\nfoo 3\nfoo\n", "b=foo\n", "a\nb=foo\n")
-	t.Setenv("PATH", "") // rg gives a name with a line break in two parts
 	e := explorerTest(t, "a", "b")
 	feed(t, e, "<C-w>l /foo")
 	until(t, e, "searched", func() bool { return !e.picker.loading && !e.picker.search.stale })

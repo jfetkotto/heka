@@ -85,7 +85,10 @@ func run(ctx context.Context, dir, in string, args ...string) (string, error) {
 // Find returns the repository that a directory is in, and the path of the directory in
 // it, which is empty or ends with a slash.
 func Find(ctx context.Context, dir string) (*Repo, string, error) {
-	out, err := run(ctx, dir, "", "rev-parse", "--show-toplevel", "--absolute-git-dir", "--git-common-dir", "--show-prefix")
+	// It has no way to end paths with a NUL, and there can be a line end in them. What is between
+	// them says true, as the first one is an error outside of a work tree.
+	const between = "--is-inside-work-tree"
+	out, err := run(ctx, dir, "", "rev-parse", "--show-toplevel", between, "--absolute-git-dir", between, "--git-common-dir", between, "--show-prefix")
 	if err != nil {
 		for _, s := range []string{"not a git repository", "must be run in a work tree", "cannot use bare repository"} {
 			if strings.Contains(err.Error(), s) {
@@ -95,15 +98,15 @@ func Find(ctx context.Context, dir string) (*Repo, string, error) {
 		}
 		return nil, "", err
 	}
-	lines := strings.Split(out, "\n")
-	if len(lines) < 4 {
+	paths := strings.Split(strings.TrimSuffix(out, "\n"), "\ntrue\n")
+	if len(paths) != 4 {
 		return nil, "", ErrNone
 	}
-	common := lines[2]
+	common := paths[2]
 	if !filepath.IsAbs(common) {
 		common = filepath.Join(dir, common)
 	}
-	return &Repo{Root: lines[0], Dir: lines[1], Common: common}, lines[3], nil
+	return &Repo{Root: paths[0], Dir: paths[1], Common: common}, paths[3], nil
 }
 
 // Read returns what git has of a file. was is what it had before, or nil: texts that
