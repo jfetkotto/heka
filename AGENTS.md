@@ -15,7 +15,7 @@ Never commit directly to `main` or `devel`. Every change goes
    merge commit: `git merge --no-ff <branch>`.
 3. `main` holds released code only. At a release, `devel` is merged into
    `main` and the merge is tagged `vX.Y.Z`; the tag triggers the release
-   workflow (goreleaser).
+   workflow, which runs what CI runs and then goreleaser.
 
 ## Git commits
 
