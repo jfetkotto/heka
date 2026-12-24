@@ -58,6 +58,67 @@ func TestMovePath(t *testing.T) {
 	wantFile(t, "c", "c\n")
 }
 
+// By the time that a new name is typed something else can have taken the file away.
+func TestMoveWhatIsGone(t *testing.T) {
+	project(t, "a=a\n", "d/b=b\n", "d/c=c\n")
+	e := explorerTest(t, "d/c")
+	feed(t, e, "/a<ret>r<C-u>new")
+	if err := os.Remove("a"); err != nil {
+		t.Fatal(err)
+	}
+	feed(t, e, "<ret>")
+	wantError(t, e, "a is not there any more")
+
+	// What is open has a name of its own, whether there is a file or not.
+	feed(t, e, "<C-w>l:open none<ret>ix<esc>:move other<ret>")
+	wantStatus(t, e, "none is now other")
+	feed(t, e, ":open d/c<ret>")
+	if err := os.RemoveAll("d"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.movePath(abs(t, "d"), abs(t, "e"), false); err == nil || !strings.Contains(err.Error(), "d is not there any more") {
+		t.Errorf("moving a directory that is gone says %v", err)
+	}
+	feed(t, e, ":move c<ret>")
+	wantStatus(t, e, "d/c is now c")
+}
+
+// Marks, jumps and the quicklist lead to files that have another name by now, open or not.
+func TestMovedPlaces(t *testing.T) {
+	project(t, "d/a=one\ntwo\n", "d/b=one\ntwo\n", "da=one\ntwo\n")
+	e := openTest(t, "d/a", "d/b", "da")
+	feed(t, e, ":open d/a<ret>jMa:bc<ret>:open d/b<ret>jMb:open da<ret>jMd:bc<ret>")
+	if err := e.movePath(abs(t, "d"), abs(t, "e"), false); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"a": "e/a", "b": "e/b", "d": "da"} {
+		feed(t, e, "gg'"+name)
+		if got := e.view.doc.Name(); got != want || e.view.doc.text.Line(e.cursor(e.view)) != 1 {
+			msg, _ := e.Status()
+			t.Errorf("mark %s leads to %s, want %s (it says %q)", name, got, want, msg)
+		}
+	}
+
+	// So they do in the next session.
+	dir := t.TempDir()
+	s := start(t, dir, allOn, "e/a")
+	feed(t, s.Editor, "jMa:open da<ret>:bc e/a<ret>")
+	if len(s.docs) != 1 {
+		t.Fatalf("%d are open", len(s.docs))
+	}
+	if err := s.movePath(abs(t, "e"), abs(t, "f"), false); err != nil {
+		t.Fatal(err)
+	}
+	s.crash()
+	s = start(t, dir, allOn, "da")
+	feed(t, s.Editor, "'a")
+	if got := at(s.Editor); got != "f/a:2:1" {
+		msg, _ := s.Status()
+		t.Errorf("the mark of the last session leads to %s, and it says %q", got, msg)
+	}
+	s.close()
+}
+
 func TestCreateAndDeletePath(t *testing.T) {
 	project(t, "dir/a=a\n", "dir/b=b\n", "out/keep=1\n")
 	e := openTest(t, "dir/a", "dir/b")

@@ -182,8 +182,13 @@ func (e *Editor) movePath(from, to string, force bool) error {
 			return fmt.Errorf("%s is open", o.Name())
 		}
 	}
-	// A link is what is moved, and not what it leads to.
+	// A link is what is moved, and not what it leads to. A document can be without a file yet.
 	was, fromErr := os.Lstat(from)
+	if o, _ := e.docOrPath(from); errors.Is(fromErr, fs.ErrNotExist) && o == nil {
+		return fmt.Errorf("%s is not there any more", nameOf(from))
+	} else if fromErr != nil && !errors.Is(fromErr, fs.ErrNotExist) {
+		return fromErr
+	}
 	move := fileChange{from, to, fromErr == nil && was.IsDir()}
 	taken := func() bool {
 		_, err := os.Lstat(to)
@@ -250,6 +255,16 @@ func makeFile(path string) error {
 func (e *Editor) movedFile(from, to string) {
 	e.explorer.moved(from, to)
 	e.outdateExplorer()
+	e.places(func(p *place) { // those in what is open go by the document
+		if p.doc == nil && within(from, p.path) {
+			p.path = to + p.path[len(from):]
+		}
+	})
+	for name, p := range e.marks {
+		if m, ok := e.keptMark(name, p); ok && p.doc == nil && within(to, p.path) {
+			e.store.MoveMark(m)
+		}
+	}
 	for _, d := range e.docs {
 		if d.path != from && !below(from, d.path) {
 			continue
