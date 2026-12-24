@@ -26,16 +26,18 @@ const maxCompared = 300
 // gitRow is something that has changed since the last commit: some lines of a file, or
 // all of it.
 type gitRow struct {
-	file   *git.File
-	path   string    // on disk, by the way that the user went there
-	text   text.Rope // as it was compared
-	staged bool
-	hunk   *diff.Hunk // or nil if it is all of the file
-	what   string     // what has become of it then
-	mode   string     // what the index is to take if it is only about that
-	line   int        // where that is in the text
-	lines  []DiffLine
-	choose bool // whether a side can only be taken as a whole
+	file *git.File
+	path string    // on disk, by the way that the user went there
+	text text.Rope // as it was compared
+	// unwritten is set if that is only in the editor.
+	unwritten bool
+	staged    bool
+	hunk      *diff.Hunk // or nil if it is all of the file
+	what      string     // what has become of it then
+	mode      string     // what the index is to take if it is only about that
+	line      int        // where that is in the text
+	lines     []DiffLine
+	choose    bool // whether a side can only be taken as a whole
 }
 
 // key tells a row from the others in its half of the list, also after another one has
@@ -226,11 +228,13 @@ func rowsFor(ctx context.Context, f *git.File, t text.Rope, open, detail bool) (
 		}
 	}
 	whole := func(staged bool, what string, lines []DiffLine) {
-		out = append(out, &gitRow{file: f, text: t, staged: staged, what: what, lines: lines})
+		out = append(out, &gitRow{file: f, text: t, unwritten: open, staged: staged, what: what, lines: lines})
 	}
 	note := func(s string) []DiffLine { return []DiffLine{{Kind: DiffNote, Text: s}} }
 	if f.Conflict {
-		return []*gitRow{conflictRow(ctx, f, t, detail || open)}
+		r := conflictRow(ctx, f, t, detail || open)
+		r.unwritten = open
+		return []*gitRow{r}
 	}
 	// mode is for one that differs, which the lines do not say. to is what the index then has.
 	mode := func(staged bool, now, to string) {
@@ -499,13 +503,22 @@ func (r *gitRow) move(ctx context.Context, whole bool) (string, error) {
 		if r.choose {
 			return "", errors.New("return asks which side to take of " + f.Path)
 		}
-		if data, err := os.ReadFile(f.Name()); err == nil {
-			if s, _ := charset.Decode(string(data)); stillMarked(ctx, f, s) {
-				return "", errors.New("there still are conflicts in " + f.Path)
-			}
+		s := r.text.String()
+		if !r.unwritten {
+			data, _ := os.ReadFile(f.Name())
+			s, _ = charset.Decode(string(data))
+		}
+		if stillMarked(ctx, f, s) {
+			return "", errors.New("there still are conflicts in " + f.Path)
 		}
 	}
-	if r.hunk != nil || r.mode != "" { // as it is in the editor, which can be another text
+	// What is staged is what the list shows, also if that is only in the editor.
+	switch only := ", but the file itself is not written yet"; {
+	case r.unwritten && f.Conflict:
+		return f.Path + " staged" + only, f.Solve(ctx, r.text.String())
+	case r.unwritten:
+		return "all of " + f.Path + " staged" + only, f.StageWhole(ctx, r.text.String())
+	case r.hunk != nil || r.mode != "":
 		return "all of " + f.Path + " staged", f.StageWhole(ctx, r.text.String())
 	}
 	if err := f.Add(ctx); err != nil || !f.Conflict {

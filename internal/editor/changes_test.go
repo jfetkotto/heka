@@ -143,6 +143,41 @@ func TestNoChanges(t *testing.T) {
 	wantListed(t, e, "closed: this is not in a git repository")
 }
 
+// What the list shows of a file that is not written is what is in the editor, and that is staged.
+func TestStageUnwritten(t *testing.T) {
+	repository(t, "a=1\n")
+	writeTestFile(t, "new", "1\n", 0o755)
+	e := gitTest(t, "new")
+	e.Resize(100, 40)
+	stage := func(row string) {
+		t.Helper()
+		feed(t, e, " gg")
+		wantListed(t, e, row)
+		e.status = ""
+		feed(t, e, "<A-s>")
+		until(t, e, "staged", func() bool { return e.status != "" })
+		wantStatus(t, e, "new staged, but the file itself is not written yet")
+		feed(t, e, "<esc>")
+	}
+	feed(t, e, "ggotwo<esc>")
+	stage(">new new")
+	wantIndex(t, "new", "1\ntwo\n")
+	if got := runGit(t, "ls-files", "-s", "new"); !strings.HasPrefix(got, "100755 ") {
+		t.Errorf("it is staged as %s", got)
+	}
+	wantFile(t, "new", "1\n")
+
+	conflicted(t)
+	e = gitTest(t, "a")
+	e.Resize(100, 40)
+	feed(t, e, "]x gt gg")
+	wantListed(t, e, ">a conflicts solved")
+	feed(t, e, "<A-s>")
+	until(t, e, "staged", func() bool { return e.status != "" && e.status != "no conflicts left: space g s stages the file" })
+	wantStatus(t, e, "a staged, but the file itself is not written yet")
+	wantIndex(t, "a", "1\ntheirs\n3\n")
+}
+
 func writing(t *testing.T, e *Editor) {
 	t.Helper()
 	until(t, e, "there to write", func() bool { return e.view.doc.commit != nil })
