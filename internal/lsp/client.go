@@ -146,7 +146,7 @@ func Start(s Server, root string, log *Log, events Events) (*Client, error) {
 		return nil, err
 	}
 	log.Add(s.Name, "started in %s: %s", root, strings.Join(s.Command, " "))
-	stream := jsonrpc2.NewBufferedStream(pipes{output{stdout}, stdin}, jsonrpc2.VSCodeObjectCodec{})
+	stream := jsonrpc2.NewBufferedStream(pipes{output{stdout}, stdin}, codec{noise: func(line string) { log.Add(s.Name, "%s", line) }})
 	c.conn = jsonrpc2.NewConn(context.Background(), stream, handler{c}, jsonrpc2.SetLogger(logger{c}))
 	worker.Go(c.write)
 	worker.Go(func() { c.wait(stdout, stderr) })

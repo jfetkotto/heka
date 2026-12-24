@@ -182,6 +182,46 @@ func TestEndsBeforeItsChild(t *testing.T) {
 	}
 }
 
+// What a server says besides the messages goes in the log.
+func TestNoise(t *testing.T) {
+	c := start(t, lsp.Server{Name: "test", Command: append([]string{"sh", "-c", `echo "loading: a"; echo; printf 'done\r\n'; exec "$@"`, "sh"}, lsptest.Command()...)})
+	if got := c.log.String(); !strings.Contains(got, "test: loading: a\n") || !strings.Contains(got, "test: done\n") {
+		t.Errorf("the log has\n%s", got)
+	}
+	c.Open(lsp.Doc{URI: "file:///a", Text: text.New("a")})
+	if d := c.doc(t, "file:///a"); d.Text != "a" {
+		t.Errorf("it has %+v", d)
+	}
+
+	run := func(script string) (notified chan string, exited chan error, log *lsp.Log) {
+		notified, exited, log = make(chan string, 10), make(chan error, 1), &lsp.Log{}
+		c, err := lsp.Start(lsp.Server{Name: "test", Command: []string{"sh", "-c", script}}, t.TempDir(), log, lsp.Events{
+			Ready: func() {}, Exited: func(err error) { exited <- err }, Notified: func(m string, _ json.RawMessage) { notified <- m },
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.Stop(time.Second) })
+		return notified, exited, log
+	}
+	notified, exited, log := run(`printf 'content-length:33\nContent-Type: x\n\n{"jsonrpc":"2.0","method":"one"}\n'
+		printf '\nContent-Length: 32\r\n\r\n{"jsonrpc":"2.0","method":"two"}gone wrong'; exit 3`)
+	for _, want := range []string{"one", "two"} {
+		if got := wait(t, notified); got != want {
+			t.Errorf("it says %q, want %q", got, want)
+		}
+	}
+	if wait(t, exited); !strings.Contains(log.String(), "test: gone wrong\n") {
+		t.Errorf("the log has\n%s", log)
+	}
+
+	// A program that says anything but messages is no server, and is ended.
+	_, exited, log = run("exec yes")
+	if wait(t, exited); !strings.Contains(log.String(), "what it says is not the protocol") {
+		t.Errorf("the log ends with\n%s", log.String()[max(0, len(log.String())-200):])
+	}
+}
+
 func TestCancel(t *testing.T) {
 	c := start(t, lsp.Server{Name: "test", Command: lsptest.Command()})
 	ctx, cancel := context.WithCancel(context.Background())
