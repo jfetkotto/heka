@@ -20,7 +20,7 @@ var variable = regexp.MustCompile(`\\\$|\$[A-Za-z_][A-Za-z0-9_]*|\$\{[A-Za-z_][A
 // would be quite another.
 func expandPath(path string) (string, error) {
 	home := ""
-	if path == "~" || strings.HasPrefix(path, "~/") {
+	if atHome(path) {
 		dir, err := os.UserHomeDir()
 		if err != nil {
 			return "", err
@@ -44,6 +44,9 @@ func expandPath(path string) (string, error) {
 	}
 	return home + path, nil
 }
+
+// atHome tells whether a path that was typed begins at the home directory.
+func atHome(path string) bool { return path == "~" || strings.HasPrefix(path, "~/") }
 
 // unfinished is a variable at the end of what is typed, with what is before
 // it.
