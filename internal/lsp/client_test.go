@@ -160,6 +160,28 @@ func TestEnds(t *testing.T) {
 	}
 }
 
+// What a server has started can live longer than it does, and has the same output.
+func TestEndsBeforeItsChild(t *testing.T) {
+	c := start(t, lsp.Server{Name: "test", Command: append([]string{"sh", "-c", `sleep 5 2>/dev/null & exec "$@"`, "sh"}, lsptest.Command()...)})
+	asked := make(chan error, 1)
+	c.Call(context.Background(), "test/slow", nil, func(_ json.RawMessage, err error) { asked <- err })
+	c.Notify("test/crash", nil)
+	began := time.Now()
+	if err := wait(t, c.exited); !strings.Contains(err.Error(), "exit status 3") {
+		t.Errorf("it ended with %v", err)
+	}
+	if err := wait(t, asked); err != nil {
+		t.Errorf("what it was asked before is answered with %v", err) // it has said that by then
+	}
+	c.Call(context.Background(), "test/doc", nil, func(_ json.RawMessage, err error) { asked <- err })
+	if wait(t, asked) == nil {
+		t.Error("a server that is gone answers")
+	}
+	if d := time.Since(began); d > 4*time.Second {
+		t.Errorf("that takes %v to notice", d)
+	}
+}
+
 func TestCancel(t *testing.T) {
 	c := start(t, lsp.Server{Name: "test", Command: lsptest.Command()})
 	ctx, cancel := context.WithCancel(context.Background())
