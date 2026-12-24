@@ -144,4 +144,14 @@ func TestGitTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	reported(t, "", "", "git mergetool starts meld")
+
+	// What a repository has in its config is not to do anything to the terminal.
+	if out, err := exec.Command(git, "init", "-q", "repo").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if out, err := exec.Command(git, "-C", "repo", "config", "diff.tool", "\x1b]0;title\a").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	t.Chdir("repo")
+	reported(t, "", "", "git difftool starts \ufffd]0;title\ufffd.")
 }

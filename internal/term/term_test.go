@@ -388,6 +388,9 @@ func TestNoControls(t *testing.T) {
 	if got := harmless("a \x1b]0;t\a\x9b\nb é"); got != "a \ufffd]0;t\ufffd\ufffd\ufffdb é" {
 		t.Errorf("a command shows as %q", got)
 	}
+	if got := Harmless("a:\n\tb\x1b[2J\n\n漢\u009b\r\n"); got != "a:\n\tb\ufffd[2J\n\n漢\ufffd\ufffd\n" {
+		t.Errorf("lines show as %q", got)
+	}
 }
 
 func TestContinued(t *testing.T) {
