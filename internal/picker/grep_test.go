@@ -132,6 +132,50 @@ func TestSearchDialect(t *testing.T) {
 }
 
 // What does not count is no part of the limit either.
+// A line is found as it is in the text that heka has for the file, for a place in it to be one there.
+func TestSearchBytes(t *testing.T) {
+	long := strings.Repeat("x", MaxText-1) + "é foo"
+	for _, c := range []struct {
+		name, file string
+		want       Hit
+	}{
+		{"UTF-8", "a\n\té\tfoo\n", Hit{Line: 1, Raw: "\té\tfoo", Col: 4, Size: 3, Text: "é foo", From: 3, To: 6}},
+		{"one byte for each character", "a\n\xe9 foo\n", Hit{Line: 1, Raw: "é foo", Col: 3, Size: 3, Text: "é foo", From: 3, To: 6}},
+		{"a broken line", "é\n\xb5 foo\n", Hit{Line: 1, Raw: "\xb5 foo", Col: 2, Size: 3, Text: "\ufffd foo", From: 4, To: 7}},
+		{"a broken character", "é \xe2\x82 foo\n", Hit{Raw: "é \xe2\x82 foo", Col: 6, Size: 3, Text: "é \ufffd\ufffd foo", From: 10, To: 13}},
+		{"a byte order mark", "\ufefffoo\n", Hit{Raw: "foo", Size: 3, Text: "foo", To: 3}},
+		{"one that is none", "a\n\ufefffoo\n", Hit{Line: 1, Raw: "\ufefffoo", Col: 3, Size: 3, Text: "\ufefffoo", From: 3, To: 6}},
+		{"a long line", long, Hit{Raw: long[:MaxText-1], Col: MaxText + 2, Size: 3, Text: long[:MaxText-1], From: MaxText - 1, To: MaxText - 1}},
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "f"), []byte(c.file), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		c.want.Path = "f"
+		both(t, func(t *testing.T) {
+			var got []Hit
+			if err := (Search{Dir: dir, Pattern: "foo"}).Run(t.Context(), func(h []Hit) { got = append(got, h...) }); err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 1 || got[0] != c.want {
+				t.Errorf("with %s there is %#v, want %#v", c.name, got, c.want)
+			}
+		})
+	}
+	for line, want := range map[string]string{
+		"é\r\r":                           "é",
+		"\xb5\xb5é":                       "\ufffd\ufffdé",
+		long:                              long[:MaxText-1],
+		long[:MaxText-1] + "\r\r":         long[:MaxText-1],
+		long[:MaxText-1] + "\xb5\xb5":     long[:MaxText-2], // as if they were a part of the last x
+		strings.Repeat("\xb5", 2*MaxText): strings.Repeat("\ufffd", MaxText-4),
+	} {
+		if got := Start(line); got != want {
+			t.Errorf("the start of %q is %q, want %q", line, got, want)
+		}
+	}
+}
+
 func TestSearchKeep(t *testing.T) {
 	both(t, func(t *testing.T) {
 		dir := t.TempDir()

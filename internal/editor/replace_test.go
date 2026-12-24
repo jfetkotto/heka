@@ -119,6 +119,42 @@ func TestReplace(t *testing.T) {
 	}
 }
 
+// What is listed is also replaced, whatever the bytes of the file are.
+func TestReplaceBytes(t *testing.T) {
+	for _, c := range []struct{ name, file, want string }{
+		{"broken line", "é\nfoo \xb5\n", "é\nbar \xb5\n"},
+		{"broken character", "é \xb5\xb5 foo\xe2\x82\n", "é \xb5\xb5 bar\xe2\x82\n"},
+		{"one byte for each character", "caf\xe9 foo\n", "caf\xe9 bar\n"},
+		{"byte order mark", "\ufefffoo\n", "\ufeffbar\n"},
+		{"carriage returns", "a\r\nfoo\r\r\n", "a\r\nbar\r\r\n"},
+		{"another line ending", "a\nb\nfoo\r\n", "a\nb\nbar\r\n"},
+		{"cut in a character", strings.Repeat("x", 399) + "é foo\n", strings.Repeat("x", 399) + "é bar\n"},
+	} {
+		f := func(t *testing.T) {
+			project(t, "f.txt="+c.file)
+			e := openTest(t)
+			e.Resize(100, 30)
+			feed(t, e, ":replace foo bar<ret>")
+			until(t, e, "listed", func() bool { return e.picker == nil || !e.picker.loading })
+			feed(t, e, "<ret>")
+			wantStatus(t, e, "1 match replaced in 1 file, which :wa writes")
+			feed(t, e, ":wa<ret>")
+			if got := onDisk(t, "f.txt"); got != c.want {
+				t.Errorf("with a %s the file has %q, want %q", c.name, got, c.want)
+			}
+		}
+		t.Run("rg", f)
+		t.Run("without", func(t *testing.T) { t.Setenv("PATH", ""); f(t) })
+	}
+
+	project(t, "f=é\n\xb5 foo\n")
+	e := quickTest(t, "foo")
+	feed(t, e, "]q")
+	if got := quickAt(e); got != "f:2 foo" {
+		t.Errorf("after such a byte %q is selected", got)
+	}
+}
+
 func TestReplaceUnwritten(t *testing.T) {
 	project(t, "a=foo\n", "b=foo\nx\n")
 	e := openTest(t, "a", "b")

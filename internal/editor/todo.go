@@ -183,7 +183,7 @@ func (e *Editor) pickTodo() {
 			var found []todoItem
 			for _, h := range hits {
 				x, _ := commented(h)
-				found = append(found, todoItem{h, &place{path: filepath.Join(dir, h.Path), line: h.Line, col: x.from, size: x.to - x.from, text: h.Raw}})
+				found = append(found, todoItem{h, &place{path: filepath.Join(dir, h.Path), line: h.Line, col: x.from, size: x.to - x.from, text: picker.Start(h.Raw)}})
 			}
 			send(todoFound{p, found, false, nil})
 		})
@@ -225,7 +225,7 @@ func (f todoFound) apply(e *Editor) {
 		if d, _ := e.docOrPath(x.at.path); d != nil && d.hex == nil {
 			x.at.at, x.at.doc = x.at.in(d), d // to move with the text
 		}
-		p.items = append(p.items, strings.ReplaceAll(strings.TrimSpace(x.hit.Raw[x.at.col:]), "\t", " "))
+		p.items = append(p.items, strings.ReplaceAll(strings.TrimSpace(picker.Start(x.hit.Raw[x.at.col:])), "\t", " "))
 		p.details = append(p.details, fmt.Sprintf("%s:%d", x.hit.Path, x.hit.Line+1))
 		p.places = append(p.places, x.at)
 	}
