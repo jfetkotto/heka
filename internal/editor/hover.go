@@ -285,7 +285,7 @@ func hoverBlocks(said lsp.Hover) []block {
 	var item block    // what it is part of
 	end := func() {
 		if len(para) > 0 {
-			item.spans = append(item.spans, inline(strings.TrimRight(strings.Join(para, ""), " \n"), "")...)
+			item.spans = append(item.spans, inline(strings.TrimRight(strings.Join(para, ""), " \n"), "", 0)...)
 			out = append(out, item)
 		}
 		para, item = nil, block{}
@@ -321,7 +321,7 @@ func hoverBlocks(said lsp.Hover) []block {
 			}
 		case heading.MatchString(line):
 			end()
-			out = append(out, block{spans: inline(heading.FindStringSubmatch(line)[1], "markup.heading")})
+			out = append(out, block{spans: inline(heading.FindStringSubmatch(line)[1], "markup.heading", 0)})
 		case listItem.MatchString(line):
 			m := listItem.FindStringSubmatch(line)
 			inList := item.indent > 0 && len(para) > 0
@@ -361,8 +361,14 @@ func codeBlock(lines []string, lang string) block {
 	return block{code: d}
 }
 
-// inline reads what can be in a paragraph. All of it has a scope already.
-func inline(s, scope string) []HoverSpan {
+// inline reads what can be in a paragraph. All of it has a scope already, and is in some links.
+//
+// A text can have any number of what begins something and nothing that ends it. That is not looked
+// for each time, as it would take minutes for one of nothing but brackets.
+func inline(s, scope string, links int) []HoverSpan {
+	const maxLinks = 3   // in each other, such as an image in a link
+	var ends map[int]int // where each bracket is closed, once there is one
+	lastParen := -1      // the last ) then
 	var out []HoverSpan
 	var plain strings.Builder
 	flush := func() {
@@ -381,7 +387,13 @@ func inline(s, scope string) []HoverSpan {
 			continue
 		case c == '`':
 			ticks := len(rest) - len(strings.TrimLeft(rest, "`"))
-			if n := strings.Index(rest[ticks:], rest[:ticks]); n > 0 {
+			n := strings.Index(rest[ticks:], rest[:ticks])
+			if n < 0 { // nor does a part of them begin anything
+				plain.WriteString(rest[:ticks])
+				i += ticks
+				continue
+			}
+			if n > 0 {
 				flush()
 				code := rest[ticks : ticks+n]
 				if len(code) > 2 && code[0] == ' ' && code[len(code)-1] == ' ' {
@@ -391,11 +403,15 @@ func inline(s, scope string) []HoverSpan {
 				i += 2*ticks + n
 				continue
 			}
-		case c == '[':
-			if text, n := link(rest); n > 0 {
+		case c == '[' && links < maxLinks:
+			if ends == nil {
+				ends, lastParen = closedAt(s), strings.LastIndexByte(s, ')')
+			}
+			// Where a link goes to is of no use here.
+			if end := ends[i]; end > 0 && end < lastParen && s[end+1] == '(' {
 				flush()
-				out = append(out, inline(text, "markup.link.text")...)
-				i += n
+				out = append(out, inline(s[i+1:end], "markup.link.text", links+1)...)
+				i = end + strings.IndexByte(s[end:], ')') + 1
 				continue
 			}
 		case (c == '*' || c == '_') && !(i > 0 && isWordByte(s[i-1])):
@@ -408,7 +424,7 @@ func inline(s, scope string) []HoverSpan {
 			after := len(mark) + n + len(mark)
 			if n > 0 && inner[0] != ' ' && inner[n-1] != ' ' && !(after < len(rest) && isWordByte(rest[after])) {
 				flush()
-				out = append(out, inline(inner[:n], to)...)
+				out = append(out, inline(inner[:n], to, links)...)
 				i += after
 				continue
 			}
@@ -424,29 +440,22 @@ func isWordByte(c byte) bool {
 	return c == '_' || c >= 0x80 || unicode.IsLetter(rune(c)) || unicode.IsDigit(rune(c))
 }
 
-// link returns the text of a link at the start of s, and how long all of it is,
-// or 0 if there is none. Where it goes to is of no use here.
-func link(s string) (text string, n int) {
-	depth := 0
+// closedAt returns where the ] is that goes with each [ in a text.
+func closedAt(s string) map[int]int {
+	out := map[int]int{}
+	var open []int
 	for i := 0; i < len(s); i++ {
 		switch s[i] {
 		case '\\':
 			i++
 		case '[':
-			depth++
+			open = append(open, i)
 		case ']':
-			if depth--; depth > 0 {
-				continue
+			if n := len(open); n > 0 {
+				out[open[n-1]] = i
+				open = open[:n-1]
 			}
-			if !strings.HasPrefix(s[i+1:], "(") {
-				return "", 0
-			}
-			end := strings.IndexByte(s[i:], ')')
-			if end < 0 {
-				return "", 0
-			}
-			return s[1:i], i + end + 1
 		}
 	}
-	return "", 0
+	return out
 }

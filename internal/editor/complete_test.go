@@ -502,6 +502,29 @@ func TestMenuFollowsChanges(t *testing.T) {
 
 // Some take the place of an expression before the word, which can go over several lines. For that
 // they have an edit that deletes it.
+// What there is to say about an item is read once, and not at each key.
+func TestCompletionReadOnce(t *testing.T) {
+	e := newTest(t, "#[x|]#\n")
+	e.Resize(100, 30)
+	e.options.Completion = allHelp
+	e.options.Snippets = []snippet.Entry{{Prefix: "select", Body: "select 1"}, {Prefix: "selected", Body: "select 2"}}
+	feed(t, e, "ise<C-n>")
+	first := e.completion.about
+	feed(t, e, "<C-n>")
+	second := e.completion.about
+	if first == nil || second == nil || first == second {
+		t.Fatal("there is nothing about the two")
+	}
+	for _, c := range []struct {
+		key  string
+		want *Hover
+	}{{"<C-p>", first}, {"l", first}, {"e", first}, {"<C-n>", second}, {"c", second}, {"<C-p>", first}} {
+		if feed(t, e, c.key); e.completion.about != c.want {
+			t.Errorf("after %s it is read again, or is about the other one", c.key)
+		}
+	}
+}
+
 func TestCompletePostfix(t *testing.T) {
 	project(t, "go.mod=", "a.go=x\n")
 	e := withServers(t, testServer())

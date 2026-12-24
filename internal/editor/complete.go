@@ -41,6 +41,15 @@ type Completion struct {
 	DetailW    int
 	top        int
 	about      *Hover // about the chosen one, or nil
+	// read has what was made of what there is to say about items. Any key can ask for it, and it
+	// can have code in it to parse.
+	read map[aboutItem]*Hover
+}
+
+// aboutItem is all that what is said about an item is made of.
+type aboutItem struct {
+	code, doc string
+	plain     bool
 }
 
 type completionList struct {
@@ -486,14 +495,22 @@ func (e *Editor) aboutChosen() {
 	}
 	it := c.items[c.chosen]
 	e.askRest(c, it)
-	var blocks []block
 	if it.path {
 		return // the name says it all
 	}
+	of := aboutItem{it.Detail, it.Doc.Text, it.Doc.Plain}
 	if it.s == nil {
-		blocks = append(blocks, codeBlock(strings.Split(strings.ReplaceAll(it.Text, "\t", "    "), "\n"), c.doc.Language()))
-	} else if it.Detail != "" {
-		blocks = append(blocks, codeBlock([]string{it.Detail}, c.doc.Language()))
+		of.code = strings.ReplaceAll(it.Text, "\t", "    ")
+	}
+	if h, ok := c.read[of]; ok {
+		c.about = h
+		return
+	}
+	var blocks []block
+	if it.s == nil {
+		blocks = append(blocks, codeBlock(strings.Split(of.code, "\n"), c.doc.Language()))
+	} else if of.code != "" {
+		blocks = append(blocks, codeBlock([]string{of.code}, c.doc.Language()))
 	}
 	if about := hoverBlocks(it.Doc); len(about) > 0 {
 		if len(blocks) > 0 {
@@ -504,6 +521,10 @@ func (e *Editor) aboutChosen() {
 	if len(blocks) > 0 {
 		c.about = &Hover{blocks: blocks, Fixed: true}
 	}
+	if c.read == nil {
+		c.read = map[aboutItem]*Hover{}
+	}
+	c.read[of] = c.about
 }
 
 // placeCompletion gives the menu its place: below the cursor, or above if there
