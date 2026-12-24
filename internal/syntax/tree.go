@@ -3,6 +3,7 @@ package syntax
 import (
 	"bytes"
 	"cmp"
+	"iter"
 	"slices"
 	"sort"
 	"strings"
@@ -25,6 +26,9 @@ type Tree struct {
 	long bool // whether it was made with gram.long
 	// inner are the parts that are in a language of their own, in order.
 	inner []layer
+	// ends are the largest ends of those up to each of inner. One can have the next ones in it, such
+	// as the arguments of a macro in Rust with a comment among them.
+	ends []int
 
 	wholeOnce sync.Once
 	whole     *wholeSpans
@@ -203,6 +207,23 @@ func (t *Tree) parseInner(old *Tree, depth int) {
 		t.inner = append(t.inner, layer{from, to, in})
 	}
 	slices.SortStableFunc(t.inner, func(a, b layer) int { return cmp.Compare(a.from, b.from) })
+	t.ends = make([]int, len(t.inner))
+	end := 0
+	for i, l := range t.inner {
+		end = max(end, l.to)
+		t.ends[i] = end
+	}
+}
+
+// innerIn returns the parts in other languages that reach into a part of the text, in order.
+func (t *Tree) innerIn(from, to int) iter.Seq[layer] {
+	return func(yield func(layer) bool) {
+		for i := sort.SearchInts(t.ends, from+1); i < len(t.inner) && t.inner[i].from < to; i++ {
+			if l := t.inner[i]; l.to > from && !yield(l) {
+				return
+			}
+		}
+	}
 }
 
 // A query goes no further down than this into nodes that are in each other. For each that a match
@@ -237,9 +258,7 @@ func (t *Tree) Spans(from, to int) (out []Span) {
 		}
 	}()
 	out = t.own(from, to)
-	i := sort.Search(len(t.inner), func(i int) bool { return t.inner[i].to > from })
-	for ; i < len(t.inner) && t.inner[i].from < to; i++ {
-		l := t.inner[i]
+	for l := range t.innerIn(from, to) {
 		for _, s := range l.tree.Spans(max(from-l.from, 0), min(to, l.to)-l.from) {
 			out = append(out, Span{s.From + l.from, s.To + l.from, s.Scope})
 		}

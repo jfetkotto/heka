@@ -32,9 +32,7 @@ func (t *Tree) brackets(from, to, depth int) (out []Bracket) {
 	if !prose[t.lang.Name] {
 		t.walk(t.tree.RootNode(), from, to, depth, func(b Bracket) { out = append(out, b) })
 	}
-	i := sort.Search(len(t.inner), func(i int) bool { return t.inner[i].to > from })
-	for ; i < len(t.inner) && t.inner[i].from < to; i++ {
-		l := t.inner[i]
+	for l := range t.innerIn(from, to) {
 		around := depth
 		if !prose[t.lang.Name] {
 			around = t.depthAt(t.tree.RootNode(), l.from, depth)

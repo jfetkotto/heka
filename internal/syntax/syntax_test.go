@@ -387,6 +387,34 @@ func BenchmarkLookup(b *testing.B) {
 }
 
 // The arguments of a macro of Rust are a language of their own, which has Rust in it again.
+// What is seen of a text is the same wherever the view begins, also with a part in another language
+// that has such a part in it.
+func TestLayersFromAnyLine(t *testing.T) {
+	for lang, s := range map[string]string{
+		"rust":     "fn main() {\n    println!(\n        \"{} {}\",\n        // c\n        a[0],\n        /* d\n */ (b),\n        \"{b}\"\n    );\n    f(1);\n}\n",
+		"html":     "<p>\n<script>\nlet a = [\n  // b\n  /re(g)/,\n  f(1),\n]\n</script>\n<style>\np {\n  /* c */\n  top: 1px\n}\n</style>\n",
+		"markdown": "# a\n\n```rust\nfn f() {\n    g!(\n        // c\n        1,\n    );\n}\n```\n\n- [b](c)\n",
+	} {
+		tree := Lookup(lang).Parse(text.New(s), nil, edit.ChangeSet{})
+		all, brackets := paint(tree, 0, len(s)), tree.Brackets(0, len(s))
+		if len(tree.inner) == 0 || len(brackets) == 0 {
+			t.Fatalf("%s: %d layers and %d brackets", lang, len(tree.inner), len(brackets))
+		}
+		for from := range s {
+			if from > 0 && s[from-1] != '\n' {
+				continue
+			}
+			if got := paint(tree, from, len(s)); !slices.Equal(got, all[from:]) {
+				t.Errorf("%s: from %.20q on it is\n%q, want\n%q", lang, s[from:], got, all[from:])
+			}
+			want := slices.DeleteFunc(slices.Clone(brackets), func(b Bracket) bool { return b.At < from })
+			if got := tree.Brackets(from, len(s)); !slices.Equal(got, want) {
+				t.Errorf("%s: from %.20q on there are brackets %v, want %v", lang, s[from:], got, want)
+			}
+		}
+	}
+}
+
 func TestLayersInLayers(t *testing.T) {
 	var layers func(t *Tree) int
 	layers = func(t *Tree) int {
