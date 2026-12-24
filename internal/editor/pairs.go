@@ -100,5 +100,6 @@ func (e *Editor) emptyPair(t text.Rope, at int) bool {
 	if before == after {
 		return strings.ContainsRune(e.view.doc.pairQuotes(), before)
 	}
-	return brackets[before] == after
+	closing, ok := brackets[before] // or a NUL would be the partner of all that has none
+	return ok && closing == after
 }
