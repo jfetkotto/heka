@@ -179,7 +179,7 @@ func (r *Repo) Draft(ctx context.Context) (Draft, error) {
 		there = there || err == nil
 	}
 	if there {
-		d.Message = withoutComments(begun.String())
+		d.Message = r.withoutComments(ctx, begun.String())
 		return d, nil
 	}
 	if name, err := run(ctx, r.Root, "", "config", "--type=path", "commit.template"); err == nil {
@@ -188,16 +188,27 @@ func (r *Repo) Draft(ctx context.Context) (Draft, error) {
 			name = filepath.Join(r.Root, name)
 		}
 		if data, err := os.ReadFile(name); err == nil {
-			d.Message, d.Template = withoutComments(string(data)), true
+			d.Message, d.Template = r.withoutComments(ctx, string(data)), true
 		}
 	}
 	return d, nil
 }
 
-func withoutComments(s string) string {
+// withoutComments leaves out the lines that git has in a message for the user to read. What they
+// begin with is a setting, which has had two names, and the last one in the settings counts.
+func (r *Repo) withoutComments(ctx context.Context, s string) string {
+	mark := "#"
+	set, _ := run(ctx, r.Root, "", "config", "-z", "--get-regexp", `^core\.comment(char|string)$`) // fails if there is none
+	for _, x := range strings.Split(set, "\x00") {
+		if _, value, ok := strings.Cut(x, "\n"); value == "auto" {
+			mark = "#" // it is only for what git adds to a message later
+		} else if ok && value != "" {
+			mark = value
+		}
+	}
 	var sb strings.Builder
 	for line := range strings.Lines(s) {
-		if !strings.HasPrefix(line, "#") {
+		if !strings.HasPrefix(line, mark) {
 			sb.WriteString(line)
 		}
 	}

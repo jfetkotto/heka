@@ -186,12 +186,17 @@ func TestFirstCommit(t *testing.T) {
 
 // What git begins a message with is there, and not what it says to the user in it.
 func TestDraftBegun(t *testing.T) {
-	for _, c := range []struct{ args, want string }{
-		{"merge other", "Merge branch 'other'"},
-		{"merge --squash other", "Squashed commit of the following:"},
+	for _, c := range []struct{ mark, args, want string }{
+		{"", "merge other", "Merge branch 'other'"},
+		{"", "merge --squash other", "Squashed commit of the following:"},
+		{";", "merge other", "Merge branch 'other'"},
+		{"auto", "merge other", "Merge branch 'other'"},
 	} {
 		merging(t, map[string][3]string{"a": {"1\n", "2\n", "3\n"}})
 		sh(t, "merge", "--abort")
+		if c.mark != "" {
+			sh(t, "config", "core.commentChar", c.mark)
+		}
 		if out, err := exec.Command("git", strings.Fields(c.args)...).CombinedOutput(); err == nil {
 			t.Fatalf("there is no conflict: %s", out)
 		}
@@ -199,7 +204,7 @@ func TestDraftBegun(t *testing.T) {
 		sh(t, "add", "a")
 		d, err := read(t, "a").Repo.Draft(t.Context())
 		if err != nil || !strings.HasPrefix(d.Message, c.want) || strings.Contains(d.Message, "Conflicts") {
-			t.Errorf("git %s begins with %q, %v", c.args, d.Message, err)
+			t.Errorf("git %s begins with %q, %v (comments with %q)", c.args, d.Message, err, c.mark)
 		}
 	}
 }
