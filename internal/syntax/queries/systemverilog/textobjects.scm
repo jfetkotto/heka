@@ -3,6 +3,7 @@
  (function_body_declaration ";" @function.open "endfunction" @function.close)) @function.around
 (task_declaration
  (task_body_declaration ";" @function.open "endtask" @function.close)) @function.around
+(class_constructor_declaration ";" @function.open "endfunction" @function.close) @function.around
 
 ; What holds the rest: modules, interfaces, programs, packages, classes, ...
 (module_declaration
