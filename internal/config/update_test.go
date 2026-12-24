@@ -218,6 +218,7 @@ func TestCheckLines(t *testing.T) {
 		"# mine\n[editor]\nauto-pairs = false\nauto-pear = true\n":      "4 editor.auto-pear",
 		"[editor]\n[editor.git]\ngutter = false\n[editor.gti]\nx = 1\n": "4 editor.gti",
 		"[editor]\nrulers.show = true\nscrolloff = 'far'\n":             "3: ",
+		"[editor]\n\nrulers = { show = true, symbl = '|' }\n":           "3 editor.rulers.symbl",
 	} {
 		path := filepath.Join(dir, "config.toml")
 		if err := os.WriteFile(path, []byte(in), 0o644); err != nil {

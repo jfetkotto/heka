@@ -9,9 +9,11 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
+	"github.com/pelletier/go-toml/v2/unstable"
 
 	"github.com/jfetkotto/heka/internal/hexdump"
 	"github.com/jfetkotto/heka/internal/term"
@@ -235,7 +237,7 @@ func decode(data []byte, v any) error {
 	case errors.As(err, &unknown) && len(unknown.Errors) > 0:
 		e := unknown.Errors[0]
 		line, _ := e.Position()
-		return fmt.Errorf("%d: no such setting: %s", line, strings.Join(e.Key(), "."))
+		return fmt.Errorf("%d: no such setting: %s", line, unknownName(data, &e))
 	case errors.As(err, &bad):
 		line, _ := bad.Position()
 		return fmt.Errorf("%d: %s", line, strings.TrimPrefix(bad.Error(), "toml: "))
@@ -246,6 +248,50 @@ func decode(data []byte, v any) error {
 		return fmt.Errorf(" %w", err)
 	}
 	return nil
+}
+
+// unknownName returns the whole name of a setting that there is none of. The error has it without
+// the tables that are written within a line, as rulers in rulers = { show = true }, and the
+// setting alone could be one that there is elsewhere.
+func unknownName(data []byte, e *toml.DecodeError) string {
+	line, column := e.Position()
+	var p unstable.Parser
+	p.Reset(data)
+	names := func(key unstable.Iterator) (out []string) {
+		for key.Next() {
+			out = append(out, string(key.Node().Data))
+		}
+		return out
+	}
+	var in func(table []string, x *unstable.Node) []string
+	in = func(table []string, x *unstable.Node) []string {
+		name := slices.Concat(table, names(x.Key()))
+		first := x.Key()
+		first.Next()
+		if at := p.Shape(first.Node().Raw).Start; at.Line == line && at.Column == column {
+			return name
+		}
+		if x.Value().Kind == unstable.InlineTable {
+			for within := x.Value().Children(); within.Next(); {
+				if found := in(name, within.Node()); found != nil {
+					return found
+				}
+			}
+		}
+		return nil
+	}
+	var table []string
+	for p.NextExpression() {
+		switch x := p.Expression(); x.Kind {
+		case unstable.Table, unstable.ArrayTable:
+			table = names(x.Key())
+		case unstable.KeyValue:
+			if found := in(table, x); found != nil {
+				return strings.Join(found, ".")
+			}
+		}
+	}
+	return strings.Join(e.Key(), ".")
 }
 
 // checkNames refuses a number or a table where a setting takes a name. go-toml only asks the
