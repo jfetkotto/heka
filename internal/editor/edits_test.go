@@ -573,6 +573,32 @@ func TestEditsInAnyOrder(t *testing.T) {
 	}
 }
 
+// A server has other characters for a \r in a line, and for what is not UTF-8. They are not put in
+// the text for that.
+func TestFormatOddText(t *testing.T) {
+	for _, mode := range []string{"utf8", "utf16"} {
+		project(t, "go.mod=", "a.go=x\n")
+		if err := os.WriteFile("a.go", []byte("a\rb\n\xe9 = 'é'\ntwo\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		e := withServers(t, testServer(mode))
+		e.Resize(100, 30)
+		feed(t, e, ":open a.go<ret>")
+		until(t, e, "ready", allReady(e))
+		d := e.view.doc
+		s := d.servers[0]
+		feed(t, e, "ggjiq<esc>")
+		if got, want := serverDoc(t, s, d.uri).Text, "a b\nq? = 'é'\ntwo\n"; got != want {
+			t.Errorf("%s: the server has %q, want %q", mode, got, want)
+		}
+		answer(s, "textDocument/formatting", `[{"range":{"start":{"line":0,"character":0},"end":{"line":3,"character":0}},"newText":"a b\nq? = 'é'\n\ntwo\n"}]`)
+		feed(t, e, ":format<ret>")
+		if got, want := d.text.String(), "a\rb\nq\xe9 = 'é'\n\ntwo\n"; got != want {
+			t.Errorf("%s: laid out it is %q, want %q", mode, got, want)
+		}
+	}
+}
+
 // The command of an action goes with its edit, and is not run without it.
 func TestActionAfterQuestion(t *testing.T) {
 	project(t, "go.mod=", "a.go=one\n", "c.go=c\n")

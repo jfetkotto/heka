@@ -227,8 +227,10 @@ func (e Encoding) Offset(t text.Rope, p Position) int {
 	char := min(max(p.Character, 0), end-start) // before it is added to anything, as some send the largest number there is
 	if e == UTF8 {
 		off := start + char
-		for off > start && off < t.Len() && !utf8.RuneStart(t.Byte(off)) {
-			off--
+		for back := 1; back < utf8.UTFMax && off-back >= start; back++ {
+			if _, n := t.Rune(off - back); n > back {
+				return off - back // it is inside of a character
+			}
 		}
 		return off
 	}
@@ -239,17 +241,80 @@ func (e Encoding) Offset(t text.Rope, p Position) int {
 	return t.UTF16Offset(units)
 }
 
-// changes returns a change to old as the protocol has it. They are made one
+// Seen returns a text as servers get it, which is as long and has the same lines. A message can
+// only have what is UTF-8. And in the protocol a \r ends a line by itself too, which it does not in
+// heka, nor in many a server: with none in the text all count the same.
+func Seen(s string) string { return seen(s, false) }
+
+// seen does that for a part of a text, which the start of a line can follow.
+func seen(s string, beforeNewline bool) string {
+	alone := func(i int) bool { // the \r at i
+		if i+1 == len(s) {
+			return !beforeNewline
+		}
+		return s[i+1] != '\n'
+	}
+	for at, odd := 0, !utf8.ValidString(s); !odd; at++ {
+		i := strings.IndexByte(s[at:], '\r')
+		if i < 0 {
+			return s // as nearly all are
+		}
+		at += i
+		odd = alone(at)
+	}
+	out := []byte(s)
+	for i := 0; i < len(s); {
+		c, n := utf8.DecodeRuneInString(s[i:])
+		if c == utf8.RuneError && n == 1 {
+			out[i] = '?'
+		} else if c == '\r' && alone(i) {
+			out[i] = ' '
+		}
+		i += n
+	}
+	return string(out)
+}
+
+// changes returns the change that made now out of old as the protocol has it. They are made one
 // after the other, so the last comes first: then none moves those still to come,
 // and all can have their place in the old text.
-func (e Encoding) changes(old text.Rope, c edit.ChangeSet) []ContentChange {
-	var out []ContentChange
+func (e Encoding) changes(old, now text.Rope, c edit.ChangeSet) []ContentChange {
+	type part struct{ from, to, nowFrom, nowTo int }
+	var parts []part
+	longer := 0 // by how much it is so far
 	for ch := range c.Changes() {
-		r := Range{e.Position(old, ch.From), e.Position(old, ch.To)}
-		out = append(out, ContentChange{&r, ch.Text})
+		p := part{ch.From, ch.To, ch.From + longer, ch.From + longer + len(ch.Text)}
+		longer += len(ch.Text) - (ch.To - ch.From)
+		// What is Seen for a byte beside it can have changed as well: for a \r that has lost or got
+		// a \n, and for bytes that only make up a character together, of which there are up to 4.
+		for range utf8.UTFMax - 1 {
+			if n := len(parts); n > 0 && p.from <= parts[n-1].to {
+				break
+			}
+			if before, n := old.RuneBefore(p.from); before != '\r' && (before != utf8.RuneError || n != 1) {
+				break
+			}
+			p.from, p.nowFrom = p.from-1, p.nowFrom-1
+		}
+		for range utf8.UTFMax - 1 {
+			if after, n := old.Rune(p.to); after != utf8.RuneError || n != 1 {
+				break
+			}
+			p.to, p.nowTo = p.to+1, p.nowTo+1
+		}
+		if n := len(parts); n > 0 && p.from <= parts[n-1].to {
+			last := &parts[n-1]
+			to := max(last.to, p.to)
+			last.to, last.nowTo = to, p.nowTo+to-p.to
+			continue
+		}
+		parts = append(parts, p)
 	}
-	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
-		out[i], out[j] = out[j], out[i]
+	out := make([]ContentChange, 0, len(parts))
+	for _, p := range slices.Backward(parts) {
+		next, _ := now.Rune(p.nowTo)
+		r := Range{e.Position(old, p.from), e.Position(old, p.to)}
+		out = append(out, ContentChange{&r, seen(now.Text(p.nowFrom, p.nowTo), next == '\n')})
 	}
 	return out
 }
