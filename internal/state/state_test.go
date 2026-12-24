@@ -189,8 +189,12 @@ func TestForget(t *testing.T) {
 func TestSlowDisk(t *testing.T) {
 	dir := t.TempDir()
 	s := Open(dir)
-	release := make(chan struct{})
-	s.add(func() { <-release })
+	begun, release := make(chan struct{}), make(chan struct{})
+	s.add(func() {
+		close(begun)
+		<-release
+	})
+	<-begun // or what there is to do before it would wait too
 	const docs, times = 30, 10
 	asked := make(chan struct{})
 	go func() {
@@ -208,7 +212,7 @@ func TestSlowDisk(t *testing.T) {
 		t.Fatal("asking waits for the disk")
 	}
 	s.mu.Lock()
-	if n := len(s.jobs); n > docs+1 { // the first can still be for prune
+	if n := len(s.jobs); n > docs {
 		t.Errorf("%d things wait for the disk", n)
 	}
 	s.mu.Unlock()
