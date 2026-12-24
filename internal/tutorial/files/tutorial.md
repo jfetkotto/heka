@@ -205,7 +205,7 @@ These start with `:` as `:q` did, and return ends them:
 
 Try it: type `:w` and press return. The message at the bottom says what
 was written. While a file has changes that are not written, `[+]` is next
-to its name at the top.
+to its name, in the line above the messages.
 
 If another program changes a file that you have open, heka reads it again,
 and `u` undoes that too. What you have not written yet it leaves alone.
@@ -838,10 +838,10 @@ the top:
 
 ### Coming back to all of it
 
-When you leave with `:qa`, heka remembers the files and views that were
-open. Start it without a file in the same project, and "Last session" in
-the menu brings them back. (`:q` closes the views one by one, so that only
-the last is left to remember.)
+If you start heka without a file, it remembers the files and views that are
+open when you leave with `:qa`. Start it like that again in the same
+project, and "Last session" in the menu brings them back. (`:q` closes the
+views one by one, so that only the last is left to remember.)
 
 To keep several of these, give them names:
 
