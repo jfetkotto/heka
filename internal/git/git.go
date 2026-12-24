@@ -278,6 +278,16 @@ func (r *Repo) Stamp() string {
 	return sb.String()
 }
 
+// Since reports whether there have been commits after one, or any at all if that is "".
+func (r *Repo) Since(ctx context.Context, id string) bool {
+	now, err := r.Head(ctx)
+	if err != nil || now == id || id == "" {
+		return err == nil && now != id
+	}
+	_, err = run(ctx, r.Root, "", "merge-base", "--is-ancestor", id, now) // another branch can be there now
+	return err == nil
+}
+
 // Head returns the last commit.
 func (r *Repo) Head(ctx context.Context) (string, error) {
 	out, err := run(ctx, r.Root, "", "rev-parse", "HEAD")

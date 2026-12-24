@@ -329,6 +329,60 @@ func TestCommitRefusedLater(t *testing.T) {
 	}
 }
 
+// What git refused can be committed in a terminal, without the hook. It must not keep heka open.
+func TestCommitMadeElsewhere(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		git    []string
+		opens  bool // the message, as it is still wanted
+		watch  bool // whether heka finds out by itself
+		status string
+	}{
+		{"asked", []string{"commit", "-q", "--no-verify", "-m", "x"}, false, false, "the commit that git refused has been made elsewhere"},
+		{"seen", []string{"commit", "-q", "--no-verify", "-m", "x"}, false, true, "the commit that git refused has been made elsewhere"},
+		{"unstaged", []string{"reset", "-q"}, true, false, "git did not commit: not like this"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			repository(t, "a=1\n", "b=1\n")
+			if err := os.MkdirAll(".git/hooks", 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeTestFile(t, ".git/hooks/pre-commit", "#!/bin/sh\necho not like this\nexit 1\n", 0o755)
+			writeTestFile(t, "a", "2\n", 0o644)
+			runGit(t, "add", "a")
+			e := gitTest(t, "b")
+			e.Resize(100, 40)
+			feed(t, e, " gc")
+			writing(t, e)
+			feed(t, e, "message<esc>:wq<ret>l")
+			committing(t, e)
+			feed(t, e, "l:q<ret>")
+			wantError(t, e, "git did not commit: not like this: space g c opens the message")
+			runGit(t, c.git...)
+			e.status = ""
+			if c.watch {
+				until(t, e, "seen", func() bool { return e.status != "" })
+			} else {
+				feed(t, e, " gc")
+				until(t, e, "answered", func() bool { return e.status != "" })
+			}
+			if msg, _ := e.Status(); msg != c.status {
+				t.Errorf("it says %q", msg)
+			}
+			if c.opens {
+				if s := e.view.doc.text.String(); !strings.HasPrefix(s, "message\n"+scissors+"\n# git: not like this\n# git: nothing is staged any more\n") {
+					t.Errorf("the message is\n%s", s)
+				}
+				feed(t, e, ":q!<ret>")
+			}
+			if feed(t, e, ":q<ret>"); !e.quit {
+				msg, _ := e.Status()
+				t.Errorf("it does not end: %s", msg)
+			}
+		})
+	}
+}
+
 // To ask for the message again must not lose what is in it.
 func TestCommitAskedAgain(t *testing.T) {
 	repository(t, "a=1\n", "b=1\n")
