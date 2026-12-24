@@ -636,6 +636,7 @@ func (e *Editor) pasted(s string) {
 // settle brings everything into order after something was done.
 func (e *Editor) settle() {
 	e.copyLinked()
+	e.splitStop()
 	v := e.view
 	if v.doc.seen != e.seen || e.seen == 0 {
 		e.seen++
