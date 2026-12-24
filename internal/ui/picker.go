@@ -48,7 +48,7 @@ func drawPicker(s *term.Screen, ed *editor.Editor, l *look, p *editor.Picker) {
 	x := x0 + 2
 	line, at = inSight(line, at, right-x)
 	s.Text(x, y0+1, right, line, l.text)
-	s.SetCursor(term.Cursor{X: x + text.Width(line[:at]), Y: y0 + 1, Shape: term.BarCursor})
+	s.SetCursor(term.Cursor{X: x + term.TextWidth(line[:at]), Y: y0 + 1, Shape: term.BarCursor})
 
 	rows, chosen := p.Rows()
 	for i, r := range rows {
