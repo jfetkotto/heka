@@ -600,6 +600,39 @@ func TestExplorerNames(t *testing.T) {
 	}
 }
 
+// A ~ is the home directory in the names that are typed there too, and no directory of that name.
+func TestExplorerHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	project(t, "a=a\n", "d/~/x=x\n")
+	e := explorerTest(t)
+	feed(t, e, "gga~/new/n<ret>")
+	calm(t, e)
+	wantFile(t, filepath.Join(home, "new/n"), "")
+	feed(t, e, "/a<ret>r<C-u>~/new<ret>") // into it
+	calm(t, e)
+	wantFile(t, filepath.Join(home, "new/a"), "a\n")
+	if _, err := os.Lstat("~"); err == nil {
+		t.Error("there is a directory called ~ in the project")
+	}
+	t.Setenv("HOME", "")
+	feed(t, e, "gga~/b<ret>")
+	wantError(t, e, "HOME")
+
+	// What has that name in the project is still to be reached.
+	if err := os.Rename("d/~", "~"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	e = explorerTest(t, "~/x")
+	feed(t, e, "ay<ret>")
+	calm(t, e)
+	wantFile(t, "~/y", "")
+	feed(t, e, "r2<ret>")
+	calm(t, e)
+	wantFile(t, "~/y2", "")
+}
+
 func TestExplorerGit(t *testing.T) {
 	repository(t, "both=1\n2\n3\n", "changed=1\n", "d/gone=1\n", "d/x=1\n", "away/f=1\n")
 	writeTestFile(t, "both", "x\n2\n3\n", 0o644)

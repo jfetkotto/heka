@@ -13,18 +13,31 @@ import (
 
 // fromTop returns a path as the prompts of the explorer have it: from the top of the project.
 func (x *explorer) fromTop(path string) string {
-	if rel, err := filepath.Rel(x.root, path); err == nil && filepath.IsLocal(rel) {
-		return rel
+	rel, err := filepath.Rel(x.root, path)
+	if err != nil || !filepath.IsLocal(rel) {
+		return path
 	}
-	return path
+	if atHome(rel) {
+		return "./" + rel // which is what has that name here
+	}
+	return rel
 }
 
-// typedPath returns the path that was meant by one that was typed in such a prompt.
-func (x *explorer) typedPath(s string) string {
-	if filepath.IsAbs(s) {
-		return filepath.Clean(s)
+// typedPath returns the path that was meant by one that was typed in such a prompt. A ~ is the
+// home directory there as in :open, but a $ is only that: some frameworks want it in the names
+// of files, and the prompt begins with the name that a file has.
+func (x *explorer) typedPath(s string) (string, error) {
+	if atHome(s) {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(home, s[1:]), nil
 	}
-	return filepath.Join(x.root, s)
+	if filepath.IsAbs(s) {
+		return filepath.Clean(s), nil
+	}
+	return filepath.Join(x.root, s), nil
 }
 
 // createHere asks for the name of a new file or directory, in the directory of a row.
@@ -39,11 +52,13 @@ func createHere(e *Editor, r *fileRow) error {
 		line = x.fromTop(dir) + string(filepath.Separator)
 	}
 	e.prompt = &Prompt{Label: "create (with a / at the end a directory):", line: line, at: len(line), done: func(s string) {
-		path, isDir := x.typedPath(s), strings.HasSuffix(s, string(filepath.Separator))
 		if s == "" || s == line {
 			return // no name was given
 		}
-		err := e.createPath(path, isDir)
+		path, err := x.typedPath(s)
+		if err == nil {
+			err = e.createPath(path, strings.HasSuffix(s, string(filepath.Separator)))
+		}
 		if errors.Is(err, errExists) {
 			err = fmt.Errorf("%s exists already", s)
 		}
@@ -70,7 +85,11 @@ func renameHere(e *Editor, r *fileRow) error {
 		if s == "" || s == line {
 			return
 		}
-		to := x.typedPath(s)
+		to, err := x.typedPath(s)
+		if err != nil {
+			e.fail(err)
+			return
+		}
 		if isDir(to) && !strings.EqualFold(to, r.path) {
 			to = filepath.Join(to, r.Name)
 		}
@@ -78,7 +97,7 @@ func renameHere(e *Editor, r *fileRow) error {
 			e.fail(fmt.Errorf("there is no directory %s", x.fromTop(filepath.Dir(to))))
 			return
 		}
-		err := e.movePath(r.path, to, false)
+		err = e.movePath(r.path, to, false)
 		if errors.Is(err, errExists) {
 			err = fmt.Errorf("%s exists already", x.fromTop(to))
 		}
