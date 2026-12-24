@@ -46,17 +46,22 @@ func (e *Editor) toggleComments() {
 			}
 			continue
 		}
-		from := start + len(leadingSpace(t, start, end))
+		// Only the marks go, and whatever space there is around them stays.
+		line := t.Text(start, end)
+		body := strings.TrimSpace(line)
+		from := start + strings.Index(line, body)
+		last := from + len(body) - len(after)
 		to := from + len(before)
-		rest := t.Text(to, end)
-		if strings.HasPrefix(rest, " ") {
+		if to < last && t.Byte(to) == ' ' {
 			to++
-			rest = rest[1:]
 		}
 		changes = append(changes, edit.Change{From: from, To: to})
 		if after != "" {
-			rest = strings.TrimSuffix(strings.TrimSuffix(strings.TrimRight(rest, " \t"), after), " ")
-			changes = append(changes, edit.Change{From: to + len(rest), To: end})
+			at := last
+			if at > to && t.Byte(at-1) == ' ' {
+				at--
+			}
+			changes = append(changes, edit.Change{From: at, To: last + len(after)})
 		}
 	}
 	e.changeLines(changes)
