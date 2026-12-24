@@ -24,6 +24,8 @@ type fill struct {
 	// which the next that is typed takes the place of.
 	fresh bool
 	outer *fill // the one that this was put in, to go on with after it
+	// copied is the place of the current stop that is being given what is in the one before it, or 0.
+	copied int
 }
 
 // stopAt is one place of a stop. There can have been several cursors, each with
@@ -38,11 +40,17 @@ type stopAt struct {
 // it, and so not in others that only touch it.
 func (f *fill) change(c edit.ChangeSet) {
 	now := slices.Clone(f.stops[f.at])
+	typed := func(i int) bool { // whether it is in that place of the current one
+		if f.copied > 0 {
+			return i == f.copied
+		}
+		return i == 0 || !shareCursor(now[i-1], now[i])
+	}
 	for i, stop := range f.stops {
 		for j, q := range stop {
 			from, to := edit.Before, edit.Before
-			for _, p := range now {
-				if p.cursor != q.cursor || i == f.at {
+			for k, p := range now {
+				if p.cursor != q.cursor || i == f.at && k == j || !typed(k) {
 					continue
 				}
 				if p.order < q.order && p.to == q.from {
@@ -52,13 +60,69 @@ func (f *fill) change(c edit.ChangeSet) {
 					to = edit.After // it is in this one
 				}
 			}
-			if i == f.at {
+			if i == f.at && typed(j) {
 				to = edit.After
 			}
 			q.from = c.MapPos(q.from, from)
 			q.to = max(c.MapPos(q.to, to), q.from)
 			stop[j] = q
 		}
+	}
+}
+
+// shareCursor reports whether there is only one cursor for two places of a stop that follow each
+// other, as there is nothing between them or in the second. What is typed is in the first then.
+func shareCursor(p, q stopAt) bool {
+	return p.cursor == q.cursor && p.to == q.from && q.from == q.to
+}
+
+// splitStop gives such places a cursor each as soon as something is typed: in $1$1 both are to have
+// it.
+func (e *Editor) splitStop() {
+	f, v := e.fill, e.view
+	if f == nil || f.view != v || f.doc != v.doc || e.mode != Insert {
+		return
+	}
+	stop := f.stops[f.at]
+	for i := 1; i < len(stop); i++ {
+		p, q := stop[i-1], stop[i]
+		if !shareCursor(p, q) || p.from == p.to {
+			continue
+		}
+		t := v.doc.text
+		s := t.Text(p.from, p.to)
+		c, err := edit.NewChangeSet(t.Len(), edit.Change{From: q.from, To: q.from, Text: s})
+		if err != nil {
+			return
+		}
+		first := p.from // where a cursor in it can be, and not in one before it that ends there
+		if i > 1 && stop[i-2].cursor == p.cursor && stop[i-2].to == p.from {
+			first++
+		}
+		var ranges, more []edit.Range
+		for _, r := range v.sel.Ranges() {
+			ranges = append(ranges, edit.Range{Anchor: c.MapPos(r.Anchor, edit.Before), Head: c.MapPos(r.Head, edit.Before)})
+			if first <= r.Head && r.Head <= p.to {
+				more = append(more, edit.Point(q.from+r.Head-p.from))
+			}
+		}
+		// With several cursors in it, it is what all of them have got: a completion in the place of
+		// all that was there leaves nothing to tell where one ends.
+		if len(more) > 1 {
+			n := 1
+			for i+n < len(stop) && shareCursor(p, stop[i+n]) {
+				n++
+			}
+			if size := len(s) / n; s == strings.Repeat(s[:size], n) {
+				for k := range n {
+					stop[i-1+k].from, stop[i-1+k].to = p.from+k*size, p.from+(k+1)*size
+				}
+			}
+			continue
+		}
+		f.copied = i
+		e.apply(c, edit.Select(v.sel.PrimaryIndex(), append(ranges, more...)...))
+		f.copied = 0
 	}
 }
 

@@ -164,6 +164,7 @@ func TestSnippets(t *testing.T) {
 	e.options.Snippets = []snippet.Entry{
 		{Prefix: "dff", Body: "always @(${1:clk})\n\t${2:q} <= $2 + ${3:d};\n$0"},
 		{Prefix: "nest", Body: "f(${1:int ${2:x}})"}, {Prefix: "inner", Body: "f(${2:int ${1:x}})"}, {Prefix: "touch", Body: "f(${1:a}${2:b})"},
+		{Prefix: "twice", Body: "$1$1"}, {Prefix: "around", Body: "<${1:x}$2$1>"}, {Prefix: "four", Body: "$1$1$1-$1"},
 		{Prefix: "par-en", Body: "(${1:a})"}, {Prefix: "file", Body: "$TM_FILENAME|$TM_LINE_NUMBER|$NOPE"}, {Prefix: "dfx", Body: "no", Language: "tcl"},
 	}
 	for _, c := range []struct{ keys, want string }{
@@ -180,6 +181,14 @@ func TestSnippets(t *testing.T) {
 		{"inner<C-y>yy<tab>z", "\tf(z)"},
 		{"inner<C-y>yy", "\tf(int yy)"},
 		{"touch<C-y><tab>yy<S-tab>z", "\tf(zyy)"},
+		{"twice<C-y>ab<tab>c", "\tababc"},
+		{"twice<C-y>ab<left>c", "\tacbacb"},
+		{"twice<C-y>ab<backspace><backspace>cd<tab>!", "\tcdcd!"},
+		{"twice<C-y>pa<C-y>b<tab>c<tab>!", "\t(b)c(b)c!"}, // one in another
+		{"twice<C-y>ab<esc>i!", "\tab!ab"},                // one cursor is left
+		{"around<C-y>ab<tab>y<tab>!", "\t<abyab>!"},
+		{"around<C-y>ab<tab>y<S-tab>z", "\t<zyz>"},
+		{"four<C-y>ab<tab>!", "\tababab-ab!"},
 		{"file<C-y>", "\t|1|NOPE"},
 		{"df<C-n>", "\tdf"},
 	} {
@@ -203,6 +212,10 @@ func TestSnippets(t *testing.T) {
 	// More cursors.
 	feed(t, e, "<esc>%dipa<ret>pa<esc>%<A-s>a<C-x><C-y>z<tab>!")
 	wantDoc(t, e, "(z)!\n(z)!")
+	feed(t, e, "<esc>%ditwice<ret>twice<esc>%<A-s>a<C-x><C-y>zy<tab>!")
+	wantDoc(t, e, "zyzy!\nzyzy!")
+	feed(t, e, "<esc>u")
+	wantDoc(t, e, "twice\ntwice")
 }
 
 func TestSignature(t *testing.T) {
