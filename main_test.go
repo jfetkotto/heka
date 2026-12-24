@@ -10,8 +10,10 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -163,6 +165,28 @@ func TestLateAnswers(t *testing.T) {
 	})
 	if !strings.Contains(said, "is not a regular file") || !strings.Contains(said, "left <>") {
 		t.Errorf("it ends with %q", said[strings.LastIndex(said, "heka:"):])
+	}
+}
+
+// Something else can end heka as ctrl-c ends other programs. The terminal is then as it was before.
+func TestInterrupted(t *testing.T) {
+	dir := t.TempDir()
+	const command = `sh -c 'echo $$ > pid; exec "$HEKA" a.txt'; stty -a | tr ' ;' '\n\n' | grep icanon`
+	said := inTerminal(t, dir, command, "NORMAL", func(io.Writer) {
+		data, err := os.ReadFile(filepath.Join(dir, "pid"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := syscall.Kill(pid, syscall.SIGINT); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !strings.Contains(said, "heka: ended by a signal (interrupt)") || !strings.HasSuffix(strings.TrimSpace(said), "\nicanon") {
+		t.Errorf("it ends with %q", said[max(len(said)-200, 0):])
 	}
 }
 

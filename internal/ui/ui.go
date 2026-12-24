@@ -92,6 +92,10 @@ func RunWith(open func(*editor.Editor) error) (err error) {
 	end := make(chan os.Signal, 1)
 	signal.Notify(end, syscall.SIGHUP, syscall.SIGTERM)
 	defer signal.Stop(end)
+	// This one also comes from ctrl-c, while a program has the terminal.
+	interrupted := make(chan os.Signal, 1)
+	signal.Notify(interrupted, syscall.SIGINT)
+	defer signal.Stop(interrupted)
 
 	t, err := term.Open()
 	if err != nil {
@@ -128,7 +132,7 @@ func RunWith(open func(*editor.Editor) error) (err error) {
 	if cfgErr != nil {
 		ed.Fail(cfgErr)
 	}
-	return loop(t, ed, themes, end, panics)
+	return loop(t, ed, themes, end, interrupted, panics)
 }
 
 // keepSession keeps what is open when heka is ended by something else. After a panic that
@@ -242,7 +246,7 @@ func openAll(ed *editor.Editor, paths []string) error {
 	return err
 }
 
-func loop(t *term.Terminal, ed *editor.Editor, themes *themes, end <-chan os.Signal, panics <-chan *worker.Panic) error {
+func loop(t *term.Terminal, ed *editor.Editor, themes *themes, end, interrupted <-chan os.Signal, panics <-chan *worker.Panic) error {
 	var drawn time.Time
 	var due, keep <-chan time.Time // set when there is something to do later
 	keepLater := func() {
@@ -253,7 +257,9 @@ func loop(t *term.Terminal, ed *editor.Editor, themes *themes, end <-chan os.Sig
 	for {
 		select {
 		case s := <-end:
-			return fmt.Errorf("ended by a signal (%v): changes that were not written can be recovered", s)
+			return endedBy(s)
+		case s := <-interrupted:
+			return endedBy(s)
 		case p := <-panics:
 			panic(p)
 		case ev := <-t.Events():
@@ -271,7 +277,7 @@ func loop(t *term.Terminal, ed *editor.Editor, themes *themes, end <-chan os.Sig
 					ed.Fail(errors.New("heka cannot be suspended here: there is no shell to go on with it"))
 				}
 			}
-			if err := lendTerminal(t, ed); err != nil {
+			if err := lendTerminal(t, ed, interrupted); err != nil {
 				return err
 			}
 			keepLater()
@@ -296,7 +302,7 @@ func loop(t *term.Terminal, ed *editor.Editor, themes *themes, end <-chan os.Sig
 					more = false
 				}
 			}
-			if err := lendTerminal(t, ed); err != nil {
+			if err := lendTerminal(t, ed, interrupted); err != nil {
 				return err
 			}
 			keepLater() // what a command or a server changes counts as much as what is typed
@@ -317,8 +323,13 @@ func loop(t *term.Terminal, ed *editor.Editor, themes *themes, end <-chan os.Sig
 	}
 }
 
-// lendTerminal runs the command that is to have the terminal, if there is one.
-func lendTerminal(t *term.Terminal, ed *editor.Editor) error {
+func endedBy(s os.Signal) error {
+	return fmt.Errorf("ended by a signal (%v): changes that were not written can be recovered", s)
+}
+
+// lendTerminal runs the command that is to have the terminal, if there is one. What interrupts that
+// is not for heka.
+func lendTerminal(t *term.Terminal, ed *editor.Editor, interrupted <-chan os.Signal) error {
 	r := ed.TakeTerminalRun()
 	if r == nil {
 		return nil
@@ -327,6 +338,10 @@ func lendTerminal(t *term.Terminal, ed *editor.Editor) error {
 	failed, err := t.Run(r.Cmd)
 	if err != nil {
 		return err
+	}
+	select {
+	case <-interrupted:
+	default:
 	}
 	ed.RanIn(r, failed)
 	return nil
