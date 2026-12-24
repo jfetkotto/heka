@@ -3,6 +3,7 @@ package editor
 import (
 	"cmp"
 	"hash/fnv"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -60,6 +61,18 @@ type folded struct {
 	served        []fold
 	servedVersion int
 	failed        error // why it gave none
+	// found is what foldable had for this last, as to find it out takes long in a large file and
+	// one key for folds often follows another.
+	found []fold
+	of    foldSource
+}
+
+// foldSource is what it depends on what can be folded.
+type foldSource struct {
+	version int
+	lang    *syntax.Language
+	parsed  bool
+	options FoldingOptions
 }
 
 // hiddenRun is lines next to each other that do not show.
@@ -300,7 +313,12 @@ func (e *Editor) closes(d *Document, folds []fold) {
 func (e *Editor) foldable(d *Document) []fold {
 	var out []fold
 	o := e.options.Folding
-	if tree := d.foldTree(o); tree != nil {
+	tree := d.foldTree(o)
+	of := foldSource{d.version, d.syntax.lang, tree != nil, o}
+	if d.folded.of == of {
+		return slices.Clone(d.folded.found) // some take out of it what they do not need
+	}
+	if tree != nil {
 		var single func(comment string) bool
 		if o.Markers { // what one begins or ends is not the comments next to it
 			single = func(s string) bool { return strings.Contains(s, o.Marker[0]) || strings.Contains(s, o.Marker[1]) }
@@ -311,7 +329,8 @@ func (e *Editor) foldable(d *Document) []fold {
 			}
 		}
 	}
-	return d.withMarked(out, o)
+	d.folded.found, d.folded.of = d.withMarked(out, o), of
+	return slices.Clone(d.folded.found)
 }
 
 // withMarked adds the folds between markers to others. Of those it leaves out the ones that
@@ -327,10 +346,55 @@ func (d *Document) withMarked(folds []fold, o FoldingOptions) []fold {
 // notAcross returns the folds that neither begin in one of others and end after it, nor the
 // other way around.
 func notAcross(folds, others []fold) []fold {
-	across := func(a, b fold) bool { return a.first < b.first && b.first <= a.last && a.last < b.last }
+	// There can be many of both, so they are not compared one by one.
+	byFirst, byLast := slices.Clone(others), slices.Clone(others)
+	slices.SortFunc(byFirst, func(a, b fold) int { return cmp.Compare(a.first, b.first) })
+	slices.SortFunc(byLast, func(a, b fold) int { return cmp.Compare(a.last, b.last) })
+	lasts := largestOf(len(others), func(i int) int { return byFirst[i].last })
+	firsts := largestOf(len(others), func(i int) int { return -byLast[i].first })
+	// from returns how many of them begin, or end, before a line.
+	from := func(list []fold, line func(fold) int, at int) int {
+		i, _ := slices.BinarySearchFunc(list, at, func(f fold, at int) int { return cmp.Compare(line(f), at) })
+		return i
+	}
+	first, last := func(f fold) int { return f.first }, func(f fold) int { return f.last }
 	return slices.DeleteFunc(folds, func(f fold) bool {
-		return slices.ContainsFunc(others, func(o fold) bool { return across(f, o) || across(o, f) })
+		return lasts.in(from(byFirst, first, f.first+1), from(byFirst, first, f.last+1)) > f.last ||
+			-firsts.in(from(byLast, last, f.first), from(byLast, last, f.last)) < f.first
 	})
+}
+
+// largest is some numbers, and the larger of each two, of those each two and so on, to find the
+// largest of any that follow each other without looking at all of them. The numbers are in the
+// second half.
+type largest []int
+
+func largestOf(n int, at func(int) int) largest {
+	l := make(largest, 2*n)
+	for i := range n {
+		l[n+i] = at(i)
+	}
+	for i := n - 1; i > 0; i-- {
+		l[i] = max(l[2*i], l[2*i+1])
+	}
+	return l
+}
+
+// in returns the largest of the numbers from a up to but not including b. Without any it is less
+// than all there are, also with the sign turned round.
+func (l largest) in(a, b int) int {
+	most := -math.MaxInt
+	for a, b = a+len(l)/2, b+len(l)/2; a < b; a, b = a/2, b/2 {
+		if a%2 == 1 {
+			most = max(most, l[a])
+			a++
+		}
+		if b%2 == 1 {
+			b--
+			most = max(most, l[b])
+		}
+	}
+	return most
 }
 
 func sortFolds(all []fold) []fold {

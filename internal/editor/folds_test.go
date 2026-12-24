@@ -123,6 +123,65 @@ func TestMarkerFolds(t *testing.T) {
 	}
 }
 
+// Folds of the grammar that have one end of a pair of markers in them are left out, and with many of
+// both they are not compared one by one.
+func TestFoldsAcrossMarkers(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 1))
+	some := func(n int) (out []fold) {
+		for range r.IntN(n) {
+			a := r.IntN(2 * n)
+			out = append(out, fold{a, a + r.IntN(n)})
+		}
+		return out
+	}
+	across := func(a, b fold) bool { return a.first < b.first && b.first <= a.last && a.last < b.last }
+	for range 20_000 {
+		folds, marked := some(12), some(12)
+		var want []fold
+		for _, f := range folds {
+			if !slices.ContainsFunc(marked, func(m fold) bool { return across(f, m) || across(m, f) }) {
+				want = append(want, f)
+			}
+		}
+		if got := notAcross(slices.Clone(folds), marked); !slices.Equal(got, want) {
+			t.Fatalf("of %v with markers at %v there are %v, want %v", folds, marked, got, want)
+		}
+	}
+
+	var folds, marked []fold
+	for i := range 100_000 {
+		folds, marked = append(folds, fold{5*i + 1, 5*i + 3}), append(marked, fold{5 * i, 5*i + 4})
+	}
+	began := time.Now()
+	if got := notAcross(folds, marked); len(got) != 100_000 {
+		t.Errorf("%d folds are left", len(got))
+	}
+	if took := time.Since(began); took > 5*time.Second {
+		t.Errorf("it took %v", took)
+	}
+}
+
+// What can be folded is found out again after a change of the text, the language or the settings.
+func TestFoldsAfterChange(t *testing.T) {
+	e := foldTest(t, "a.txt", "{{{\na\n}}}\n<<<\nb\nc\n>>>\n")
+	want := func(want string) {
+		t.Helper()
+		if got := fmt.Sprint(e.folds()); got != want {
+			t.Errorf("there are %s, want %s", got, want)
+		}
+	}
+	want("[{0 2}]")
+	e.folds()[0] = fold{} // which is only a copy
+	want("[{0 2}]")
+	feed(t, e, "ggzoox<esc>")
+	want("[{0 3}]")
+	e.options.Folding.Marker = [2]string{"<<<", ">>>"}
+	want("[{4 7}]")
+	e.view.doc.path = "a.go"
+	e.view.doc.detectLanguage()
+	want("[]") // it is code now
+}
+
 // A generated file can have many of what looks like markers in one line.
 func TestMarkersInLongLine(t *testing.T) {
 	for name, hidden := range map[string]int{"a.txt": 1, "a.js": 2} {
