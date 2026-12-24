@@ -88,6 +88,11 @@ func TestIndent(t *testing.T) {
 		{"bash", "f() {", "\t"},
 		{"bash", "x=${#y}", ""},
 		{"tcl", "proc f {a} {", "\t"},
+		{"tcl", "button .b -bg #ffffff -command {", "\t"},
+		{"tcl", "set a {1 2} ;# as in {", ""},
+		{"tcl", "set a {1 2};# as in {", ""},
+		{"tcl", "  # as in {", "  "},
+		{"tcl", "if {$a} { # as in {", "\t"},
 		{"json", "{\"a\": [", "\t"},
 		{"markdown", "  - x (y", "  "},
 	} {

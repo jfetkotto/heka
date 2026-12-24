@@ -26,8 +26,9 @@ type layout struct {
 	// unless has words after which, on the same line, the others in opens do
 	// not start anything. always has those that do all the same.
 	unless, always []string
-	// commands is set if such words only count where a command can start.
-	commands bool
+	// commands is set if such words only count where a command can start, and commandComment if a
+	// comment does: elsewhere in Tcl a # is one as any other, as in the name of a colour.
+	commands, commandComment bool
 	// cases is set if lines that start with case or default, and end with a
 	// colon, indent what is after them.
 	cases bool
@@ -52,7 +53,7 @@ var layouts = map[string]*layout{
 	"toml": {comment: "#", quotes: "\"'", brackets: "{}[]"},
 	"yaml": {comment: "#", quotes: "\"'", brackets: "{}[]", colons: true},
 	"json": {comment: "//", blockComment: [2]string{"/*", "*/"}, quotes: "\"", brackets: "{}[]"},
-	"tcl":  {comment: "#", quotes: "\"", brackets: "{}[]"},
+	"tcl":  {comment: "#", quotes: "\"", brackets: "{}[]", commandComment: true},
 	"bash": {comment: "#", quotes: "\"'", pairs: "\"'`", brackets: "{}", commands: true,
 		opens: strings.Fields("then do else case"), closes: strings.Fields("fi done else elif esac")},
 	"markdown": {pairs: "\"`", blockComment: [2]string{"<!--", "-->"}},
@@ -159,6 +160,18 @@ func onlyNames(w, last string, before rune, after string) bool {
 	return next != "" && strings.IndexByte(ends, next[0]) >= 0
 }
 
+// commentAfter reports whether what starts a comment does so after a character, or 0 for none, where
+// a command can start or not. In many languages a # within a word is no comment.
+func (y *layout) commentAfter(before rune, command bool) bool {
+	switch {
+	case y.commandComment:
+		return command && (before == 0 || before == ';' || unicode.IsSpace(before))
+	case y.comment == "#":
+		return before == 0 || unicode.IsSpace(before)
+	}
+	return true
+}
+
 // read also returns where a comment starts that goes on to the end of the line.
 func (y *layout) read(s string) (out []bracket, end int) {
 	blocked := false // by a word in unless
@@ -169,7 +182,7 @@ func (y *layout) read(s string) (out []bracket, end int) {
 		c, size := utf8.DecodeRuneInString(s[i:])
 		rest := s[i:]
 		switch {
-		case y.comment != "" && strings.HasPrefix(rest, y.comment) && (y.comment != "#" || before == 0 || unicode.IsSpace(before)):
+		case y.comment != "" && strings.HasPrefix(rest, y.comment) && y.commentAfter(before, command):
 			return out, i
 		case y.blockComment[0] != "" && strings.HasPrefix(rest, y.blockComment[0]):
 			end := strings.Index(rest, y.blockComment[1])
