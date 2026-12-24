@@ -170,8 +170,9 @@ func (e *Editor) recordMacro() {
 		r.recording, r.recorded = name, nil
 		e.say("recording to register %c", name)
 	default:
-		// The last key is the one that ended it.
-		r.macros[r.recording] = slices.Clone(r.recorded[:max(len(r.recorded)-1, 0)])
+		// The command that ended it is not a part of it. With a register or a count that is more
+		// than one key.
+		r.macros[r.recording] = slices.Clone(r.recorded[:max(len(r.recorded)-len(r.current), 0)])
 		e.say("recorded to register %c", r.recording)
 		r.recording, r.recorded = 0, nil
 	}

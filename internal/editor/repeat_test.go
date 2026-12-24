@@ -80,6 +80,32 @@ func TestMacroEnds(t *testing.T) {
 	}
 }
 
+// All of the command that ends a macro is left out of it.
+func TestMacroEnded(t *testing.T) {
+	for _, c := range [][3]string{
+		{`"aQ`, `Q`, "d"}, {`"aQ`, `"aQ`, "d"}, {`"aQ`, `"b3Q`, "d"}, {`Q`, `2Q`, "d"}, {`Q`, `Q`, "d"},
+	} {
+		e := newTest(t, "#[a|]#bcdef")
+		feed(t, e, c[0]+"d"+c[1])
+		name := '@'
+		if len(c[0]) > 1 {
+			name = 'a'
+		}
+		if got := (held{keys: e.repeats.macros[name]}).text(); got != c[2] || e.Recording() != 0 {
+			t.Errorf("begun with %s and ended with %s it is %q, want %q", c[0], c[1], got, c[2])
+		}
+		feed(t, e, `2"`+string(name)+"q")
+		if got := shown(e); got != "#[d|]#ef" {
+			t.Errorf("begun with %s and ended with %s it gives %q", c[0], c[1], got)
+		}
+	}
+	e := newTest(t, "#[a|]#b")
+	feed(t, e, `QQ"aQ"aQ`)
+	if n := len(e.repeats.macros['@']) + len(e.repeats.macros['a']); n > 0 {
+		t.Errorf("with nothing in it a macro has %d keys", n)
+	}
+}
+
 // What the next keys of a macro are for is not there, so it stops. The user sees no error, as
 // it is how one ends that has a count that is larger than what there is.
 func TestMacroStopsWhereNothingIs(t *testing.T) {
