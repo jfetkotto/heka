@@ -51,10 +51,12 @@ func TestAsXxd(t *testing.T) {
 		}
 		return string(out)
 	}
+	// Older ones, such as that of 2023, have one more space before the text with -e.
+	older := strings.Contains(run("aaaaaaaaaaaaaaaa", "-e"), "   a")
 	for range 150 {
 		l, data := randomLayout(r), randomBytes(r, r.IntN(100))
-		if l.Little && l.Row < l.Group {
-			continue // which it writes over itself
+		if l.Little && (older || l.Row < l.Group) {
+			continue // a row that is shorter than a group it writes over itself
 		}
 		if got, want := l.Dump(0, data), run(string(data), l.args()...); got != want {
 			t.Fatalf("%v of %q is\n%swant\n%s", l.args(), data, got, want)

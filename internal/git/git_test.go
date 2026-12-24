@@ -123,8 +123,12 @@ func TestOtherNames(t *testing.T) {
 	sh(t, "commit", "-qm", "x")
 	put(t, "[A] new", "1\n")
 	before := sh(t, "ls-files")
+	accent := "Dir/\u00e9"
+	if _, err := os.Stat(accent); err != nil {
+		accent = "Dir/e\u0301" // git leaves it as it is where the disk tells the two apart
+	}
 	for name, want := range map[string]string{"dir/readme": "Dir/README", "DIR/README": "Dir/README", "dir/README.D/X": "Dir/readme.d/x",
-		"Dir/\u00e9": "Dir/\u00e9", "Dir/e\u0301": "Dir/\u00e9", "[A]": "[a]", "[a] NEW": "[a] NEW"} {
+		"Dir/\u00e9": accent, "Dir/e\u0301": accent, "[A]": "[a]", "[a] NEW": "[a] NEW"} {
 		if _, err := os.Stat(name); err != nil {
 			t.Logf("%q is another file here", name)
 			continue
