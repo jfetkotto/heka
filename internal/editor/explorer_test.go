@@ -3,6 +3,7 @@ package editor
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/picker"
 	"github.com/jfetkotto/heka/internal/term"
 )
@@ -38,7 +40,7 @@ func calm(t *testing.T, e *Editor) {
 				return false
 			}
 		}
-		if len(e.messages) > 0 || e.status == "deleting…" {
+		if len(e.messages) > 0 || e.deleting > 0 {
 			return false
 		}
 		for _, d := range e.explorer.dirs {
@@ -495,6 +497,76 @@ func TestExplorerFiles(t *testing.T) {
 	wantTree(t, e, "top\n>▾ e/")
 	if e.docs[0].path != "" || shownNames(e) != ">tree | [scratch]" {
 		t.Errorf("shown are %s", shownNames(e))
+	}
+}
+
+// Thousands of files can be selected, such as what a program has left behind.
+func TestExplorerDeleteMany(t *testing.T) {
+	const files = 4000
+	project(t, "keep=k\n")
+	if err := os.Mkdir("d", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i := range files {
+		if err := os.WriteFile(fmt.Sprintf("d/f%04d", i), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e := explorerTest(t, "d/f0007", "d/f0008")
+	feed(t, e, "ggj")
+	began := time.Now()
+	feed(t, e, fmt.Sprintf("j%dxd<down><ret><C-w>lix<esc>", files)) // the last of it while they go
+	calm(t, e)
+	if took := time.Since(began); took > 5*time.Second {
+		t.Errorf("deleting them took %v", took)
+	}
+	wantError(t, e, "4000 deleted, but there are changes that are not written: d/f0008")
+	if left, err := os.ReadDir("d"); err != nil || len(left) > 0 {
+		t.Errorf("%d files are left (%v)", len(left), err)
+	}
+	wantFile(t, "keep", "k\n")
+	if len(e.docs) != 1 || e.docs[0].Name() != "d/f0008" {
+		t.Errorf("%d are open, the first one is %s", len(e.docs), e.docs[0].Name())
+	}
+}
+
+// What is in a directory that is selected goes with that.
+func TestExplorerSelectedRows(t *testing.T) {
+	project(t, "a/b/c/x=x\n", "a/b/y=y\n", "a/z=z\n", "ab/x=x\n", "b=b\n")
+	e := explorerTest(t, "a/b/c/x", "ab/x")
+	x, r := e.explorer, rand.New(rand.NewPCG(1, 1))
+	size := e.view.doc.text.Len()
+	for range 2000 {
+		var ranges []edit.Range
+		for range 1 + r.IntN(4) {
+			at := r.IntN(size)
+			ranges = append(ranges, edit.Range{Anchor: at, Head: min(at+r.IntN(20), size)})
+		}
+		e.view.sel = edit.Select(0, ranges...)
+		selected := map[int]bool{}
+		for _, r := range e.view.sel.Ranges() {
+			for a, b := lines(e.view.doc.text, r); a <= b; a++ {
+				selected[a] = true
+			}
+		}
+		var want []string
+		for i, row := range x.rows {
+			with := func(j int) bool { return selected[j] && x.rows[j].Dir && below(x.rows[j].path, row.path) }
+			if selected[i] && !slices.ContainsFunc(slices.Collect(maps.Keys(selected)), with) {
+				want = append(want, row.path)
+			}
+		}
+		rows, err := e.selectedRows()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, row := range rows {
+			got = append(got, row.path)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("with lines %v selected of\n%s\nthose are %q, want %q", slices.Sorted(maps.Keys(selected)), explored(e), got, want)
+		}
 	}
 }
 
