@@ -94,6 +94,39 @@ func TestSameFileThroughLink(t *testing.T) {
 	}
 }
 
+// What is kept of a file is found again if that was made or deleted since, also by a path that
+// goes through links.
+func TestSameFileMadeSince(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.Mkdir("real", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, to := range map[string]string{"link": "real", "to-new": "link/new", "round": "about", "about": "round"} {
+		if err := os.Symlink(to, name); err != nil {
+			t.Skip(err)
+		}
+	}
+	for _, path := range []string{"link/file", "to-new", "link/not/there"} {
+		path, err := filepath.Abs(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := key(path)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if key(path) != before {
+			t.Errorf("%s has another state once it is there", path)
+		}
+	}
+	if key("round") == key("link/file") {
+		t.Error("links that go round lead to a file")
+	}
+}
+
 // crash drops a store as the end of the process would.
 func crash(s *Store) {
 	s.Sync()

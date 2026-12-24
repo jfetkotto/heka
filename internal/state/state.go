@@ -439,11 +439,31 @@ func key(path string) string {
 	if path == "" {
 		return "scratch"
 	}
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		path = real
-	}
-	sum := sha256.Sum256([]byte(path))
+	const most = 40 // links to links, as they can go round
+	sum := sha256.Sum256([]byte(resolved(path, most)))
 	return hex.EncodeToString(sum[:16])
+}
+
+// resolved returns where a path leads if that has no links. It is the same before the file is
+// made and after it was deleted, as far as what is there of the path can tell.
+func resolved(path string, links int) string {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	dir := filepath.Dir(path)
+	if dir == path {
+		return path
+	}
+	dir = resolved(dir, links)
+	path = filepath.Join(dir, filepath.Base(path))
+	to, err := os.Readlink(path)
+	if err != nil || links == 0 {
+		return path
+	}
+	if !filepath.IsAbs(to) {
+		to = filepath.Join(dir, to)
+	}
+	return resolved(to, links-1)
 }
 
 // Save keeps the state of a file. f must not be changed afterwards.
