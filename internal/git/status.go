@@ -111,7 +111,9 @@ func (r *Repo) StageAll(ctx context.Context, files []*File) error {
 	}
 	var paths []string
 	for _, f := range files {
-		paths = append(paths, f.Path)
+		// Status has a slash after another repository that is new. With that git would leave it out,
+		// and give no error.
+		paths = append(paths, strings.TrimSuffix(f.Path, "/"))
 	}
 	if err := r.filtered(ctx, paths...); err != nil {
 		return err

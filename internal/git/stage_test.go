@@ -79,6 +79,36 @@ func TestStageLikeAdd(t *testing.T) {
 	}
 }
 
+// Another repository in this one is staged as the commit that it is at.
+func TestStageRepository(t *testing.T) {
+	repository(t)
+	put(t, "sub/s", "1\n")
+	put(t, "bare/s", "1\n")
+	for _, name := range []string{"sub", "bare"} {
+		sh(t, "-C", name, "init", "-q")
+	}
+	sh(t, "-C", "sub", "add", ".")
+	sh(t, "-C", "sub", "commit", "-q", "-m", "x")
+	repo, _, err := Find(t.Context(), ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := repo.Status(t.Context())
+	if err != nil || len(files) != 2 {
+		t.Fatalf("git has %v, %v", files, err)
+	}
+	if err := files[0].Add(t.Context()); err == nil || !strings.Contains(err.Error(), "bare") {
+		t.Errorf("without a commit there is nothing to stage, and the error is %v", err)
+	}
+	if err := files[1].Add(t.Context()); err != nil {
+		t.Error(err)
+	}
+	id := sh(t, "-C", "sub", "rev-parse", "HEAD")
+	if got := sh(t, "ls-files", "-s"); got != "160000 "+strings.TrimSpace(id)+" 0\tsub\n" {
+		t.Errorf("staged is %q", got)
+	}
+}
+
 func TestStageKeepsMode(t *testing.T) {
 	repository(t)
 	put(t, "a", "1\n")
