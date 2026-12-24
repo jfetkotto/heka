@@ -190,6 +190,7 @@ func (e *Editor) recover(_ string, drop bool) error {
 	if lost.step >= 0 {
 		if t, ok := d.history.Goto(lost.step); ok {
 			e.put(t)
+			d.detectLineEnding()
 		}
 	}
 	// Not only by the steps, as the user can have chosen another one in between.
