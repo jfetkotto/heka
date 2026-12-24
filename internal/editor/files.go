@@ -254,12 +254,12 @@ func (e *Editor) movedFile(from, to string) {
 		if d.path != from && !below(from, d.path) {
 			continue
 		}
-		e.detach(d)
-		d.path = to + d.path[len(from):]
-		d.detectLanguage()
-		e.configure(d)
-		e.parse(d)
-		e.attach(d)
+		e.rename(d, to+d.path[len(from):], func() {
+			if d.hex == nil {
+				d.detectLanguage()
+			}
+			e.configure(d)
+		})
 		for _, u := range d.unsaved {
 			if !u.foreign {
 				e.store.Move(d.path, u.from)
