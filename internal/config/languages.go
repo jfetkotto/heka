@@ -91,6 +91,11 @@ func parseLanguages(data []byte) (Languages, error) {
 			all.Server[name] = Server{Enable: true}
 		}
 	}
+	for name := range l.Language {
+		if known := syntax.Lookup(name); known != nil {
+			all.Language[name] = all.Language[known.Name]
+		}
+	}
 	if err := decode(data, &all); err != nil {
 		return all, err
 	}
@@ -99,7 +104,29 @@ func parseLanguages(data []byte) (Languages, error) {
 		s.Known = false
 		all.Server[name] = s
 	}
-	return all, all.check()
+	if err := all.check(); err != nil {
+		return all, err
+	}
+	return all, all.byName(l)
+}
+
+// byName has the languages that a file has settings for go by the name that heka has for them,
+// as they can have others. Settings for the same one in two places are a mistake, as only those
+// in one of them would count.
+func (l Languages) byName(given Languages) error {
+	as := map[string]string{}
+	for _, name := range slices.Sorted(maps.Keys(given.Language)) {
+		known := syntax.Lookup(name).Name
+		if other, ok := as[known]; ok {
+			return fmt.Errorf(" language.%s and language.%s are the same language", other, name)
+		}
+		as[known] = name
+		if name != known {
+			l.Language[known] = l.Language[name]
+			delete(l.Language, name)
+		}
+	}
+	return nil
 }
 
 // check finds what is wrong with values that have the right type.
