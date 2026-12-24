@@ -211,6 +211,23 @@ func TestPreviewBelow(t *testing.T) {
 }
 
 // It shows how far down the list one is.
+// What cannot be shown takes a column too, which the cursor is to be after.
+func TestPromptCursor(t *testing.T) {
+	for _, in := range []string{"plain", "漢字", "a\tb\tc", "a\x1b[31mb", "a\u200bb", "a\xe9\u0301b", strings.Repeat("a\tb", 40)} {
+		for _, with := range [][]string{{"/"}, {"space", "b"}} {
+			ed := open(t, "one\n")
+			s := term.NewScreen(60, 10)
+			keys(t, ed, with...)
+			ed.HandlePaste(in)
+			draw(s, ed, plainLook)
+			c := s.Cursor()
+			if last := s.Cell(c.X-1, c.Y); last.Width != 0 && !strings.HasSuffix(in, last.Text) || s.Cell(c.X, c.Y).Text != " " {
+				t.Errorf("%q in %q: the cursor is in column %d, between %q and %q", in, with, c.X, last.Text, s.Cell(c.X, c.Y).Text)
+			}
+		}
+	}
+}
+
 func TestPickerPlace(t *testing.T) {
 	ed := open(t, "a\n")
 	for i := range 40 {

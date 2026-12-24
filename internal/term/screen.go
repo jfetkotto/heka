@@ -1,6 +1,7 @@
 package term
 
 import (
+	"iter"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -136,24 +137,43 @@ func (s *Screen) put(x, y int, c Cell) {
 // Text draws a string on one line, up to but not including column end, and
 // returns the column after it.
 func (s *Screen) Text(x, y, end int, str string, style Style) int {
-	for it := graphemes.FromString(str); it.Next(); {
-		g := it.Value()
-		if !utf8.ValidString(g) {
-			// A byte that is no text counts as part of what it is next to, which is to show.
-			for _, c := range g {
-				if x >= end {
-					return x
-				}
-				x += s.Set(x, y, string(c), style)
-			}
-			continue
-		}
+	for g := range drawn(str) {
 		if x+Width(g) > end {
 			break
 		}
 		x += s.Set(x, y, g, style)
 	}
 	return x
+}
+
+// TextWidth returns how many cells Text takes to draw all of a string. Unlike text.Width it
+// counts what cannot be shown, as something is drawn for that.
+func TextWidth(str string) (n int) {
+	for g := range drawn(str) {
+		n += Width(g)
+	}
+	return n
+}
+
+// drawn goes through the graphemes of a string as Text draws them, one by one.
+func drawn(str string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for it := graphemes.FromString(str); it.Next(); {
+			g := it.Value()
+			if utf8.ValidString(g) {
+				if !yield(g) {
+					return
+				}
+				continue
+			}
+			// A byte that is no text counts as part of what it is next to, which is to show.
+			for _, c := range g {
+				if !yield(string(c)) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // Fill draws spaces over a rectangle.

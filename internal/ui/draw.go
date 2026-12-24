@@ -1124,7 +1124,7 @@ func inSight(line string, at, w int) (string, int) {
 	t, from := text.New(line), at
 	for used := 0; from > 0; {
 		start := t.PrevGrapheme(from)
-		if used += text.Width(line[start:from]); used >= w {
+		if used += term.TextWidth(line[start:from]); used >= w {
 			break
 		}
 		from = start
@@ -1138,7 +1138,7 @@ func drawMessage(s *term.Screen, ed *editor.Editor, l *look, y, w int) {
 		x := s.Text(0, y, w, p.Label, l.prompt)
 		line, at = inSight(line, at, w-x)
 		s.Text(x, y, w, line, l.message)
-		s.SetCursor(term.Cursor{X: x + text.Width(line[:at]), Y: y, Shape: term.BarCursor})
+		s.SetCursor(term.Cursor{X: x + term.TextWidth(line[:at]), Y: y, Shape: term.BarCursor})
 		return
 	}
 	msg, isErr := ed.Status()
