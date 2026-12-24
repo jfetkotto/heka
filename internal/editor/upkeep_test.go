@@ -47,6 +47,7 @@ func TestSemanticTokens(t *testing.T) {
 	e, s := upkeepTest(t, "package a\n\nfunc f(foo int) { return foo }\n")
 	const all = `{"resultId":"1","data":[2,7,3,1,1, 0,18,3,1,0]}`
 	answer(s, "textDocument/semanticTokens/full", all)
+	answer(s, "textDocument/semanticTokens/full/delta", `{"resultId":"1","edits":[]}`) // for the refresh, if the first was not
 	d := e.view.doc
 	until(t, e, "ready", allReady(e))
 	serverDoes(s, "ask", "workspace/semanticTokens/refresh", `null`) // the first can have been too early
