@@ -132,6 +132,38 @@ func TestHistoryLeft(t *testing.T) {
 	}
 }
 
+// A file in hex is compared by its text, as that is what the commits are shown as.
+func TestHistoryInHex(t *testing.T) {
+	repository(t, "a=one\ntwo\n")
+	e := gitTest(t, "a")
+	e.Resize(140, 40)
+	shows := func(want string) {
+		t.Helper()
+		feed(t, e, " gh")
+		historyShown(t, e)
+		until(t, e, "compared", func() bool { lines, _ := e.picker.Diff(); return len(lines) > 2 })
+		lines, _ := e.picker.Diff()
+		var got []string
+		for _, l := range lines[3:] { // after who made it, and the message
+			got = append(got, l.Text)
+		}
+		if s := strings.Join(got, "|"); s != want {
+			t.Errorf("it shows %q, want %q", s, want)
+		}
+	}
+	feed(t, e, ":xxd<ret>")
+	shows("The text now is the same.")
+	feed(t, e, "<esc>r7lr8") // the two digits of an o
+	shows("one|xne|two")
+	feed(t, e, "<esc>gl<space>gh")
+	historyShown(t, e)
+	feed(t, e, "<C-v>")
+	until(t, e, "opened", func() bool { return e.view.doc.title != "" })
+	if got := e.view.doc.text.Line(e.cursor(e.view)); got != 1 {
+		t.Errorf("beside it the cursor is in line %d", got+1)
+	}
+}
+
 func TestHistoryNone(t *testing.T) {
 	repository(t)
 	writeTestFile(t, "a", "1\n", 0o644)

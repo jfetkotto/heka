@@ -195,9 +195,15 @@ func (e *Editor) pickHistory() error {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	p := &Picker{loading: true, cancel: cancel}
-	h := &historyView{e: e, picker: p, now: e.view.doc.text, from: -1, diffs: map[shownCommit][]DiffLine{}}
-	p.commits, p.Title = h, h.title()
 	d := e.view.doc
+	now, at := d.text, e.cursor(e.view)
+	if d.hex != nil { // commits have no dump to compare to
+		at = d.hex.textAt(d, at)
+		side, _ := e.synced(d)
+		now = side.text
+	}
+	h := &historyView{e: e, picker: p, now: now, from: -1, diffs: map[shownCommit][]DiffLine{}}
+	p.commits, p.Title = h, h.title()
 	p.tabs = func(int) int { return d.TabWidth() }
 	p.mark = func(item int) string {
 		switch h.from {
@@ -218,7 +224,7 @@ func (e *Editor) pickHistory() error {
 		p.Title = h.title()
 		e.readCommit(h, item)
 	}
-	line := e.view.doc.text.Line(e.cursor(e.view))
+	line := now.Line(min(at, now.Len()))
 	p.accept = func(item int, as openAs) error {
 		e.openCommit(h, item, as, line)
 		return nil
