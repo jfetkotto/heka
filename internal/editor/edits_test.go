@@ -444,6 +444,9 @@ func TestRealEdits(t *testing.T) {
 	t.Run("sigils", func(t *testing.T) {
 		project(t, ".sigils.yaml=filelists: [f.f]\n", "f.f=a.sv\nb.sv\n", "b.sv=module b(input logic a_i); endmodule\n", "a.sv=module a(input logic x_i);\n  b u_b(.a_i(x_i));\nendmodule\n")
 		e := open(t, lsp.Server{Name: "sigils", Languages: []string{"systemverilog"}, Roots: []string{".sigils.yaml"}}, "a.sv")
+		d := e.view.doc
+		wantNames(t, e, d.servers[0], d.uri, "a")
+		wantNames(t, e, d.servers[0], strings.Replace(d.uri, "a.sv", "b.sv", 1), "b", "a_i")
 		asked(t, e, "gg/a_i<ret><space>r")
 		asked(t, e, "<C-u>c_i<ret>")
 		if a, b := docText(e, t, "a.sv"), docText(e, t, "b.sv"); !strings.Contains(a, ".c_i(x_i)") || !strings.Contains(b, "logic c_i") {

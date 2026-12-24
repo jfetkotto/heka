@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -251,6 +252,22 @@ func TestServerMissing(t *testing.T) {
 	wantError(t, e, "keeps ending")
 }
 
+// wantNames waits until a server finds names in a file. sigils is ready before it has read the
+// project, and for a moment while it does that it can answer from before the last change.
+func wantNames(t *testing.T, e *Editor, s *server, uri string, names ...string) {
+	t.Helper()
+	got := ""
+	for limit := time.Now().Add(10 * time.Second); time.Now().Before(limit); time.Sleep(10 * time.Millisecond) {
+		var symbols any
+		ask(t, s, "textDocument/documentSymbol", map[string]any{"textDocument": map[string]any{"uri": uri}}, &symbols)
+		got = fmt.Sprint(symbols)
+		if !slices.ContainsFunc(names, func(name string) bool { return !strings.Contains(got, "name:"+name+" ") }) {
+			return
+		}
+	}
+	t.Errorf("of %q it finds %s\n%s", names, got, &e.servers.log)
+}
+
 // TestRealServers opens a file, changes it without writing it, and asks what is
 // in it.
 func TestRealServers(t *testing.T) {
@@ -273,11 +290,7 @@ func TestRealServers(t *testing.T) {
 				t.Errorf("it works in %s", d.servers[0].key.root)
 			}
 			feed(t, e, c.keys)
-			var symbols any
-			ask(t, d.servers[0], "textDocument/documentSymbol", map[string]any{"textDocument": map[string]any{"uri": d.uri}}, &symbols)
-			if got := fmt.Sprint(symbols); !strings.Contains(got, c.want) || !strings.Contains(got, "one") {
-				t.Errorf("it finds %s\n%s", got, &e.servers.log)
-			}
+			wantNames(t, e, d.servers[0], d.uri, "one", c.want)
 			began := time.Now()
 			e.StopServers()
 			if d := time.Since(began); d > stopTime/2 {
