@@ -3,6 +3,7 @@ package editor
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -133,9 +134,16 @@ func changeTo(a, b text.Rope) edit.ChangeSet {
 	return c
 }
 
-// ownState reports whether a file is one that git writes anew each time, such
-// as a commit message. Where the cursor was in the last one means nothing.
-func ownState(path string) bool { return strings.Contains(path, "/.git/") }
+// ownState reports whether a file is one that git writes anew each time, such as a commit message.
+// Where the cursor was in the last one means nothing, nor what was undone in it. The directory that
+// git has them in can have any name, as with several work trees of one repository.
+func ownState(path string) bool {
+	switch filepath.Base(path) {
+	case "COMMIT_EDITMSG", "MERGE_MSG", "SQUASH_MSG", "TAG_EDITMSG", "NOTES_EDITMSG", "EDIT_DESCRIPTION", "git-rebase-todo", "addp-hunk-edit.diff":
+		return true
+	}
+	return strings.Contains(path, "/.git/")
+}
 
 func (e *Editor) sayFound(d *Document) {
 	switch n := len(d.unsaved); {

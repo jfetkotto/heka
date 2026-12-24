@@ -569,24 +569,26 @@ func TestRecoverScratch(t *testing.T) {
 }
 
 func TestCommitMessageKeepsNothing(t *testing.T) {
-	dir := t.TempDir()
-	file := filepath.Join(dir, ".git", "COMMIT_EDITMSG")
-	if err := os.Mkdir(filepath.Dir(file), 0o755); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{".git/COMMIT_EDITMSG", ".git/x", "bare/worktrees/x/COMMIT_EDITMSG"} {
+		dir := t.TempDir()
+		file := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeTestFile(t, file, "a\nb\nc\n", 0o644)
+		s := start(t, filepath.Join(dir, "state"), allOn, file)
+		feed(t, s.Editor, "jd:w<ret>")
+		s.close()
+		s = start(t, filepath.Join(dir, "state"), allOn, file)
+		if s.cursor(s.view) != 0 || s.view.doc.history.Len() != 0 {
+			t.Errorf("something was kept of %s", name)
+		}
+		feed(t, s.Editor, "ilost<esc>")
+		s.crash()
+		s = start(t, filepath.Join(dir, "state"), allOn, file)
+		s.says(":recover")
+		s.close()
 	}
-	writeTestFile(t, file, "a\nb\nc\n", 0o644)
-	s := start(t, filepath.Join(dir, "state"), allOn, file)
-	feed(t, s.Editor, "jd:w<ret>")
-	s.close()
-	s = start(t, filepath.Join(dir, "state"), allOn, file)
-	if s.cursor(s.view) != 0 || s.view.doc.history.Len() != 0 {
-		t.Error("something was kept")
-	}
-	feed(t, s.Editor, "ilost<esc>")
-	s.crash()
-	s = start(t, filepath.Join(dir, "state"), allOn, file)
-	s.says(":recover")
-	s.close()
 }
 
 // unwritable has nothing written for recovery until it is called.
