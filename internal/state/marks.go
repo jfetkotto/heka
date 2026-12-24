@@ -29,10 +29,10 @@ type Mark struct {
 func (s *Store) Marks() []Mark {
 	var out []Mark
 	ch := make(chan struct{})
-	s.jobs <- func() {
+	s.add(func() {
 		defer close(ch)
 		out, _ = s.readMarks() // without them there is still an editor
-	}
+	})
 	<-ch
 	return out
 }
@@ -86,7 +86,7 @@ func (s *Store) readMarks() ([]Mark, error) {
 // sessions do the same, so each change is made to what is there at the time,
 // and no two at once.
 func (s *Store) changeMarks(f func([]Mark) []Mark) {
-	s.jobs <- func() {
+	s.add(func() {
 		err := func() error {
 			if err := os.MkdirAll(s.dir, 0o700); err != nil {
 				return err
@@ -110,5 +110,5 @@ func (s *Store) changeMarks(f func([]Mark) []Mark) {
 		if err != nil {
 			s.fail(err)
 		}
-	}
+	})
 }
