@@ -225,6 +225,34 @@ func TestFormat(t *testing.T) {
 	}
 }
 
+// The action that organises imports can have a command, with or without an edit, and what is to
+// change then comes from the server while that runs.
+func TestImportsByCommand(t *testing.T) {
+	project(t, "go.mod=", "a.go=b\na\n")
+	e := withServers(t, testServer())
+	e.Resize(100, 30)
+	feed(t, e, ":open a.go<ret>")
+	until(t, e, "ready", allReady(e))
+	s := e.view.doc.servers[0]
+	const command = `"title":"O","kind":"source.organizeImports","command":{"title":"O","command":"test/do"}`
+	change := func(edits string) string { return fmt.Sprintf(`{"changes":{%q:[%s]}}`, uriOf(t, "a.go"), edits) }
+	answer(s, "textDocument/codeAction", "[{"+command+"}]")
+	answer(s, "edit", change(textEdit(0, 0, 1, "a")+","+textEdit(1, 0, 1, "b")))
+	feed(t, e, ":organise-imports<ret>")
+	wantDoc(t, e, "a\nb\n")
+
+	answer(s, "textDocument/codeAction", "[{"+command+`,"edit":`+change(textEdit(0, 0, 0, "x"))+"}]")
+	answer(s, "edit", change(textEdit(1, 0, 0, "y")))
+	e.options.Languages = map[string]LanguageOptions{"go": {OrganiseImports: true}}
+	feed(t, e, ":w<ret>")
+	if got := onDisk(t, "a.go"); got != "xa\nyb\n" {
+		t.Errorf("written is %q", got)
+	}
+	if len(s.commands) > 0 {
+		t.Errorf("%d commands are still running", len(s.commands))
+	}
+}
+
 func TestFormatSelection(t *testing.T) {
 	project(t, "go.mod=", "a.go=  one\n  two\n  three\n  four\n")
 	for _, ranges := range []bool{false, true} {

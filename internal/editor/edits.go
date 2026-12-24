@@ -898,7 +898,7 @@ func (e *Editor) organiseImports(d *Document, limit time.Duration) error {
 		return nil // they are as they should be
 	}
 	a := actions[i]
-	if a.Edit == nil && s.client != nil && s.client.Resolves("codeActionProvider") {
+	if a.Edit == nil && a.Command == nil && s.client != nil && s.client.Resolves("codeActionProvider") {
 		if answer, err = e.waitFor(s, "codeAction/resolve", a.Raw, limit); err != nil {
 			return err
 		}
@@ -910,9 +910,25 @@ func (e *Editor) organiseImports(d *Document, limit time.Duration) error {
 	if err == nil && slices.ContainsFunc(files, func(f lsp.FileEdit) bool { return f.Op != "" }) {
 		err = errors.New("it is not only imports that would change")
 	}
-	if err == nil {
+	if err == nil && a.Edit != nil {
 		e.applyEdits(s, asked, files, func(_, _ int, e error) { err = e })
 	}
+	if err == nil && a.Command != nil {
+		err = e.commandFor(s, a.Command, limit) // some servers send all that they change from there
+	}
+	return err
+}
+
+// commandFor has a server do something that it offered, and waits until it has, with what it wants
+// changed for that.
+func (e *Editor) commandFor(s *server, c *lsp.Command, limit time.Duration) error {
+	if s.client == nil {
+		return s.ended()
+	}
+	run := &runningCommand{e.versions()}
+	s.commands = append(s.commands, run)
+	_, err := e.waitFor(s, "workspace/executeCommand", c, limit)
+	s.commands = slices.DeleteFunc(s.commands, func(o *runningCommand) bool { return o == run })
 	return err
 }
 
