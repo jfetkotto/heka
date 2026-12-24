@@ -203,17 +203,20 @@ func (s Search) ripgrep(ctx context.Context, rg, pattern string, re *regexp.Rege
 		all.start(func() error {
 			excluded, lines := s.Exclude.matcher(""), decoder{dir: s.Dir}
 			return s.runRipgrep(ctx, rg, at, args, files, func(r *bufio.Reader) error {
+				path, err := r.ReadString(0) // by itself, as there can be a line end in it
+				if err != nil {
+					return err
+				}
 				line, err := readLine(r)
 				if err != nil {
 					return err
 				}
-				path, rest, ok := strings.Cut(line, "\x00")
-				number, text, ok2 := strings.Cut(rest, ":")
+				number, text, ok := strings.Cut(line, ":")
 				n, err := strconv.Atoi(number)
-				if !ok || !ok2 || err != nil {
-					return nil // it says something about a binary file
+				if !ok || err != nil {
+					return nil
 				}
-				path = filepath.Join(at.path, path)
+				path = filepath.Join(at.path, afterNotes(strings.TrimSuffix(path, "\x00")))
 				if _, changed := s.Instead[path]; !changed && !excluded(path, false) {
 					c.add(hit(re, path, n-1, lines.decode(path, n-1, text)))
 				}
@@ -436,6 +439,17 @@ func (s Search) searchOpen(re *regexp.Regexp, c *collector, open openFiles) {
 			c.add(searchText(re, path, t.String(), s.most())...)
 		}
 	}
+}
+
+// note is the end of a line in which rg says that a binary file has more in it. There is no NUL after
+// the path in such a line, so that it seems to be a part of the next path.
+var note = regexp.MustCompile(`\(found "[^"\n]*" byte around offset [0-9]+\)\r?\n`)
+
+func afterNotes(path string) string {
+	if all := note.FindAllStringIndex(path, -1); all != nil {
+		return path[all[len(all)-1][1]:]
+	}
+	return path
 }
 
 // readLine reads a line, of which it drops what is beyond the buffer: some

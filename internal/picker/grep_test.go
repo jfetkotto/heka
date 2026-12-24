@@ -81,6 +81,40 @@ func TestSearch(t *testing.T) {
 }
 
 // A pattern means the same to rg, which has another dialect than Go.
+// A name can have a line end in it, and the end of one can be that of another file. rg says something
+// about binary files between the lines that it found.
+func TestSearchNames(t *testing.T) {
+	both(t, func(t *testing.T) {
+		dir := t.TempDir()
+		runGit(t, dir, "init", "-q")
+		write(t, dir, "Makefile=all:\n", "x=x\n", ".gitignore=*.b\n")
+		var want []string
+		for _, name := range []string{"a\nMakefile", "b:1", "c\r", " d ", "e\n\nf/x"} {
+			path := filepath.Join(dir, name)
+			if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, []byte("one\nfoo\n"), 0o644)); err != nil {
+				t.Fatal(err)
+			}
+			want = append(want, name+":1:[foo]")
+		}
+		// What is ignored and tracked all the same is searched by name, and to its end.
+		for i := range 5 {
+			name := fmt.Sprintf("tracked%d.b", i)
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(strings.Repeat("foo\n", 30)+"x\x00y\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		write(t, dir, "z.b=foo\n")
+		runGit(t, dir, "add", "-f", ".")
+		want = append(want, "z.b:0:[foo]")
+		slices.Sort(want)
+		got, err := run(t, Search{Dir: dir, Pattern: "foo"})
+		got = slices.DeleteFunc(got, func(s string) bool { return strings.HasPrefix(s, "tracked") }) // found or not, but nothing else
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("it finds %q, %v\nwant     %q", got, err, want)
+		}
+	})
+}
+
 func TestSearchDialect(t *testing.T) {
 	both(t, func(t *testing.T) {
 		dir := t.TempDir()
