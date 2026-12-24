@@ -406,13 +406,20 @@ func (e *Editor) selectedRows() ([]*fileRow, error) {
 	}
 	x, t := e.explorer, e.view.doc.text
 	var out []*fileRow
+	next, dir := 0, "" // the row after those looked at, and the last directory that is selected
 	for _, r := range e.view.sel.Ranges() {
 		a, b := lines(t, r)
-		for _, f := range x.rows[a:min(b+1, len(x.rows))] {
-			if !slices.ContainsFunc(out, func(o *fileRow) bool { return o == f || o.Dir && below(o.path, f.path) }) {
-				out = append(out, f)
+		for i := max(a, next); i <= min(b, len(x.rows)-1); i++ {
+			f := x.rows[i]
+			if dir != "" && below(dir, f.path) {
+				continue
 			}
+			if dir = ""; f.Dir { // what is in it comes next
+				dir = f.path
+			}
+			out = append(out, f)
 		}
+		next = max(next, b+1)
 	}
 	return out, nil
 }

@@ -251,6 +251,7 @@ func (e *Editor) changeFiles(p *filePlan, root string, wait time.Duration, done 
 	var kept []string // what was changed while it was being deleted
 	end := func(steps int, err error) {
 		e.didChangeFiles(p.told(steps)...)
+		e.outdateExplorer()
 		if err == nil && len(kept) > 0 {
 			err = fmt.Errorf("there are changes that are not written, of what is deleted: %s", strings.Join(kept, ", "))
 		}

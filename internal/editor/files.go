@@ -287,8 +287,11 @@ func (e *Editor) deleteFile(_ string, force bool) error {
 // that. Of a link only the link goes.
 func (e *Editor) deletePath(path, said string) error { return e.deletePaths([]string{path}, said) }
 
+// atOnce is how many files are deleted while the user waits.
+const atOnce = 100
+
 // deletePaths does that for several, and then says so. A directory can have so much in it that
-// this is done on a worker, and later than when this returns.
+// this is done on a worker, and later than when this returns, as it is for many files.
 func (e *Editor) deletePaths(paths []string, said string) error {
 	m := &deleted{said: said}
 	for _, path := range paths {
@@ -302,7 +305,8 @@ func (e *Editor) deletePaths(paths []string, said string) error {
 	if _, _, err := e.willChangeFiles(saveLimit, m.all...); err != nil {
 		return err
 	}
-	if !m.dirs {
+	m.later = m.dirs || len(m.all) > atOnce
+	if !m.later {
 		m.remove()
 		m.apply(e)
 		return m.err
@@ -331,11 +335,12 @@ func (m removed) apply(e *Editor) {
 
 // deleted is what there was to delete.
 type deleted struct {
-	all  []fileChange
-	dirs bool // whether there are directories
-	n    int  // how many are gone, the first ones
-	err  error
-	said string
+	all   []fileChange
+	dirs  bool // whether there are directories
+	later bool // whether a worker does it
+	n     int  // how many are gone, the first ones
+	err   error
+	said  string
 }
 
 func (m *deleted) remove() {
@@ -356,8 +361,8 @@ func (m *deleted) remove() {
 func (m *deleted) apply(e *Editor) {
 	var kept []string
 	for _, f := range m.all[:m.n] {
-		// While a directory is deleted, what is open of it can be changed.
-		kept = append(kept, e.closeDeleted(f.from, m.dirs)...)
+		// While a worker is at it, what is open can be changed.
+		kept = append(kept, e.closeDeleted(f.from, m.later)...)
 	}
 	e.didChangeFiles(m.all[:m.n]...)
 	e.outdateExplorer()
@@ -372,9 +377,9 @@ func (m *deleted) apply(e *Editor) {
 }
 
 // closeDeleted closes what was open of a file or a directory that is gone. It returns the names
-// of those that stay, as they have changes, if there is to be any such.
+// of those that stay, as they have changes, if there is to be any such. The explorer is for the
+// caller to outdate, once for all that is deleted.
 func (e *Editor) closeDeleted(path string, keep bool) (kept []string) {
-	e.outdateExplorer()
 	for _, d := range slices.Clone(e.docs) {
 		if d.path != path && !below(path, d.path) {
 			continue
