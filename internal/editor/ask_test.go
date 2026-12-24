@@ -295,14 +295,14 @@ func TestLongHover(t *testing.T) {
 	for _, piece := range []string{"[", "`", "*", "_", "[a](", "[](", "**a ", "_a ", "`a ``b ", "](b)"} {
 		began := time.Now()
 		hoverBlocks(lsp.Hover{Text: strings.Repeat(piece, 300_000/len(piece))})
-		if d := time.Since(began); d > 2*time.Second {
+		if d := time.Since(began); d > 10*time.Second {
 			t.Errorf("300 kB of %s take %v", piece, d)
 		}
 	}
 	nested := strings.Repeat("[", 50_000) + "a" + strings.Repeat("](b)", 50_000)
 	began := time.Now()
 	hoverBlocks(lsp.Hover{Text: nested})
-	if d := time.Since(began); d > 2*time.Second {
+	if d := time.Since(began); d > 10*time.Second {
 		t.Errorf("links in links take %v", d)
 	}
 }

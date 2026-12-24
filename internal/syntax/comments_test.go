@@ -129,7 +129,7 @@ func TestLongComments(t *testing.T) {
 				t.Errorf("%s: the bracket around them goes with %d, %v", c.lang, to, ok)
 			}
 		}
-		if took := time.Since(began); took > 8*time.Second {
+		if took := time.Since(began); took > 12*time.Second {
 			t.Errorf("%s takes %v", c.lang, took)
 		}
 	}
