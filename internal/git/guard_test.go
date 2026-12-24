@@ -443,7 +443,8 @@ func TestLookingRunsNoHook(t *testing.T) {
 		if !trusted && len(names) > 0 {
 			t.Errorf("it has run %q", names)
 		}
-		if trusted && (!slices.Contains(names, "post-index-change") || !slices.Contains(names, "reference-transaction")) {
+		// Git 2.43 does not run the one for references then, as 2.54 does.
+		if trusted && !slices.Contains(names, "post-index-change") {
 			t.Errorf("where the repository is trusted it has only run %q", names)
 		}
 	}

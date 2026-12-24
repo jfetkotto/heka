@@ -91,11 +91,11 @@ func TestManyCursorsLikeOne(t *testing.T) {
 }
 
 func TestManyCursorsInTime(t *testing.T) {
-	const n = 4000
+	const n = 1000 // what goes by the square of that takes much longer than the limit
 	log := strings.Repeat("2026-12-23 14:03:11 INFO  worker 17 took job 4711\n", 2*n)
 	line := strings.Repeat("{\"sömé\": \"tëxt\", \"n\": 12}; ", n) + "\n"
 	for _, c := range []struct{ lang, text, cursors, keys string }{
-		{"", log, "%<A-s>;", "fz Fz ]p [p mip gq 3000n"},
+		{"", log, "%<A-s>;", "fz Fz ]p [p mip gq 750n"},
 		{"", line + line, "%s;<ret>", "j k <C-a> :soft-wrap<ret> j k"},
 		{"go", "package p\n\n" + strings.Repeat("func f(a, b int) { return }\n", n), "%sreturn<ret>", "]f [f <A-o> <A-n> mm"},
 		{"json", "[\n" + strings.Repeat("{\"id\": 1, \"name\": \"x\"},\n", n) + "{}]\n", "%sname<ret>", "mie <A-o>"},

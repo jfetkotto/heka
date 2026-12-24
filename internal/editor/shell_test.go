@@ -162,7 +162,7 @@ func TestShellTyped(t *testing.T) {
 	if err := r.Cmd.Run(); err != nil {
 		t.Fatal(err)
 	}
-	os.WriteFile("f", []byte("two\n"), 0o644)
+	changeFile(t, "f", "two\n")
 	e.RanIn(r, nil)
 	if got := e.view.doc.text.String(); got != "two\n" {
 		t.Errorf("the file is not read again: %q", got)
