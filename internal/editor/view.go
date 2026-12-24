@@ -12,6 +12,9 @@ type View struct {
 	grown []growth // what expanding the selection began from, to go back
 	doc   *Document
 	sel   edit.Selection
+	// byLine is set while sel is what a command for whole lines has made it, as a last line that has
+	// no end looks like any part of a line.
+	byLine bool
 
 	// Where it is on the screen, with its status line, and how many of its
 	// columns are for line numbers.

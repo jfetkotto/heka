@@ -502,7 +502,7 @@ func (e *Editor) Resize(w, h int) {
 
 // setSelection changes the selection by anything but moving up and down.
 func (e *Editor) setSelection(v *View, s edit.Selection) {
-	v.sel, v.goals = s, nil
+	v.sel, v.goals, v.byLine = s, nil, false
 }
 
 // headOf returns where motions of a range start from.

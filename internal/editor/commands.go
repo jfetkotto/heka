@@ -143,6 +143,7 @@ func init() {
 		{"extend_line_below", "Select line (repeatable)", (*Editor).extendLine},
 		{"extend_to_line_bounds", "Extend selection to whole lines", func(e *Editor) {
 			e.transform(func(t text.Rope, r edit.Range) edit.Range { return directed(linesOf(t, r), r) })
+			e.view.byLine = true
 		}},
 		{"select_all", "Select whole file", func(e *Editor) {
 			e.setSelection(e.view, edit.Select(0, edit.Range{Head: e.view.doc.text.Len()}))
@@ -602,6 +603,7 @@ func (e *Editor) extendLine() {
 		}
 		return wholeLines(t, first, v.foldEnd(v.step(last, add)))
 	})
+	v.byLine = true
 }
 
 func (e *Editor) splitLines() {
@@ -853,6 +855,8 @@ func (e *Editor) yank(register rune) {
 		s := v.doc.text.Text(r.From(), r.To())
 		if h := v.doc.hex; h != nil {
 			s = h.yanked(v.doc.text, r)
+		} else if v.byLine && s != "" && !endsLine(s) {
+			s += v.doc.eol // it is the last line, and goes in as one
 		}
 		values = append(values, s)
 	}
