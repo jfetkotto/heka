@@ -135,11 +135,26 @@ func servers(l config.Languages) []lsp.Server {
 	return out
 }
 
+var errNoPlace = errors.New("there is no place for settings: HOME is not set")
+
+// Files returns the paths of config.toml and languages.toml. It makes neither, as reading the
+// settings goes without them.
+func (s settings) Files() ([]string, error) {
+	if s.themes.dir == "" {
+		return nil, errNoPlace
+	}
+	var out []string
+	for _, name := range config.Files {
+		out = append(out, filepath.Join(s.themes.dir, name))
+	}
+	return out, nil
+}
+
 // File returns the path of config.toml or languages.toml. If it is not there it
 // is made first, for all the settings to be there to see.
 func (s settings) File(part string) (string, error) {
 	if s.themes.dir == "" {
-		return "", errors.New("there is no place for settings: HOME is not set")
+		return "", errNoPlace
 	}
 	path := filepath.Join(s.themes.dir, part+".toml")
 	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
