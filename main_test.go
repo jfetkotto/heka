@@ -78,7 +78,7 @@ func TestCommand(t *testing.T) {
 // Text that is piped into heka is not typed by anybody, so nothing of it is run. What is
 // typed in the terminal is.
 func TestPiped(t *testing.T) {
-	const typed = ":w! typed\r:q!\r"
+	quit := func(keys io.Writer) { _, _ = io.WriteString(keys, ":w! typed\r:q!\r") }
 	for _, c := range []struct{ command, wrote, said string }{
 		{`printf ':w! piped\r:q!\r' | "$HEKA" a.txt`, "typed", ""},
 		{`"$HEKA" a.txt < /dev/null`, "typed", ""},
@@ -90,7 +90,7 @@ func TestPiped(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("one\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		said := inTerminal(t, dir, c.command, "NORMAL", typed)
+		said := inTerminal(t, dir, c.command, "NORMAL", quit)
 		var wrote []string
 		for _, name := range []string{"piped", "typed"} {
 			if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
@@ -153,9 +153,22 @@ func TestDiffTrusted(t *testing.T) {
 	}
 }
 
-// inTerminal runs a command of the shell in a terminal, types something once it shows a
-// text, and returns all that it wrote. $HEKA is heka.
-func inTerminal(t *testing.T, dir, command, shows, typed string) string {
+// What a terminal says of itself after heka has ended would be taken for typed by the shell. Over
+// a slow connection that is soon the case for a heka that finds nothing to open.
+func TestLateAnswers(t *testing.T) {
+	const command = `"$HEKA" .; stty raw -echo min 0 time 10; echo "left <$(dd bs=80 count=1 2>/dev/null | tr -d '\033\007\r')>"`
+	said := inTerminal(t, t.TempDir(), command, "i=4152000", func(keys io.Writer) {
+		time.Sleep(100 * time.Millisecond)
+		_, _ = io.WriteString(keys, "\x1b[?2027;2$y\x1b]11;rgb:1e1e/1e1e/2e2e\x07\x1b_Gi=4152000;OK\x1b\\\x1b[?62;4c")
+	})
+	if !strings.Contains(said, "is not a regular file") || !strings.Contains(said, "left <>") {
+		t.Errorf("it ends with %q", said[strings.LastIndex(said, "heka:"):])
+	}
+}
+
+// inTerminal runs a command of the shell in a terminal, does something once it shows a
+// text, such as to type, and returns all that it wrote. $HEKA is heka.
+func inTerminal(t *testing.T, dir, command, shows string, then func(keys io.Writer)) string {
 	t.Helper()
 	script, err := exec.LookPath("script")
 	if err != nil {
@@ -189,9 +202,7 @@ func inTerminal(t *testing.T, dir, command, shows, typed string) string {
 		_ = cmd.Process.Kill()
 		t.Fatalf("%s does not show %q but %q", command, shows, screen)
 	}
-	if _, err := io.WriteString(keys, typed); err != nil {
-		t.Fatal(err)
-	}
+	then(keys)
 	select {
 	case <-ended:
 	case <-time.After(10 * time.Second):
