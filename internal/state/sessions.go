@@ -101,7 +101,7 @@ func (s *Store) sessionFile(x *Session) string {
 // project. With aside set the one that it replaces is kept as the one before. x must not be
 // changed afterwards.
 func (s *Store) SaveSession(x *Session, aside bool) {
-	s.jobs <- func() {
+	s.add(func() {
 		path := s.sessionFile(x)
 		if aside && x.Name == "" {
 			if err := os.Rename(path, path+beforeSession); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -116,16 +116,16 @@ func (s *Store) SaveSession(x *Session, aside bool) {
 		if err != nil {
 			s.fail(err)
 		}
-	}
+	})
 }
 
 // RemoveSession forgets a session.
 func (s *Store) RemoveSession(x *Session) {
-	s.jobs <- func() {
+	s.add(func() {
 		if err := os.Remove(s.sessionFile(x)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			s.fail(err)
 		}
-	}
+	})
 }
 
 // Sessions returns those with a name, and those without one of a project. The ones of that
@@ -133,7 +133,7 @@ func (s *Store) RemoveSession(x *Session) {
 func (s *Store) Sessions(root string) []*Session {
 	var out []*Session
 	ch := make(chan struct{})
-	s.jobs <- func() {
+	s.add(func() {
 		defer close(ch)
 		here := key(root)
 		for _, before := range []bool{false, true} {
@@ -153,7 +153,7 @@ func (s *Store) Sessions(root string) []*Session {
 				out = append(out, x)
 			}
 		}
-	}
+	})
 	<-ch
 	rank := func(x *Session) int {
 		switch {

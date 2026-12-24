@@ -3,6 +3,7 @@ package state
 import (
 	"bytes"
 	"compress/gzip"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -133,8 +134,10 @@ func TestForget(t *testing.T) {
 	dir := t.TempDir()
 	s := Open(dir)
 	s.Recovery(1, sample("/x", "one", 1))
+	s.Sync()
 	s.Recovery(1, sample("/renamed", "one", 1))
 	s.Recovery(2, sample("", "scratch", 1))
+	s.Sync()
 	s.Forget(1)
 	s.Forget(2)
 	s.Forget(7)
@@ -145,6 +148,46 @@ func TestForget(t *testing.T) {
 		if left, _ := os.ReadDir(filepath.Join(dir, sub)); len(left) > 0 {
 			t.Errorf("left in %s: %v", sub, left)
 		}
+	}
+}
+
+// A disk that does not answer holds nobody up, and of each document only the latest is written
+// once it does.
+func TestSlowDisk(t *testing.T) {
+	dir := t.TempDir()
+	s := Open(dir)
+	release := make(chan struct{})
+	s.add(func() { <-release })
+	const docs, times = 30, 10
+	asked := make(chan struct{})
+	go func() {
+		defer close(asked)
+		for i := range times {
+			for id := range docs {
+				s.Recovery(id, sample(fmt.Sprint("/", id), fmt.Sprint("text ", i), int64(i)))
+			}
+		}
+		s.Forget(0)
+	}()
+	select {
+	case <-asked:
+	case <-time.After(10 * time.Second):
+		t.Fatal("asking waits for the disk")
+	}
+	s.mu.Lock()
+	if n := len(s.jobs); n > docs+1 { // the first can still be for prune
+		t.Errorf("%d things wait for the disk", n)
+	}
+	s.mu.Unlock()
+	close(release)
+	crash(s)
+	b := Open(dir)
+	defer b.Close()
+	if n := count(filepath.Join(dir, "recovery")); n != docs-1 {
+		t.Errorf("%d files are there for %d documents", n, docs-1)
+	}
+	if got := b.Load("/1").Lost; len(got) != 1 || got[0].Text.String() != fmt.Sprint("text ", times-1) {
+		t.Errorf("what was lost is %+v", got)
 	}
 }
 

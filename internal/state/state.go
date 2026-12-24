@@ -292,7 +292,7 @@ func decode(data []byte) (*File, error) {
 
 // Store is the directory the state is kept in. Writing happens on a goroutine
 // of its own, in the order asked for, so that a slow disk does not hold up
-// typing.
+// typing. Any number of things can wait for that.
 //
 // There are several kinds of files in it. files/ has one for each file that has
 // been open. recovery/ has those for changes not written yet, of sessions that
@@ -302,7 +302,6 @@ func decode(data []byte) (*File, error) {
 // open in each project, and in projects/named/ what the user gave a name.
 type Store struct {
 	dir  string
-	jobs chan func()
 	done chan struct{}
 
 	session string
@@ -310,9 +309,16 @@ type Store struct {
 	names   map[int]string // the recovery file of each document, if any
 
 	mu     sync.Mutex
+	more   *sync.Cond   // for the goroutine to wait on
+	jobs   []*job       // those that were not begun yet
+	latest map[int]*job // the last Recovery of each document, also if it was begun
+	closed bool
 	err    error        // the first one, until it is taken
 	failed map[int]bool // the documents of which the last Recovery was not written
 }
+
+// job is something for the goroutine of the store to do.
+type job struct{ do func() }
 
 // DefaultDir returns the directory to keep state in.
 func DefaultDir() (string, error) {
@@ -330,24 +336,71 @@ func DefaultDir() (string, error) {
 func Open(dir string) *Store {
 	s := &Store{
 		dir:   dir,
-		jobs:  make(chan func(), 64),
 		done:  make(chan struct{}),
-		names: map[int]string{}, failed: map[int]bool{},
+		names: map[int]string{}, latest: map[int]*job{}, failed: map[int]bool{},
 	}
-	go func() {
-		defer close(s.done)
-		for f := range s.jobs {
-			worker.Do(f) // the next ones may be what keeps the changes
-		}
-	}()
-	s.jobs <- s.prune
+	s.more = sync.NewCond(&s.mu)
+	go s.work()
+	s.add(s.prune)
 	return s
+}
+
+// add has the goroutine of the store do something, after all that it was given before.
+func (s *Store) add(do func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.addLocked(do)
+}
+
+func (s *Store) addLocked(do func()) *job {
+	if s.closed {
+		panic("state: the store is closed") // or whoever waits for it would do so for ever
+	}
+	j := &job{do}
+	s.jobs = append(s.jobs, j)
+	s.more.Signal()
+	return j
+}
+
+// next returns what is to be done now, and waits for it if need be. After Close there is an end.
+func (s *Store) next() func() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for len(s.jobs) == 0 {
+		if s.closed {
+			return nil
+		}
+		s.more.Wait()
+	}
+	j := s.jobs[0]
+	s.jobs = slices.Delete(s.jobs, 0, 1)
+	do := j.do
+	j.do = nil // or what it keeps would stay in memory with latest
+	return do
+}
+
+// takeBack removes the last Recovery of a document if that was not begun.
+func (s *Store) takeBack(id int) {
+	if i := slices.Index(s.jobs, s.latest[id]); i >= 0 {
+		s.jobs = slices.Delete(s.jobs, i, i+1)
+	}
+	delete(s.latest, id)
+}
+
+func (s *Store) work() {
+	defer close(s.done)
+	for do := s.next(); do != nil; do = s.next() {
+		worker.Do(do) // the next ones may be what keeps the changes
+	}
 }
 
 // Close waits until all is written, and ends the session. Recovery files that
 // were not forgotten stay, for the next session to find.
 func (s *Store) Close() error {
-	close(s.jobs)
+	s.mu.Lock()
+	s.closed = true
+	s.more.Signal()
+	s.mu.Unlock()
 	<-s.done
 	if s.lock != nil {
 		os.Remove(s.lock.Name())
@@ -376,7 +429,7 @@ func (s *Store) fail(err error) {
 // Sync waits until all that was asked for so far is written.
 func (s *Store) Sync() {
 	ch := make(chan struct{})
-	s.jobs <- func() { close(ch) }
+	s.add(func() { close(ch) })
 	<-ch
 }
 
@@ -395,15 +448,16 @@ func key(path string) string {
 
 // Save keeps the state of a file. f must not be changed afterwards.
 func (s *Store) Save(f *File) {
-	s.jobs <- func() { s.write(filepath.Join("files", key(f.Path)), f, false) }
+	s.add(func() { s.write(filepath.Join("files", key(f.Path)), f, false) })
 }
 
 // Recovery keeps the state of a document that has changes which are not
 // written. id tells the documents of this session apart. What was recovered to that document is
 // removed once all of its history is written, which has it even if the text goes on from there.
+// An older state of the document that still waits to be written is not wanted any more.
 func (s *Store) Recovery(id int, f *File, recovered ...*File) {
 	names := namesOf(recovered)
-	s.jobs <- func() {
+	do := func() {
 		whole, ok := s.recovery(id, f)
 		if ok && whole {
 			s.remove(names)
@@ -412,6 +466,10 @@ func (s *Store) Recovery(id int, f *File, recovered ...*File) {
 		defer s.mu.Unlock()
 		s.failed[id] = !ok
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.takeBack(id)
+	s.latest[id] = s.addLocked(do)
 }
 
 // Failed reports whether what Recovery was last asked for could not be written.
@@ -442,7 +500,10 @@ func (s *Store) recovery(id int, f *File) (whole, ok bool) {
 
 // Forget removes what Recovery kept.
 func (s *Store) Forget(id int) {
-	s.jobs <- func() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.takeBack(id)
+	s.addLocked(func() {
 		if name := s.names[id]; name != "" {
 			os.Remove(filepath.Join(s.dir, name))
 			delete(s.names, id)
@@ -450,7 +511,7 @@ func (s *Store) Forget(id int) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		delete(s.failed, id)
-	}
+	})
 }
 
 // begin marks the session as running.
@@ -545,7 +606,7 @@ type Found struct {
 func (s *Store) Load(path string) Found {
 	var out Found
 	ch := make(chan struct{})
-	s.jobs <- func() {
+	s.add(func() {
 		defer close(ch)
 		k := key(path)
 		out.Last = s.read(filepath.Join("files", k))
@@ -569,7 +630,7 @@ func (s *Store) Load(path string) Found {
 			}
 		}
 		slices.SortFunc(out.Lost, func(a, b *File) int { return b.Time.Compare(a.Time) })
-	}
+	})
 	<-ch
 	return out
 }
@@ -577,7 +638,7 @@ func (s *Store) Load(path string) Found {
 // Drop removes what was lost, once nobody can want it any more.
 func (s *Store) Drop(lost ...*File) {
 	if names := namesOf(lost); len(names) > 0 {
-		s.jobs <- func() { s.remove(names) }
+		s.add(func() { s.remove(names) })
 	}
 }
 
@@ -589,11 +650,11 @@ func (s *Store) Move(path string, lost ...*File) {
 		_, id, _ := strings.Cut(filepath.Base(from), "-")
 		f.name = filepath.Join("recovery", k+"-"+id)
 		to := f.name
-		s.jobs <- func() {
+		s.add(func() {
 			if err := os.Rename(filepath.Join(s.dir, from), filepath.Join(s.dir, to)); err != nil && !errors.Is(err, os.ErrNotExist) {
 				s.fail(err)
 			}
-		}
+		})
 	}
 }
 
@@ -630,7 +691,7 @@ func (s *Store) read(name string) *File {
 func (s *Store) Recent(most int) []string {
 	var out []string
 	ch := make(chan struct{})
-	s.jobs <- func() {
+	s.add(func() {
 		defer close(ch)
 		dir := filepath.Join(s.dir, "files")
 		entries, _ := os.ReadDir(dir)
@@ -646,7 +707,7 @@ func (s *Store) Recent(most int) []string {
 				out = append(out, path)
 			}
 		}
-	}
+	})
 	<-ch
 	return out
 }
