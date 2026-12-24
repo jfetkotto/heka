@@ -2,6 +2,7 @@ package editor
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -37,6 +38,8 @@ type hexView struct {
 	// bad is what is wrong with the dump now, which then cannot be laid out.
 	bad   error
 	stale bool // whether offsets are wrong, or rows not full, after a change in a large file
+	// places is what characters has found out, by how many bytes a row has and the column.
+	places map[[2]int][]int
 
 	side textSide
 }
@@ -532,13 +535,20 @@ type hexRegion struct {
 	from, to    int // in the dump as it is now
 	cells       []hexCell
 	counts      []int // how many bytes each row has, if they are to stay in those
+	// digits and text are what find has found out about the cells.
+	digits, text []shownCell
 }
 
 // regions returns the rows that have changed.
 func (h *hexView) regions() []*hexRegion {
 	var out []*hexRegion
+	next := 0 // where the row after the last of them begins
 	for c := range h.since.Changes() {
+		if c.To < next {
+			continue // there can be one for each byte
+		}
 		first, last := h.base.Line(c.From), h.base.Line(c.To)
+		next = h.base.LineStart(min(last+1, h.base.Lines()-1))
 		if first == h.rows() {
 			first = max(first-1, 0) // the last row can have room for what comes after it
 		}
@@ -593,27 +603,35 @@ func (h *hexView) read(r *hexRegion, now text.Rope) (offsets bool, err error) {
 		digits = append(digits, hexDigit{c, from, group, pos, gap})
 		gap = false
 	}
+	// Between the changes there can be very many parts that stay, so each only has what is in it gone
+	// through, and not its row.
+	row, start, offset, n, next := 0, 0, 0, 0, 0
 	keep := func(a, b, by int) {
-		for row := h.base.Line(a); row <= r.last && row < h.rows(); row++ {
-			start, offset, n := h.row(row)
-			if start >= b {
-				break
-			}
-			gap = gap || a <= start
-			first := h.starts[row]
-			for i := range n {
-				if p := start + offset + l.TextAt(i, n); a <= p && p < b {
-					chars[first+i-b0] = p + by
+		for at := a; at < b; at = next {
+			if at >= next {
+				row = h.base.Line(at)
+				start, offset, n = h.row(row)
+				next = h.base.Len() + 1
+				if row+1 < h.base.Lines() {
+					next = h.base.LineStart(row + 1)
 				}
 			}
-			for g := 0; g < n; g += l.Group {
+			if row > r.last || row >= h.rows() {
+				return
+			}
+			gap = gap || a <= start
+			first, digit := h.starts[row], start+offset
+			for i := max(a-digit-l.TextAt(0, n), 0); i < n && digit+l.TextAt(i, n) < b; i++ {
+				chars[first+i-b0] = digit + l.TextAt(i, n) + by
+			}
+			for g := max(a-digit, 0) / (2*l.Group + 1) * l.Group; g < n && digit+l.HexAt(g)-2*l.Group < b; g += l.Group {
 				size := min(l.Group, n-g)
 				for k := range size {
 					i := g + k
 					if l.Little {
 						i = g + size - 1 - k
 					}
-					p := start + offset + l.HexAt(i)
+					p := digit + l.HexAt(i)
 					if k == 0 && a <= p-1 && p-1 < b {
 						gap = true
 					}
@@ -759,24 +777,43 @@ func (h *hexView) read(r *hexRegion, now text.Rope) (offsets bool, err error) {
 // find returns the place of a cell by an offset in the dump that is not laid out, or of the
 // one before it if it is the end of a range. first is the number of the first cell.
 func (r *hexRegion) find(p, first int, column hexColumn, end bool) hexPlace {
-	best, at, sub := -1, 0, 0
+	is := &r.digits
+	if column == textColumn {
+		is = &r.text
+	}
+	if *is == nil {
+		*is = r.shown(column)
+	}
+	from := func(p int) int { return sort.Search(len(*is), func(i int) bool { return (*is)[i].at >= p }) }
+	i := from(p)
+	if end && i > 0 {
+		i = from((*is)[i-1].at) // several bytes can be at one place, and it is the first of them
+	}
+	if i == len(*is) {
+		return hexPlace{first + len(r.cells), column, 0}
+	}
+	return hexPlace{first + (*is)[i].cell, column, (*is)[i].sub}
+}
+
+// shownCell is where a digit or the character of a byte is, and which digit.
+type shownCell struct{ at, cell, sub int }
+
+// shown returns those of a column in the order that they are in.
+func (r *hexRegion) shown(column hexColumn) []shownCell {
+	out := make([]shownCell, 0, 2*len(r.cells))
 	for i, c := range r.cells {
-		for k, q := range [3]int{c.hex[0], c.hex[1], c.text} {
-			if q < 0 || (k == 2) != (column == textColumn) {
-				continue
-			}
-			if !end && q >= p && (best < 0 || q < at) || end && q < p && (best < 0 || q > at) {
-				best, at, sub = i, q, k%2
+		of := c.hex[:]
+		if column == textColumn {
+			of = []int{c.text}
+		}
+		for sub, at := range of {
+			if at >= 0 {
+				out = append(out, shownCell{at, i, sub})
 			}
 		}
 	}
-	if best < 0 && end {
-		return r.find(p, first, column, false)
-	}
-	if best < 0 {
-		return hexPlace{first + len(r.cells), column, 0}
-	}
-	return hexPlace{first + best, column, sub}
+	slices.SortStableFunc(out, func(a, b shownCell) int { return cmp.Compare(a.at, b.at) })
+	return out
 }
 
 // layOut puts the dump right after a change to it: the bytes that were changed in one column
@@ -827,24 +864,19 @@ func (e *Editor) layOut(d *Document) {
 	}
 	data, starts, firsts := h.rebuilt(regions)
 
+	oldPos := h.since.OldPositions() // there can be very many cursors
 	from := func(p int, end bool) hexPlace {
 		q := p
 		if end {
 			q = max(p-1, 0)
 		}
-		i := slices.IndexFunc(regions, func(r *hexRegion) bool { return r.from <= q && (q < r.to || r.to == d.text.Len()) })
-		old := h.since.OldPos(q)
-		x := h.where(old)
-		if i < 0 {
-			// It has moved by what was added and removed before it.
-			by := 0
-			for k, r := range regions {
-				if r.to <= q {
-					_, b := h.bytes(r)
-					by = firsts[k] + len(r.cells) - b
-				}
+		i := sort.Search(len(regions), func(i int) bool { return q < regions[i].to || regions[i].to == d.text.Len() })
+		x := h.where(oldPos(q))
+		if i == len(regions) || q < regions[i].from {
+			if i > 0 { // it has moved by what was added and removed before it
+				_, b := h.bytes(regions[i-1])
+				x.at += firsts[i-1] + len(regions[i-1].cells) - b
 			}
-			x.at += by
 			return x
 		}
 		if x.column != offsetColumn {

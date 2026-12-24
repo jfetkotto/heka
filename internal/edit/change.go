@@ -186,13 +186,37 @@ func (c ChangeSet) check(n int) {
 	}
 }
 
+// dense is how few bytes there are to a step when the text is put together anew. Hardly any part of
+// the old one could stay as it is, and to change it step by step takes many times as long.
+const dense = 256
+
 // Apply returns the text after the change.
 func (c ChangeSet) Apply(t text.Rope) text.Rope {
 	c.check(t.Len())
+	if len(c.ops) > 64 && len(c.ops) > t.Len()/dense {
+		return text.New(c.applied(t.String()))
+	}
 	for ch, at := range c.Changes() {
 		t = t.Replace(at, at+ch.To-ch.From, ch.Text)
 	}
 	return t
+}
+
+func (c ChangeSet) applied(s string) string {
+	var sb strings.Builder
+	sb.Grow(c.newLen)
+	for _, o := range c.ops {
+		switch o.kind {
+		case keep:
+			sb.WriteString(s[:o.n])
+			s = s[o.n:]
+		case remove:
+			s = s[o.n:]
+		case insert:
+			sb.WriteString(o.text)
+		}
+	}
+	return sb.String()
 }
 
 // Invert returns the change that undoes c. old is the text before c.
@@ -285,26 +309,36 @@ func (c ChangeSet) MapPos(off int, side Side) int {
 // OldPos is the opposite of MapPos: it returns where an offset in the new
 // text was in the old one. What was inserted was nowhere, and gives the offset
 // it was inserted at.
-func (c ChangeSet) OldPos(off int) int {
-	before, after := 0, 0
-	for _, o := range c.ops {
-		switch o.kind {
-		case keep:
-			if off < after+o.n {
-				return before + off - after
-			}
-			before += o.n
-			after += o.n
-		case insert:
-			if off < after+len(o.text) {
-				return before
-			}
-			after += len(o.text)
-		case remove:
-			before += o.n
+func (c ChangeSet) OldPos(off int) int { return c.OldPositions()(off) }
+
+// OldPositions returns OldPos for many offsets. It is fast when they are in order, since it goes on
+// from where the last one was.
+func (c ChangeSet) OldPositions() func(off int) int {
+	i, before, after := 0, 0, 0 // the offsets that ops[i] starts at
+	return func(off int) int {
+		if off < after {
+			i, before, after = 0, 0, 0
 		}
+		for ; i < len(c.ops); i++ {
+			o := c.ops[i]
+			switch o.kind {
+			case keep:
+				if off < after+o.n {
+					return before + off - after
+				}
+				before += o.n
+				after += o.n
+			case insert:
+				if off < after+len(o.text) {
+					return before
+				}
+				after += len(o.text)
+			case remove:
+				before += o.n
+			}
+		}
+		return before
 	}
-	return before
 }
 
 // mapper maps many offsets. It is fast when they are in order, since it goes

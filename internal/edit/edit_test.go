@@ -120,6 +120,30 @@ func TestChangeProperties(t *testing.T) {
 	}
 }
 
+// With very many changes the text is put together in another way, with the same result.
+func TestApplyMany(t *testing.T) {
+	rng := rand.New(rand.NewPCG(3, 4))
+	for range 200 {
+		s := strings.Repeat("a line of é\n", 1+rng.IntN(500))
+		var changes []Change
+		var want strings.Builder
+		at := 0
+		for from := range len(s) {
+			if from < at || rng.IntN(1+rng.IntN(100)) > 0 {
+				continue
+			}
+			c := Change{from, min(from+rng.IntN(3), len(s)), strings.Repeat("x", rng.IntN(3))}
+			want.WriteString(s[at:c.From] + c.Text)
+			changes, at = append(changes, c), c.To
+		}
+		want.WriteString(s[at:])
+		c, t0 := mustChange(t, len(s), changes...), text.New(s)
+		if got := c.Apply(t0).String(); got != want.String() {
+			t.Fatalf("%d changes to %d bytes give %q, want %q", len(changes), len(s), got, want.String())
+		}
+	}
+}
+
 func TestNewChangeSet(t *testing.T) {
 	for _, c := range []struct {
 		changes []Change

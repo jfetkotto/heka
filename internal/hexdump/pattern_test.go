@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"testing"
+	"time"
 )
 
 func TestPattern(t *testing.T) {
@@ -36,6 +37,24 @@ func TestPattern(t *testing.T) {
 	}
 	if _, err := Default.Pattern("7g"); err == nil || err.Error() != "g is not a hex digit, nor a dot for any" {
 		t.Errorf("7g gives %v", err)
+	}
+}
+
+// An alternative that is rare is looked for once, and not again after each match of another.
+func TestPatternRare(t *testing.T) {
+	data := bytes.Repeat([]byte("0123456789abcde\x00"), 1<<18)
+	for _, s := range []string{"00|deadbeef", "deadbeef|00"} {
+		p, err := Default.Pattern(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		began := time.Now()
+		if n := len(p.All(data)); n != 1<<18 {
+			t.Errorf("%s is there %d times", s, n)
+		}
+		if took := time.Since(began); took > 5*time.Second {
+			t.Errorf("%s took %v", s, took)
+		}
 	}
 }
 

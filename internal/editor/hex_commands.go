@@ -127,23 +127,51 @@ func (e *Editor) mapBytes(f func(string) string, exactly bool) {
 		if column == offsetColumn {
 			column = digitColumn
 		}
-		for at := r.From(); at < r.To(); at++ {
-			x := h.where(at)
-			if x.column != column || x.at >= len(h.data) || h.place(x) != at {
-				continue // a space, an offset or the other column
-			}
-			s := t.Text(at, at+1)
-			to := f(s)
-			if column == digitColumn && (len(to) != 1 || !hexdump.IsDigit(rune(to[0]))) {
-				e.fail(fmt.Errorf("%s is not a hex digit: g x goes to the text", strings.TrimSpace(to)))
-				return
-			}
-			if to != s || exactly && column == textColumn {
-				changes = append(changes, edit.Change{From: at, To: at + 1, Text: to})
+		for row := h.base.Line(r.From()); row < h.rows() && h.base.LineStart(row) < r.To(); row++ {
+			start, offset, n := h.row(row)
+			start += offset
+			line := t.Text(start, start+h.layout.TextAt(n, n))
+			for _, p := range h.characters(n, column) {
+				at := start + p
+				if at < r.From() || at >= r.To() {
+					continue
+				}
+				s := line[p : p+1]
+				to := f(s)
+				if column == digitColumn && (len(to) != 1 || !hexdump.IsDigit(rune(to[0]))) {
+					e.fail(fmt.Errorf("%s is not a hex digit: g x goes to the text", strings.TrimSpace(to)))
+					return
+				}
+				if to != s || exactly && column == textColumn {
+					changes = append(changes, edit.Change{From: at, To: at + 1, Text: to})
+				}
 			}
 		}
 	}
 	e.changeLines(changes)
+}
+
+// characters returns where a row of n bytes has the digits of them, or their text, in order and
+// counted from its first digit. All rows but the last have the same, which is kept.
+func (h *hexView) characters(n int, column hexColumn) []int {
+	key := [2]int{n, int(column)}
+	if out, ok := h.places[key]; ok {
+		return out
+	}
+	var out []int
+	for i := range n {
+		if column == textColumn {
+			out = append(out, h.layout.TextAt(i, n))
+		} else {
+			out = append(out, h.layout.HexAt(i), h.layout.HexAt(i)+1)
+		}
+	}
+	slices.Sort(out) // in little-endian groups the first byte is the last
+	if h.places == nil {
+		h.places = map[[2]int][]int{}
+	}
+	h.places[key] = out
+	return out
 }
 
 // addToRow begins to type after the last byte of a row, or before the first, in the column
