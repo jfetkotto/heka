@@ -510,7 +510,7 @@ func (c *Client) Open(d Doc) {
 	}
 	c.open[d.URI] = true
 	c.put(message{send: func(ctx context.Context) error {
-		s := d.Text.String()
+		s := Seen(d.Text.String())
 		return c.conn.Notify(ctx, "textDocument/didOpen", didOpen{textDocument{d.URI, languageID(d.Language), &d.Version, &s}})
 	}})
 }
@@ -527,10 +527,10 @@ func (c *Client) Change(d Doc, old text.Rope, change edit.ChangeSet) {
 	doc := textDocument{URI: d.URI, Version: &d.Version}
 	switch c.can().change {
 	case syncIncremental:
-		c.Notify("textDocument/didChange", didChange{doc, c.can().encoding.changes(old, change)})
+		c.Notify("textDocument/didChange", didChange{doc, c.can().encoding.changes(old, d.Text, change)})
 	case syncFull:
 		c.put(message{full: d.URI, send: func(ctx context.Context) error {
-			return c.conn.Notify(ctx, "textDocument/didChange", didChange{doc, []ContentChange{{Text: d.Text.String()}}})
+			return c.conn.Notify(ctx, "textDocument/didChange", didChange{doc, []ContentChange{{Text: Seen(d.Text.String())}}})
 		}})
 	}
 }
@@ -543,7 +543,7 @@ func (c *Client) Save(d Doc) {
 	c.put(message{send: func(ctx context.Context) error {
 		p := didSave{TextDocument: textDocument{URI: d.URI}}
 		if c.can().saveText {
-			s := d.Text.String()
+			s := Seen(d.Text.String())
 			p.Text = &s
 		}
 		return c.conn.Notify(ctx, "textDocument/didSave", p)

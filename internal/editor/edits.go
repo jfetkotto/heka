@@ -92,8 +92,9 @@ func (d *Document) changeIn(now, old text.Rope, enc lsp.Encoding, move func(int,
 			return edit.ChangeSet{}, errMeanwhile
 		}
 		// Some replace all of the text for a change to one line. What stays as it
-		// is keeps its marks and cursors if it is left alone.
-		for _, c := range differenceByLine(was, d.withEnds(x.Text)) {
+		// is keeps its marks and cursors if it is left alone, and so do the characters that the
+		// server has others for.
+		for _, c := range differenceByLine(lsp.Seen(was), d.withEnds(x.Text)) {
 			changes = append(changes, edit.Change{From: from + c.From, To: from + c.To, Text: c.Text})
 		}
 	}
