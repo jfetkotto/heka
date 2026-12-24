@@ -189,6 +189,33 @@ func TestServerCrash(t *testing.T) {
 	wantError(t, e, "no language server is running")
 }
 
+// A server can ask for documents while it is told of them, and hears of each only once.
+func TestServerAsksForDocuments(t *testing.T) {
+	project(t, "go.mod=", "a.go=one\n")
+	e := withServers(t, testServer("late"))
+	feed(t, e, ":open a.go<ret>")
+	var all []Message
+	for ready, asked := false, false; !ready || !asked; {
+		select {
+		case m := <-e.Messages():
+			_, is := m.(serverReady)
+			_, asks := m.(registered)
+			ready, asked, all = ready || is, asked || asks, append(all, m)
+		case <-time.After(10 * time.Second):
+			t.Fatalf("it is ready: %v, and has asked: %v\n%s", ready, asked, &e.servers.log)
+		}
+	}
+	feed(t, e, "ix<esc>") // which is told of along with the rest
+	for _, m := range all {
+		e.Handle(m)
+	}
+	wantSynced(t, e.view.doc)
+	feed(t, e, "iy<esc>")
+	wantSynced(t, e.view.doc)
+	feed(t, e, ":move b.go<ret>iz<esc>") // it is another document for the server
+	wantSynced(t, e.view.doc)
+}
+
 func TestServerMissing(t *testing.T) {
 	project(t, "a.go=one\n", "b.go=two\n")
 	e := withServers(t, lsp.Server{Name: "none", Command: []string{"no-such-program"}, Languages: []string{"go"}})

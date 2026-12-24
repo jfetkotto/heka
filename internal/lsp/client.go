@@ -97,6 +97,9 @@ type Client struct {
 	stopOnce   sync.Once
 	done       chan struct{} // closed when the process has ended
 	lastID     atomic.Uint64 // of the requests
+	// open are the documents that it was told of. They are for one goroutine, as all is that it is
+	// told of them.
+	open map[string]bool
 
 	mu     sync.Mutex
 	wake   *sync.Cond
@@ -116,7 +119,7 @@ func Start(s Server, root string, log *Log, events Events) (*Client, error) {
 	if len(s.Command) == 0 {
 		return nil, errors.New("there is no command to run it")
 	}
-	c := &Client{server: s, root: root, log: log, events: events, stopping: make(chan struct{}), done: make(chan struct{}), look: make(chan struct{}, 1)}
+	c := &Client{server: s, root: root, log: log, events: events, stopping: make(chan struct{}), done: make(chan struct{}), look: make(chan struct{}, 1), open: map[string]bool{}}
 	c.settings.Store(&s.Settings)
 	c.wake = sync.NewCond(&c.mu)
 	c.cmd = exec.Command(s.Command[0], s.Command[1:]...)
@@ -499,19 +502,28 @@ type Doc struct {
 }
 
 // Open tells the server of a document, which is then no longer what the file
-// says but what the editor does.
+// says but what the editor does. One that it knows already is not opened again: a server can say
+// at any time that it wants to hear of documents, also while it is told of them.
 func (c *Client) Open(d Doc) {
-	if !c.can().openClose {
+	if !c.can().openClose || c.open[d.URI] {
 		return
 	}
+	c.open[d.URI] = true
 	c.put(message{send: func(ctx context.Context) error {
 		s := d.Text.String()
 		return c.conn.Notify(ctx, "textDocument/didOpen", didOpen{textDocument{d.URI, languageID(d.Language), &d.Version, &s}})
 	}})
 }
 
+// knows reports whether a server that wants to hear of documents has heard of one. If not it
+// is still to come, with all that has changed by then.
+func (c *Client) knows(uri string) bool { return c.open[uri] || !c.can().openClose }
+
 // Change tells the server of a change that made d out of old.
 func (c *Client) Change(d Doc, old text.Rope, change edit.ChangeSet) {
+	if !c.knows(d.URI) {
+		return
+	}
 	doc := textDocument{URI: d.URI, Version: &d.Version}
 	switch c.can().change {
 	case syncIncremental:
@@ -525,7 +537,7 @@ func (c *Client) Change(d Doc, old text.Rope, change edit.ChangeSet) {
 
 // Save tells the server that a document was written.
 func (c *Client) Save(d Doc) {
-	if !c.can().save {
+	if !c.can().save || !c.knows(d.URI) {
 		return
 	}
 	c.put(message{send: func(ctx context.Context) error {
@@ -560,7 +572,7 @@ const savedByHand = 1
 
 // WillSave tells the server that a document is about to be written.
 func (c *Client) WillSave(d Doc) {
-	if c.can().willSave {
+	if c.can().willSave && c.knows(d.URI) {
 		c.Notify("textDocument/willSave", WillSaveParams(d))
 	}
 }
@@ -576,9 +588,10 @@ func WillSaveParams(d Doc) any {
 
 // Close tells the server that the file is what counts again.
 func (c *Client) Close(uri string) {
-	if c.can().openClose {
+	if c.can().openClose && c.open[uri] {
 		c.Notify("textDocument/didClose", didClose{textDocument{URI: uri}})
 	}
+	delete(c.open, uri)
 }
 
 // handler takes what the server sends. It is called for one message at a time,

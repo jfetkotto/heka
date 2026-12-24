@@ -21,7 +21,7 @@ import (
 const arg = "run-as-language-server"
 
 // Command returns what runs the server from a test whose TestMain calls Main.
-// The modes are utf8, pull (has diagnostics to ask for), ranges (lays out a part of a text, also while typing), tokens (has semantic tokens, inlay hints, highlights and colours), linked (has linked editing and selection ranges), unprepared (no prepareRename), full (whole texts only), crash (at once), eager (registers
+// The modes are utf8, pull (has diagnostics to ask for), ranges (lays out a part of a text, also while typing), tokens (has semantic tokens, inlay hints, highlights and colours), linked (has linked editing and selection ranges), unprepared (no prepareRename), full (whole texts only), late (asks to be told of documents after the start), crash (at once), eager (registers
 // commands before the start is over), deaf (never
 // reads or answers after the start) and stubborn (does not end when asked to). hover= is followed by what it says to
 // that, and publish= by what it finds when something is opened.
@@ -120,6 +120,9 @@ func (s *server) handle(ctx context.Context, conn *jsonrpc2.Conn, r *jsonrpc2.Re
 		if s.modes["full"] {
 			sync["change"] = 1
 		}
+		if s.modes["late"] {
+			sync = nil
+		}
 		if s.modes["eager"] {
 			register := func(id, command string) {
 				_, _ = conn.DispatchCall(ctx, "client/registerCapability", map[string]any{"registrations": []any{
@@ -166,6 +169,12 @@ func (s *server) handle(ctx context.Context, conn *jsonrpc2.Conn, r *jsonrpc2.Re
 	case "initialized":
 		if s.modes["deaf"] {
 			time.Sleep(time.Hour)
+		}
+		if s.modes["late"] {
+			_, _ = conn.DispatchCall(ctx, "client/registerCapability", map[string]any{"registrations": []any{
+				map[string]any{"id": "open", "method": "textDocument/didOpen"},
+				map[string]any{"id": "change", "method": "textDocument/didChange", "registerOptions": map[string]any{"syncKind": 2}},
+			}})
 		}
 	case "shutdown":
 		if s.modes["stubborn"] {

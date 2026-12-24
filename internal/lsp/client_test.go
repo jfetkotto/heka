@@ -3,6 +3,7 @@ package lsp_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -146,7 +147,8 @@ func TestEnds(t *testing.T) {
 		c := start(t, lsp.Server{Name: "test", Command: lsptest.Command(mode)})
 		began := time.Now()
 		big := lsp.Doc{URI: "file:///a", Text: text.New(strings.Repeat("a line of text\n", 100_000))}
-		for range 20 {
+		for i := range 20 {
+			big.URI = fmt.Sprintf("file:///a%d", i)
 			c.Open(big)
 		}
 		if d := time.Since(began); d > time.Second {
