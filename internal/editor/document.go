@@ -479,7 +479,7 @@ func writeFile(path string, old fs.FileInfo, t text.Rope) (err error) {
 		}
 		f.Close()
 	}
-	f, err := os.CreateTemp(filepath.Dir(path), ".heka-*") // with the name of the file it could be too long
+	f, err := newBeside(path, old)
 	if err != nil {
 		if old != nil && errors.Is(err, fs.ErrPermission) {
 			return overwrite(path, t) // the directory is not ours to add to
@@ -491,21 +491,13 @@ func writeFile(path string, old fs.FileInfo, t text.Rope) (err error) {
 			os.Remove(f.Name())
 		}
 	}()
-	mode := newFileMode()
-	if old != nil {
-		mode = old.Mode().Perm()
+	if old == nil {
+		err = f.Chmod(newFileMode())
+	} else if e := takeAfter(f, path, old); e != nil {
+		f.Close()
+		os.Remove(f.Name())
+		return overwrite(path, t)
 	}
-	if old != nil {
-		// The group a new file gets need not be the one that shares this.
-		if st, ok := old.Sys().(*syscall.Stat_t); ok {
-			if e := f.Chown(-1, int(st.Gid)); e != nil {
-				f.Close()
-				os.Remove(f.Name())
-				return overwrite(path, t)
-			}
-		}
-	}
-	err = f.Chmod(mode)
 	if e := writeText(f, t); err == nil {
 		err = e
 	}
@@ -518,6 +510,39 @@ func writeFile(path string, old fs.FileInfo, t text.Rope) (err error) {
 		return overwrite(path, t)
 	}
 	return err
+}
+
+// newBeside makes the file that is to take the place of another, or a new one if old is nil.
+func newBeside(path string, old fs.FileInfo) (*os.File, error) {
+	if old != nil {
+		if f, err := emptyClone(path, old); err == nil {
+			return f, nil
+		}
+	}
+	return os.CreateTemp(filepath.Dir(path), ".heka-*") // with the name of the file it could be too long
+}
+
+// takeAfter gives a file the group, the attributes and the mode of the one whose place it is to
+// take. Some of that can be forbidden even if it is so already, as in a clone.
+func takeAfter(f *os.File, path string, old fs.FileInfo) error {
+	now, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	// The group a new file gets need not be the one that shares the old one.
+	from, ok := old.Sys().(*syscall.Stat_t)
+	if to, ok2 := now.Sys().(*syscall.Stat_t); ok && ok2 && from.Gid != to.Gid {
+		if err := f.Chown(-1, int(from.Gid)); err != nil {
+			return err
+		}
+	}
+	if err := copyAttributes(path, f); err != nil {
+		return err
+	}
+	if now, err = f.Stat(); err != nil || now.Mode().Perm() == old.Mode().Perm() {
+		return err
+	}
+	return f.Chmod(old.Mode().Perm()) // last, as an access list comes with a mode
 }
 
 // pipeLimit is how long a program can take to read all that is written to a pipe.
