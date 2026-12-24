@@ -67,12 +67,12 @@ var themeLine = regexp.MustCompile(`(?m)^[ \t]*theme[ \t]*=[ \t]*("[^"\n]*"|'[^'
 // is none. It edits the text, as writing the settings anew would lose the comments
 func SetTheme(dir, name string) error {
 	path := filepath.Join(dir, "config.toml")
-	data, err := os.ReadFile(path)
+	data, seen, err := read(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		if _, err := Setup(dir, "config.toml"); err != nil {
 			return err
 		}
-		data, err = os.ReadFile(path)
+		data, seen, err = read(path)
 	}
 	if err != nil {
 		return err
@@ -93,16 +93,21 @@ func SetTheme(dir, name string) error {
 	if err := decode([]byte(text), &c); err != nil || c.Theme != name {
 		return fmt.Errorf("theme not saved: set it in %s by hand", path)
 	}
-	return replace(path, text)
+	return replace(path, seen, text)
 }
 
-// replace writes a file that is there, so that there is always either the old one or the new
-// one, and not half of the settings when the disk is full. A link to it stays a link.
-func replace(path, text string) error {
-	path = disk.LinkedTo(path)
-	info, err := os.Stat(path)
-	if err != nil {
-		return err
+// read returns what is in a file, and what replace has to know of it.
+func read(path string) (data []byte, seen fs.FileInfo, err error) {
+	if seen, err = os.Stat(path); err != nil {
+		return nil, nil, err
 	}
-	return disk.Write(path, info, slices.Values([]string{text}))
+	data, err = os.ReadFile(path)
+	return data, seen, err
+}
+
+// replace writes a file that is still what was read, so that there is always either the old one or
+// the new one, and not half of the settings when the disk is full. A link to it stays a link.
+func replace(path string, seen fs.FileInfo, text string) error {
+	_, err := disk.Write(disk.LinkedTo(path), seen, false, slices.Values([]string{text}))
+	return err
 }

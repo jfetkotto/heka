@@ -3,6 +3,7 @@
 package disk
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -40,34 +41,46 @@ func LinkedTo(path string) string {
 // Text is what a file is to have, in parts. It can be asked for more than once.
 type Text = iter.Seq[string]
 
+// ErrChanged is returned by Write when the file is not what the caller has seen.
+var ErrChanged = errors.New("the file has been changed on disk by something else")
+
 // Write replaces the file's contents, so that a crash or a full disk
-// leaves either the old or the new and never a part. old is nil if there is
-// no such file yet. What a link leads to is for the caller to find.
-func Write(path string, old fs.FileInfo, t Text) (err error) {
+// leaves either the old or the new and never a part. old is what the caller has seen of the file,
+// or nil if there was none, and unless force is set nothing may have changed that by the time that
+// the new text takes its place. What a link leads to is for the caller to find.
+//
+// It returns the file as it was written. What is there when Write returns can be of another program.
+func Write(path string, old fs.FileInfo, force bool, t Text) (now fs.FileInfo, err error) {
+	still := func() error {
+		if force {
+			return nil
+		}
+		return unchanged(path, old)
+	}
 	// The new text goes in a new file that then takes the name. That would
 	// cut a file with several names off from its others, or change whose it
 	// is, so such a file is written over instead.
 	if old != nil {
 		if old.Mode()&fs.ModeNamedPipe != 0 {
-			return writePipe(path, t, pipeLimit)
+			return old, writePipe(path, t, pipeLimit)
 		}
 		st, ok := old.Sys().(*syscall.Stat_t)
 		if !old.Mode().IsRegular() || ok && (st.Nlink > 1 || int(st.Uid) != os.Geteuid()) {
-			return overwrite(path, t)
+			return overwrite(path, still, t)
 		}
 		// Renaming over a file would get round its being read-only.
 		f, err := os.OpenFile(path, os.O_WRONLY, 0)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		f.Close()
 	}
 	f, err := newBeside(path, old)
 	if err != nil {
 		if old != nil && errors.Is(err, fs.ErrPermission) {
-			return overwrite(path, t) // the directory is not ours to add to
+			return overwrite(path, still, t) // the directory is not ours to add to
 		}
-		return err
+		return nil, err
 	}
 	defer func() {
 		if err != nil {
@@ -79,20 +92,36 @@ func Write(path string, old fs.FileInfo, t Text) (err error) {
 	} else if e := takeAfter(f, path, old); e != nil {
 		f.Close()
 		os.Remove(f.Name())
-		return overwrite(path, t)
+		return overwrite(path, still, t)
 	}
-	if e := writeText(f, t); err == nil {
-		err = e
+	now, e := writeText(f, t)
+	if err = cmp.Or(err, e); err != nil {
+		return nil, err
 	}
-	if err != nil {
-		return err
+	if err = still(); err != nil {
+		return nil, err
 	}
 	if err = os.Rename(f.Name(), path); err != nil && old != nil {
 		// Something can be mounted there, or an access list can keep it from being deleted.
 		os.Remove(f.Name())
-		return overwrite(path, t)
+		return overwrite(path, still, t)
 	}
-	return err
+	return now, err
+}
+
+// unchanged returns an error if a file is not what was seen of it. One that is gone has nothing to
+// lose.
+func unchanged(path string, seen fs.FileInfo) error {
+	now, err := os.Stat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil:
+		return err
+	case seen == nil || now.Size() != seen.Size() || !now.ModTime().Equal(seen.ModTime()):
+		return ErrChanged
+	}
+	return nil
 }
 
 // newBeside makes the file that is to take the place of another, or a new one if old is nil.
@@ -164,26 +193,30 @@ func writePipe(path string, t Text, limit time.Duration) error {
 
 // overwrite writes to the file itself. What it had is kept in another one meanwhile, as there
 // can be too little room for the new text.
-func overwrite(path string, t Text) error {
-	return overwriteWith(path, func(f *os.File) error { return writeParts(f, t) })
+func overwrite(path string, still func() error, t Text) (fs.FileInfo, error) {
+	return overwriteWith(path, still, func(f *os.File) error { return writeParts(f, t) })
 }
 
-func overwriteWith(path string, write func(*os.File) error) error {
+func overwriteWith(path string, still func() error, write func(*os.File) error) (fs.FileInfo, error) {
 	f, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer f.Close()
 	if info, err := f.Stat(); err != nil {
-		return err
+		return nil, err
 	} else if !info.Mode().IsRegular() {
-		return write(f) // a device has nothing to keep
+		return info, write(f) // a device has nothing to keep
 	}
 	kept, err := keepCopy(f, filepath.Dir(path))
 	if err != nil {
-		return fmt.Errorf("nothing is written, as what is there cannot be kept meanwhile: %w", err)
+		return nil, fmt.Errorf("nothing is written, as what is there cannot be kept meanwhile: %w", err)
 	}
 	defer kept.Close()
+	if err := still(); err != nil {
+		os.Remove(kept.Name())
+		return nil, err
+	}
 	if err := rewrite(f, write); err != nil {
 		again := rewrite(f, func(f *os.File) error {
 			if _, err := kept.Seek(0, io.SeekStart); err != nil {
@@ -193,13 +226,13 @@ func overwriteWith(path string, write func(*os.File) error) error {
 			return err
 		})
 		if again != nil {
-			return fmt.Errorf("%w: what was there is in %s", err, kept.Name())
+			return nil, fmt.Errorf("%w: what was there is in %s", err, kept.Name())
 		}
 		os.Remove(kept.Name())
-		return err
+		return nil, err
 	}
 	os.Remove(kept.Name())
-	return nil
+	return f.Stat()
 }
 
 // keepCopy copies a file to one next to it, or if that cannot be to one for temporary files.
@@ -236,15 +269,14 @@ func rewrite(f *os.File, write func(*os.File) error) error {
 }
 
 // writeText writes the text, makes sure it is on the disk, and closes f.
-func writeText(f *os.File, t Text) error {
-	err := writeParts(f, t)
-	if err == nil {
+func writeText(f *os.File, t Text) (now fs.FileInfo, err error) {
+	if err = writeParts(f, t); err == nil {
 		err = f.Sync()
 	}
-	if e := f.Close(); err == nil {
-		err = e
+	if err == nil {
+		now, err = f.Stat()
 	}
-	return err
+	return now, cmp.Or(err, f.Close())
 }
 
 func writeParts(f *os.File, t Text) error {
