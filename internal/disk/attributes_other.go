@@ -1,6 +1,6 @@
 //go:build !darwin && !linux
 
-package editor
+package disk
 
 import "os"
 

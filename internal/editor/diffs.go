@@ -12,6 +12,7 @@ import (
 
 	"github.com/jfetkotto/heka/internal/charset"
 	"github.com/jfetkotto/heka/internal/diff"
+	"github.com/jfetkotto/heka/internal/disk"
 	"github.com/jfetkotto/heka/internal/edit"
 	"github.com/jfetkotto/heka/internal/git"
 	"github.com/jfetkotto/heka/internal/hexdump"
@@ -178,7 +179,7 @@ func (e *Editor) opened() func(path string) string {
 		for _, f := range open {
 			// Two names that are no links have a file each, for all that anyone can tell, unless
 			// it can have only one: then it is in another case, or é in another way.
-			if os.SameFile(info, f.info) && (filepath.Base(f.path) == filepath.Base(path) || linkedTo(f.path) == linkedTo(path) || onlyName(info)) {
+			if os.SameFile(info, f.info) && (filepath.Base(f.path) == filepath.Base(path) || disk.LinkedTo(f.path) == disk.LinkedTo(path) || onlyName(info)) {
 				known[path] = f.path
 				break
 			}

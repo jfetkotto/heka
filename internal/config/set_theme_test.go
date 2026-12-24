@@ -3,6 +3,8 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -72,6 +74,46 @@ func TestSetThemeKeepsLink(t *testing.T) {
 	}
 	if got, err := os.ReadFile(target); err != nil || string(got) != "theme = \"rose_pine\"\n" {
 		t.Errorf("what it links to is %q, %v", got, err)
+	}
+}
+
+// What cannot be replaced by a new file, as it has another name too, is written over. If there is
+// no room for that, all is as it was.
+func TestSettingsOnFullDisk(t *testing.T) {
+	for _, names := range []int{1, 2} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "config.toml")
+		mine := "[editor]\nauto-pairs = false\n" + strings.Repeat("# what I found out about these settings\n", 200) + "[editor.rulers]\nshow = true\n"
+		if err := os.WriteFile(path, []byte(mine), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if names > 1 {
+			if err := os.Link(path, filepath.Join(dir, "in-my-dotfiles.toml")); err != nil {
+				t.Skip(err)
+			}
+		}
+		var limit syscall.Rlimit
+		if err := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &limit); err != nil {
+			t.Skip(err)
+		}
+		little := limit
+		little.Cur = 8 << 10
+		if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &little); err != nil {
+			t.Skip(err)
+		}
+		_, err := Update(dir, "config.toml")
+		if err := syscall.Setrlimit(syscall.RLIMIT_FSIZE, &limit); err != nil {
+			t.Fatal(err)
+		}
+		if err == nil {
+			t.Fatal("there is no error")
+		}
+		if now, _ := os.ReadFile(path); string(now) != mine {
+			t.Errorf("with %d names the error is %v, and of %d bytes %d are left", names, err, len(mine), len(now))
+		}
+		if in, err := os.ReadDir(dir); err != nil || len(in) != names {
+			t.Errorf("there are %v, %v", in, err)
+		}
 	}
 }
 

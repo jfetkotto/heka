@@ -230,6 +230,32 @@ func (s *shown) String() string {
 // modules, and after a change of go.mod this writes it anew:
 //
 //	WRITE_LICENCES=1 go test -run TestLicences .
+//
+// On a full disk heka setup says so, and leaves no part of a file for the next one to keep.
+func TestSetupOnFullDisk(t *testing.T) {
+	dir := t.TempDir()
+	run := func(command string) (string, error) {
+		cmd := exec.Command("sh", "-c", command, os.Args[0])
+		cmd.Env = append(os.Environ(), "RUN_AS_HEKA=1", "HOME="+dir, "XDG_CONFIG_HOME="+dir)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	settings := filepath.Join(dir, "heka", "config.toml")
+	out, err := run(`ulimit -f 8 && exec "$0" setup`) // one of the two is larger
+	if err == nil || !strings.Contains(out, "file too large") || !strings.Contains(out, "wrote "+filepath.Join(dir, "heka", "languages.toml")) {
+		t.Errorf("it ends with %v and\n%s", err, out)
+	}
+	if info, err := os.Stat(settings); err == nil {
+		t.Errorf("%d bytes of the settings are left", info.Size())
+	}
+	if out, err := run(`exec "$0" setup`); err != nil || out != "wrote "+settings+"\n" {
+		t.Errorf("with room it ends with %v and\n%s", err, out)
+	}
+	if out, err := run(`exec "$0" setup`); err == nil || strings.Count(out, "exists already") != 2 {
+		t.Errorf("then it ends with %v and\n%s", err, out)
+	}
+}
+
 func TestLicences(t *testing.T) {
 	const file = "licenses/MODULES.txt"
 	names := map[string][]string{} // of the modules, by the text

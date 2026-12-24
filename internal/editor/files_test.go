@@ -2,7 +2,6 @@ package editor
 
 import (
 	"encoding/json"
-	"errors"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -13,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jfetkotto/heka/internal/text"
+	"github.com/jfetkotto/heka/internal/disk"
 )
 
 func writeTestFile(t *testing.T, path, s string, mode fs.FileMode) {
@@ -124,9 +123,12 @@ func TestSaveNewFile(t *testing.T) {
 	if e.view.doc.Modified() {
 		t.Error("modified after writing")
 	}
+	if err := os.WriteFile(file+"er", nil, 0o666); err != nil {
+		t.Fatal(err)
+	}
 	info, _ := os.Stat(file)
-	if info.Mode().Perm() != newFileMode() {
-		t.Errorf("mode is %v, want %v", info.Mode(), newFileMode())
+	if want, _ := os.Stat(file + "er"); info.Mode() != want.Mode() {
+		t.Errorf("mode is %v, want %v", info.Mode(), want.Mode())
 	}
 }
 
@@ -433,32 +435,8 @@ func TestSaveLinkToNothing(t *testing.T) {
 			t.Errorf("%s is no link any more: %v", link, err)
 		}
 	}
-	if linkedTo("round") == "" { // it only has to come to an end
+	if disk.LinkedTo("round") == "" { // it only has to come to an end
 		t.Error("a link to itself leads nowhere")
-	}
-}
-
-// If the new text cannot be written, for example as the disk is full, the old one is still there.
-func TestOverwriteFails(t *testing.T) {
-	t.Chdir(t.TempDir())
-	writeTestFile(t, "a", "what was there\n", 0o644)
-	full := errors.New("full")
-	err := overwriteWith("a", func(f *os.File) error {
-		if _, err := f.WriteString("par"); err != nil {
-			return err
-		}
-		return full
-	})
-	if !errors.Is(err, full) {
-		t.Errorf("the error is %v", err)
-	}
-	wantFile(t, "a", "what was there\n")
-	if err := overwrite("a", text.New("new\n")); err != nil {
-		t.Fatal(err)
-	}
-	wantFile(t, "a", "new\n")
-	if files, _ := os.ReadDir("."); len(files) != 1 {
-		t.Errorf("there are %d files left", len(files))
 	}
 }
 
@@ -489,25 +467,6 @@ func TestWriteToPipe(t *testing.T) {
 	if info, err := os.Lstat("pipe"); err != nil || info.Mode()&fs.ModeNamedPipe == 0 {
 		t.Errorf("it is no pipe any more: %v", err)
 	}
-
-	// What is more than there is room for goes on as it is read, for a while.
-	large := strings.Repeat("0123456789abcde\n", 1<<16)
-	if err := writePipe("pipe", text.New(large), 50*time.Millisecond); err != errPipeFull {
-		t.Errorf("with nobody that goes on to read the error is %v", err)
-	}
-	read := make(chan int)
-	go func() {
-		n := 0
-		for b := make([]byte, 1<<16); n < len(large); time.Sleep(time.Millisecond) {
-			m, _ := r.Read(b)
-			n += max(m, 0)
-		}
-		read <- n
-	}()
-	if err := writePipe("pipe", text.New(large), 10*time.Second); err != nil {
-		t.Error(err)
-	}
-	<-read
 }
 
 // A file that may be written but not replaced is written in place.

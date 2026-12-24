@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	_ "embed"
 	"errors"
 	"fmt"
@@ -8,8 +9,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
-	"syscall"
+
+	"github.com/jfetkotto/heka/internal/disk"
 )
 
 //go:embed default.toml
@@ -26,6 +29,15 @@ func defaults(file string) []byte {
 	return defaultFile
 }
 
+// existsError is that of Setup for a file that is there, which is an fs.ErrExist.
+type existsError struct{ path string }
+
+func (e existsError) Error() string {
+	return fmt.Sprintf("%s exists already, and was left as it is", e.path)
+}
+
+func (existsError) Is(target error) bool { return target == fs.ErrExist }
+
 // Setup writes one of Files with the default settings in dir, and returns its
 // path. It never replaces one that is there.
 func Setup(dir, file string) (path string, err error) {
@@ -35,14 +47,14 @@ func Setup(dir, file string) (path string, err error) {
 	}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if errors.Is(err, fs.ErrExist) {
-		return path, fmt.Errorf("%s exists already, and was left as it is", path)
+		return path, existsError{path}
 	}
 	if err != nil {
 		return path, err
 	}
 	_, err = f.Write(defaults(file))
-	if e := f.Close(); err == nil {
-		err = e
+	if err = cmp.Or(err, f.Sync(), f.Close()); err != nil {
+		os.Remove(path) // or a part of the settings would be taken for all, and left as it is
 	}
 	return path, err
 }
@@ -86,40 +98,11 @@ func SetTheme(dir, name string) error {
 
 // replace writes a file that is there, so that there is always either the old one or the new
 // one, and not half of the settings when the disk is full. A link to it stays a link.
-func replace(path, text string) (err error) {
-	if path, err = filepath.EvalSymlinks(path); err != nil {
-		return err
-	}
+func replace(path, text string) error {
+	path = disk.LinkedTo(path)
 	info, err := os.Stat(path)
 	if err != nil {
 		return err
 	}
-	// A new file in its place would get round its being read-only.
-	f, err := os.OpenFile(path, os.O_WRONLY, 0)
-	if err != nil {
-		return err
-	}
-	f.Close()
-	if st, ok := info.Sys().(*syscall.Stat_t); ok && (st.Nlink > 1 || int(st.Uid) != os.Geteuid()) {
-		return os.WriteFile(path, []byte(text), 0o644) // it would be cut off from its other names, or its owner
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".heka-*")
-	if errors.Is(err, fs.ErrPermission) {
-		return os.WriteFile(path, []byte(text), 0o644) // the directory is not ours to add to
-	}
-	if err != nil {
-		return err
-	}
-	_, err = tmp.WriteString(text)
-	err = errors.Join(err, tmp.Chmod(info.Mode().Perm()), tmp.Sync(), tmp.Close())
-	if err == nil {
-		if err = os.Rename(tmp.Name(), path); err != nil {
-			os.Remove(tmp.Name())
-			return os.WriteFile(path, []byte(text), 0o644) // it can be mounted there
-		}
-	}
-	if err != nil {
-		os.Remove(tmp.Name())
-	}
-	return err
+	return disk.Write(path, info, slices.Values([]string{text}))
 }
