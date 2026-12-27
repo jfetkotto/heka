@@ -162,12 +162,12 @@ warning = "●"
 info = "●"
 hint = "●"
 
-# What the word being typed can become, from language servers and from your own
-# snippets. Those are files such as snippets/verilog.json beside this one, in the
-# format of VS Code.
+# What the word being typed can become, from language servers, from your own
+# snippets and from the open buffers. Snippets are files such as
+# snippets/verilog.json beside this one, in the format of VS Code.
 [editor.completion]
-# Show it without being asked, after this many characters of a word. Ctrl-x shows
-# it at any time.
+# Show it without being asked, after this many characters of a word, but not in
+# comments. Ctrl-x shows it at any time.
 auto = true
 length = 2
 # Show what there is to say about the one that is chosen.
@@ -179,6 +179,12 @@ snippets = true
 # file and from where heka was started. ~ and environment variables such as $HOME
 # work, and stay in the text as they are.
 paths = true
+# Show the words of all open buffers that begin with what is typed, after
+# words-length characters. They go below what a language server knows, those of this
+# buffer first and the nearest at the top. After ctrl-x one character is enough, and
+# it can be anywhere in them.
+words = true
+words-length = 3
 # Replace the rest of the word after the cursor too. Alt-enter chooses the other way
 # round, whichever this is.
 replace = false

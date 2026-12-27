@@ -237,6 +237,9 @@ type CompletionOptions struct {
 	Snippets bool
 	// Paths has the names of files in the menu, and environment variables.
 	Paths bool
+	// Words has the words of the open buffers in it, after WordsLength characters of one.
+	Words       bool
+	WordsLength int
 	// Replace has what is chosen take the place of the rest of the word too, after
 	// the cursor. CommitCharacters puts it in also when a character is typed that
 	// the server says can only come after it.

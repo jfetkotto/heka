@@ -30,11 +30,13 @@ func offered(e *Editor) string {
 	return strings.Join(out, " ")
 }
 
-// typing types, and waits for what the servers have to say about it.
+// typing types, and waits for what the servers have to say about it, and the open buffers.
 func typing(t *testing.T, e *Editor, keys string) {
 	t.Helper()
 	feed(t, e, keys)
-	until(t, e, "completed", func() bool { return e.completion == nil || e.completion.waiting == 0 })
+	until(t, e, "completed", func() bool {
+		return e.completion == nil || e.completion.waiting == 0 && !e.completion.searching
+	})
 }
 
 func wantMenu(t *testing.T, e *Editor, want string) {

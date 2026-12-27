@@ -206,6 +206,8 @@ type Completion struct {
 	SignatureHelp    bool `toml:"signature-help"`
 	Snippets         bool `toml:"snippets"`
 	Paths            bool `toml:"paths"`
+	Words            bool `toml:"words"`
+	WordsLength      int  `toml:"words-length"`
 	Replace          bool `toml:"replace"`
 	CommitCharacters bool `toml:"commit-characters"`
 }
@@ -289,6 +291,9 @@ func (e *Editor) check() error {
 	}
 	if e.Completion.Length < 1 {
 		return fmt.Errorf("editor.completion.length: %d is too little, it takes 1 at least", e.Completion.Length)
+	}
+	if e.Completion.WordsLength < 1 {
+		return fmt.Errorf("editor.completion.words-length: %d is too little, it takes 1 at least", e.Completion.WordsLength)
 	}
 	m := e.Folding.Marker
 	if len(m) != 2 || strings.TrimSpace(m[0]) == "" || strings.TrimSpace(m[1]) == "" || m[0] == m[1] {
