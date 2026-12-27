@@ -153,7 +153,7 @@ func (m pathsFound) apply(e *Editor) {
 	if e.completion != m.c {
 		return
 	}
-	m.c.waiting--
+	m.c.answered()
 	m.c.paths = m.list
 	e.updateCompletion()
 	e.nothingToComplete()

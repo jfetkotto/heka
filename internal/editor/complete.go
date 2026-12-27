@@ -32,6 +32,11 @@ type Completion struct {
 	lists   []*completionList
 	paths   *pathList // or nil if the cursor is not at a path
 
+	words     *wordList // of the open buffers, or nil as long as they were not looked for
+	searching bool      // whether they are being looked for
+	byKey     bool      // whether a key asked for the menu, even if there was more typed since
+	settled   bool      // whether all that is waited for has come once, or has had the time to
+
 	items   []*CompletionItem // that go with what is typed, the best first
 	version int               // of the document that they are for
 	chosen  int               // or -1
@@ -63,8 +68,9 @@ type completionList struct {
 // CompletionItem is something to choose.
 type CompletionItem struct {
 	lsp.Completion
-	s        *server // or nil for a snippet of the user's, or a path
+	s        *server // or nil for a snippet of the user's, a path or a word
 	path     bool
+	word     bool // whether it is a word of an open buffer, of which nothing more is known
 	list     *completionList
 	from, to int // what it takes the place of
 	over     int // to, if what comes after the cursor is to go as well, or less
@@ -144,7 +150,7 @@ func (e *Editor) complete(trigger string, asked bool) {
 	v := e.view
 	at := v.sel.Primary().Head
 	lineStart := v.doc.text.LineStart(v.doc.text.Line(at))
-	c := &Completion{view: v, doc: v.doc, start: lineStart + wordBefore(v.doc.text.Text(lineStart, at)), asked: asked, trigger: trigger, chosen: -1}
+	c := &Completion{view: v, doc: v.doc, start: lineStart + wordBefore(v.doc.text.Text(lineStart, at)), asked: asked, byKey: asked, trigger: trigger, chosen: -1}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	e.completion = c
 	for _, s := range v.doc.servers {
@@ -153,13 +159,23 @@ func (e *Editor) complete(trigger string, asked bool) {
 	if q := e.pathAtCursor(asked); q != nil {
 		e.askPaths(c, q)
 	}
+	if c.settled = c.waiting == 0; !c.settled && e.options.Completion.Words {
+		send := e.sender(c.ctx)
+		time.AfterFunc(serversFirst, func() { send(waitedEnough{c}) })
+	}
 	e.updateCompletion()
 	e.nothingToComplete()
 }
 
+// answered is called for each thing that was waited for, once it is here.
+func (c *Completion) answered() {
+	c.waiting--
+	c.settled = c.settled || c.waiting == 0
+}
+
 // nothingToComplete says so, if a key asked.
 func (e *Editor) nothingToComplete() {
-	if c := e.completion; c != nil && c.asked && c.waiting == 0 && len(c.items) == 0 {
+	if c := e.completion; c != nil && c.asked && c.waiting == 0 && !c.searching && len(c.items) == 0 {
 		e.closeCompletion()
 		e.say("there is nothing that this could become")
 	}
@@ -209,7 +225,7 @@ func (m completed) apply(e *Editor) {
 	if e.completion != c {
 		return
 	}
-	c.waiting--
+	c.answered()
 	if m.err != nil {
 		if c.asked {
 			e.fail(m.err)
@@ -311,8 +327,12 @@ func (e *Editor) updateCompletion() {
 		c.items = append(c.items, e.userSnippets(t.Text(lineStart, at), at, c.asked)...)
 	}
 	c.items = append(c.items, e.pathItems(c)...)
+	c.items = append(c.items, e.wordItems(c, wordEnd, c.items)...)
 	slices.SortStableFunc(c.items, func(a, b *CompletionItem) int {
 		if n := cmp.Compare(a.rank, b.rank); n != 0 {
+			return n
+		}
+		if n := cmp.Compare(btoi(a.word), btoi(b.word)); n != 0 {
 			return n
 		}
 		if a.Preselect != b.Preselect {
@@ -495,7 +515,7 @@ func (e *Editor) aboutChosen() {
 	}
 	it := c.items[c.chosen]
 	e.askRest(c, it)
-	if it.path {
+	if it.path || it.word {
 		return // the name says it all
 	}
 	of := aboutItem{it.Detail, it.Doc.Text, it.Doc.Plain}
