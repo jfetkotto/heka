@@ -26,8 +26,8 @@ inherits = "kanagawa"
 
 "ui.statusline" = { fg = "oldWhite" }
 
-"ui.bufferline" = { fg = "oldWhite", bg = "dragonBlack0" }
-"ui.bufferline.active" = { fg = "oldWhite", bg = "dragonBlack0" }
+"ui.bufferline" = { fg = "oldWhite", bg = "sumiInk0" }
+"ui.bufferline.active" = { fg = "oldWhite", bg = "dragonBlack6" }
 "ui.bufferline.background" = { bg = "sumiInk0" }
 
 "ui.popup" = { fg = "oldWhite", bg = "dragonBlack0" }
