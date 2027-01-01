@@ -1,0 +1,21 @@
+# inkbones_dark
+# The same page at night: inkbones_light with its palette turned over. Keep
+# both files, as this one takes every style from the other.
+
+inherits = "inkbones_light"
+
+[palette]
+paper_light = "#2b2b29"
+paper = "#232321"
+paper_shade = "#2e2e2b"
+paper_dark = "#3b3a37"
+paper_darker = "#454340"
+ink_ghost = "#6d6a63"
+ink_faint = "#97938a"
+ink_soft = "#b0aca2"
+ink = "#cfcbc1"
+rose = "#cf8f93"
+wood = "#c9a878"
+leaf = "#a3b58b"
+water = "#93b0c0"
+blossom = "#bda0c0"

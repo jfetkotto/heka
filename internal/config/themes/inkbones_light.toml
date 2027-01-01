@@ -1,0 +1,300 @@
+# inkbones_light
+# An e-ink page for heka, after Zenbones:
+# https://github.com/zenbones-theme/zenbones.nvim
+#
+# Code is ink on paper, with no hue at all. What a thing is shows in how it is
+# set, as in a printed book:
+#
+#   tone        ink (names), ink_soft (types, values), ink_faint (comments, brackets)
+#   bold        keywords, and the place where a name is defined
+#   italic      what is quoted, built in, or a parameter
+#   underline   line: links, and what can change     double, line, dotted: headings
+#               dotted: addresses and paths          dashed: labels of links
+#   crossed out what is struck, or deprecated
+#
+# The few colours are washed out, as on colour e-paper, and are only for what
+# was found, changed or searched for. Each comes with a shape of its own too.
+#
+# inkbones_dark inherits all of this and has only another palette.
+
+# --- comments ---------------------------------------------------------------
+
+"comment" = { fg = "ink_faint", modifiers = ["italic"] }
+"comment.line" = { fg = "ink_faint", modifiers = ["italic"] }
+"comment.line.documentation" = { fg = "ink_soft", modifiers = ["italic"] }
+"comment.block" = { fg = "ink_faint", modifiers = ["italic"] }
+"comment.block.documentation" = { fg = "ink_soft", modifiers = ["italic"] }
+"comment.unused" = { fg = "ink_faint" }
+"comment.error" = { fg = "rose", modifiers = ["bold"] }
+"comment.warning" = { fg = "wood", modifiers = ["bold"] }
+"comment.info" = { fg = "water", modifiers = ["bold"] }
+"comment.hint" = { fg = "blossom", modifiers = ["bold"] }
+
+# --- values -----------------------------------------------------------------
+
+"constant" = { fg = "ink_soft", modifiers = ["bold"] }
+"constant.builtin" = { fg = "ink", modifiers = ["italic"] }
+"constant.builtin.boolean" = { fg = "ink", modifiers = ["italic"] }
+"constant.character" = { fg = "ink_soft", modifiers = ["italic"] }
+"constant.character.escape" = { fg = "ink", modifiers = ["bold"] }
+"constant.macro" = { fg = "ink_soft", modifiers = ["bold", "italic"] }
+"constant.numeric" = { fg = "ink_soft" }
+"constant.numeric.integer" = { fg = "ink_soft" }
+"constant.numeric.float" = { fg = "ink_soft" }
+
+"string" = { fg = "ink_soft", modifiers = ["italic"] }
+"string.code" = { fg = "ink" }
+"string.documentation" = { fg = "ink_soft", modifiers = ["italic"] }
+"string.escape" = { fg = "ink", modifiers = ["bold"] }
+"string.regexp" = { fg = "ink", modifiers = ["italic"] }
+"string.special" = { fg = "ink", modifiers = ["italic"] }
+"string.special.path" = { fg = "ink_soft", underline = { color = "ink_ghost", style = "dotted" } }
+"string.special.url" = { fg = "ink_soft", underline = { color = "ink_faint", style = "dotted" } }
+"string.special.symbol" = { fg = "ink_soft", modifiers = ["bold"] }
+"string.special.subscript" = { fg = "ink_soft", modifiers = ["italic"] }
+"string.special.superscript" = { fg = "ink_soft", modifiers = ["italic"] }
+
+# --- keywords ---------------------------------------------------------------
+
+"keyword" = { fg = "ink", modifiers = ["bold"] }
+"keyword.control" = { fg = "ink", modifiers = ["bold"] }
+"keyword.control.conditional" = { fg = "ink", modifiers = ["bold"] }
+"keyword.control.repeat" = { fg = "ink", modifiers = ["bold"] }
+"keyword.control.import" = { fg = "ink_soft", modifiers = ["bold"] }
+"keyword.control.return" = { fg = "ink", modifiers = ["bold", "italic"] }
+"keyword.control.exception" = { fg = "ink", modifiers = ["bold", "italic"] }
+"keyword.directive" = { fg = "ink_soft", modifiers = ["bold"] }
+"keyword.function" = { fg = "ink", modifiers = ["bold"] }
+"keyword.operator" = { fg = "ink", modifiers = ["bold"] }
+"keyword.storage" = { fg = "ink_soft", modifiers = ["bold"] }
+"keyword.storage.type" = { fg = "ink_soft", modifiers = ["bold"] }
+"keyword.storage.modifier" = { fg = "ink_soft", modifiers = ["bold", "italic"] }
+"keyword.storage.modifier.mut" = { fg = "ink_soft", modifiers = ["bold", "italic"], underline = { color = "ink_faint", style = "line" } }
+"keyword.storage.modifier.ref" = { fg = "ink_soft", modifiers = ["bold", "italic"] }
+
+# --- names ------------------------------------------------------------------
+
+"function" = { fg = "ink" }
+"function.call" = { fg = "ink" }
+"function.reference" = { fg = "ink" }
+"function.declaration" = { fg = "ink", modifiers = ["bold"] }
+"function.definition" = { fg = "ink", modifiers = ["bold"] }
+"function.public" = { fg = "ink", modifiers = ["bold"] }
+"function.builtin" = { fg = "ink", modifiers = ["italic"] }
+"function.builtin.call" = { fg = "ink", modifiers = ["italic"] }
+"function.special" = { fg = "ink_soft", modifiers = ["bold"] }
+"function.macro" = { fg = "ink_soft", modifiers = ["bold", "italic"] }
+"function.macro.call" = { fg = "ink_soft", modifiers = ["bold", "italic"] }
+"function.macro.definition" = { fg = "ink", modifiers = ["bold", "italic"] }
+"function.method" = { fg = "ink" }
+"function.method.call" = { fg = "ink" }
+"function.method.reference" = { fg = "ink" }
+"function.method.declaration" = { fg = "ink", modifiers = ["bold"] }
+"function.method.definition" = { fg = "ink", modifiers = ["bold"] }
+"function.method.public" = { fg = "ink", modifiers = ["bold"] }
+"function.method.private.call" = { fg = "ink_soft" }
+"function.method.private.definition" = { fg = "ink_soft", modifiers = ["bold"] }
+
+"constructor" = { fg = "ink_soft", modifiers = ["bold"] }
+"constructor.call" = { fg = "ink_soft", modifiers = ["bold"] }
+"constructor.declaration" = { fg = "ink", modifiers = ["bold"] }
+"constructor.definition" = { fg = "ink", modifiers = ["bold"] }
+
+"type" = { fg = "ink_soft" }
+"type.builtin" = { fg = "ink_soft", modifiers = ["italic"] }
+"type.definition" = { fg = "ink", modifiers = ["bold"] }
+"type.alias.definition" = { fg = "ink", modifiers = ["bold"] }
+"type.class.definition" = { fg = "ink", modifiers = ["bold"] }
+"type.interface.definition" = { fg = "ink", modifiers = ["bold", "italic"] }
+"type.struct.definition" = { fg = "ink", modifiers = ["bold"] }
+"type.trait.definition" = { fg = "ink", modifiers = ["bold", "italic"] }
+"type.union.definition" = { fg = "ink", modifiers = ["bold"] }
+"type.enum" = { fg = "ink_soft" }
+"type.enum.definition" = { fg = "ink", modifiers = ["bold"] }
+"type.enum.variant" = { fg = "ink_soft", modifiers = ["bold"] }
+"type.enum.variant.builtin" = { fg = "ink_soft", modifiers = ["bold", "italic"] }
+"type.parameter" = { fg = "ink_soft", modifiers = ["italic"] }
+
+"variable" = { fg = "ink" }
+"variable.builtin" = { fg = "ink_soft", modifiers = ["italic"] }
+"variable.builtin.mutable" = { fg = "ink_soft", modifiers = ["italic"], underline = { color = "ink_ghost", style = "line" } }
+"variable.mutable" = { fg = "ink", underline = { color = "ink_ghost", style = "line" } }
+"variable.other" = { fg = "ink" }
+"variable.other.member" = { fg = "ink_soft" }
+"variable.other.member.private" = { fg = "ink_soft", modifiers = ["italic"] }
+"variable.parameter" = { fg = "ink", modifiers = ["italic"] }
+"variable.parameter.builtin" = { fg = "ink_soft", modifiers = ["italic"] }
+"variable.parameter.mutable" = { fg = "ink", modifiers = ["italic"], underline = { color = "ink_ghost", style = "line" } }
+"variable.special" = { fg = "ink_soft", modifiers = ["bold"] }
+
+"namespace" = { fg = "ink_soft" }
+"module" = { fg = "ink_soft" }
+"label" = { fg = "ink_soft", modifiers = ["bold", "italic"] }
+"attribute" = { fg = "ink_soft", modifiers = ["italic"] }
+"attribute.builtin" = { fg = "ink_soft", modifiers = ["bold", "italic"] }
+"tag" = { fg = "ink", modifiers = ["bold"] }
+"tag.builtin" = { fg = "ink_soft", modifiers = ["bold"] }
+"tag.delimiter" = { fg = "ink_faint" }
+
+# --- signs ------------------------------------------------------------------
+
+"operator" = { fg = "ink_soft" }
+"operator.control" = { fg = "ink", modifiers = ["bold"] }
+"operator.special" = { fg = "ink", modifiers = ["bold"] }
+"punctuation" = { fg = "ink_faint" }
+"punctuation.bracket" = { fg = "ink_faint" }
+"punctuation.bracket.special" = { fg = "ink_soft", modifiers = ["bold"] }
+"punctuation.delimiter" = { fg = "ink_faint" }
+"punctuation.delimiter.special" = { fg = "ink_soft", modifiers = ["bold"] }
+"punctuation.special" = { fg = "ink_soft", modifiers = ["bold"] }
+# Also what matches in a picker, whose chosen row is not bold for this to show.
+"special" = { fg = "ink", modifiers = ["bold"] }
+"embedded" = { fg = "ink" }
+
+# Only for language servers, which can have types of their own.
+"semantic" = { fg = "ink" }
+"semantic.boolean" = { fg = "ink", modifiers = ["italic"] }
+"semantic.builtinType" = { fg = "ink_soft", modifiers = ["italic"] }
+"semantic.typeAlias" = { fg = "ink_soft" }
+"semantic.lifetime" = { fg = "ink_soft", modifiers = ["bold", "italic"] }
+"semantic.selfKeyword" = { fg = "ink_soft", modifiers = ["italic"] }
+"semantic.selfTypeKeyword" = { fg = "ink_soft", modifiers = ["italic"] }
+"semantic.escapeSequence" = { fg = "ink", modifiers = ["bold"] }
+"semantic.formatSpecifier" = { fg = "ink", modifiers = ["bold"] }
+"semantic.unresolvedReference" = { underline = { color = "rose", style = "curl" } }
+
+# --- markup -----------------------------------------------------------------
+
+"markup" = { fg = "ink" }
+"markup.heading" = { fg = "ink", modifiers = ["bold"] }
+"markup.heading.marker" = { fg = "ink_faint" }
+"markup.heading.1" = { fg = "ink", modifiers = ["bold"], underline = { color = "ink_soft", style = "double_line" } }
+"markup.heading.2" = { fg = "ink", modifiers = ["bold"], underline = { color = "ink_faint", style = "line" } }
+"markup.heading.3" = { fg = "ink", modifiers = ["bold"], underline = { color = "ink_faint", style = "dotted" } }
+"markup.heading.4" = { fg = "ink", modifiers = ["bold"] }
+"markup.heading.5" = { fg = "ink_soft", modifiers = ["bold", "italic"] }
+"markup.heading.6" = { fg = "ink_soft", modifiers = ["italic"] }
+"markup.bold" = { fg = "ink", modifiers = ["bold"] }
+"markup.italic" = { fg = "ink", modifiers = ["italic"] }
+"markup.underline" = { modifiers = ["underlined"] }
+"markup.strikethrough" = { fg = "ink_faint", modifiers = ["crossed_out"] }
+"markup.link" = { fg = "ink", underline = { color = "ink_faint", style = "line" } }
+"markup.link.text" = { fg = "ink", underline = { color = "ink_faint", style = "line" } }
+"markup.link.url" = { fg = "ink_faint", underline = { color = "ink_ghost", style = "dotted" } }
+"markup.link.label" = { fg = "ink_soft", underline = { color = "ink_faint", style = "dashed" } }
+"markup.list" = { fg = "ink_soft", modifiers = ["bold"] }
+"markup.list.unnumbered" = { fg = "ink_soft", modifiers = ["bold"] }
+"markup.list.numbered" = { fg = "ink_soft", modifiers = ["bold"] }
+"markup.list.checked" = { fg = "ink_faint" }
+"markup.list.unchecked" = { fg = "ink", modifiers = ["bold"] }
+"markup.quote" = { fg = "ink_soft", modifiers = ["italic"] }
+"markup.raw" = { fg = "ink_soft" }
+"markup.raw.inline" = { fg = "ink", bg = "paper_shade" }
+"markup.raw.block" = { fg = "ink_soft" }
+
+# --- differences ------------------------------------------------------------
+
+"diff.plus" = { fg = "leaf" }
+"diff.minus" = { fg = "rose" }
+"diff.delta" = { fg = "water" }
+"diff.delta.moved" = { fg = "water", modifiers = ["italic"] }
+
+# --- what was found ---------------------------------------------------------
+
+"error" = { fg = "rose" }
+"warning" = { fg = "wood" }
+"info" = { fg = "water" }
+"hint" = { fg = "blossom" }
+
+"diagnostic" = { underline = { color = "ink_faint", style = "line" } }
+"diagnostic.error" = { underline = { color = "rose", style = "curl" } }
+"diagnostic.warning" = { underline = { color = "wood", style = "dashed" } }
+"diagnostic.info" = { underline = { color = "water", style = "dotted" } }
+"diagnostic.hint" = { underline = { color = "blossom", style = "dotted" } }
+"diagnostic.unnecessary" = { fg = "ink_faint" }
+"diagnostic.deprecated" = { modifiers = ["crossed_out"] }
+
+# --- the editor -------------------------------------------------------------
+
+"ui.background" = { fg = "ink", bg = "paper" }
+"ui.background.separator" = { fg = "ink_ghost" }
+
+"ui.text" = { fg = "ink" }
+"ui.text.focus" = { fg = "ink", bg = "paper_dark" }
+"ui.text.inactive" = { fg = "ink_faint" }
+"ui.text.directory" = { fg = "ink", modifiers = ["bold"] }
+
+"ui.cursor" = { fg = "paper", bg = "ink_faint" }
+"ui.cursor.primary" = { fg = "paper", bg = "ink" }
+"ui.cursor.match" = { bg = "paper_darker", modifiers = ["bold"] }
+"ui.cursorline.primary" = { bg = "paper_shade" }
+"ui.cursorcolumn.primary" = { bg = "paper_shade" }
+"ui.selection" = { bg = "paper_dark" }
+"ui.selection.primary" = { bg = "paper_darker" }
+"ui.highlight" = { bg = "paper_shade" }
+"ui.highlight.symbol" = { bg = "paper_shade", underline = { color = "ink_faint", style = "dotted" } }
+"ui.highlight.symbol.write" = { bg = "paper_shade", underline = { color = "ink_soft", style = "line" } }
+
+"ui.gutter" = { bg = "paper" }
+"ui.gutter.mark" = { fg = "water", modifiers = ["bold"] }
+"ui.linenr" = { fg = "ink_ghost" }
+"ui.linenr.selected" = { fg = "ink", modifiers = ["bold"] }
+
+"ui.statusline" = { fg = "ink_soft", bg = "paper_shade" }
+"ui.statusline.inactive" = { fg = "ink_faint", bg = "paper_shade" }
+"ui.statusline.normal" = { fg = "paper", bg = "ink_faint", modifiers = ["bold"] }
+"ui.statusline.insert" = { fg = "paper", bg = "ink", modifiers = ["bold"] }
+"ui.statusline.select" = { fg = "ink", bg = "paper_darker", modifiers = ["bold"] }
+"ui.statusline.section" = { fg = "ink", bg = "paper_dark" }
+"ui.statusline.separator" = { fg = "ink_ghost", bg = "paper_shade" }
+
+"ui.bufferline" = { fg = "ink_faint", bg = "paper_shade" }
+"ui.bufferline.active" = { fg = "ink", bg = "paper", modifiers = ["bold"] }
+"ui.bufferline.background" = { fg = "ink_faint", bg = "paper_shade" }
+
+"ui.window" = { fg = "ink_ghost" }
+"ui.popup" = { fg = "ink", bg = "paper_light" }
+"ui.help" = { fg = "ink", bg = "paper_light" }
+"ui.prompt" = { fg = "ink", modifiers = ["bold"] }
+"ui.menu" = { fg = "ink_soft", bg = "paper_shade" }
+"ui.menu.selected" = { fg = "ink", bg = "paper_darker", modifiers = ["bold"] }
+"ui.menu.scroll" = { fg = "ink_faint", bg = "paper_dark" }
+"ui.picker.header" = { fg = "ink_faint", modifiers = ["bold"] }
+"ui.picker.header.column.active" = { fg = "ink", modifiers = ["bold"] }
+
+"ui.virtual" = { fg = "paper_darker" }
+"ui.virtual.whitespace" = { fg = "paper_darker" }
+"ui.virtual.indent-guide" = { fg = "paper_dark" }
+"ui.virtual.ruler" = { bg = "paper_shade" }
+"ui.virtual.inlay-hint" = { fg = "ink_faint", modifiers = ["italic"] }
+"ui.virtual.inlay-hint.type" = { fg = "ink_faint", modifiers = ["italic"] }
+"ui.virtual.inlay-hint.parameter" = { fg = "ink_faint" }
+"ui.virtual.jump-label" = { fg = "rose", modifiers = ["bold"] }
+
+# --- rainbow brackets --------------------------------------------------------
+
+# For brackets by their depth, if rainbow-brackets is on: tones, not hues. It
+# must stay above the palette, or TOML takes it for a colour.
+rainbow = [
+  { fg = "ink", modifiers = ["bold"] },
+  { fg = "ink_faint" },
+  { fg = "ink_soft", modifiers = ["bold"] },
+]
+
+# --- palette ----------------------------------------------------------------
+
+[palette]
+paper_light = "#d9d6cd"
+paper = "#d1cec4"
+paper_shade = "#c7c4b9"
+paper_dark = "#bdb9ad"
+paper_darker = "#b2aea1"
+ink_ghost = "#87837a"
+ink_faint = "#55524b"
+ink_soft = "#413e39"
+ink = "#2a2926"
+rose = "#7b343c"
+wood = "#67451d"
+leaf = "#3f532d"
+water = "#2f5063"
+blossom = "#624367"
