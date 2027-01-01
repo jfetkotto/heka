@@ -13,8 +13,8 @@ These are not from Helix:
 - `everforest_dark_hard`, `everforest_dark_soft`, `everforest_light_hard` and
   `everforest_light_soft` have the colours of Everforest, under
   `licenses/everforest.LICENSE`.
-- `zenbones`, `zenbones_light` and `seoulbones_light` are based on Zenbones,
-  under `licenses/zenbones.LICENSE`.
+- `inkbones_dark`, `inkbones_light`, `zenbones`, `zenbones_light` and
+  `seoulbones_light` are based on Zenbones, under `licenses/zenbones.LICENSE`.
 
 Any other theme of Helix works when copied to `~/.config/heka/themes`. Before
 adding one here, look at its licence: `modus_*` and `zenburn` are under the GPL,
