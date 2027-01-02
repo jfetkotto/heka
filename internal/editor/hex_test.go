@@ -525,3 +525,73 @@ func TestHexUndoEncoding(t *testing.T) {
 		t.Errorf("it wrote %q", got)
 	}
 }
+
+func TestHexRecoveryDuringInsert(t *testing.T) {
+	for _, tail := range []string{"", "4", "44"} {
+		t.Run("tail"+tail, func(t *testing.T) {
+			project(t, "a=a\x00b")
+			dir := t.TempDir()
+			s := start(t, dir, allOn, "a")
+			s.settle()
+			feed(t, s.Editor, "i414243")
+			before := s.view.doc.text.String()
+			s.KeepRecovery()
+			s.store.Sync()
+			if s.mode != Insert || s.view.doc.text.String() != before {
+				t.Fatal("recovery disturbed the edit")
+			}
+			feed(t, s.Editor, tail)
+			s.crash()
+
+			s = start(t, dir, allOn, "a")
+			defer s.close()
+			s.settle()
+			if err := s.recover("", false); err != nil {
+				t.Fatal(err)
+			}
+			want := "ABC"
+			if tail == "44" {
+				want += "D"
+			}
+			s.want(want+"a\x00b", true)
+			feed(t, s.Editor, "u")
+			s.want("a\x00b", false)
+		})
+	}
+}
+
+func TestHexRecoveryHalfByte(t *testing.T) {
+	for _, tc := range []struct{ name, before, after string }{
+		{"first", "", "i4142434"},
+		{"older", "i41<esc>", "i4243<esc>i4"},
+		{"pending", "i41", "42434"},
+		{"inserted within byte", "i414243", "<left>4"},
+		{"moved after insertion", "i414243", "<left>4<right>"},
+		{"inserted between bytes", "i414243", "<left><left>5<right><right>"},
+		{"continued after interruption", "i414243", "<left>4<right>55"},
+		{"moved after trailing digit", "i41", "42434<left>"},
+		{"invalid", "i414243", "z"},
+		{"invalid after layout", "i41<esc>", "i4243<esc>iz"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project(t, "a=a\x00b")
+			dir := t.TempDir()
+			s := start(t, dir, allOn, "a")
+			s.settle()
+			if tc.before != "" {
+				feed(t, s.Editor, tc.before)
+				s.KeepRecovery()
+				s.store.Sync()
+			}
+			feed(t, s.Editor, tc.after)
+			s.crash()
+			s = start(t, dir, allOn, "a")
+			defer s.close()
+			s.settle()
+			if err := s.recover("", false); err != nil {
+				t.Fatal(err)
+			}
+			s.want("ABCa\x00b", true)
+		})
+	}
+}

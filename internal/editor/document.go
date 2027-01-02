@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/maphash"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -104,9 +105,16 @@ type keptState struct {
 	version  int
 	path     string
 	encoding charset.Encoding
+	hexBase  text.Rope // which completed dump the pending edits came from
 }
 
-func (d *Document) toKeep() keptState { return keptState{d.version, d.path, d.encoding} }
+func (d *Document) toKeep() keptState {
+	k := keptState{version: d.version, path: d.path, encoding: d.encoding}
+	if d.hex != nil && !d.hex.since.Empty() {
+		k.hexBase = d.hex.base
+	}
+	return k
+}
 
 // diskState is what a file was like when it was last read or written, to
 // notice that something else has changed it.
@@ -128,15 +136,13 @@ func sumOf(t text.Rope) uint64 {
 	return h.Sum64()
 }
 
-// touched reports whether a file has the same in it as when it was last read or written,
-// though it looks changed. Network file systems can give it another time later on, and so
-// does going to another branch and back.
-func (d *Document) touched(path string, now fs.FileInfo) bool {
-	if !d.disk.exists || now.Size() != d.disk.size {
-		return false
-	}
-	data, err := os.ReadFile(path)
-	return err == nil && maphash.Bytes(sumSeed, data) == d.diskSum
+// matchesDisk checks the original bytes even when a tool preserved the timestamp.
+// Stream them so saving a large file needs no second copy in memory.
+func (d *Document) matchesDisk(f *os.File) bool {
+	var h maphash.Hash
+	h.SetSeed(sumSeed)
+	n, err := io.Copy(&h, io.LimitReader(f, d.disk.size+1))
+	return err == nil && n == d.disk.size && h.Sum64() == d.diskSum
 }
 
 const defaultIndent = "\t"
@@ -160,7 +166,7 @@ func (d *Document) change(c edit.ChangeSet) {
 		u.change(c)
 	}
 	if d.hex != nil {
-		d.hex.since = d.hex.since.Compose(c)
+		d.hex.change(c)
 	}
 	d.last = d.last.Map(c)
 	// It can be edited in one view while another that had it shows something else.
@@ -405,7 +411,7 @@ func (d *Document) save(force bool) error {
 		info = nil
 	case err != nil:
 		return err
-	case !force && info.Mode().IsRegular() && stateOf(info) != d.disk && !d.touched(path, info): // a pipe has nothing to lose
+	case !force && info.Mode().IsRegular() && (!d.disk.exists || info.Size() != d.disk.size): // a pipe has nothing to lose
 		return disk.ErrChanged
 	}
 	t := d.text
@@ -418,7 +424,7 @@ func (d *Document) save(force bool) error {
 		}
 		t = text.New(data)
 	}
-	if info, err = disk.Write(path, info, force, t.Chunks(0, t.Len())); err != nil {
+	if info, err = disk.WriteChecked(path, info, force, t.Chunks(0, t.Len()), d.matchesDisk); err != nil {
 		return err
 	}
 	d.encoded, d.diskSum = d.encoding, sumOf(t)

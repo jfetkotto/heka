@@ -135,11 +135,19 @@ func TestCreateAndDeletePath(t *testing.T) {
 	wantFile(t, "dir/a", "a\n")
 
 	os.Symlink("../out", "dir/link")
-	if err := e.deletePath(abs(t, "dir/link"), ""); err != nil {
+	link := &deleted{}
+	if err := link.add(abs(t, "dir/link"), false); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.deletePlanned(link); err != nil {
 		t.Error(err)
 	}
 	os.Symlink("../out", "dir/link")
-	if err := e.deletePath(abs(t, "dir"), "it is gone"); err != nil {
+	dir := &deleted{said: "it is gone"}
+	if err := dir.add(abs(t, "dir"), true); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.deletePlanned(dir); err != nil {
 		t.Error(err)
 	}
 	until(t, e, "gone", func() bool { s, _ := e.Status(); return s == "it is gone" })
@@ -156,7 +164,14 @@ func TestCreateAndDeletePath(t *testing.T) {
 func TestTypedWhileDeleting(t *testing.T) {
 	project(t, "dir/a=a\n", "dir/b=b\n")
 	e := openTest(t, "dir/b", "dir/a")
-	if err := e.deletePaths([]string{abs(t, "dir"), abs(t, "dir/a")}, "it is gone"); err != nil {
+	m := &deleted{said: "it is gone"}
+	if err := m.add(abs(t, "dir"), true); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.add(abs(t, "dir/a"), false); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.deletePlanned(m); err != nil {
 		t.Fatal(err)
 	}
 	feed(t, e, "ix<esc>")
@@ -201,4 +216,38 @@ func TestOpenUnreadable(t *testing.T) {
 	if err := e.Open("a"); err != nil || e.view.doc.path != abs(t, "a") {
 		t.Errorf("%s shows: %v", e.view.doc.path, err)
 	}
+}
+
+func TestDeleteFileReplacedByDirectory(t *testing.T) {
+	project(t, "a=old", "replacement/keep=keep")
+	e := openTest(t, "a")
+	if err := os.Rename("a", "original"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename("replacement", "a"); err != nil {
+		t.Fatal(err)
+	}
+	feed(t, e, ":delete!<ret>")
+	until(t, e, "delete", func() bool { return e.deleting == 0 })
+	wantFile(t, "a/keep", "keep")
+	wantError(t, e, "changed")
+}
+
+func TestExplorerDeleteReplacement(t *testing.T) {
+	project(t, "a/file=old", "b/keep=keep")
+	e := explorerTest(t, "a/file")
+	feed(t, e, "ggjd")
+	if e.Picker() == nil {
+		t.Fatal("no confirmation")
+	}
+	if err := os.Rename("a", "original"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename("b", "a"); err != nil {
+		t.Fatal(err)
+	}
+	feed(t, e, "<down><ret>")
+	until(t, e, "delete", func() bool { return e.deleting == 0 })
+	wantFile(t, "a/keep", "keep")
+	wantError(t, e, "changed")
 }

@@ -50,26 +50,39 @@ var ErrChanged = errors.New("the file has been changed on disk by something else
 // the new text takes its place. What a link leads to is for the caller to find.
 //
 // It returns the file as it was written. What is there when Write returns can be of another program.
-func Write(path string, old fs.FileInfo, force bool, t Text) (now fs.FileInfo, err error) {
+func Write(path string, old fs.FileInfo, force bool, t Text) (fs.FileInfo, error) {
+	return WriteChecked(path, old, force, t, nil)
+}
+
+// WriteChecked lets a caller verify the old contents after the new text is
+// ready. Another program may have preserved the size and modification time.
+func WriteChecked(path string, old fs.FileInfo, force bool, t Text, matches func(*os.File) bool) (now fs.FileInfo, err error) {
 	still := func() error {
-		if force {
-			return nil
+		if !force && matches != nil && old != nil && old.Mode().IsRegular() {
+			f, err := openSeen(path, old, os.O_RDONLY)
+			if err != nil {
+				return err
+			}
+			defer f.Close()
+			if !matches(f) {
+				return ErrChanged
+			}
 		}
-		return unchanged(path, old)
+		return unchanged(path, old, force)
 	}
 	// The new text goes in a new file that then takes the name. That would
 	// cut a file with several names off from its others, or change whose it
 	// is, so such a file is written over instead.
 	if old != nil {
 		if old.Mode()&fs.ModeNamedPipe != 0 {
-			return old, writePipe(path, t, pipeLimit)
+			return old, writePipe(path, old, t, pipeLimit)
 		}
 		st, ok := old.Sys().(*syscall.Stat_t)
 		if !old.Mode().IsRegular() || ok && (st.Nlink > 1 || int(st.Uid) != os.Geteuid()) {
-			return overwrite(path, still, t)
+			return overwrite(path, old, still, t)
 		}
 		// Renaming over a file would get round its being read-only.
-		f, err := os.OpenFile(path, os.O_WRONLY, 0)
+		f, err := openSeen(path, old, os.O_WRONLY)
 		if err != nil {
 			return nil, err
 		}
@@ -78,7 +91,7 @@ func Write(path string, old fs.FileInfo, force bool, t Text) (now fs.FileInfo, e
 	f, err := newBeside(path, old)
 	if err != nil {
 		if old != nil && errors.Is(err, fs.ErrPermission) {
-			return overwrite(path, still, t) // the directory is not ours to add to
+			return overwrite(path, old, still, t) // the directory is not ours to add to
 		}
 		return nil, err
 	}
@@ -92,7 +105,7 @@ func Write(path string, old fs.FileInfo, force bool, t Text) (now fs.FileInfo, e
 	} else if e := takeAfter(f, path, old); e != nil {
 		f.Close()
 		os.Remove(f.Name())
-		return overwrite(path, still, t)
+		return overwrite(path, old, still, t)
 	}
 	now, e := writeText(f, t)
 	if err = cmp.Or(err, e); err != nil {
@@ -104,21 +117,53 @@ func Write(path string, old fs.FileInfo, force bool, t Text) (now fs.FileInfo, e
 	if err = os.Rename(f.Name(), path); err != nil && old != nil {
 		// Something can be mounted there, or an access list can keep it from being deleted.
 		os.Remove(f.Name())
-		return overwrite(path, still, t)
+		return overwrite(path, old, still, t)
 	}
 	return now, err
 }
 
+// openSeen must not wait for a reader or writer if a pipe replaced a file
+// after Stat. Check the open descriptor before reading or writing any bytes.
+func openSeen(path string, seen fs.FileInfo, flags int) (*os.File, error) {
+	f, err := os.OpenFile(path, flags|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		if now, statErr := os.Stat(path); statErr == nil && !sameEntry(now, seen) {
+			return nil, ErrChanged
+		}
+		return nil, err
+	}
+	info, err := f.Stat()
+	if err == nil && !sameEntry(info, seen) {
+		err = ErrChanged
+	}
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
+// An inode can be reused for a different kind of file.
+func sameEntry(a, b fs.FileInfo) bool {
+	return a.Mode().Type() == b.Mode().Type() && os.SameFile(a, b)
+}
+
 // unchanged returns an error if a file is not what was seen of it. One that is gone has nothing to
 // lose.
-func unchanged(path string, seen fs.FileInfo) error {
+func unchanged(path string, seen fs.FileInfo, force bool) error {
 	now, err := os.Stat(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil
 	case err != nil:
 		return err
-	case seen == nil || now.Size() != seen.Size() || !now.ModTime().Equal(seen.ModTime()):
+	case seen == nil:
+		if !force || !now.Mode().IsRegular() {
+			return ErrChanged
+		}
+	case !sameEntry(now, seen):
+		return ErrChanged
+	case !force && (now.Size() != seen.Size() || !now.ModTime().Equal(seen.ModTime())):
 		return ErrChanged
 	}
 	return nil
@@ -164,8 +209,8 @@ var errPipeFull = errors.New("the program that reads from this pipe does not go 
 
 // writePipe gives a text to the program that reads from a pipe. Without one, opening it in the
 // usual way would wait for one, and the editor would too.
-func writePipe(path string, t Text, limit time.Duration) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|syscall.O_NONBLOCK, 0)
+func writePipe(path string, old fs.FileInfo, t Text, limit time.Duration) error {
+	f, err := openSeen(path, old, os.O_WRONLY)
 	if errors.Is(err, syscall.ENXIO) {
 		return errors.New("nothing reads from this pipe")
 	}
@@ -193,12 +238,12 @@ func writePipe(path string, t Text, limit time.Duration) error {
 
 // overwrite writes to the file itself. What it had is kept in another one meanwhile, as there
 // can be too little room for the new text.
-func overwrite(path string, still func() error, t Text) (fs.FileInfo, error) {
-	return overwriteWith(path, still, func(f *os.File) error { return writeParts(f, t) })
+func overwrite(path string, old fs.FileInfo, still func() error, t Text) (fs.FileInfo, error) {
+	return overwriteWith(path, old, still, func(f *os.File) error { return writeParts(f, t) })
 }
 
-func overwriteWith(path string, still func() error, write func(*os.File) error) (fs.FileInfo, error) {
-	f, err := os.OpenFile(path, os.O_RDWR, 0)
+func overwriteWith(path string, old fs.FileInfo, still func() error, write func(*os.File) error) (fs.FileInfo, error) {
+	f, err := openSeen(path, old, os.O_RDWR)
 	if err != nil {
 		return nil, err
 	}

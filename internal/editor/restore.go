@@ -351,6 +351,28 @@ func (e *Editor) isKept(d *Document) bool {
 	return d.kept != nil && *d.kept == d.toKeep() && !e.store.Failed(d.id)
 }
 
+// recoveryFile reads complete bytes without reformatting the dump under
+// the cursor. A half-typed byte must not replace a good recovery snapshot.
+func (e *Editor) recoveryFile(d *Document) *state.File {
+	if d.hex == nil || d.hex.since.Empty() {
+		return e.file(d, true)
+	}
+	h := *d.hex
+	regions := h.regions()
+	for _, r := range regions {
+		if _, err := h.read(r, d.text, true); err != nil {
+			if d.kept == nil || d.kept.hexBase != h.base {
+				return e.file(d, true) // keep any earlier edits already laid out
+			}
+			return nil
+		}
+	}
+	h.data, _, _ = h.rebuilt(regions)
+	snapshot := *d
+	snapshot.hex, snapshot.sel = &h, e.selectionIn(d)
+	return e.file(&snapshot, true)
+}
+
 // KeepRecovery writes such changes to where they can be recovered from. It reports whether
 // there is something to write, which can still fail: then it is to be called again.
 func (e *Editor) KeepRecovery() (asked bool) {
@@ -364,7 +386,11 @@ func (e *Editor) KeepRecovery() (asked bool) {
 		case !e.isKept(d) && d.history.Fits(d.text.Len()):
 			// It may not fit if this is the last thing done in a panic. Then
 			// what was written before is better.
-			e.store.Recovery(d.id, e.file(d, true), d.recovered...)
+			f := e.recoveryFile(d)
+			if f == nil {
+				continue
+			}
+			e.store.Recovery(d.id, f, d.recovered...)
 			now := d.toKeep()
 			d.kept, asked = &now, true
 		}

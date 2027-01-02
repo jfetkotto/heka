@@ -99,7 +99,11 @@ func TestOverwriteFails(t *testing.T) {
 	file(t, "a", "what was there\n", 0o644)
 	full := errors.New("full")
 	still := func() error { return nil }
-	_, err := overwriteWith("a", still, func(f *os.File) error {
+	old, err := os.Stat("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = overwriteWith("a", old, still, func(f *os.File) error {
 		if _, err := f.WriteString("par"); err != nil {
 			return err
 		}
@@ -109,7 +113,7 @@ func TestOverwriteFails(t *testing.T) {
 		t.Errorf("the error is %v", err)
 	}
 	want(t, "a", "what was there\n")
-	if _, err := overwrite("a", still, parts("new\n")); err != nil {
+	if _, err := overwrite("a", old, still, parts("new\n")); err != nil {
 		t.Fatal(err)
 	}
 	want(t, "a", "new\n")
@@ -129,8 +133,12 @@ func TestFullPipe(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer r.Close()
+	pipe, err := r.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
 	large := strings.Repeat("0123456789abcde\n", 1<<16)
-	if err := writePipe("pipe", parts(large), 50*time.Millisecond); err != errPipeFull {
+	if err := writePipe("pipe", pipe, parts(large), 50*time.Millisecond); err != errPipeFull {
 		t.Errorf("with nobody that goes on to read the error is %v", err)
 	}
 	read := make(chan int)
@@ -142,8 +150,88 @@ func TestFullPipe(t *testing.T) {
 		}
 		read <- n
 	}()
-	if err := writePipe("pipe", parts(large), 10*time.Second); err != nil {
+	if err := writePipe("pipe", pipe, parts(large), 10*time.Second); err != nil {
 		t.Error(err)
 	}
 	<-read
+}
+
+func TestReplacedWhileWriting(t *testing.T) {
+	t.Chdir(t.TempDir())
+	file(t, "a", "old", 0o644)
+	file(t, "other", "new", 0o644)
+	old, err := os.Stat("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes("other", old.ModTime(), old.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	_, err = Write("a", old, false, func(yield func(string) bool) {
+		if err := os.Rename("other", "a"); err != nil {
+			t.Fatal(err)
+		}
+		yield("edit")
+	})
+	if err != ErrChanged {
+		t.Errorf("write returned %v", err)
+	}
+	want(t, "a", "new")
+}
+
+func TestRegularFileReplacedByPipe(t *testing.T) {
+	for _, when := range []string{"permission", "verification", "forced", "in place"} {
+		t.Run(when, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			file(t, "a", "old", 0o644)
+			if when == "in place" {
+				if err := os.Link("a", "other"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			old, err := os.Stat("a")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := syscall.Mkfifo("pipe", 0o600); err != nil {
+				t.Fatal(err)
+			}
+			during := when == "verification" || when == "forced"
+			if !during {
+				if err := os.Rename("pipe", "a"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			done := make(chan error, 1)
+			go func() {
+				_, err := WriteChecked("a", old, when == "forced", func(yield func(string) bool) {
+					if during {
+						if err := os.Rename("pipe", "a"); err != nil {
+							t.Error(err)
+						}
+					}
+					yield("edit")
+				}, func(*os.File) bool {
+					t.Error("the replacement reached the content check")
+					return false
+				})
+				done <- err
+			}()
+			select {
+			case err := <-done:
+				if err != ErrChanged {
+					t.Errorf("write returned %v", err)
+				}
+			case <-time.After(2 * time.Second):
+				// Let a blocked reader or writer return before leaving the directory.
+				f, err := os.OpenFile("a", os.O_RDWR|syscall.O_NONBLOCK, 0)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer f.Close()
+				<-done
+				t.Fatal("write blocked on the replacement pipe")
+			}
+		})
+	}
 }

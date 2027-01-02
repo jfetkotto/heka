@@ -95,6 +95,7 @@ func (c *fakeClipboard) Paste() (string, error) { return c.text, c.err }
 func newTest(t testing.TB, s string) *Editor {
 	t.Helper()
 	e := New(&fakeClipboard{}, nil, Options{})
+	t.Cleanup(e.dropExplorer)
 	now := time.Unix(0, 0)
 	e.now = func() time.Time { now = now.Add(time.Minute); return now }
 	txt, sel := parseSel(t, s)
@@ -539,6 +540,7 @@ func FuzzKeys(f *testing.F) {
 	f.Add("ab", "x<space>/a(<backspace>b<down><ret><esc>Q<space>/[<esc>Qq")
 	f.Add("a\nb\nc\n", "Majx'aGgg<C-o><C-i><C-o>d:new<ret><space>j<down><C-v><C-o>MbJ<C-s><space>m<C-x><C-x><ret>%d<C-o>'a")
 	f.Add("one two 漢字 a_b\n\tc dd\n", "gwabdgwAcvgwaagw<esc>gw1<C-o>gwaxgwa<C-w>")
+	f.Add("", "e") // the explorer gives u another meaning
 	empty := f.TempDir()
 	f.Fuzz(func(t *testing.T, s, keys string) {
 		if len(keys) > 200 || len(s) > 500 {
@@ -570,8 +572,17 @@ func FuzzKeys(f *testing.F) {
 		e.HandleKey(term.KeyEvent{Key: term.Key{Code: term.KeyEscape}}) // or space would make the u another command
 		e.closePicker()
 		e.mode = Normal
-		for e.status != "there is nothing to undo" { // a count can make any number of changes
+		e.leavePanels()
+		// Even a large count cannot leave more undo steps than revisions.
+		// Fail promptly if a key is still being handled by another mode.
+		for range e.view.doc.history.Len() + 1 {
 			e.HandleKey(term.KeyEvent{Key: term.Key{Code: 'u'}, Text: "u"})
+			if e.status == "there is nothing to undo" {
+				break
+			}
+		}
+		if e.status != "there is nothing to undo" {
+			t.Fatalf("undo never reached the start of the history: %q", e.status)
 		}
 		if got := e.view.doc.text.String(); got != s {
 			t.Fatalf("undoing all gives %q, want %q", got, s)
@@ -700,5 +711,31 @@ func TestPasteLinesAndParts(t *testing.T) {
 	feed(t, e, `"+p`) // and are still known one by one
 	if got, want := e.view.doc.text.String(), "a\na\nb\nc\nc\nd"; got != want {
 		t.Errorf("%q, want %q", got, want)
+	}
+}
+
+// The key fuzzer and editor tests can leave a live watcher even when a
+// panel no longer has focus. Each test must stop it before the next input.
+func TestExplorerWatcherCleanup(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, name := range []string{"keys", "file"} {
+		var w *dirWatcher
+		t.Run(name, func(t *testing.T) {
+			var e *Editor
+			if name == "keys" {
+				e = newTest(t, "#[|]#")
+				e.ShowStart()
+				feed(t, e, "e")
+			} else {
+				e = openTest(t)
+				feed(t, e, " e")
+			}
+			e.leavePanels()
+			w = e.explorer.watch
+		})
+		if w.ctx.Err() == nil {
+			w.stop()
+			t.Errorf("%s left its watcher running", name)
+		}
 	}
 }

@@ -28,6 +28,7 @@ func writeTestFile(t *testing.T, path, s string, mode fs.FileMode) {
 func openTest(t *testing.T, paths ...string) *Editor {
 	t.Helper()
 	e := New(&fakeClipboard{}, nil, Options{})
+	t.Cleanup(e.dropExplorer)
 	e.Resize(85, 21)
 	for _, p := range paths {
 		if err := e.Open(p); err != nil {
@@ -609,4 +610,32 @@ func TestSaveAsOpenFile(t *testing.T) {
 	e := openTest(t, "a")
 	feed(t, e, "ix<esc>:w! link<ret>")
 	wantFile(t, "a", "xa\n")
+}
+
+func TestWriteSameStamp(t *testing.T) {
+	for _, path := range []string{"a", "replacement"} {
+		t.Run(path, func(t *testing.T) {
+			project(t, "a=old\n")
+			e := openTest(t, "a")
+			feed(t, e, "rx")
+			at := e.view.doc.disk.modTime
+			writeTestFile(t, path, "new\n", 0o644)
+			if err := os.Chtimes(path, at, at); err != nil {
+				t.Fatal(err)
+			}
+			if path != "a" {
+				if err := os.Rename(path, "a"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			feed(t, e, ":w<ret>")
+			wantError(t, e, "changed on disk")
+			wantFile(t, "a", "new\n")
+			if !e.view.doc.Modified() {
+				t.Fatal("the edit is no longer marked as unsaved")
+			}
+			feed(t, e, ":w!<ret>")
+			wantFile(t, "a", "xld\n")
+		})
+	}
 }

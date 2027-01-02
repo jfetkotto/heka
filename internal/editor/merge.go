@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -432,6 +433,19 @@ type Merge struct {
 // FindMerge looks whether there is something to merge in files. What both sides came from
 // is not needed, as the file has what git made of it.
 func FindMerge(ours, theirs, file string) (*Merge, error) {
+	// Anchor the target before :cd can move us. Abs and Join would collapse
+	// link/.. before following the link, which can name a different file.
+	if !filepath.IsAbs(file) {
+		dir, err := os.Getwd()
+		if err != nil {
+			return nil, err
+		}
+		file = dir + string(filepath.Separator) + file
+	}
+	file, err := filepath.EvalSymlinks(file)
+	if err != nil {
+		return nil, err
+	}
 	m := &Merge{file: file}
 	for _, x := range []struct {
 		path string
