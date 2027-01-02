@@ -539,6 +539,7 @@ func FuzzKeys(f *testing.F) {
 	f.Add("ab", "x<space>/a(<backspace>b<down><ret><esc>Q<space>/[<esc>Qq")
 	f.Add("a\nb\nc\n", "Majx'aGgg<C-o><C-i><C-o>d:new<ret><space>j<down><C-v><C-o>MbJ<C-s><space>m<C-x><C-x><ret>%d<C-o>'a")
 	f.Add("one two 漢字 a_b\n\tc dd\n", "gwabdgwAcvgwaagw<esc>gw1<C-o>gwaxgwa<C-w>")
+	f.Add("", "e") // the explorer gives u another meaning
 	empty := f.TempDir()
 	f.Fuzz(func(t *testing.T, s, keys string) {
 		if len(keys) > 200 || len(s) > 500 {
@@ -570,8 +571,17 @@ func FuzzKeys(f *testing.F) {
 		e.HandleKey(term.KeyEvent{Key: term.Key{Code: term.KeyEscape}}) // or space would make the u another command
 		e.closePicker()
 		e.mode = Normal
-		for e.status != "there is nothing to undo" { // a count can make any number of changes
+		e.leavePanels()
+		// Even a large count cannot leave more undo steps than revisions.
+		// Fail promptly if a key is still being handled by another mode.
+		for range e.view.doc.history.Len() + 1 {
 			e.HandleKey(term.KeyEvent{Key: term.Key{Code: 'u'}, Text: "u"})
+			if e.status == "there is nothing to undo" {
+				break
+			}
+		}
+		if e.status != "there is nothing to undo" {
+			t.Fatalf("undo never reached the start of the history: %q", e.status)
 		}
 		if got := e.view.doc.text.String(); got != s {
 			t.Fatalf("undoing all gives %q, want %q", got, s)
