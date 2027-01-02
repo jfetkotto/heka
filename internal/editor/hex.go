@@ -31,10 +31,11 @@ type hexView struct {
 	layout hexdump.Layout
 	// data is what the dump says, and starts the first byte of each row, and of the one that
 	// would come next. Both are of base, which is the dump as it was last laid out.
-	data   []byte
-	starts []int
-	base   text.Rope
-	since  edit.ChangeSet // from base to what the dump is now
+	data      []byte
+	starts    []int
+	base      text.Rope
+	since     edit.ChangeSet // from base to what the dump is now
+	insertEnd int            // end of one continuous insertion, or -1 if edits diverged
 	// bad is what is wrong with the dump now, which then cannot be laid out.
 	bad   error
 	stale bool // whether offsets are wrong, or rows not full, after a change in a large file
@@ -136,6 +137,23 @@ func (h *hexView) setBase(t text.Rope, data []byte) {
 }
 
 func (h *hexView) rebase(t text.Rope) { h.base, h.since, h.bad = t, unchanged(t.Len()), nil }
+
+// change remembers whether new digits have only been appended to one
+// insertion. Composition alone loses the order in which they were typed,
+// and the cursor can move again before recovery takes a snapshot.
+func (h *hexView) change(c edit.ChangeSet) {
+	if h.since.Empty() {
+		h.insertEnd = 0
+	}
+	for x, at := range c.Changes() {
+		if x.From != x.To || at != x.From || h.insertEnd != 0 && h.insertEnd != x.From {
+			h.insertEnd = -1
+			break
+		}
+		h.insertEnd = at + len(x.Text)
+	}
+	h.since = h.since.Compose(c)
+}
 
 func (h *hexView) rows() int { return len(h.starts) - 1 }
 
@@ -698,9 +716,6 @@ func (h *hexView) read(r *hexRegion, now text.Rope, allowPartial bool) (offsets 
 		if c.From > end || c.From == end && r.last+1 < h.base.Lines() {
 			break
 		}
-		if c.From != c.To {
-			allowPartial = false // dropping a digit from a replacement could lose an original byte
-		}
 		if at < c.From {
 			keep(at, c.From, by)
 		}
@@ -742,7 +757,7 @@ func (h *hexView) read(r *hexRegion, now text.Rope, allowPartial bool) (offsets 
 				for end < n && word[end].from < 0 {
 					end++
 				}
-				if end%2 != 0 {
+				if end%2 != 0 && word[end-1].pos+1 == h.insertEnd {
 					word = slices.Delete(word[:n:n], end-1, end)
 					n--
 				}

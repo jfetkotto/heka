@@ -171,7 +171,7 @@ func (d *Document) change(c edit.ChangeSet) {
 		u.change(c)
 	}
 	if d.hex != nil {
-		d.hex.since = d.hex.since.Compose(c)
+		d.hex.change(c)
 	}
 	d.last = d.last.Map(c)
 	// It can be edited in one view while another that had it shows something else.
