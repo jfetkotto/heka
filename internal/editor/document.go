@@ -105,9 +105,16 @@ type keptState struct {
 	version  int
 	path     string
 	encoding charset.Encoding
+	hexBase  text.Rope // which completed dump the pending edits came from
 }
 
-func (d *Document) toKeep() keptState { return keptState{d.version, d.path, d.encoding} }
+func (d *Document) toKeep() keptState {
+	k := keptState{version: d.version, path: d.path, encoding: d.encoding}
+	if d.hex != nil && !d.hex.since.Empty() {
+		k.hexBase = d.hex.base
+	}
+	return k
+}
 
 // diskState is what a file was like when it was last read or written, to
 // notice that something else has changed it.

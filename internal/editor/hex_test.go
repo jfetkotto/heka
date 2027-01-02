@@ -559,3 +559,34 @@ func TestHexRecoveryDuringInsert(t *testing.T) {
 		})
 	}
 }
+
+func TestHexRecoveryHalfByte(t *testing.T) {
+	for _, tc := range []struct{ name, before, after string }{
+		{"first", "", "i4142434"},
+		{"older", "i41<esc>", "i4243<esc>i4"},
+		{"pending", "i41", "42434"},
+		{"invalid", "i414243", "z"},
+		{"invalid after layout", "i41<esc>", "i4243<esc>iz"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			project(t, "a=a\x00b")
+			dir := t.TempDir()
+			s := start(t, dir, allOn, "a")
+			s.settle()
+			if tc.before != "" {
+				feed(t, s.Editor, tc.before)
+				s.KeepRecovery()
+				s.store.Sync()
+			}
+			feed(t, s.Editor, tc.after)
+			s.crash()
+			s = start(t, dir, allOn, "a")
+			defer s.close()
+			s.settle()
+			if err := s.recover("", false); err != nil {
+				t.Fatal(err)
+			}
+			s.want("ABCa\x00b", true)
+		})
+	}
+}

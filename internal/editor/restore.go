@@ -360,8 +360,8 @@ func (e *Editor) recoveryFile(d *Document) *state.File {
 	h := *d.hex
 	regions := h.regions()
 	for _, r := range regions {
-		if _, err := h.read(r, d.text); err != nil {
-			if d.kept == nil {
+		if _, err := h.read(r, d.text, true); err != nil {
+			if d.kept == nil || d.kept.hexBase != h.base {
 				return e.file(d, true) // keep any earlier edits already laid out
 			}
 			return nil

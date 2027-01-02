@@ -589,7 +589,7 @@ func isDump(l hexdump.Layout, s string) bool {
 // read finds out what the changed rows say. Where the columns were tells what a change was
 // made to: what is typed among the digits is digits, and in the text it is that. A byte of
 // which either is gone is gone. offsets is set if something was typed in those.
-func (h *hexView) read(r *hexRegion, now text.Rope) (offsets bool, err error) {
+func (h *hexView) read(r *hexRegion, now text.Rope, allowPartial bool) (offsets bool, err error) {
 	l := h.layout
 	b0, b1 := h.bytes(r)
 	var digits []hexDigit
@@ -698,6 +698,9 @@ func (h *hexView) read(r *hexRegion, now text.Rope) (offsets bool, err error) {
 		if c.From > end || c.From == end && r.last+1 < h.base.Lines() {
 			break
 		}
+		if c.From != c.To {
+			allowPartial = false // dropping a digit from a replacement could lose an original byte
+		}
 		if at < c.From {
 			keep(at, c.From, by)
 		}
@@ -728,6 +731,21 @@ func (h *hexView) read(r *hexRegion, now text.Rope) (offsets bool, err error) {
 		for _, x := range word {
 			if !hexdump.IsDigit(x.c) {
 				return offsets, fmt.Errorf("line %d: %c is not a hex digit", line, x.c)
+			}
+		}
+		// During recovery keep the complete bytes of an insertion. Only
+		// drop an unmatched new digit between intact bytes of the base.
+		if allowPartial && n%2 != 0 {
+			first := slices.IndexFunc(word, func(x hexDigit) bool { return x.from < 0 })
+			if first >= 0 && first%2 == 0 {
+				end := first
+				for end < n && word[end].from < 0 {
+					end++
+				}
+				if end%2 != 0 {
+					word = slices.Delete(word[:n:n], end-1, end)
+					n--
+				}
 			}
 		}
 		if n%2 != 0 {
@@ -827,7 +845,7 @@ func (e *Editor) layOut(d *Document) {
 	regions := h.regions()
 	offsets := false
 	for _, r := range regions {
-		o, err := h.read(r, d.text)
+		o, err := h.read(r, d.text, false)
 		if err != nil {
 			if h.bad == nil || h.bad.Error() != err.Error() {
 				e.fail(err)
