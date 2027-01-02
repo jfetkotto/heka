@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -432,6 +433,11 @@ type Merge struct {
 // FindMerge looks whether there is something to merge in files. What both sides came from
 // is not needed, as the file has what git made of it.
 func FindMerge(ours, theirs, file string) (*Merge, error) {
+	// :cd can change the working directory before git asks whether this is solved.
+	file, err := filepath.Abs(file)
+	if err != nil {
+		return nil, err
+	}
 	m := &Merge{file: file}
 	for _, x := range []struct {
 		path string
