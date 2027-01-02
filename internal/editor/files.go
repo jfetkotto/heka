@@ -302,28 +302,34 @@ func (e *Editor) deleteFile(_ string, force bool) error {
 	if !force {
 		return fmt.Errorf("this cannot be undone: use :delete! to delete %s", d.Name())
 	}
-	return e.deletePath(d.path, d.Name()+" is deleted")
+	m := &deleted{said: d.Name() + " is deleted"}
+	if err := m.add(d.path, false); err != nil {
+		return err
+	}
+	return e.deletePlanned(m)
 }
 
-// deletePath deletes a file, or a directory with all in it, and closes what was open of
-// that. Of a link only the link goes.
-func (e *Editor) deletePath(path, said string) error { return e.deletePaths([]string{path}, said) }
+// add remembers the entry before confirmation. Only a directory explicitly selected
+// as such in the explorer may be removed recursively.
+func (m *deleted) add(path string, dir bool) error {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if info.IsDir() != dir {
+		return fmt.Errorf("%s changed on disk", nameOf(path))
+	}
+	m.dirs = m.dirs || dir
+	m.all = append(m.all, fileChange{from: path, dir: dir})
+	m.seen = append(m.seen, info)
+	return nil
+}
 
 // atOnce is how many files are deleted while the user waits.
 const atOnce = 100
 
-// deletePaths does that for several, and then says so. A directory can have so much in it that
-// this is done on a worker, and later than when this returns, as it is for many files.
-func (e *Editor) deletePaths(paths []string, said string) error {
-	m := &deleted{said: said}
-	for _, path := range paths {
-		info, err := os.Lstat(path)
-		if err != nil {
-			return err
-		}
-		m.dirs = m.dirs || info.IsDir()
-		m.all = append(m.all, fileChange{from: path, dir: info.IsDir()})
-	}
+// deletePlanned leaves large deletions to a worker to keep the editor responsive.
+func (e *Editor) deletePlanned(m *deleted) error {
 	if _, _, err := e.willChangeFiles(saveLimit, m.all...); err != nil {
 		return err
 	}
@@ -358,6 +364,7 @@ func (m removed) apply(e *Editor) {
 // deleted is what there was to delete.
 type deleted struct {
 	all   []fileChange
+	seen  []fs.FileInfo
 	dirs  bool // whether there are directories
 	later bool // whether a worker does it
 	n     int  // how many are gone, the first ones
@@ -366,10 +373,18 @@ type deleted struct {
 }
 
 func (m *deleted) remove() {
-	for _, f := range m.all {
-		if f.dir {
+	for i, f := range m.all {
+		// A replacement can arrive while the user or a server is answering.
+		info, err := os.Lstat(f.from)
+		switch {
+		case err != nil:
+			m.err = err
+		case !os.SameFile(m.seen[i], info) || m.seen[i].Mode().Type() != info.Mode().Type():
+			m.err = fmt.Errorf("%s changed on disk", nameOf(f.from))
+			return
+		case f.dir:
 			m.err = os.RemoveAll(f.from)
-		} else {
+		default:
 			m.err = os.Remove(f.from)
 		}
 		if m.err != nil && !errors.Is(m.err, fs.ErrNotExist) { // it can have been in one before
