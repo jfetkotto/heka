@@ -158,6 +158,27 @@ type fileChanged struct {
 
 type filesChanged []fileChanged
 
+// sameBytes prevents a reload from marking an edit saved merely because
+// differently encoded files display the same characters.
+func (d *Document) sameBytes(fresh *Document) bool {
+	if h := d.hex; h != nil {
+		if !h.since.Empty() {
+			return false // the dump still has edits that are absent from h.data
+		}
+		data, err := fresh.encoding.Encode(fresh.text.String())
+		return err == nil && data == string(h.data)
+	}
+	if d.encoding.Same(fresh.encoding) {
+		return d.text.String() == fresh.text.String()
+	}
+	want, err := d.encoding.Encode(d.text.String())
+	if err != nil {
+		return false
+	}
+	got, err := fresh.encoding.Encode(fresh.text.String())
+	return err == nil && want == got
+}
+
 func (m filesChanged) apply(e *Editor) {
 	var read, kept, gone []string
 	for _, c := range m {
@@ -171,7 +192,7 @@ func (m filesChanged) apply(e *Editor) {
 			e.staleFile(d.path)
 		case d.diskSum == c.fresh.diskSum && d.disk.exists:
 			d.disk = c.fresh.disk // only its time is another
-		case d.fileText().String() == c.fresh.text.String():
+		case d.sameBytes(c.fresh):
 			e.fail(e.replaceText(d, c.fresh)) // only what is known of the file is another
 		case d.Modified():
 			kept = append(kept, d.Name())
