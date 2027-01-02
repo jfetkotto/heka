@@ -145,7 +145,12 @@ func (e *Editor) deleteRows() {
 	}
 	dirs, files, all := 0, 0, true
 	enough := time.Now().Add(countLimit)
+	m := &deleted{}
 	for _, r := range rows {
+		if err := m.add(r.path, r.Dir && !r.Link); err != nil {
+			e.fail(err)
+			return
+		}
 		if r.Dir && !r.Link {
 			n, whole := filesIn(r.path, enough)
 			dirs, files, all = dirs+1, files+n, all && whole
@@ -170,15 +175,11 @@ func (e *Editor) deleteRows() {
 			e.fail(err)
 			return
 		}
-		var paths []string
-		for _, r := range rows {
-			paths = append(paths, r.path)
-		}
-		said := oneLine(rows[0].Name) + " is deleted"
+		m.said = oneLine(rows[0].Name) + " is deleted"
 		if len(rows) > 1 {
-			said = fmt.Sprintf("%d deleted", len(rows))
+			m.said = fmt.Sprintf("%d deleted", len(rows))
 		}
-		if err := e.deletePaths(paths, said); err != nil {
+		if err := e.deletePlanned(m); err != nil {
 			e.fail(err)
 			e.outdateExplorer()
 		}
