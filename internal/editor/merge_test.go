@@ -478,3 +478,31 @@ func TestMergeTargetAfterChangingDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestMergeTargetThroughParentOfLink(t *testing.T) {
+	const conflict = "<<<<<<< HEAD\nleft\n=======\nright\n>>>>>>> other\n"
+	project(t, "ours=left\n", "theirs=right\n", "a=unrelated\n", "sub/a="+conflict, "sub/deep/file=")
+	if err := os.Symlink("sub/deep", "link"); err != nil {
+		t.Fatal(err)
+	}
+	m, err := FindMerge("ours", "theirs", "link/../a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Solved() == nil {
+		t.Error("the target under sub still has conflicts")
+	}
+	e := openTest(t)
+	if err := e.ShowMerge(m); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.view.doc.text.String(); got != conflict {
+		t.Fatalf("opened %q instead of the conflict", got)
+	}
+	feed(t, e, ":cd sub<ret>")
+	writeTestFile(t, "a", "resolved\n", 0o644)
+	if err := m.Solved(); err != nil {
+		t.Fatal(err)
+	}
+	wantFile(t, "../a", "unrelated\n")
+}
