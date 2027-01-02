@@ -41,6 +41,24 @@ func lookAtFiles(e *Editor) string {
 	return e.status
 }
 
+func TestAutoReloadKeepsPendingEncoding(t *testing.T) {
+	project(t, "a=old\n")
+	e := watchTest(t, "a")
+	feed(t, e, "rx:encoding utf-16le<ret>")
+	d := e.view.doc
+	changeFile(t, "a", "xld\n")
+	lookAtFiles(e)
+	if !d.Modified() || d.Encoding() != "utf-16le" {
+		t.Fatalf("modified %v, encoding %s", d.Modified(), d.Encoding())
+	}
+	wantError(t, e, "changed on disk")
+	changeFile(t, "a", "\xff\xfex\x00l\x00d\x00\n\x00")
+	lookAtFiles(e)
+	if d.Modified() || d.Encoding() != "utf-16le" {
+		t.Fatalf("matching bytes left modified %v, encoding %s", d.Modified(), d.Encoding())
+	}
+}
+
 func TestAutoReload(t *testing.T) {
 	project(t, "a=1\n2\n3\n4\n", "b=b\n")
 	e := watchTest(t, "b", "a")
