@@ -525,3 +525,37 @@ func TestHexUndoEncoding(t *testing.T) {
 		t.Errorf("it wrote %q", got)
 	}
 }
+
+func TestHexRecoveryDuringInsert(t *testing.T) {
+	for _, tail := range []string{"", "4", "44"} {
+		t.Run("tail"+tail, func(t *testing.T) {
+			project(t, "a=a\x00b")
+			dir := t.TempDir()
+			s := start(t, dir, allOn, "a")
+			s.settle()
+			feed(t, s.Editor, "i414243")
+			before := s.view.doc.text.String()
+			s.KeepRecovery()
+			s.store.Sync()
+			if s.mode != Insert || s.view.doc.text.String() != before {
+				t.Fatal("recovery disturbed the edit")
+			}
+			feed(t, s.Editor, tail)
+			s.crash()
+
+			s = start(t, dir, allOn, "a")
+			defer s.close()
+			s.settle()
+			if err := s.recover("", false); err != nil {
+				t.Fatal(err)
+			}
+			want := "ABC"
+			if tail == "44" {
+				want += "D"
+			}
+			s.want(want+"a\x00b", true)
+			feed(t, s.Editor, "u")
+			s.want("a\x00b", false)
+		})
+	}
+}
