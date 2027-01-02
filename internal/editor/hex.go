@@ -31,10 +31,11 @@ type hexView struct {
 	layout hexdump.Layout
 	// data is what the dump says, and starts the first byte of each row, and of the one that
 	// would come next. Both are of base, which is the dump as it was last laid out.
-	data   []byte
-	starts []int
-	base   text.Rope
-	since  edit.ChangeSet // from base to what the dump is now
+	data      []byte
+	starts    []int
+	base      text.Rope
+	since     edit.ChangeSet // from base to what the dump is now
+	insertEnd int            // end of one continuous insertion, or -1 if edits diverged
 	// bad is what is wrong with the dump now, which then cannot be laid out.
 	bad   error
 	stale bool // whether offsets are wrong, or rows not full, after a change in a large file
@@ -136,6 +137,23 @@ func (h *hexView) setBase(t text.Rope, data []byte) {
 }
 
 func (h *hexView) rebase(t text.Rope) { h.base, h.since, h.bad = t, unchanged(t.Len()), nil }
+
+// change remembers whether new digits have only been appended to one
+// insertion. Composition alone loses the order in which they were typed,
+// and the cursor can move again before recovery takes a snapshot.
+func (h *hexView) change(c edit.ChangeSet) {
+	if h.since.Empty() {
+		h.insertEnd = 0
+	}
+	for x, at := range c.Changes() {
+		if x.From != x.To || at != x.From || h.insertEnd != 0 && h.insertEnd != x.From {
+			h.insertEnd = -1
+			break
+		}
+		h.insertEnd = at + len(x.Text)
+	}
+	h.since = h.since.Compose(c)
+}
 
 func (h *hexView) rows() int { return len(h.starts) - 1 }
 
@@ -589,7 +607,7 @@ func isDump(l hexdump.Layout, s string) bool {
 // read finds out what the changed rows say. Where the columns were tells what a change was
 // made to: what is typed among the digits is digits, and in the text it is that. A byte of
 // which either is gone is gone. offsets is set if something was typed in those.
-func (h *hexView) read(r *hexRegion, now text.Rope) (offsets bool, err error) {
+func (h *hexView) read(r *hexRegion, now text.Rope, allowPartial bool) (offsets bool, err error) {
 	l := h.layout
 	b0, b1 := h.bytes(r)
 	var digits []hexDigit
@@ -730,6 +748,21 @@ func (h *hexView) read(r *hexRegion, now text.Rope) (offsets bool, err error) {
 				return offsets, fmt.Errorf("line %d: %c is not a hex digit", line, x.c)
 			}
 		}
+		// During recovery keep the complete bytes of an insertion. Only
+		// drop an unmatched new digit between intact bytes of the base.
+		if allowPartial && n%2 != 0 {
+			first := slices.IndexFunc(word, func(x hexDigit) bool { return x.from < 0 })
+			if first >= 0 && first%2 == 0 {
+				end := first
+				for end < n && word[end].from < 0 {
+					end++
+				}
+				if end%2 != 0 && word[end-1].pos+1 == h.insertEnd {
+					word = slices.Delete(word[:n:n], end-1, end)
+					n--
+				}
+			}
+		}
 		if n%2 != 0 {
 			var sb strings.Builder
 			for _, x := range word {
@@ -827,7 +860,7 @@ func (e *Editor) layOut(d *Document) {
 	regions := h.regions()
 	offsets := false
 	for _, r := range regions {
-		o, err := h.read(r, d.text)
+		o, err := h.read(r, d.text, false)
 		if err != nil {
 			if h.bad == nil || h.bad.Error() != err.Error() {
 				e.fail(err)
