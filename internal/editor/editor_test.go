@@ -95,6 +95,7 @@ func (c *fakeClipboard) Paste() (string, error) { return c.text, c.err }
 func newTest(t testing.TB, s string) *Editor {
 	t.Helper()
 	e := New(&fakeClipboard{}, nil, Options{})
+	t.Cleanup(e.dropExplorer)
 	now := time.Unix(0, 0)
 	e.now = func() time.Time { now = now.Add(time.Minute); return now }
 	txt, sel := parseSel(t, s)
@@ -710,5 +711,31 @@ func TestPasteLinesAndParts(t *testing.T) {
 	feed(t, e, `"+p`) // and are still known one by one
 	if got, want := e.view.doc.text.String(), "a\na\nb\nc\nc\nd"; got != want {
 		t.Errorf("%q, want %q", got, want)
+	}
+}
+
+// The key fuzzer and editor tests can leave a live watcher even when a
+// panel no longer has focus. Each test must stop it before the next input.
+func TestExplorerWatcherCleanup(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, name := range []string{"keys", "file"} {
+		var w *dirWatcher
+		t.Run(name, func(t *testing.T) {
+			var e *Editor
+			if name == "keys" {
+				e = newTest(t, "#[|]#")
+				e.ShowStart()
+				feed(t, e, "e")
+			} else {
+				e = openTest(t)
+				feed(t, e, " e")
+			}
+			e.leavePanels()
+			w = e.explorer.watch
+		})
+		if w.ctx.Err() == nil {
+			w.stop()
+			t.Errorf("%s left its watcher running", name)
+		}
 	}
 }

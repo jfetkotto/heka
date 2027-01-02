@@ -28,6 +28,7 @@ func writeTestFile(t *testing.T, path, s string, mode fs.FileMode) {
 func openTest(t *testing.T, paths ...string) *Editor {
 	t.Helper()
 	e := New(&fakeClipboard{}, nil, Options{})
+	t.Cleanup(e.dropExplorer)
 	e.Resize(85, 21)
 	for _, p := range paths {
 		if err := e.Open(p); err != nil {
