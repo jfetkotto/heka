@@ -147,3 +147,26 @@ func TestFullPipe(t *testing.T) {
 	}
 	<-read
 }
+
+func TestReplacedWhileWriting(t *testing.T) {
+	t.Chdir(t.TempDir())
+	file(t, "a", "old", 0o644)
+	file(t, "other", "new", 0o644)
+	old, err := os.Stat("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes("other", old.ModTime(), old.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	_, err = Write("a", old, false, func(yield func(string) bool) {
+		if err := os.Rename("other", "a"); err != nil {
+			t.Fatal(err)
+		}
+		yield("edit")
+	})
+	if err != ErrChanged {
+		t.Errorf("write returned %v", err)
+	}
+	want(t, "a", "new")
+}

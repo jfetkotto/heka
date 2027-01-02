@@ -50,10 +50,19 @@ var ErrChanged = errors.New("the file has been changed on disk by something else
 // the new text takes its place. What a link leads to is for the caller to find.
 //
 // It returns the file as it was written. What is there when Write returns can be of another program.
-func Write(path string, old fs.FileInfo, force bool, t Text) (now fs.FileInfo, err error) {
+func Write(path string, old fs.FileInfo, force bool, t Text) (fs.FileInfo, error) {
+	return WriteChecked(path, old, force, t, nil)
+}
+
+// WriteChecked lets a caller verify the old contents after the new text is
+// ready. Another program may have preserved the size and modification time.
+func WriteChecked(path string, old fs.FileInfo, force bool, t Text, matches func(string) bool) (now fs.FileInfo, err error) {
 	still := func() error {
 		if force {
 			return nil
+		}
+		if matches != nil && old != nil && old.Mode().IsRegular() && !matches(path) {
+			return ErrChanged
 		}
 		return unchanged(path, old)
 	}
@@ -118,7 +127,7 @@ func unchanged(path string, seen fs.FileInfo) error {
 		return nil
 	case err != nil:
 		return err
-	case seen == nil || now.Size() != seen.Size() || !now.ModTime().Equal(seen.ModTime()):
+	case seen == nil || !os.SameFile(now, seen) || now.Size() != seen.Size() || !now.ModTime().Equal(seen.ModTime()):
 		return ErrChanged
 	}
 	return nil
