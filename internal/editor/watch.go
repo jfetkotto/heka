@@ -27,7 +27,7 @@ type fileWatcher struct {
 	mu    sync.Mutex
 	files map[*Document]watchedFile
 	// told has what was said of each file already, for it not to be said again.
-	told map[*Document]diskState
+	told map[*Document]watchedFile
 	wake chan struct{}
 }
 
@@ -43,7 +43,7 @@ func (e *Editor) keepFiles() {
 		if !e.options.AutoReload {
 			return
 		}
-		w = &fileWatcher{told: map[*Document]diskState{}, wake: make(chan struct{}, 1)}
+		w = &fileWatcher{told: map[*Document]watchedFile{}, wake: make(chan struct{}, 1)}
 		e.fileWatcher = w
 		worker.Go(func() { w.run(e.messages) })
 	}
@@ -92,7 +92,7 @@ func (w *fileWatcher) run(messages chan<- Message) {
 func (w *fileWatcher) look() (out filesChanged) {
 	w.mu.Lock()
 	files := maps.Clone(w.files)
-	maps.DeleteFunc(w.told, func(d *Document, _ diskState) bool { _, open := files[d]; return !open })
+	maps.DeleteFunc(w.told, func(d *Document, _ watchedFile) bool { _, open := files[d]; return !open })
 	told := maps.Clone(w.told)
 	w.mu.Unlock()
 
@@ -108,7 +108,7 @@ func (w *fileWatcher) look() (out filesChanged) {
 			}
 			continue
 		}
-		if was, ok := told[d]; !ok || was != now {
+		if was, ok := told[d]; !ok || was.path != f.path || was.disk != now {
 			changed[d] = now
 		}
 	}
@@ -121,7 +121,7 @@ func (w *fileWatcher) look() (out filesChanged) {
 		if now, err := diskNow(f.path); err != nil || now != state {
 			continue // it is still being written, and the next look finds it
 		}
-		c := fileChanged{doc: d, was: f.disk}
+		c := fileChanged{doc: d, was: f}
 		if state.exists {
 			fresh, err := openDocument(f.path)
 			if err != nil || fresh.disk != state {
@@ -130,7 +130,7 @@ func (w *fileWatcher) look() (out filesChanged) {
 			c.fresh = fresh
 		}
 		w.mu.Lock()
-		w.told[d] = state
+		w.told[d] = watchedFile{f.path, state}
 		w.mu.Unlock()
 		out = append(out, c)
 	}
@@ -152,8 +152,8 @@ func diskNow(path string) (diskState, error) {
 // fileChanged is a file that something else has changed.
 type fileChanged struct {
 	doc   *Document
-	was   diskState // what the editor knew of it when that was found
-	fresh *Document // or nil if it is gone
+	was   watchedFile // the path can change without the file changing
+	fresh *Document   // or nil if it is gone
 }
 
 type filesChanged []fileChanged
@@ -164,7 +164,7 @@ func (m filesChanged) apply(e *Editor) {
 		d := c.doc
 		f, open := e.fileWatcher.files[d]
 		switch {
-		case !open || !e.options.AutoReload || d.disk != c.was || f.path != d.path:
+		case !open || !e.options.AutoReload || f != c.was || c.was.path != d.path || c.was.disk != d.disk:
 			e.fileWatcher.forget(d) // it was written, read or closed meanwhile
 		case c.fresh == nil:
 			gone = append(gone, d.Name()) // the text stays, to be written again

@@ -11,7 +11,7 @@ func watchTest(t *testing.T, names ...string) *Editor {
 	t.Helper()
 	e := openTest(t)
 	e.options.AutoReload = true
-	e.fileWatcher = &fileWatcher{told: map[*Document]diskState{}, wake: make(chan struct{}, 1)}
+	e.fileWatcher = &fileWatcher{told: map[*Document]watchedFile{}, wake: make(chan struct{}, 1)}
 	for _, name := range names {
 		if err := e.Open(name); err != nil {
 			t.Fatal(err)
@@ -202,4 +202,33 @@ func TestAutoReloadByItself(t *testing.T) {
 	changeFile(t, "a", "3\n")
 	e.Focus()
 	until(t, e, "read again", func() bool { return e.view.doc.text.String() == "3\n" })
+}
+
+func TestAutoReloadAfterMove(t *testing.T) {
+	for _, replaced := range []bool{false, true} {
+		project(t, "a=old\n")
+		e := watchTest(t, "a")
+		// The worker can still be looking at the old path during the move.
+		if err := e.moveFile("b", false); err != nil {
+			t.Fatal(err)
+		}
+		if replaced {
+			changeFile(t, "a", "unrelated\n")
+		}
+		news := e.fileWatcher.look()
+		if len(news) != 1 {
+			t.Fatal("expected news of the old path")
+		}
+		e.settle()
+		e.status = ""
+		news.apply(e)
+		if got := e.view.doc.text.String(); got != "old\n" || e.status != "" {
+			t.Errorf("after stale news b has %q, status %q", got, e.status)
+		}
+		changeFile(t, "b", "current\n")
+		lookAtFiles(e)
+		if got := e.view.doc.text.String(); got != "current\n" {
+			t.Errorf("the new path has %q", got)
+		}
+	}
 }
