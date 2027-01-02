@@ -138,12 +138,7 @@ func sumOf(t text.Rope) uint64 {
 
 // matchesDisk checks the original bytes even when a tool preserved the timestamp.
 // Stream them so saving a large file needs no second copy in memory.
-func (d *Document) matchesDisk(path string) bool {
-	f, err := os.Open(path)
-	if err != nil {
-		return false
-	}
-	defer f.Close()
+func (d *Document) matchesDisk(f *os.File) bool {
 	var h maphash.Hash
 	h.SetSeed(sumSeed)
 	n, err := io.Copy(&h, io.LimitReader(f, d.disk.size+1))
